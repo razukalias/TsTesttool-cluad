@@ -119,6 +119,7 @@ public static class StepTypeGuide
             "Message: the text a person sees when the run stops here. It may use _column_ values and <From_response_Step.path_r>. Example: Approve order _orderId_ for <From_response_Create.customer.name_r>, then press Pass. If it is empty, the ManualInfo column of the data sheet is shown (as before).",
             "Wait before (ms or message): a message here also works (older workbooks).",
             "Manual timeout (min): how long to wait before the step fails. Default 15.",
+            "Stop on failure (ticked by default, like every step): when the person presses Fail, or the time runs out, the row stops (inside a loop the loop stops too). Untick it to carry on with the next round / step.",
         ], "{\"Message\":\"Approve the payment of _amount_ in the bank portal, then press Pass.\"}"),
     };
 

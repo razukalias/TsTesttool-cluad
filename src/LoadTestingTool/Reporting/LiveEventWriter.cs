@@ -20,6 +20,18 @@ public sealed class LiveEventWriter : IDisposable
 
     public string EventPath { get; }
 
+    /// <summary>For If, For, ForEach and While rows: the "output" (true/false, the counter, the item) or "index" (round, from 0) of the small result row, so the editor can show the current round.</summary>
+    private static string ControlValue(RequestResult request, string name)
+    {
+        if (!(request.StepType is "If" or "For" or "ForEach" or "While") || string.IsNullOrEmpty(request.ResponseBody)) return string.Empty;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(request.ResponseBody);
+            return document.RootElement.TryGetProperty(name, out var value) ? (value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() ?? string.Empty : value.GetRawText()) : string.Empty;
+        }
+        catch (System.Text.Json.JsonException) { return string.Empty; }
+    }
+
     public void WriteRequest(RequestResult request)
     {
         var message = new
@@ -49,7 +61,8 @@ public sealed class LiveEventWriter : IDisposable
             failureCategory = request.FailureCategory,
             runtimeReference = request.RuntimeReference,
             runtimeReferenceKey = request.RuntimeReferenceKey
-            ,loopRound = request.LoopRound, environment = request.Environment, manualInfo = request.ManualInfo, manualComment = request.ManualComment
+            ,loopRound = request.LoopRound, environment = request.Environment, manualInfo = request.ManualInfo, manualComment = request.ManualComment,
+            controlOutput = ControlValue(request, "output"), controlIndex = ControlValue(request, "index")
         };
         Write(message);
         foreach (var assertion in request.Assertions) Write(new

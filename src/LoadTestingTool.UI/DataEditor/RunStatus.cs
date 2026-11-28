@@ -17,7 +17,15 @@ public enum RunState
 }
 
 /// <summary>One executed step (one data row in one environment) and how it ended.</summary>
-public sealed record StepOutcome(string Testcase, string Step, string DataId, string Environment, RunState State, string Message);
+public sealed record StepOutcome(string Testcase, string Step, string DataId, string Environment, RunState State, string Message, string Note = "")
+{
+    /// <summary>What a loop or If row says next to the step in the tree: "(3)" = the round it is in (or ended on), "T" / "F" = the If condition was true / false.</summary>
+    public static string NoteOf(string stepType, string output, string index)
+    {
+        if (stepType.Equals("If", StringComparison.OrdinalIgnoreCase)) return output.Equals("true", StringComparison.OrdinalIgnoreCase) ? "T" : output.Equals("false", StringComparison.OrdinalIgnoreCase) ? "F" : string.Empty;
+        return stepType is "For" or "ForEach" or "While" or "for" or "foreach" or "while" && int.TryParse(index, out var at) ? $"({at + 1})" : string.Empty;
+    }
+}
 
 /// <summary>What a host knows about the latest run of one instance.</summary>
 public sealed record RunStatusSnapshot(bool Running, IReadOnlyList<StepOutcome> Outcomes)
@@ -83,9 +91,13 @@ public sealed partial class RunBadge : ObservableObject
     [ObservableProperty] private IBrush _tint = Dim;
     [ObservableProperty] private string _counts = string.Empty;
     [ObservableProperty] private string _tooltip = string.Empty;
+    /// <summary>"(3)" for a loop in its third round, "T" / "F" for an If: shown next to the step's status.</summary>
+    [ObservableProperty] private string _note = string.Empty;
 
     public bool HasStatus => Icon.Length > 0;
     public bool HasCounts => Counts.Length > 0;
+    public bool HasNote => Note.Length > 0;
+    partial void OnNoteChanged(string value) => OnPropertyChanged(nameof(HasNote));
     public bool NotRunning => !IsRunning;
 
     partial void OnIconChanged(string value) => OnPropertyChanged(nameof(HasStatus));
@@ -97,12 +109,13 @@ public sealed partial class RunBadge : ObservableObject
     {
         var signature = new HashCode();
         signature.Add(running);
-        foreach (var outcome in outcomes) { signature.Add(outcome.State); signature.Add(outcome.Message); }
+        foreach (var outcome in outcomes) { signature.Add(outcome.State); signature.Add(outcome.Message); signature.Add(outcome.Note); }
         var hash = signature.ToHashCode();
         if (_signature == hash) return;
         _signature = hash;
         IsRunning = running;
         Stale = false;
+        Note = outcomes.LastOrDefault(o => o.Note.Length > 0)?.Note ?? string.Empty;
         var worst = outcomes.Count == 0 ? RunState.NotRun : outcomes.MaxBy(o => RunClassifier.Severity(o.State))!.State;
         State = running ? RunState.Running : worst;
         var counts = outcomes.GroupBy(o => o.State).ToDictionary(g => g.Key, g => g.Count());

@@ -49,6 +49,25 @@ public class RunStatusTests
         => Assert.Equal(expected, RunClassifier.Classify(result, category, error));
 
     [Fact]
+    public void A_loop_shows_its_round_and_an_if_shows_T_or_F_next_to_the_step()
+    {
+        Assert.Equal("(1)", StepOutcome.NoteOf("For", "5", "0"));        // first round (index 0), whatever the counter value is
+        Assert.Equal("(10)", StepOutcome.NoteOf("ForEach", "x", "9"));
+        Assert.Equal("(3)", StepOutcome.NoteOf("While", "3", "2"));
+        Assert.Equal("T", StepOutcome.NoteOf("If", "true", ""));
+        Assert.Equal("F", StepOutcome.NoteOf("If", "false", ""));
+        Assert.Equal("", StepOutcome.NoteOf("HTTP", "", ""));
+        var badge = new RunBadge();
+        badge.Apply([new StepOutcome("T", "Loop", "D1", "", RunState.Passed, "", "(1)"), new StepOutcome("T", "Loop", "D1", "", RunState.Passed, "", "(2)"), new StepOutcome("T", "Loop", "D1", "", RunState.Passed, "", "(3)")], false);
+        Assert.Equal("(3)", badge.Note);
+        Assert.True(badge.HasNote);
+        badge.Apply([new StepOutcome("T", "Check", "D1", "", RunState.Passed, "", "F")], false);
+        Assert.Equal("F", badge.Note);
+        badge.Apply([new StepOutcome("T", "Http", "D1", "", RunState.Passed, "")], false);
+        Assert.False(badge.HasNote);
+    }
+
+    [Fact]
     public void Skipped_requests_are_not_counted()
         => Assert.Null(RunClassifier.Classify("SKIPPED", "", ""));
 

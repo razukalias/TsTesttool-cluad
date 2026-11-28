@@ -277,7 +277,7 @@ public sealed class TestRunner
                         else _logger.Info($"OUTPUT | step={request.StepName} | {outName}={(outValue.Length > 80 ? outValue[..77] + "…" : outValue)}");
                     }
                     if (result.FailureCategory.Equals("RuntimeReference", StringComparison.OrdinalIgnoreCase)) { _logger.Warn($"Stopping current data row after missing runtime reference. dataid={data.DataId}; step={request.StepName}; iteration={iteration}; remaining rows will continue."); return false; }
-                    if (result.Result == "FAIL" && (request.StopOnFailure || request.StepType == StepType.ActionManual)) { _logger.Warn($"Stopping current data row after failed dataid={data.DataId}, step {request.StepName} because {(request.StepType == StepType.ActionManual ? "ActionManual always stops immediately" : "stopOnFailure=true")}."); return false; }
+                    if (result.Result == "FAIL" && request.StopOnFailure) { _logger.Warn($"Stopping current data row after failed dataid={data.DataId}, step {request.StepName} because stopOnFailure=true."); return false; }
                     return true;
                 }
                 string? PreviousRequestStep(RequestStep current)

@@ -349,6 +349,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock Text="{Binding Run.Icon}" Foreground="{Binding Run.Tint}" FontWeight="Bold" FontSize="13" />
                       <TextBlock Text="{Binding Run.Counts}" IsVisible="{Binding Run.HasCounts}" Foreground="{Binding Run.Tint}" FontSize="10.5" VerticalAlignment="Center" />
+                      <TextBlock Tag="run-note" Text="{Binding Run.Note}" IsVisible="{Binding Run.HasNote}" Foreground="{Binding Run.Tint}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip.Tip="Loops: the round they are in (or ended on). If: T = the condition was true, F = false." />
                     </StackPanel>
                   </Button>
                   <Button Classes="treerun" Tag="run" IsEnabled="{Binding Owner.InstanceRun.NotRunning}" ToolTip.Tip="Run this step (on the ticked rows of its testcase, if any are ticked)">

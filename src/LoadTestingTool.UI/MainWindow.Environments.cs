@@ -29,7 +29,7 @@ public sealed partial class MainWindow
             foreach (var request in item.Requests.ToList())
             {
                 if (DataEditor.RunClassifier.Classify(request.Result, request.FailureCategory, request.Error) is not { } state) continue;
-                outcomes.Add(new DataEditor.StepOutcome(request.Testcase, request.StepName, request.DataId, request.Environment, state, request.Error ?? string.Empty));
+                outcomes.Add(new DataEditor.StepOutcome(request.Testcase, request.StepName, request.DataId, request.Environment, state, request.Error ?? string.Empty, DataEditor.StepOutcome.NoteOf(request.StepType, request.ControlOutput, request.ControlIndex)));
             }
             // Issues the runner raised for a step that has no failed request of its own (for example a validation problem before anything was sent).
             foreach (var issue in item.Issues.ToList().Where(i => i.Severity.Equals("Error", StringComparison.OrdinalIgnoreCase)))

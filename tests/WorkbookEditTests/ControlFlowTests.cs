@@ -46,7 +46,7 @@ public class ConditionTests
 
 public class ControlFlowTests
 {
-    private sealed record Step(string Name, string Type = "HTTP", string Parent = "", string Url = "", string Config = "", string Condition = "", bool Async = false);
+    private sealed record Step(string Name, string Type = "HTTP", string Parent = "", string Url = "", string Config = "", string Condition = "", bool Async = false, bool Stop = true);
 
     private sealed class Server(Func<string, string> answer, Func<string, HttpStatusCode>? status = null) : HttpMessageHandler
     {
@@ -69,7 +69,7 @@ public class ControlFlowTests
         File.WriteAllText(System.IO.Path.Combine(dir.Combine("Templates"), "t.json"), "{}");
         return Workbooks.CreateSmall(dir, (config, request, response) =>
         {
-            config.Cell(1, 9).Value = "parent"; config.Cell(1, 10).Value = "condition"; config.Cell(1, 11).Value = "stepconfig"; config.Cell(1, 12).Value = "async";
+            config.Cell(1, 9).Value = "parent"; config.Cell(1, 10).Value = "condition"; config.Cell(1, 11).Value = "stepconfig"; config.Cell(1, 12).Value = "async"; config.Cell(1, 13).Value = "stoponfailure";
             for (var i = 0; i < steps.Length; i++)
             {
                 var row = i + 2;
@@ -77,7 +77,7 @@ public class ControlFlowTests
                 var http = s.Type == "HTTP";
                 config.Cell(row, 1).Value = 1; config.Cell(row, 2).Value = "Flow"; config.Cell(row, 3).Value = s.Name; config.Cell(row, 4).Value = s.Type;
                 config.Cell(row, 5).Value = http ? "t.json" : ""; config.Cell(row, 6).Value = http ? "http://127.0.0.1:1" + s.Url : ""; config.Cell(row, 7).Value = "POST"; config.Cell(row, 8).Value = true;
-                config.Cell(row, 9).Value = s.Parent; config.Cell(row, 10).Value = s.Condition; config.Cell(row, 11).Value = s.Config; config.Cell(row, 12).Value = s.Async;
+                config.Cell(row, 9).Value = s.Parent; config.Cell(row, 10).Value = s.Condition; config.Cell(row, 11).Value = s.Config; config.Cell(row, 12).Value = s.Async; config.Cell(row, 13).Value = s.Stop;
             }
             if (dontrun is not null) request.Cell(2, 4).Value = dontrun;   // row of D1
             requestSheet?.Invoke(request);
@@ -608,6 +608,28 @@ public class ControlFlowTests
         Assert.Equal(expected, ids.Count);
         Assert.Equal(expected, ids.Distinct().Count());
         Assert.Equal(expected, run.Testcases.SelectMany(t => t.Requests).Count(r => r.StepName == "Ask"));
+    }
+
+    [Theory]
+    [InlineData(false, 3, true)]    // stop on failure unchecked: every round asks, the step after the loop runs
+    [InlineData(true, 1, false)]    // stop on failure checked (the default): the first fail ends the row
+    public async Task A_failed_manual_step_stops_the_row_only_when_stop_on_failure_is_on(bool stop, int asks, bool afterRuns)
+    {
+        using var dir = new TempDir();
+        var path = Build(dir, new Step("Loop", "For", Config: "from=1;to=3"), new Step("Ask", "ActionManual", Parent: "Loop", Stop: stop), new Step("After", Url: "/after"));
+        var model = new WorkbookReader().Read(path);
+        var control = dir.Combine("manual"); Directory.CreateDirectory(control);
+        var count = 0;
+        var server = new Server(Ok);
+        var runner = new TestRunner(new HttpClient(server), new AssertionEngine(), dir.Combine("Templates"), 30, manualPending: (request, _, _) =>
+        {
+            Interlocked.Increment(ref count);
+            LoadTestingTool.Reporting.ManualActionControl.WriteResponse(control, request.RequestId, "fail", "no");
+        }, manualControlFolder: control);
+        var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
+        await runner.RunAsync(model.Testcases[0], model, run, CancellationToken.None, selectedDataIds: new HashSet<string> { "D1" }, executionMode: "sequential");
+        Assert.Equal(asks, count);
+        Assert.Equal(afterRuns, server.Paths.Contains("/after"));
     }
 
     [Fact]

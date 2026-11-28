@@ -1248,3 +1248,8 @@ DONE: "Add variable..." for C# conditions (`cs:`): puts `var name = "_column_";`
 - [x] The dashboard's Action Manual panel matched asks by testcase/row/step, so the 2nd round of a loop (or any later ask of the same step) was merged into the first, already answered, entry: no new card appeared and the runner waited for an answer that could not be given. Now every ask has its own card (matched by request id; answered ones are replaced, waiting ones stay) and shows when it was asked. Asynchronous manual steps in a loop ask every round at once (the row still waits for the answers at its end).
 - [x] Running only a loop (For, ForEach, While, If) now also runs the steps inside it, at any depth.
 - [ ] NOT DONE: the Action Manual card does not show the loop round number; a typed operator comment is lost when another ask arrives and the panel redraws.
+
+## Round / T-F next to loops, manual step stop on failure (2026-11-28)
+- [x] The tree shows "(n)" next to a For / ForEach / While step (the round it is in, or ended on) and T / F next to an If (condition true / false), from the live run (new `controlOutput` / `controlIndex` in the request-completed event). Runs saved by an older version have no note.
+- [x] ActionManual now follows the step's Stop on failure setting like every other step (it used to stop the row always, so a Fail or a timeout ended a loop even when the box was unticked). Ticked by default; unticked = the next round / step runs. NOTE: a workbook that relied on the old "always stops" behaviour with the box unticked now carries on after a Fail.
+- [ ] NOT DONE: the note shows only the last round of the last row (several rows/environments in parallel are not told apart); no note on the testcase and instance rows.
