@@ -78,12 +78,12 @@ public sealed partial class DataEditorViewModel
     }
 
     /// <summary>Copies one step of <paramref name="source"/> into a testcase of this instance.</summary>
-    public string? ImportStep(DataEditorViewModel source, StepRowViewModel step, int targetTestcaseIndex)
+    public string? ImportStep(DataEditorViewModel source, StepRowViewModel step, int targetTestcaseIndex, bool withValues = true)
     {
         Record($"copy step {step.CurrentName} from {source.InstanceName}");
         try
         {
-            var result = source._document.CopyStepTo(_document, step.Row, targetTestcaseIndex);
+            var result = source._document.CopyStepTo(_document, step.Row, targetTestcaseIndex, null, withValues);
             var files = CopyTemplateFiles(source, result.TemplateSource is null ? [] : [result.TemplateSource])
                 + CopyQueryFiles(source, _document.Config.Rows.Where(r => !r.IsBlank && string.Equals(r.Get("stepname").Trim(), result.NewName, StringComparison.OrdinalIgnoreCase)).ToList());
             MarkChanged();

@@ -149,7 +149,7 @@ public sealed partial class EditorShellViewModel
     }
 
     /// <summary>Copies a step into a testcase of another instance (or another testcase of the same one).</summary>
-    public async Task CopyStepToAsync(StepNode step, InstanceNode target, TestcaseItem targetTestcase)
+    public async Task CopyStepToAsync(StepNode step, InstanceNode target, TestcaseItem targetTestcase, bool withValues = true)
     {
         if (EditorOf(step) is not { } source) return;
         if (target.CanLoad) await LoadAsync(target);
@@ -158,7 +158,7 @@ public sealed partial class EditorShellViewModel
             ?? (ReferenceEquals(source.SelectedTestcase, step.Owner) ? null : SelectStepOwner(source, step));
         if (row is null) return;
         var targetIndex = targetTestcase.Index;
-        if (editor.ImportStep(source, row, targetIndex) is not { } name) { Current = editor; return; }
+        if (editor.ImportStep(source, row, targetIndex, withValues) is not { } name) { Current = editor; return; }
         target.IsExpanded = true;
         var owner = target.Testcases.FirstOrDefault(t => t.Index == targetIndex);
         if (owner is null) return;

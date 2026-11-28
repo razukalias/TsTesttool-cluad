@@ -95,6 +95,20 @@ public class TransferTests
     }
 
     [Fact]
+    public async Task Copying_a_step_empty_makes_the_columns_but_leaves_the_values_out()
+    {
+        using var a = new TempDir(); using var b = new TempDir();
+        var shell = Two(a, b);
+        var step = shell.Instances[0].Testcases[0].StepNodes[0];
+        await shell.CopyStepToAsync(step, shell.Instances[1], shell.Instances[1].Testcases[0], withValues: false);
+        var doc = shell.Instances[1].Editor!.Document;
+        Assert.Equal(2, shell.Instances[1].Testcases[0].StepNodes.Count);
+        var column = doc.Request.FindColumn("CreateCustomerCopy.email");
+        Assert.True(column >= 0);
+        Assert.All(doc.Request.Rows.Where(r => !r.IsBlank), r => Assert.Equal("", r.GetAt(column)));
+    }
+
+    [Fact]
     public async Task A_copy_can_be_undone()
     {
         using var a = new TempDir(); using var b = new TempDir();

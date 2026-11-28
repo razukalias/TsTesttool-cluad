@@ -260,7 +260,12 @@ public partial class DataEditorWindow
                 _shell.EnsureLoaded(instance);
                 entry.Items.Clear();
                 foreach (var testcase in instance.Testcases.ToList())
-                    entry.Items.Add(Item(testcase.Title, () => _ = _shell.CopyStepToAsync(step, instance, testcase)));
+                {
+                    var choice = new MenuItem { Header = testcase.Title };
+                    choice.Items.Add(Item("With values (data rows with the same dataid get them)", () => _ = _shell.CopyStepToAsync(step, instance, testcase, true)));
+                    choice.Items.Add(Item("Empty (columns only, no values)", () => _ = _shell.CopyStepToAsync(step, instance, testcase, false)));
+                    entry.Items.Add(choice);
+                }
                 if (entry.Items.Count == 0) entry.Items.Add(new MenuItem { Header = instance.HasError ? "Could not be opened" : "No testcases", IsEnabled = false });
             };
             menu.Items.Add(entry);

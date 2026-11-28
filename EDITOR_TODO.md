@@ -1253,3 +1253,7 @@ DONE: "Add variable..." for C# conditions (`cs:`): puts `var name = "_column_";`
 - [x] The tree shows "(n)" next to a For / ForEach / While step (the round it is in, or ended on) and T / F next to an If (condition true / false), from the live run (new `controlOutput` / `controlIndex` in the request-completed event). Runs saved by an older version have no note.
 - [x] ActionManual now follows the step's Stop on failure setting like every other step (it used to stop the row always, so a Fail or a timeout ended a loop even when the box was unticked). Ticked by default; unticked = the next round / step runs. NOTE: a workbook that relied on the old "always stops" behaviour with the box unticked now carries on after a Fail.
 - [ ] NOT DONE: the note shows only the last round of the last row (several rows/environments in parallel are not told apart); no note on the testcase and instance rows.
+
+## Copy step to instance → testcase: with values or empty (2026-11-28)
+- [x] The menu now asks per testcase: "With values" (the step's values go to the data rows with the same dataid, as before) or "Empty" (the data columns are made, cells stay blank, extract mappings are not copied).
+- [ ] NOT DONE: a third choice "fill only the empty cells of columns that already exist" (needed only when the target already has a column of that name; a copy always gets a new unique step name, so this normally cannot happen).

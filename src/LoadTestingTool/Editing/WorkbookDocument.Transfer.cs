@@ -89,7 +89,7 @@ public sealed partial class WorkbookDocument
         return result;
     }
 
-    private static void CopyStepData(WorkbookDocument from, int fromIndex, WorkbookDocument to, int toIndex, SheetTable source, SheetTable target, string oldName, string newName, ref int dataRows, ref int columnsAdded)
+    private static void CopyStepData(WorkbookDocument from, int fromIndex, WorkbookDocument to, int toIndex, SheetTable source, SheetTable target, string oldName, string newName, ref int dataRows, ref int columnsAdded, bool withValues = true)
     {
         var sourceRows = from.RowsOf(source, fromIndex).ToList();
         var targetRows = to.RowsOf(target, toIndex).ToList();
@@ -105,6 +105,7 @@ public sealed partial class WorkbookDocument
             var before = target.ColumnCount;
             var column = target.EnsureColumn(to_);
             columnsAdded += target.ColumnCount - before;
+            if (!withValues) continue; // columns only: the cells stay empty
             for (var r = 0; r < sourceRows.Count; r++)
             {
                 var row = byId
@@ -120,9 +121,9 @@ public sealed partial class WorkbookDocument
     /// <summary>
     /// Copies one step into a testcase of <paramref name="target"/> (this or another workbook), at the end of its steps. The step's
     /// data columns come along; their values are matched to the target testcase's data rows by dataid, or by position when there is none.
-    /// A name already in use in the target gets "Copy" appended.
+    /// A name already in use in the target gets "Copy" appended. With <paramref name="withValues"/> false only the (empty) data columns are made.
     /// </summary>
-    public StepTransferResult CopyStepTo(WorkbookDocument target, TableRow step, int targetTestcaseIndex, string? wantedName = null)
+    public StepTransferResult CopyStepTo(WorkbookDocument target, TableRow step, int targetTestcaseIndex, string? wantedName = null, bool withValues = true)
     {
         var sourceIndex = EffectiveIndex(step);
         var oldName = step.Get("stepname").Trim();
@@ -144,9 +145,9 @@ public sealed partial class WorkbookDocument
         copy.Set("stepname", newName);
 
         int dataRows = 0, added = 0;
-        CopyStepData(this, sourceIndex, target, targetTestcaseIndex, Request, target.Request, oldName, newName, ref dataRows, ref added);
-        CopyStepData(this, sourceIndex, target, targetTestcaseIndex, Response, target.Response, oldName, newName, ref dataRows, ref added);
-        CopyExtractMappings(target, sourceIndex, targetTestcaseIndex, oldName, newName);
+        CopyStepData(this, sourceIndex, target, targetTestcaseIndex, Request, target.Request, oldName, newName, ref dataRows, ref added, withValues);
+        CopyStepData(this, sourceIndex, target, targetTestcaseIndex, Response, target.Response, oldName, newName, ref dataRows, ref added, withValues);
+        if (withValues) CopyExtractMappings(target, sourceIndex, targetTestcaseIndex, oldName, newName);
         var template = step.Get("templetsource").Trim();
         return new StepTransferResult(newName, dataRows, added, template.Length == 0 ? null : template);
     }
