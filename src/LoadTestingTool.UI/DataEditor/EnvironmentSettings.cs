@@ -37,6 +37,12 @@ public interface IEnvironmentSettings
     /// <summary>Lists a new instance folder in appsettings.json, copying the settings of <paramref name="copyFrom"/> when given. Returns null on success, otherwise why not.</summary>
     string? RegisterInstance(string name, string? copyFrom);
 
+    /// <summary>Renames an instance in appsettings.json (its settings move to the new name). Returns null on success, otherwise why not.</summary>
+    string? RenameInstance(string oldName, string newName) => "Renaming instances is not supported here.";
+
+    /// <summary>Takes an instance out of appsettings.json. Returns null on success, otherwise why not.</summary>
+    string? UnregisterInstance(string name) => "Deleting instances is not supported here.";
+
     /// <summary>Replaces the central list of environment names (after an add or a remove) and drops removed names from every instance's selection. Returns null on success, otherwise why not.</summary>
     string? SaveEnvironmentList(IReadOnlyList<string> environments) => "Changing the environment list is not supported here.";
 

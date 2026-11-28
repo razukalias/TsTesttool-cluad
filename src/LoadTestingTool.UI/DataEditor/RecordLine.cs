@@ -69,7 +69,7 @@ public sealed partial class RecordLineViewModel : ObservableObject
     public bool IsDontRun => !IsExpected && Title.Equals("dontrun", StringComparison.OrdinalIgnoreCase);
 
     public const string ConditionHelp = "+ OR / + AND add another check of the same field: the cell passes when this value OR the new one passes (AND: both must pass; AND binds tighter than OR). "
-        + "Stored after the value as <or: 201> or <and: {gte}500>. A > inside a value is stored as &gt; and & as &amp; (the editor does this for you). "
+        + "Stored after the value as <or: 201> or <and: {gte}500>. You can also type it inline in the cell: 200 {or} 201, {gt}10 {and} {lt}20, or <From_response_A.x_r> {or} <From_response_B.y_r> (use this form when a value is a reference, because a <…> inside <or: …> cannot be nested). A > inside a value is stored as &gt; and & as &amp; (the editor does this for you). "
         + "OR also fits is empty / exists (\"empty OR equals 5\"); AND with them is rarely useful. To accept several verbs for the whole column use the column's verb button, \"…or also accept\" (stored as {eq|contains}).";
 
     public const string DontRunHelp = "Steps that are skipped for this row only. Write step names separated by commas (or |), for example CreatePost1, Step3. "

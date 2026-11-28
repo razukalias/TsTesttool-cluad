@@ -48,8 +48,13 @@ public partial class DataEditorWindow
             runShown.Click += (_, _) => _ = _shell.RunShownAsync();
         if (this.FindControl<TextBox>("InstanceFilterBox") is { } filterBox)
             filterBox.KeyDown += (_, e) => { if (e.Key == Key.Escape) { filterBox.Text = string.Empty; e.Handled = true; } };
-        if (this.FindControl<Button>("ExpandAllButton") is { } expandAll) expandAll.Click += (_, _) => _shell.SetAllExpanded(true);
-        if (this.FindControl<Button>("CollapseAllButton") is { } collapseAll) collapseAll.Click += (_, _) => _shell.SetAllExpanded(false);
+        if (this.FindControl<Button>("ToggleAllButton") is { } toggleAll)
+        {
+            void Refresh() { var open = _shell.AllExpanded; toggleAll.Content = open ? "⊟" : "⊞"; ToolTip.SetTip(toggleAll, open ? "Collapse everything to the instance rows" : "Expand all instances, testcases and steps"); }
+            toggleAll.Click += (_, _) => { _shell.SetAllExpanded(!_shell.AllExpanded); Refresh(); };
+            toggleAll.PointerEntered += (_, _) => Refresh();
+            Refresh();
+        }
         tree.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Source is not TextBox { DataContext: { } node }) return;
@@ -92,6 +97,8 @@ public partial class DataEditorWindow
                 menu.Items.Add(Item("Add testcase", () => _ = AddChildAsync(tree, node)));
                 menu.Items.Add(Item("Duplicate instance…", () => _ = DuplicateInstanceAsync(instance)));
                 menu.Items.Add(Item("New instance…", () => _ = NewInstanceAsync()));
+                menu.Items.Add(Item("Rename instance…", () => _ = RenameInstanceAsync(instance)));
+                menu.Items.Add(Item("Delete instance…", () => _ = DeleteInstanceAsync(instance)));
                 menu.Items.Add(Item("Authentication…", () => { if (_shell.EnvironmentSettings is { } central) new AuthenticationWindow(central, instance.Name).Show(this); }));
                 break;
             case TestcaseItem:

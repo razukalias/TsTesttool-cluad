@@ -264,7 +264,7 @@ public sealed class TestRunner
                     foreach (var source in S().Sources.Values) if (string.IsNullOrWhiteSpace(source.UsedByStepName) || !source.UsedByStepName.Split(',', StringSplitOptions.TrimEntries).Contains(request.StepName, StringComparer.OrdinalIgnoreCase)) source.UsedByStepName = string.IsNullOrWhiteSpace(source.UsedByStepName) ? request.StepName : $"{source.UsedByStepName},{request.StepName}";
                     var definitions = workbook.Assertions.GetValueOrDefault((request.TestcaseIndex, data.DataId, request.StepName)) ?? [];
                     var result = request.StepType == StepType.ActionManual
-                        ? await ExecuteActionManualAsync(run, testcase, data.DataId, request, variables, variables.TryGetValue("manualinfo", out var manualInfo) ? Substitute(manualInfo, variables) : string.Empty, Interlocked.Increment(ref stepOrder), threadId, iteration, token, environment)
+                        ? await ExecuteActionManualAsync(run, testcase, data.DataId, request, variables, await ManualMessageAsync(request, variables, S().Correlation, S().References, executionContext, token), Interlocked.Increment(ref stepOrder), threadId, iteration, token, environment)
                         : await ExecuteRequestAsync(run, testcase, data.DataId, request, variables, redactedVariables, definitions, S().References, Interlocked.Increment(ref stepOrder), threadId, iteration, S().Correlation, S().Sources, executionContext, token, environment);
                     AddRequest(testcaseResult, result);
                     foreach (var (outName, outSource) in StepOutputs.Parse(request.StepConfig))
@@ -525,6 +525,25 @@ public sealed class TestRunner
                 if (sequential && iteration < iterationCount && iterationInterval > 0) await Task.Delay(iterationInterval, token);
         });
         _logger.Section($"TESTCASE {testcase.TestcaseIndex}: {testcase.Testcase} - END");
+    }
+
+    /// <summary>The text shown to the person for a manual step: the step's Message setting (with _column_ placeholders and &lt;From_response_…&gt; references), otherwise the ManualInfo column of the data sheet.</summary>
+    private async Task<string> ManualMessageAsync(RequestStep step, Dictionary<string, string> variables, Dictionary<string, string> correlation, IReadOnlyDictionary<string, string>? references, LoadTestingTool.Domain.ExecutionContext context, CancellationToken token)
+    {
+        string? message = null;
+        if (!string.IsNullOrWhiteSpace(step.StepConfig))
+        {
+            try
+            {
+                using var config = StepConfig.Parse(step);
+                foreach (var property in config.RootElement.EnumerateObject())
+                    if (property.Name.Equals("Message", StringComparison.OrdinalIgnoreCase) && property.Value.ValueKind == JsonValueKind.String) message = property.Value.GetString();
+            }
+            catch (JsonException) { }
+        }
+        if (string.IsNullOrWhiteSpace(message)) return variables.TryGetValue("manualinfo", out var info) ? Substitute(info, variables) : string.Empty;
+        var resolved = await ResolveDynamicValueAsync(message, correlation, references, context, token);
+        return Substitute(resolved, variables);
     }
 
     private async Task<RequestResult> ExecuteActionManualAsync(RunResult run, TestcaseDefinition testcase, string dataId, RequestStep step, Dictionary<string, string> variables, string manualInfo, int sequence, int thread, int iteration, CancellationToken cancellationToken, string environment, bool waitDriven = false)

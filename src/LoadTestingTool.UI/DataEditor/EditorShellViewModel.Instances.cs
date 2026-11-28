@@ -50,6 +50,48 @@ public sealed partial class EditorShellViewModel
         return node;
     }
 
+    /// <summary>Renames an instance: its folder, its entry in appsettings.json (settings move along), and its place in the tree. Unsaved edits must be saved first.</summary>
+    public InstanceNode? RenameInstance(InstanceNode node, string newName)
+    {
+        if (_environmentSettings is not { } settings) return null;
+        newName = newName.Trim();
+        if (node.Run.IsRunning) { Current?.Notify($"{node.Name} is running. Rename it when the run is done.", true); return null; }
+        if (node.Editor?.IsDirty == true) { node.Editor.Notify($"{node.Name} has unsaved changes. Save it first, then rename it.", true); return null; }
+        if (InstanceOperations.CheckName(settings.InstancesRoot, newName) is { } problem) { Current?.Notify(problem, true); return null; }
+        var oldFolder = System.IO.Path.GetDirectoryName(node.Path)!;
+        var newFolder = System.IO.Path.Combine(settings.InstancesRoot, newName);
+        var workbookName = System.IO.Path.GetFileName(node.Path);
+        try { Directory.Move(oldFolder, newFolder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Current?.Notify($"Could not rename {node.Name}: {ex.Message} (is a file of it open in another program?)", true); return null; }
+        if (settings.RenameInstance(node.Name, newName) is { } failed) { Directory.Move(newFolder, oldFolder); Current?.Notify(failed, true); return null; }
+        var index = Instances.IndexOf(node);
+        Instances.Remove(node);
+        var renamed = AddInstance(newName, newFolder);
+        if (renamed is not null && index >= 0 && index < Instances.Count - 1) Instances.Move(Instances.Count - 1, index);
+        renamed?.Editor?.Notify($"Renamed {node.Name} to {newName} (the folder with its workbook, templates and files, and its settings).", false);
+        return renamed;
+    }
+
+    /// <summary>Deletes an instance for good: its whole folder (workbook, templates, files, results, logs) and its entry in appsettings.json.</summary>
+    public bool DeleteInstance(InstanceNode node)
+    {
+        if (_environmentSettings is not { } settings) return false;
+        if (node.Run.IsRunning) { Current?.Notify($"{node.Name} is running. Stop it before deleting.", true); return false; }
+        var folder = System.IO.Path.GetDirectoryName(node.Path)!;
+        var root = System.IO.Path.GetFullPath(settings.InstancesRoot).TrimEnd(System.IO.Path.DirectorySeparatorChar);
+        if (!System.IO.Path.GetFullPath(folder).StartsWith(root + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        { Current?.Notify($"{node.Name} is not inside the instances folder, so it is not deleted from here.", true); return false; }
+        try { Directory.Delete(folder, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Current?.Notify($"Could not delete {node.Name}: {ex.Message}", true); return false; }
+        var failed = settings.UnregisterInstance(node.Name);
+        var index = Instances.IndexOf(node);
+        Instances.Remove(node);
+        if (SelectedNode is null || InstanceFor(SelectedNode) is null) SelectedNode = Instances.Count == 0 ? null : Instances[Math.Min(Math.Max(index, 0), Instances.Count - 1)];
+        RebuildGlobalEnvironments();
+        Current?.Notify(failed is null ? $"Deleted {node.Name}." : $"Deleted the folder of {node.Name}, but its entry in appsettings.json could not be removed: {failed}", failed is not null);
+        return true;
+    }
+
     /// <summary>Registers a folder created by the instance builder and shows it.</summary>
     public InstanceNode? AddCreatedInstance(string folder)
     {

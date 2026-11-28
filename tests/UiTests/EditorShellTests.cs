@@ -29,6 +29,20 @@ public class EditorShellTests
     }
 
     [Fact]
+    public void One_toggle_expands_everything_and_then_collapses_it()
+    {
+        using var dir = new TempDir();
+        var (shell, _) = Open(dir);
+        shell.SetAllExpanded(false);
+        Assert.False(shell.AllExpanded);
+        shell.SetAllExpanded(!shell.AllExpanded);   // what the one button does
+        Assert.True(shell.AllExpanded);
+        shell.SetAllExpanded(!shell.AllExpanded);
+        Assert.False(shell.AllExpanded);
+        Assert.All(shell.Instances, i => Assert.False(i.IsExpanded));
+    }
+
+    [Fact]
     public void The_instance_filter_hides_instances_by_name_and_clearing_it_shows_them_again()
     {
         using var dir = new TempDir();
@@ -41,9 +55,11 @@ public class EditorShellTests
         Assert.Equal("1 of 2 instances shown", shell.InstanceFilterText);
         Assert.Equal("(1)", shell.RunShownBadge);
 
-        shell.InstanceFilter = "dataengine & scen";                 // every word must match
+        shell.InstanceFilter = "dataengine & scen";                 // any word matches; both words hit the same instance
         Assert.Single(shell.VisibleInstances);
-        shell.InstanceFilter = "customers & scen";
+        shell.InstanceFilter = "customers & scen";                  // & means any: Customers and the Scenarios instance
+        Assert.Equal(2, shell.VisibleInstances.Count);
+        shell.InstanceFilter = "nothing & nowhere";
         Assert.Empty(shell.VisibleInstances);
         Assert.False(shell.CanRunShown);
 

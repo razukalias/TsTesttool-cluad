@@ -20,6 +20,67 @@ public class InstanceTests
         public string InstancesRoot => root;
         public string WorkbookName => "DataEngine.xlsx";
         public string? RegisterInstance(string name, string? copyFrom) { Registered.Add((name, copyFrom)); return null; }
+        public List<(string From, string To)> Renamed { get; } = [];
+        public List<string> Unregistered { get; } = [];
+        public string? RenameInstance(string oldName, string newName) { Renamed.Add((oldName, newName)); return null; }
+        public string? UnregisterInstance(string name) { Unregistered.Add(name); return null; }
+    }
+
+    [Fact]
+    public void Renaming_moves_the_folder_and_the_settings_and_keeps_the_instance_in_the_tree()
+    {
+        using var dir = new TempDir();
+        var path = Samples.CreateLarge(dir, rows: 3);
+        var folder = System.IO.Path.GetDirectoryName(path)!;
+        var root = System.IO.Path.GetDirectoryName(folder)!;
+        Directory.CreateDirectory(System.IO.Path.Combine(folder, "Files"));
+        File.WriteAllText(System.IO.Path.Combine(folder, "Files", "a.csv"), "x");
+        var settings = new Settings(root);
+        var shell = new EditorShellViewModel([("Source", path)]);
+        shell.EnvironmentSettings = settings;
+        var name = "Renamed_" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            var node = shell.RenameInstance(shell.Instances[0], name);
+            Assert.NotNull(node);
+            Assert.Equal([name], shell.Instances.Select(i => i.Name));
+            Assert.True(File.Exists(System.IO.Path.Combine(root, name, "Files", "a.csv")));
+            Assert.False(Directory.Exists(folder));
+            Assert.Equal([("Source", name)], settings.Renamed);
+            Assert.Same(node, shell.InstanceFor(shell.SelectedNode));
+            Assert.Null(shell.RenameInstance(node!, name));   // the name is taken (by itself)
+        }
+        finally { var t = System.IO.Path.Combine(root, name); if (Directory.Exists(t)) Directory.Delete(t, true); }
+    }
+
+    [Fact]
+    public void Renaming_refuses_unsaved_instances()
+    {
+        using var dir = new TempDir();
+        var path = Samples.CreateLarge(dir, rows: 3);
+        var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(path)!)!;
+        var shell = new EditorShellViewModel([("Source", path)]);
+        shell.EnvironmentSettings = new Settings(root);
+        shell.Instances[0].Editor!.StepRows[0].Cells[shell.Instances[0].Editor!.StepRows[0].CellOf("verb")] = "PUT";
+        Assert.Null(shell.RenameInstance(shell.Instances[0], "Other_" + Guid.NewGuid().ToString("N")[..6]));
+        Assert.Contains("unsaved", shell.Current!.StatusMessage);
+    }
+
+    [Fact]
+    public void Deleting_removes_the_folder_and_the_settings_entry_and_selects_a_neighbour()
+    {
+        using var dir = new TempDir();
+        var one = Samples.CreateLarge(dir, rows: 3);
+        var folder = System.IO.Path.GetDirectoryName(one)!;
+        var root = System.IO.Path.GetDirectoryName(folder)!;
+        var settings = new Settings(root);
+        var shell = new EditorShellViewModel([("Source", one), ("Customers", Samples.CreateLarge(dir, rows: 2))]);
+        shell.EnvironmentSettings = settings;
+        Assert.True(shell.DeleteInstance(shell.Instances[0]));
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(["Customers"], shell.Instances.Select(i => i.Name));
+        Assert.Equal(["Source"], settings.Unregistered);
+        Assert.NotNull(shell.InstanceFor(shell.SelectedNode));
     }
 
     [Fact]

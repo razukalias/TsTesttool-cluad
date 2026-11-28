@@ -75,7 +75,8 @@ public sealed partial class DataEditorViewModel : ObservableObject
     [ObservableProperty] private DataRowViewModel? _selectedRow;
     [ObservableProperty] private ProblemViewModel? _selectedProblem;
     [ObservableProperty] private string _filterText = string.Empty;
-    [ObservableProperty] private bool _showAllColumns;
+    // On by default: selecting a testcase shows every step's columns like the instance view does (untick "Show every column" to narrow it to the steps of the testcase).
+    [ObservableProperty] private bool _showAllColumns = true;
     [ObservableProperty] private bool _conflictVisible;
     [ObservableProperty] private bool _closePromptVisible;
 

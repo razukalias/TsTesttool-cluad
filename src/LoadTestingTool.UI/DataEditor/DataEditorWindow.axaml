@@ -200,13 +200,12 @@
               <TextBlock Text="{Binding TickedBadge}" FontWeight="SemiBold" />
             </StackPanel>
           </Button>
-          <Button x:Name="ExpandAllButton" Content="⊞" Classes="treemove" FontSize="14" ToolTip.Tip="Expand all instances, testcases and steps" />
-          <Button x:Name="CollapseAllButton" Content="⊟" Classes="treemove" FontSize="14" ToolTip.Tip="Collapse everything to the instance rows" />
+          <Button x:Name="ToggleAllButton" Content="⊞" Classes="treemove" FontSize="14" ToolTip.Tip="Expand everything (instances, testcases and steps); when everything is open it collapses to the instance rows" />
           <TextBlock Text="{Binding TickedText}" VerticalAlignment="Center" FontSize="11" Foreground="#8EA4BC" />
         </StackPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,0,0,8">
-          <TextBox x:Name="InstanceFilterBox" Text="{Binding InstanceFilter, Mode=TwoWay}" Watermark="Filter instances: term1 &amp; term2…" MinHeight="28" FontSize="12"
-                   ToolTip.Tip="Show only the instances whose name contains every word (separate words with &amp;). Esc clears it." />
+          <TextBox x:Name="InstanceFilterBox" Text="{Binding InstanceFilter, Mode=TwoWay}" Watermark="Filter instances: term1 &amp; term2 (any)…" MinHeight="28" FontSize="12"
+                   ToolTip.Tip="Show the instances whose name contains any of the words (separate words with &amp;). Example: customers &amp; orders shows both. Esc clears it." />
           <Button x:Name="RunShownButton" Grid.Column="1" Margin="6,0,0,0" IsEnabled="{Binding CanRunShown}" MinHeight="28" Padding="10,2" FontSize="12"
                   ToolTip.Tip="Run every instance shown in the tree completely (all testcases and rows), whatever is ticked. Save first.">
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -448,7 +447,7 @@
                   <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedLeft">
                       <StackPanel Spacing="8" MinWidth="220">
-                      <CheckBox Content="Show every column" IsChecked="{Binding ShowAllColumns, Mode=TwoWay}" />
+                      <CheckBox Content="Show every column" IsChecked="{Binding ShowAllColumns, Mode=TwoWay}" ToolTip.Tip="On (default): a testcase shows the columns of every step, like the instance view. Off: only the columns of the steps in that testcase and columns that hold a value." />
                       <CheckBox Content="Failed rows only" IsChecked="{Binding ShowFailedOnly, Mode=TwoWay}" IsEnabled="{Binding HasResults}" />
                       <CheckBox Content="Passed rows only" IsChecked="{Binding ShowPassedOnly, Mode=TwoWay}" IsEnabled="{Binding HasResults}" ToolTip.Tip="Show only the rows that ran and passed in the latest run (known bugs count as passed). Switches Failed rows only off" />
                       <CheckBox Content="Rows that differ between environments" Tag="differing-rows" IsChecked="{Binding ShowDifferingOnly, Mode=TwoWay}" IsEnabled="{Binding HasEnvColumn}" ToolTip.Tip="Keep the rows whose result is not the same in every environment of the latest run" />

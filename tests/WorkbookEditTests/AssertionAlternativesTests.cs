@@ -27,6 +27,29 @@ public class AssertionAlternativesTests
         Assert.Equal(expected, Run(verb, text, actual));
     }
 
+    [Theory]
+    [InlineData("eq", "200 {or} 201", "201", true)]
+    [InlineData("eq", "200 {or} 201", "404", false)]
+    [InlineData("eq", "200{or}201{or}{gte}500", "503", true)]
+    [InlineData("gt", "9 {and} {lt}20", "15", true)]
+    [InlineData("gt", "9 {and} {lt}20", "25", false)]
+    [InlineData("eq", "10 {and} {contains}2", "10", false)]
+    [InlineData("eq", "5 {or} 7 <or: 9>", "9", true)]
+    [InlineData("empty", " {or} {eq}5", "5", true)]
+    public void Inline_or_and_and_work_like_the_tags(string verb, string cell, string actual, bool expected)
+        => Assert.Equal(expected, Run(verb, cell, actual));
+
+    [Fact]
+    public void Inline_alternatives_are_parsed_in_the_order_written_and_references_stay_whole()
+    {
+        Assert.True(AssertionAlternatives.HasAny("a {or} b"));
+        Assert.False(AssertionAlternatives.HasAny("{eq}plain"));
+        var (primary, alternatives) = AssertionAlternatives.Parse("<From_response_A.x_r> {or} <From_response_B.y_r> {and} {ne}z", "eq");
+        Assert.Equal("<From_response_A.x_r>", primary);
+        Assert.Equal([(true, "eq", "<From_response_B.y_r>"), (false, "ne", "z")], alternatives.Select(a => (a.IsOr, a.Verb, a.Value)));
+        Assert.Equal("eq '1' or eq '2'", AssertionAlternatives.Describe("eq", "1", AssertionAlternatives.Parse("1 {or} 2", "eq").Alternatives));
+    }
+
     [Fact]
     public void And_binds_tighter_than_or()
     {

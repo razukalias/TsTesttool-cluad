@@ -2,7 +2,19 @@
 
 An expected-value cell normally has one check (the column's verb, or `{verb}value` in the cell).
 
-## In one cell
+## In one cell, inline: `{or}` and `{and}`
+Write the checks one after another in the cell, separated by `{or}` / `{and}`. Each part may start with its own `{verb}`; without one it uses the cell's verb. This is the easiest form, and the one to use for references, because a `<From_response_…>` cannot sit inside `<or: …>`.
+
+| Cell | Passes when |
+|---|---|
+| `200 {or} 201` | equals 200 or 201 |
+| `{gt}10 {and} {lt}20 {or} 99` | (more than 10 and less than 20) or equals 99 |
+| `<From_response_A.id_r> {or} <From_response_B.id_r>` | equals the id of A or the id of B |
+| `{empty} {or} {eq}5` | empty or equals 5 |
+
+A value that itself contains the text `{or}` or `{and}` has to use the tag form below. Both forms can be mixed in one cell and the editor keeps showing the tag form it writes.
+
+## In one cell, as tags: `<or: …>` and `<and: …>`
 After the value, add `<or: …>` or `<and: …>`. Each can start with its own `{verb}`; without one it uses the cell's verb.
 
 | Cell | Passes when |

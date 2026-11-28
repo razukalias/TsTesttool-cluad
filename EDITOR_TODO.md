@@ -1234,3 +1234,12 @@ DONE: "Add variable..." for C# conditions (`cs:`): puts `var name = "_column_";`
 - [x] Info action: size, dates, MIME type, SHA-256, image size and EXIF (GPS only on request), Excel sheets, Word/PDF pages and author, CSV/JSON rows and columns.
 - [x] Help in the step form, the step guide and `docs/FILE_FORMATS.md`.
 - [ ] NOT DONE: old binary Word `.doc`, Excel `.xls` and `.pptx`; PDF tables and scanned (image-only) PDFs (no OCR); Word/PDF styling when writing (fonts, colours, images, several sheets in one Excel file); Excel formulas are read as their shown values; Write cannot append a sheet to an existing workbook; no editor Preview for these files yet.
+
+## Instances, filters, toggle, columns, manual message (2026-11-28)
+- [x] Instance right-click: Rename instance… (folder + settings, needs saved changes, not while running) and Delete instance… (permanent, confirmed).
+- [x] Instance filter: `a & b` now keeps instances matching ANY term.
+- [x] Assertions: inline `{or}` / `{and}` next to `<or:>` / `<and:>` (docs/ASSERTION_OR_AND.md).
+- [x] One toggle button expands or collapses the whole tree.
+- [x] "Show every column" is on by default, so a selected testcase shows every step's columns like the instance view (untick it to narrow to the testcase's steps).
+- [x] ActionManual step has a Message box (StepConfig "Message", with _column_ and <From_response_…> values); the ManualInfo data column still works.
+- [ ] NOT DONE: instance rename does not rename the workbook file inside; Delete has no Recycle Bin / undo; the cell wizard rewrites `{or}` into the tag form when you edit that cell; the "Show every column" choice is not remembered between sessions.

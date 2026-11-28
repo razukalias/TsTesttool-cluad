@@ -132,6 +132,37 @@ public sealed partial class MainWindow
             }
         }
 
+        public string? RenameInstance(string oldName, string newName)
+        {
+            try
+            {
+                var root = ReadRoot();
+                var instances = root["Instances"] as JsonObject ?? new JsonObject();
+                var existing = instances[oldName];
+                instances.Remove(oldName);
+                instances[newName] = existing is null ? new JsonObject { ["Enabled"] = true } : JsonNode.Parse(existing.ToJsonString());
+                root["Instances"] = instances;
+                Write(root);
+                if (window._config.Instances.Remove(oldName, out var definition)) window._config.Instances[newName] = definition;
+                window.RefreshInstances();
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return ex.Message; }
+        }
+
+        public string? UnregisterInstance(string name)
+        {
+            try
+            {
+                var root = ReadRoot();
+                if (root["Instances"] is JsonObject instances && instances.Remove(name)) { root["Instances"] = instances; Write(root); }
+                window._config.Instances.Remove(name);
+                window.RefreshInstances();
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return ex.Message; }
+        }
+
         public IReadOnlyList<string> GetSelection(string instanceName)
         {
             var saved = window._instances.FirstOrDefault(x => x.Name == instanceName)?.EnvironmentSelection ?? string.Empty;

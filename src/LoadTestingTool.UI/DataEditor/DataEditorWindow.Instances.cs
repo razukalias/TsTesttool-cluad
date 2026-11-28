@@ -44,11 +44,28 @@ public partial class DataEditorWindow
         _shell.DuplicateInstance(source, name);
     }
 
-    private async Task<string?> AskNameAsync(string title, string message, string suggestion, Func<string, string?> check)
+    internal async Task RenameInstanceAsync(InstanceNode? instance)
+    {
+        if (instance is null || _shell.EnvironmentSettings is not { } settings) return;
+        var name = await AskNameAsync($"Rename {instance.Name}", "The new name of the instance. Its folder (workbook, templates, files, results) and its settings are renamed with it. Save open changes first.", instance.Name,
+            n => n.Equals(instance.Name, StringComparison.Ordinal) ? "Enter a different name." : InstanceOperations.CheckName(settings.InstancesRoot, n), "Rename");
+        if (name is null) return;
+        _shell.RenameInstance(instance, name);
+    }
+
+    internal async Task DeleteInstanceAsync(InstanceNode? instance)
+    {
+        if (instance is null) return;
+        var folder = System.IO.Path.GetDirectoryName(instance.Path);
+        if (!await ConfirmWindow.AskAsync(this, $"Delete {instance.Name}", $"This deletes the whole folder of {instance.Name} for good: workbook, templates, files, results, logs and history ({folder}), and its settings. There is no undo.", "Delete instance")) return;
+        _shell.DeleteInstance(instance);
+    }
+
+    private async Task<string?> AskNameAsync(string title, string message, string suggestion, Func<string, string?> check, string confirm = "Create copy")
     {
         var input = new TextBox { Text = suggestion, MinWidth = 360 };
         var error = new TextBlock { FontSize = 11, Foreground = Brush.Parse("#FF7A7A"), TextWrapping = TextWrapping.Wrap };
-        var ok = new Button { Content = "Create copy", Classes = { "accent" } };
+        var ok = new Button { Content = confirm, Classes = { "accent" } };
         var cancel = new Button { Content = "Cancel", Margin = new Thickness(0, 0, 8, 0) };
         var dialog = new Window
         {

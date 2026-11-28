@@ -32,6 +32,9 @@ public class DataEditorViewModelTests
     {
         using var dir = new TempDir();
         var vm = new DataEditorViewModel(Samples.Copy(dir, Samples.IntegrationScenarios));
+        Assert.True(vm.ShowAllColumns);   // every column is the default: a testcase shows the columns of every step
+        Assert.Contains("QueryCountry.code", vm.Columns.Select(c => c.Title));
+        vm.ShowAllColumns = false;
 
         var titles = vm.Columns.Select(c => c.Title).ToList();
         Assert.Contains("CreatePost.title", titles);
@@ -48,6 +51,7 @@ public class DataEditorViewModelTests
         using var dir = new TempDir();
         var vm = new DataEditorViewModel(Samples.Copy(dir, Samples.IntegrationScenarios));
         var changed = 0;
+        vm.ShowAllColumns = false;   // only the selected testcase's own columns
         vm.ColumnsChanged += (_, _) => changed++;
 
         vm.SelectedTestcase = vm.Testcases[1];

@@ -23,7 +23,7 @@ public sealed partial class DataEditorViewModel
         get
         {
             var on = new List<string>();
-            if (ShowAllColumns) on.Add("Every column");
+            if (!ShowAllColumns) on.Add("Testcase columns only");   // every column is the default now
             if (ShowFailedOnly) on.Add("Failed rows");
             if (ShowPassedOnly) on.Add("Passed rows");
             if (ShowDifferingOnly) on.Add("Differing rows");

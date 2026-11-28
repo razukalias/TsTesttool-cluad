@@ -177,10 +177,10 @@ public class ToolbarLayoutTests
         var button = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "show-options"));
         Assert.Equal("Show: default ▾", button.Content);
         editor.ShowBugColumns = true;
-        editor.ShowAllColumns = true;
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Equal("Show: Every column, Bug columns ▾", button.Content);
         editor.ShowAllColumns = false;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Show: Testcase columns only, Bug columns ▾", button.Content);
+        editor.ShowAllColumns = true;
         editor.ShowBugColumns = false;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Equal("Show: default ▾", button.Content);

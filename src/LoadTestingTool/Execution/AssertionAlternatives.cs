@@ -14,6 +14,11 @@ public static class AssertionAlternatives
 {
     public sealed record Alternative(bool IsOr, string Verb, string Value);
 
+    /// <summary>Inline form: <c>200 {or} 201</c>, <c>&lt;From_response_A.x_r&gt; {or} &lt;From_response_B.y_r&gt;</c>, <c>{gt}10 {and} {lt}20</c>. Works next to the tag form (<c>&lt;or: …&gt;</c>), which stays valid.</summary>
+    private static readonly Regex Inline = new(@"\{\s*(?<kind>or|and)\s*\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex Token = new(@"<\s*(?<kind>or|and)\s*:\s*(?<body>[^>]*)>|\{\s*(?<ikind>or|and)\s*\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     private static readonly Regex Pattern = new(@"<\s*(?<kind>or|and)\s*:\s*(?<body>[^>]*)>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>Verbs that can be combined: every check except <c>size</c>. exists / notexists / empty / notempty fit best as OR ("is empty OR equals 5"); with AND they are rarely useful but allowed.</summary>
@@ -30,13 +35,34 @@ public static class AssertionAlternatives
     public static string Escape(string value) => value.Replace("&", "&amp;").Replace(">", "&gt;");
     public static string Unescape(string value) => value.Replace("&gt;", ">").Replace("&amp;", "&");
 
-    public static bool HasAny(string? cell) => !string.IsNullOrEmpty(cell) && Pattern.IsMatch(cell);
+    public static bool HasAny(string? cell) => !string.IsNullOrEmpty(cell) && (Pattern.IsMatch(cell) || Inline.IsMatch(cell));
 
     /// <summary>The cell's own value (tags taken out) and the extra checks in the order written. <paramref name="defaultVerb"/> is used for a check without its own verb.</summary>
     public static (string Primary, List<Alternative> Alternatives) Parse(string? cell, string defaultVerb)
     {
         var text = cell ?? string.Empty;
         var list = new List<Alternative>();
+        if (Inline.IsMatch(text))
+        {
+            // {or} / {and} (and the tag form) in the order written: the text before the first one is the cell's own value, the text after each one is its value.
+            var tokens = Token.Matches(text).ToList();
+            for (var i = 0; i < tokens.Count; i++)
+            {
+                var token = tokens[i];
+                string body;
+                if (token.Groups["body"].Success) body = Unescape(token.Groups["body"].Value.Trim());
+                else
+                {
+                    var end = i + 1 < tokens.Count ? tokens[i + 1].Index : text.Length;
+                    body = text[(token.Index + token.Length)..end].Trim();
+                }
+                var kind = token.Groups["kind"].Success ? token.Groups["kind"].Value : token.Groups["ikind"].Value;
+                var verb = defaultVerb;
+                if (body.StartsWith('{') && body.IndexOf('}') is > 1 and var close) { verb = body[1..close].Trim().ToLowerInvariant(); body = body[(close + 1)..].Trim(); }
+                list.Add(new Alternative(kind.Equals("or", StringComparison.OrdinalIgnoreCase), verb, body));
+            }
+            return (text[..tokens[0].Index].Trim(), list);
+        }
         foreach (Match match in Pattern.Matches(text))
         {
             var body = match.Groups["body"].Value.Trim();

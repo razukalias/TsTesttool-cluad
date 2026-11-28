@@ -116,10 +116,10 @@ public static class StepTypeGuide
         ["actionmanual"] = new("Action manual step",
         [
             "Pauses the row until a person confirms the manual action in the Action Manual tab of the Overview.",
-            "Wait before (ms or message): the text a person sees. Use a message such as \"Approve the payment in the bank portal\".",
+            "Message: the text a person sees when the run stops here. It may use _column_ values and <From_response_Step.path_r>. Example: Approve order _orderId_ for <From_response_Create.customer.name_r>, then press Pass. If it is empty, the ManualInfo column of the data sheet is shown (as before).",
+            "Wait before (ms or message): a message here also works (older workbooks).",
             "Manual timeout (min): how long to wait before the step fails. Default 15.",
-            "There is no Step config for this type.",
-        ], null),
+        ], "{\"Message\":\"Approve the payment of _amount_ in the bank portal, then press Pass.\"}"),
     };
 
     public static Guide? For(string type) => Guides.TryGetValue((type ?? string.Empty).Trim(), out var guide) ? guide : null;

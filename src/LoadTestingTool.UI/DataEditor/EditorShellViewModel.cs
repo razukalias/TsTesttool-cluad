@@ -209,8 +209,11 @@ public sealed partial class EditorShellViewModel : ObservableObject
     }
 
     internal static bool NameMatches(InstanceNode instance, string filter)
-        => filter.Split('&', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .All(term => instance.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || instance.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase));
+    {
+        // a & b keeps an instance whose name contains ANY of the terms (like the Headers filter); empty = everything
+        var terms = filter.Split('&', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return terms.Length == 0 || terms.Any(term => instance.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || instance.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
 
     private void ApplyInstanceFilter()
     {
@@ -316,6 +319,9 @@ public sealed partial class EditorShellViewModel : ObservableObject
     {
         foreach (var instance in Instances) instance.SetAllExpanded(expanded);
     }
+
+    /// <summary>True when every instance and every testcase is open: the one toggle button then collapses, otherwise it expands.</summary>
+    public bool AllExpanded => Instances.Count > 0 && Instances.All(i => i.IsExpanded && i.Testcases.All(t => t.IsExpanded));
 
     /// <summary>Testcases (or steps) ticked in the tree across all loaded instances.</summary>
     public int TickedTestcases => Instances.Sum(i => i.Editor?.TickedTestcaseCount ?? 0);

@@ -128,6 +128,22 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void A_manual_action_step_has_a_Message_box_that_writes_the_step_config()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", "ActionManual");
+        step.Write("stepconfig", "");
+        Pump();
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single();
+        var box = section.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark is { } w && w.StartsWith("What the person sees"));
+        box.Text = "Approve order _orderId_";
+        Leave(box);
+        Assert.Equal("Approve order _orderId_", JsonNode.Parse(shell.Current!.FocusedStep!.Value("stepconfig"))!["Message"]!.ToString());
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Wcf_settings_use_the_runners_keys_and_keep_other_keys()
     {
         using var dir = new TempDir();

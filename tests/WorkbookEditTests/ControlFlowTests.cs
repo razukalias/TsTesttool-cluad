@@ -533,6 +533,25 @@ public class ControlFlowTests
     }
 
     [Fact]
+    public async Task An_ActionManual_step_shows_its_Message_with_references_and_loop_values()
+    {
+        using var dir = new TempDir();
+        var path = Build(dir, new Step("List", Url: "/list"), new Step("Loop", "ForEach", Config: "items=a,b"),
+            new Step("Ask", "ActionManual", Parent: "Loop", Config: "{\"Message\":\"Approve _item_ for <From_response_List.name_r>\"}"));
+        var model = new WorkbookReader().Read(path);
+        var control = dir.Combine("manual"); Directory.CreateDirectory(control);
+        var messages = new List<string>();
+        var runner = new TestRunner(new HttpClient(new Server(_ => "{\"name\":\"Ann\"}")), new AssertionEngine(), dir.Combine("Templates"), 30, manualPending: (request, text, _) =>
+        {
+            messages.Add(text);
+            LoadTestingTool.Reporting.ManualActionControl.WriteResponse(control, request.RequestId, "pass", "ok");
+        }, manualControlFolder: control);
+        var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
+        await runner.RunAsync(model.Testcases[0], model, run, CancellationToken.None, selectedDataIds: new HashSet<string> { "D1" }, executionMode: "sequential");
+        Assert.Equal(["Approve a for Ann", "Approve b for Ann"], messages);
+    }
+
+    [Fact]
     public async Task An_ActionManual_step_inside_a_loop_asks_once_per_round()
     {
         using var dir = new TempDir();
