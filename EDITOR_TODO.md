@@ -1243,3 +1243,8 @@ DONE: "Add variable..." for C# conditions (`cs:`): puts `var name = "_column_";`
 - [x] "Show every column" is on by default, so a selected testcase shows every step's columns like the instance view (untick it to narrow to the testcase's steps).
 - [x] ActionManual step has a Message box (StepConfig "Message", with _column_ and <From_response_…> values); the ManualInfo data column still works.
 - [ ] NOT DONE: instance rename does not rename the workbook file inside; Delete has no Recycle Bin / undo; the cell wizard rewrites `{or}` into the tag form when you edit that cell; the "Show every column" choice is not remembered between sessions.
+
+## Manual action in loops, run only a loop (2026-11-28)
+- [x] The dashboard's Action Manual panel matched asks by testcase/row/step, so the 2nd round of a loop (or any later ask of the same step) was merged into the first, already answered, entry: no new card appeared and the runner waited for an answer that could not be given. Now every ask has its own card (matched by request id; answered ones are replaced, waiting ones stay) and shows when it was asked. Asynchronous manual steps in a loop ask every round at once (the row still waits for the answers at its end).
+- [x] Running only a loop (For, ForEach, While, If) now also runs the steps inside it, at any depth.
+- [ ] NOT DONE: the Action Manual card does not show the loop round number; a typed operator comment is lost when another ask arrives and the panel redraws.

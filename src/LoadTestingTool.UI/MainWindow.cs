@@ -955,9 +955,8 @@ public sealed partial class MainWindow : Window
             var testcase = e.GetProperty("testcase").GetString() ?? "";
             var dataId = e.GetProperty("dataId").GetString() ?? "";
             var stepName = e.GetProperty("stepName").GetString() ?? "";
-            var existing = item.ManualActions.FirstOrDefault(x => x.TestcaseIndex == testcaseIndex && x.Testcase.Equals(testcase, StringComparison.OrdinalIgnoreCase)
-                    && x.DataId.Equals(dataId, StringComparison.OrdinalIgnoreCase) && x.StepName.Equals(stepName, StringComparison.OrdinalIgnoreCase)
-                    && x.Environment.Equals(environment, StringComparison.OrdinalIgnoreCase));
+            // One entry per pending request: a manual step inside a loop (or an asynchronous one) asks again and again with the same testcase, row and step, and each ask has its own request id.
+            var existing = item.ManualActions.FirstOrDefault(x => x.RequestId.Equals(requestId, StringComparison.OrdinalIgnoreCase));
             var action = existing ?? new ActionManualInfo
             {
                 RequestId = requestId, TestcaseIndex = testcaseIndex, Testcase = testcase,
@@ -969,7 +968,8 @@ public sealed partial class MainWindow : Window
             };
             if (existing is null) item.ManualActions.Add(action);
             else { existing.ManualInfo = action.ManualInfo; existing.TimeoutMinutes = action.TimeoutMinutes; existing.ControlFolder = action.ControlFolder; }
-            item.ManualActions.RemoveAll(x => x != action && x.Identity.Equals(action.Identity, StringComparison.OrdinalIgnoreCase));
+            // Answered asks of the same step are dropped (the new one replaces them); asks still waiting for an answer stay, so none is lost.
+            item.ManualActions.RemoveAll(x => x != action && x.Identity.Equals(action.Identity, StringComparison.OrdinalIgnoreCase) && !x.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase));
             item.LastEvent = $"ACTION MANUAL PENDING: {requestId} / {action.Environment} / {action.StepName}";
             UiLog($"Runner event applied. type=actionmanual-pending; instance={item.Name}; requestId={requestId}; environment={action.Environment}; step={action.StepName}");
             RefreshActionManualPanel();

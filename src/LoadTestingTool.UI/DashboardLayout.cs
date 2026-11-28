@@ -401,7 +401,7 @@ public sealed partial class MainWindow
             var comment = new TextBox { Watermark = "Operator comment (optional)", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 45 };
             var pass = DashboardStyle.Action("Pass", () => RespondToManual(action, "pass", comment.Text ?? ""), "primary");
             var fail = DashboardStyle.Action("Fail", () => RespondToManual(action, "fail", comment.Text ?? "")); fail.Classes.Add("danger");
-            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { DashboardStyle.Badge("Pending"), DashboardStyle.Text($"{action.Environment}  /  {action.Testcase}  /  Row: {action.DataId}  /  {action.StepName}", 12, true) } };
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { DashboardStyle.Badge("Pending"), DashboardStyle.Text($"{action.Environment}  /  {action.Testcase}  /  Row: {action.DataId}  /  {action.StepName}  /  asked {action.StartedAt.LocalDateTime:HH:mm:ss}", 12, true) } };
             var card = DashboardStyle.Card(new StackPanel { Spacing = 7, Children = { header, DashboardStyle.Text($"Timeout: {action.TimeoutMinutes} minute(s)", 11, false, DashboardStyle.Muted), message, comment, new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { pass, fail } } } });
             _manualItems.Children.Add(card);
         }

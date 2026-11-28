@@ -35,7 +35,7 @@ public sealed class RunSelectionPlanner
         var chosen = cases.Select(t => new TestcaseDefinition
         {
             TestcaseIndex = t.TestcaseIndex, Testcase = t.Testcase,
-            Steps = t.Steps.Where(s => s.Enabled && (filters is null || filters[t.TestcaseIndex].Contains(s.StepName)))
+            Steps = ChosenSteps(t, filters is null ? null : filters[t.TestcaseIndex])
                 .OrderBy(s => s.Sequence).ToList()
         }).ToList();
         if (chosen.Any(t => t.Steps.Count == 0))
@@ -70,6 +70,21 @@ public sealed class RunSelectionPlanner
         }
         if (work.Count == 0) throw new InvalidDataException("The selected testcases, steps and environments produce no executable work.");
         return work;
+    }
+
+    /// <summary>The enabled steps to run. A selected If, While, For or ForEach step takes the steps inside it along (at any depth); without them it would run empty.</summary>
+    private static IEnumerable<RequestStep> ChosenSteps(TestcaseDefinition testcase, HashSet<string>? names)
+    {
+        if (names is null) return testcase.Steps.Where(s => s.Enabled);
+        var included = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        bool added;
+        do
+        {
+            added = false;
+            foreach (var step in testcase.Steps)
+                if (step.Enabled && !string.IsNullOrWhiteSpace(step.Parent) && included.Contains(step.Parent) && included.Add(step.StepName)) added = true;
+        } while (added);
+        return testcase.Steps.Where(s => s.Enabled && included.Contains(s.StepName));
     }
 
     private static Dictionary<int, HashSet<string>>? ParseSteps(string? value)

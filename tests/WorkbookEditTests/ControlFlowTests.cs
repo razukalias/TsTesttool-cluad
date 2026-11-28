@@ -46,7 +46,7 @@ public class ConditionTests
 
 public class ControlFlowTests
 {
-    private sealed record Step(string Name, string Type = "HTTP", string Parent = "", string Url = "", string Config = "", string Condition = "");
+    private sealed record Step(string Name, string Type = "HTTP", string Parent = "", string Url = "", string Config = "", string Condition = "", bool Async = false);
 
     private sealed class Server(Func<string, string> answer, Func<string, HttpStatusCode>? status = null) : HttpMessageHandler
     {
@@ -69,7 +69,7 @@ public class ControlFlowTests
         File.WriteAllText(System.IO.Path.Combine(dir.Combine("Templates"), "t.json"), "{}");
         return Workbooks.CreateSmall(dir, (config, request, response) =>
         {
-            config.Cell(1, 9).Value = "parent"; config.Cell(1, 10).Value = "condition"; config.Cell(1, 11).Value = "stepconfig";
+            config.Cell(1, 9).Value = "parent"; config.Cell(1, 10).Value = "condition"; config.Cell(1, 11).Value = "stepconfig"; config.Cell(1, 12).Value = "async";
             for (var i = 0; i < steps.Length; i++)
             {
                 var row = i + 2;
@@ -77,7 +77,7 @@ public class ControlFlowTests
                 var http = s.Type == "HTTP";
                 config.Cell(row, 1).Value = 1; config.Cell(row, 2).Value = "Flow"; config.Cell(row, 3).Value = s.Name; config.Cell(row, 4).Value = s.Type;
                 config.Cell(row, 5).Value = http ? "t.json" : ""; config.Cell(row, 6).Value = http ? "http://127.0.0.1:1" + s.Url : ""; config.Cell(row, 7).Value = "POST"; config.Cell(row, 8).Value = true;
-                config.Cell(row, 9).Value = s.Parent; config.Cell(row, 10).Value = s.Condition; config.Cell(row, 11).Value = s.Config;
+                config.Cell(row, 9).Value = s.Parent; config.Cell(row, 10).Value = s.Condition; config.Cell(row, 11).Value = s.Config; config.Cell(row, 12).Value = s.Async;
             }
             if (dontrun is not null) request.Cell(2, 4).Value = dontrun;   // row of D1
             requestSheet?.Invoke(request);
@@ -549,6 +549,35 @@ public class ControlFlowTests
         var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
         await runner.RunAsync(model.Testcases[0], model, run, CancellationToken.None, selectedDataIds: new HashSet<string> { "D1" }, executionMode: "sequential");
         Assert.Equal(["Approve a for Ann", "Approve b for Ann"], messages);
+    }
+
+    [Fact]
+    public async Task An_asynchronous_ActionManual_step_in_a_loop_asks_every_round_without_waiting_for_answers()
+    {
+        using var dir = new TempDir();
+        var path = Build(dir, new Step("Loop", "For", Config: "from=1;to=4"), new Step("Ask", "ActionManual", Parent: "Loop", Async: true));
+        var model = new WorkbookReader().Read(path);
+        var control = dir.Combine("manual"); Directory.CreateDirectory(control);
+        var ids = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var runner = new TestRunner(new HttpClient(new Server(Ok)), new AssertionEngine(), dir.Combine("Templates"), 30, manualPending: (request, _, _) => ids.Enqueue(request.RequestId), manualControlFolder: control);
+        var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
+        var running = runner.RunAsync(model.Testcases[0], model, run, CancellationToken.None, selectedDataIds: new HashSet<string> { "D1" }, executionMode: "sequential");
+        for (var i = 0; i < 100 && ids.Count < 4; i++) await Task.Delay(50);
+        Assert.Equal(4, ids.Count);                         // all four asks are open at the same time: the loop did not wait for the first answer
+        Assert.False(running.IsCompleted);                  // the row still waits for them at its end
+        foreach (var id in ids) LoadTestingTool.Reporting.ManualActionControl.WriteResponse(control, id, "pass", "ok");
+        await running.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(4, run.Testcases.SelectMany(t => t.Requests).Count(r => r.StepName == "Ask"));
+    }
+
+    [Fact]
+    public void Running_only_a_loop_step_also_runs_the_steps_inside_it()
+    {
+        using var dir = new TempDir();
+        var path = Build(dir, new Step("Before", Url: "/b"), new Step("Loop", "For", Config: "from=1;to=2"), new Step("Inner", Parent: "Loop", Url: "/i"), new Step("Deep", "If", Parent: "Loop", Config: "condition=1 eq 1"), new Step("DeepChild", Parent: "Deep", Url: "/d"), new Step("After", Url: "/a"));
+        var model = new WorkbookReader().Read(path);
+        var plan = new LoadTestingTool.Validation.RunSelectionPlanner().Build(model, new[] { 1 }, "{\"1\":[\"Loop\"]}", null, null, []);
+        Assert.Equal(["Loop", "Inner", "Deep", "DeepChild"], plan[0].Testcase.Steps.Select(s => s.StepName));
     }
 
     [Fact]
