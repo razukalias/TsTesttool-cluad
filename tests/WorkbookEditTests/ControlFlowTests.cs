@@ -570,6 +570,46 @@ public class ControlFlowTests
         Assert.Equal(4, run.Testcases.SelectMany(t => t.Requests).Count(r => r.StepName == "Ask"));
     }
 
+    [Theory]
+    [InlineData("ForEach", false)]
+    [InlineData("While", false)]
+    [InlineData("Nested", false)]
+    [InlineData("IfInLoop", false)]
+    [InlineData("ForEach", true)]
+    [InlineData("Nested", true)]
+    public async Task A_manual_step_in_any_kind_of_loop_asks_every_round_with_its_own_request_id(string shape, bool async)
+    {
+        using var dir = new TempDir();
+        var steps = shape switch
+        {
+            "ForEach" => new[] { new Step("Loop", "ForEach", Config: "items=a,b,c"), new Step("Ask", "ActionManual", Parent: "Loop", Async: async) },
+            "While" => new[] { new Step("Loop", "While", Condition: "1 eq 1", Config: "max=3;onlimit=continue"), new Step("Ask", "ActionManual", Parent: "Loop") },
+            "Nested" => new[] { new Step("Outer", "For", Config: "from=1;to=2"), new Step("Inner", "For", Parent: "Outer", Config: "from=1;to=2"), new Step("Ask", "ActionManual", Parent: "Inner", Async: async) },
+            _ => new[] { new Step("Loop", "For", Config: "from=1;to=3"), new Step("Check", "If", Parent: "Loop", Condition: "1 eq 1"), new Step("Ask", "ActionManual", Parent: "Check") }
+        };
+        var expected = shape switch { "ForEach" => 3, "While" => 3, "Nested" => 4, _ => 3 };
+        var path = Build(dir, steps);
+        var model = new WorkbookReader().Read(path);
+        var control = dir.Combine("manual"); Directory.CreateDirectory(control);
+        var ids = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var runner = new TestRunner(new HttpClient(new Server(Ok)), new AssertionEngine(), dir.Combine("Templates"), 30, manualPending: (request, _, _) =>
+        {
+            ids.Enqueue(request.RequestId);
+            if (!async) LoadTestingTool.Reporting.ManualActionControl.WriteResponse(control, request.RequestId, "pass", "ok");   // answered one at a time, as a person does
+        }, manualControlFolder: control);
+        var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
+        var running = runner.RunAsync(model.Testcases[0], model, run, CancellationToken.None, selectedDataIds: new HashSet<string> { "D1" }, executionMode: "sequential");
+        if (async)
+        {
+            for (var i = 0; i < 100 && ids.Count < expected; i++) await Task.Delay(50);
+            foreach (var id in ids) LoadTestingTool.Reporting.ManualActionControl.WriteResponse(control, id, "pass", "ok");
+        }
+        await running.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(expected, ids.Count);
+        Assert.Equal(expected, ids.Distinct().Count());
+        Assert.Equal(expected, run.Testcases.SelectMany(t => t.Requests).Count(r => r.StepName == "Ask"));
+    }
+
     [Fact]
     public void Running_only_a_loop_step_also_runs_the_steps_inside_it()
     {
