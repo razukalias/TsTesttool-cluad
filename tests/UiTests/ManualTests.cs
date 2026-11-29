@@ -46,6 +46,17 @@ public class ManualTests
     }
 
     [Fact]
+    public void Every_step_field_with_a_help_icon_has_its_own_heading_in_the_manual()
+    {
+        var page = Library.Find("config-columns")!;
+        var missing = LoadTestingTool.UI.StepFieldHelp.FieldNames
+            .Select(n => (Name: n, Target: LoadTestingTool.UI.StepFieldHelp.ManualTarget(n)))
+            .Where(x => page.Sections.All(s => s.Anchor != x.Target["config-columns#".Length..]) && !page.Text.Contains("## " + x.Name, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Name).ToList();
+        Assert.True(missing.Count == 0, "No manual heading for: " + string.Join(", ", missing));
+    }
+
+    [Fact]
     public void Search_finds_the_section_that_explains_a_word_and_ranks_a_heading_first()
     {
         var hits = Library.Search("stop on failure");

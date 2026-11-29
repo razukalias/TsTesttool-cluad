@@ -1,0 +1,85 @@
+# Every menu, button and tab (reference)
+
+A list of what the editor offers and where. Use the search box to find a word; each entry says what it does.
+
+## The left panel
+
+| Control | What it does |
+|---|---|
+| **＋** (New instance…) | Create an instance from the Simple or Complex template |
+| **⟳** | Refresh instances: pick up folders added or removed outside the editor and create missing standard folders |
+| **⧉** | Duplicate the selected instance (workbook, templates and files; no results or logs) |
+| **Refresh results** | Re-read the latest run of every instance |
+| **⊞** | Expand or collapse everything |
+| **✎** (run settings) | Environments and rows settings of an instance or of all |
+| **Environments** tab | Tick the environments to run; **Run environments in parallel**; **＋ Add**, **✕** remove |
+| **Rows** tab | Rows run in parallel or sequentially, how many at a time |
+| **Mock server…** | The [mock server](mock-server.md) window |
+| **History & logs…** | What a run writes, see [Reports, history and storage](history-reports-and-storage.md) |
+| **Compare runs…** | Compare runs of the selected testcase |
+| **Storage & cleanup…** | Delete old backups, logs, history and results |
+| **User manual…** | This manual |
+| **Load instances only when opened** | Do not read every workbook at start |
+
+## The tree: menu of an instance, testcase and step
+
+| Item | What it does |
+|---|---|
+| New instance…, Duplicate instance…, Rename instance…, Delete instance… | Manage instances |
+| Add testcase, Duplicate testcase…, Delete testcase… | Manage testcases |
+| Add step (above, below, top level, **Put inside** a control step) | New step with its columns |
+| Rename, Duplicate step… | Rename (columns follow) or copy a step in its testcase |
+| Copy to instance › instance › testcase › **With values** / **Empty** | Copy a step or testcase to another instance |
+| ⚙ Open step settings | The step form |
+| Open template and response body… | The template file and a sample response |
+| Authentication… | The instance's [authentication](authentication.md) profiles |
+| View mode | How the testcase is shown in the editor |
+| Re-run… | [Re-run from history](rerun.md) |
+| Compare runs… | Compare runs of this testcase |
+| ▶ / ⏹ | Run / stop this item. A loop runs its steps too |
+
+## The grid: row menu
+
+| Item | What it does |
+|---|---|
+| ▶ Run this row | Run only this data row |
+| Copy row(s), Paste row(s) below, Duplicate (copies at the end) | Copy rows |
+| Insert above / below, Add rows at the end, Remove row | Change rows |
+| Fix duplicate Data IDs | Give duplicates new IDs |
+| Highlight row, Clear highlight | Colour a row |
+| Clear request values, Clear expected values | Empty the cells of the row |
+| Export selected cells / the table to CSV or Excel… | Save what you see |
+| Import rows or columns from Excel / CSV… | Read a file into the testcase |
+
+## The grid: cell and column menu
+
+| Item | What it does |
+|---|---|
+| Copy, Paste, Clear, Fill down (first row's value) | Work on the selected cells or columns |
+| Assign actual value (failed cells) | Put the value the run got into the expected cell (OR / AND tags are kept) |
+| Insert columns to the left / right | New columns next to this one |
+| Rename column…, Remove column…, Delete column | Change columns; references follow a rename |
+| Wrap text in column, No wrap in column, Highlight column | Look of a column |
+| Verb button under the column letter | The comparison of the column (`eq`, `contains`, …) and extra accepted verbs |
+| Cell wizard | Build a cell with a verb, a value from a step, **+ OR / + AND**, a bug tag |
+| Find & replace | Whole cell or part, match case, only the selection |
+| Bug columns only / Failed rows only / Failed cells only / Passed rows only / Missing columns only / Differing columns (selected rows) / Rows that differ between environments | Filters of the grid |
+
+## The step form
+
+All the fields of [Config sheet columns](config-columns.md) plus the step type's own **Step config**. The ⓘ next to the step type gives the short guide with an example; **Open in the manual** shows the long one.
+
+## Windows
+
+| Window | Opened from | Manual page |
+|---|---|---|
+| Data editor | start | [Data editor](data-editor.md) |
+| Dashboard | the dashboard | [Dashboard](dashboard.md) |
+| Create instance | ＋ | [Instances](instances.md) |
+| Mock server (Routes, Databases, Monitor) | Mock server… | [Mock server](mock-server.md) |
+| Template editor | Edit template… | [Template editor](template-editor.md) |
+| Authentication | Authentication… | [Authentication](authentication.md) |
+| Re-run from history | Re-run… | [Re-run](rerun.md) |
+| Re-run center | the dashboard | [Re-run](rerun.md) |
+| History Explorer, Comparison | Compare runs… | [Reports, history and storage](history-reports-and-storage.md) |
+| History & logs, Storage & cleanup, Backups | the left panel | [Reports, history and storage](history-reports-and-storage.md) |

@@ -13,7 +13,7 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 | Say what a good answer looks like | Response sheet columns | [Expected values](expected-values.md) |
 | Run, stop, see results | Run buttons, the Result column, the dashboard | [Running and results](running-and-results.md) |
 | Fake a service | **Mock server…** | [Mock server](mock-server.md) |
-| Look at old runs | **History & logs…**, **Compare runs…** | [History and storage](history-and-storage.md) |
+| Look at old runs | **History & logs…**, **Compare runs…** | [Reports, history and storage](history-reports-and-storage.md) |
 
 ## Your first run in five minutes
 

@@ -2,6 +2,29 @@
 
 The editor opens the workbook of an instance as a tree, a grid and a step form. It writes back to the same Excel workbook, so you can still open it in Excel.
 
+## What it looks like
+
+```mock
+title: Data editor — Shop
+left:
+▾ Shop   ✓
+  ▾ 1 Http
+    ▸ GetOrder   ✓ (2)
+    ▸ CreateOrder   ✓
+  ▾ 9 Loops
+    ▸ Count   ✓ (2)
+    ▸ Check   T
+    ▸ Else   F
+[Mock server…] [User manual…]
+right:
+tabs: *Table | Steps | Preview
+[x] Show every column  [ ] Failed rows only  (Cell values: H1 & H2)
+| dataid | Result | GetOrder.orderid | {eq}GetOrder.status |
+| H1 | ✓ PASS | O1 | ✓ CREATED |
+| H2 | ✗ FAIL | O2 | ✗ PAID |
+[↶ Undo] [↷ Redo] [Save] [Refresh results]
+```
+
 ## The tree
 
 Instances › testcases › steps. Click a testcase to see its data rows in the grid; click a step to see its form.

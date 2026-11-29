@@ -11,6 +11,21 @@
 
 ## Seeing results
 
+```mock
+title: Data editor — a run in progress
+left:
+▾ Shop   ⚠ running
+  ▾ 9 Loops
+    ▸ Count   ✓ (3)
+    ▸ Check   T
+    ▸ Each   ✓ (2)
+right:
+[x] Failed cells only  Run: (Showing run from 11:02, not the latest.)  [Show the latest run]
+| dataid | Result | Count | Check |
+| L1 | ✓ PASS | ✓ (3) | ✓ T |
+| L2 | ✗ FAIL | ✗ (2) | ✗ F |
+```
+
 * The **Result** column, the cell colours and the status icons next to steps in the tree follow the run while it goes on. Loop steps show **(n)**, the round; If steps show **T** or **F**.
 * **Refresh results** re-reads the latest run of every instance (the editor does this by itself every few seconds while a run writes, except for very large runs).
 * The **Run** drop-down above the grid shows an earlier run instead of the latest. The dashboard follows the same choice.

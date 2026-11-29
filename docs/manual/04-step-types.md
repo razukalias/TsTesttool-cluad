@@ -19,6 +19,14 @@ A normal web call.
 
 Extra headers go in the Step config: `{"Headers": {"Authorization": "Bearer _token_"}}`.
 
+### Use cases
+
+* **Smoke test:** GET `/health`, expected status `200`, response column `{eq}Health.status` = `UP`.
+* **Create and read back:** `Create` (POST, template `order.json`) then `Get` with the URL `/orders/<From_response_Create.id_r>`; the expected `{eq}Get.customer` = the customer you sent.
+* **Negative test:** POST an empty body, `expectedstatus` = `400`, `{eq}Create.error` = `customer is required`.
+* **Same call for many data rows:** one step, ten data rows with different `orderid` values.
+* **Login once, call many:** a `Login` step, then every later step with `header_Authorization` = `Bearer <From_response_Login.token_r>` (or use an [authentication profile](authentication.md)).
+
 ## WCF (SOAP)
 
 Target URL is the endpoint, the call is always POST. The template holds the operation element (for example `<GetOrder xmlns="http://tempuri.org/"><OrderId>_orderId_</OrderId></GetOrder>`); it is wrapped in a SOAP envelope for you.
@@ -26,6 +34,11 @@ Target URL is the endpoint, the call is always POST. The template holds the oper
 * Step config: `{"SoapAction": "http://tempuri.org/IOrders/GetOrder", "SoapVersion": "1.1"}`.
 * Expected values start at the body's first element: `GetOrderResponse.Status`. A fault is `Fault.faultstring`.
 * A SOAP fault fails the step. For a negative test set **Expected status** to 500 and assert on `Fault.faultstring`.
+
+### Use cases
+
+* **Call a legacy service:** template with the operation element, `SoapAction` in the step config; assert `{eq}GetOrder.GetOrderResponse.Status` = `SHIPPED`.
+* **Expected fault:** a missing order returns a SOAP fault; set `expectedstatus` = `500` and assert `{eq}GetMissing.Fault.faultstring` = `Order NOPE not found`.
 
 ## GraphQL
 
@@ -41,9 +54,18 @@ Target URL is the endpoint, verb normally POST. A **CaseQL** step works the same
 
 `_*column*_` reads a request column as a typed value (numbers stay numbers).
 
+### Use cases
+
+* **Query by variable:** `Variables` = `{"id": "_*orderId*_"}`, assert `{eq}GetOrder.data.order.status` = `PAID`.
+* **Query kept in a file:** `Source` = `Queries/get-order.graphql` so the query can be edited with an editor you like.
+
 ## CaseQL
 
 Like a GraphQL step: Target URL is the endpoint, the query comes from the Template, a Query file or the Query box, Variables is a JSON object.
+
+### Use case
+
+Use it exactly like GraphQL when the service calls its endpoint CaseQL.
 
 ## SQL
 
@@ -56,17 +78,39 @@ Like a GraphQL step: Target URL is the endpoint, the query comes from the Templa
 
 A select answers with its rows as a JSON array, so `OrdersOfCustomer.#count` counts them; an insert, update or delete answers `{"rowsAffected": n}`.
 
+### Use cases
+
+* **Check the database after an API call:** `select status from orders where id = @id` with `Parameters` = `{"id": "<From_response_Create.id_r>"}`; assert `{eq}OrderRow.status` = `CREATED`.
+* **Prepare data:** an `insert` step before the test (`rowsAffected` = 1) and a `delete` step with `stoponfailure` unticked as cleanup.
+* **Use a database value in a call:** `Outputs` = `{"firstOrder": "id"}`, then the URL `/orders/_firstOrder_`.
+
 ## File
 
 Reads, writes and inspects files. See [File step](file-step.md) for every action and file type.
+
+### Use cases
+
+* **Data from a file:** `Read` `Files/people.csv` as rows, then loop over `<From_response_ReadCsv.rows_r>`.
+* **Check an upload:** `Info` of the downloaded `report.pdf`: assert `{gte}Report.sizeBytes` = `1000` and `{eq}Report.pages` = `3`.
+* **Produce a file:** `Write` an `.xlsx` from rows, hand it to another system.
 
 ## Script
 
 Runs a C# script (trusted scripts must be enabled in the instance settings). The returned value is the step's answer: `var qty = "_qty_"; return int.Parse(qty) * 2;` with `qty` = 21 gives `42`. A returned object can be read by path (`Calc.total`).
 
+### Use cases
+
+* **Calculate a signature** for a header: return the HMAC of the body.
+* **Prepare a value** (`DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")`) that no token gives.
+* **Compare two responses** in code and return `{ equal = true }`; assert `{eq}Compare.equal` = `True`.
+
 ## If, For, ForEach, While
 
 Control steps that run the steps inside them under a condition or repeatedly. See [Loops and conditions](loops-and-conditions.md).
+
+### Use case
+
+A testcase that must only continue when the service is up: an `If` on the health check with the real steps inside it. See [Loops and conditions](loops-and-conditions.md) for all four.
 
 ## ActionManual
 
@@ -81,3 +125,9 @@ Pauses the row until a person presses **Pass** or **Fail** in the Action Manual 
 > **Example:** `{"Message": "Open the order screen and check that order _orderId_ shows CREATED, then press Pass."}`
 
 > **Warning:** A person has to answer, so unattended runs stall on this step. The Complex template keeps its ActionManual step disabled for that reason.
+
+### Use cases
+
+* **Approval in another system:** the person approves a payment in the bank portal and presses **Pass**.
+* **Visual check:** "Does the invoice PDF look right?" with a screenshot or file path in the message.
+* **In a loop:** one question per round, with `Stop on failure` unticked so a Fail in round 3 does not end rounds 4 to 10.

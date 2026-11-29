@@ -4,6 +4,15 @@ An **instance** is one folder with one test setup: the workbook (`DataEngine.xls
 
 ## Creating an instance
 
+```mock
+title: Create DataEngine instance
+(Instance name: Shop_Simple)
+(Template: Simple: one HTTP step against a mock server (runs offline))
+~ Other choice: Complex: every step type, with files and a mock server (runs offline)
+~ Generated: DataEngine.xlsx (config, request, response, README), MockServer.json, folders Templates, Files, Queries, Scripts, Inputs, Artifacts, History, Logs, Results
+[Cancel] [Create instance]
+```
+
 Press **＋** above the tree. Give the instance a name and choose a template:
 
 | Template | What you get | Use it when |

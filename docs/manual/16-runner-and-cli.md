@@ -1,0 +1,116 @@
+# How the runner works (and running without the UI)
+
+The **runner** is the program `LoadTestingTool` (`dotnet LoadTestingTool.dll`). The editor and dashboard only start it with the right arguments and show what it writes. Everything the UI can run, you can run from a command line or a pipeline with no window at all.
+
+## The whole flow
+
+```flow
+#Start | dotnet LoadTestingTool.dll --config appsettings.json --instance Shop --testcases 1,2
+Read appsettings.json | ${NAME} filled from --set or environment variables; path = --config, else ./appsettings.json, else next to the program
+Find the instance | InstancesRoot / <instance> gives the folder, workbook, Templates, Logs, History, Results (command-line options win)
+Read the workbook | sheets config, request, response; <From_..>, <guid>, <randomnumber>, dates are prepared; errors stop the run with exit code 1
+Pick what to run | --testcases, --dataids, --steps, --environments, --rows-by-environment; the planner builds the work list
+? One environment at a time, or all together? | RunEnvironmentsParallel / --environments-parallel
+Per testcase and environment | rows run in parallel or in sequence (--rows-execution-mode)
+Per data row | steps in config order; a step names a parent when it sits inside If / For / ForEach / While
+~ for every step:
+Prepare | wait, fill _variables_ and <From_response_..> references, render the template, apply authentication
+Execute | HTTP, WCF, GraphQL, SQL, File, Script, ActionManual, or a control step
+Keep values | outputs and response values for later steps; response headers; extractvariable
+Check | expected status, then every expected column of the response sheet
+? Failed and Stop on failure ticked? | yes: the row stops, no: the next step runs
+~ after all rows:
+Retry | --retry N runs the failed rows again; a row that passes is reported as flaky
+Write results | events (ndjson), history (workbooks and/or database), junit.xml, summary.json, report.md, metrics
+#End | exit code 0 passed, 1 workbook or settings unusable, 2 test failed, 3 cancelled, 4 timeout
+```
+
+## Which settings win
+
+1. The workbook cell values are read after `${NAME}` is filled in everywhere.
+2. **Command-line options** override `appsettings.json`.
+3. An **instance** entry in `appsettings.json` (`Instances` › name) overrides the global keys of the same name for that instance.
+4. Defaults of the program fill what nobody set.
+
+## Where the runner looks for the instance
+
+With `--instance Shop`, the folder is `InstancesRoot` (default `Instances`, relative to the settings file) plus `Shop`. The workbook is `WorkbookName` (default `DataEngine.xlsx`) in that folder; if it is missing, the first `*.xlsx` of the folder is used. `Templates`, `Logs`, `History` and `Results` are folders inside the instance folder unless the instance entry points elsewhere.
+
+Without `--instance` the folders of the settings file itself are used and `--excel` (or `ExcelFilePath`) names the workbook.
+
+## Running without the UI
+
+> **Example:** Run testcases 1 and 3 of the instance `Shop`, only environment `qa`, rows one after the other, and write the reports into `out/`:
+>
+> `dotnet LoadTestingTool.dll --config appsettings.json --instance Shop --testcases 1,3 --environments qa --rows-execution-mode sequential --results out/Results --junit out/junit.xml`
+
+> **Example:** Run only two data rows of testcase 2: `--dataids "2:D1,D7"`. Several testcases: `--dataids "1:A1;2:D1,D7"`.
+
+> **Example:** Check a workbook without running it: `--validate-only --excel orders.xlsx --junit validation.xml` (exit code 1 when there are errors).
+
+> **Example:** Start every enabled instance of the settings file at once: `--run-all` (one process per instance).
+
+> **Example:** Start a mock server from its file: `--serve "MockServers/My server.json" --port 8123`. See [Mock server](mock-server.md).
+
+## Command-line options
+
+| Option | Meaning |
+|---|---|
+| `--config`, `--settings` | The settings file (default `appsettings.json`) |
+| `--instance` | The instance key in `Instances` |
+| `--excel`, `--workbook` | The workbook, when no instance is used |
+| `--testcases` | `0` = all, or `1,3`, or `2-5`, or `1,4-6` (testcase indexes) |
+| `--dataids` | `1:A1,A2;2:D1`: only these data rows of these testcases |
+| `--steps` | A JSON object with the steps to run (the editor writes it for "run this step") |
+| `--environments` | The environment names to run, e.g. `qa,staging`; `--environments-parallel true` runs them at the same time |
+| `--rows-execution-mode`, `--execution-mode` | `parallel` (default) or `sequential` |
+| `--rows-by-environment` | `{"qa":["D2","D5"]}`: rows only in those environments (used by "re-run failed rows") |
+| `--rerun`, `--rerun-steps`, `--rerun-of` | Reuse the generated values and responses of the last (or a given) run, see [Running and results](running-and-results.md) |
+| `--retry N` | Run failed rows again, up to N more times (maximum 5) |
+| `--fail-on` | `any` (default), `errors`, `bugs` or `new`: what makes the exit code 2 |
+| `--timeout-minutes` | Stop the run after this long (exit code 4) |
+| `--results`, `--history`, `--logs`, `--templates` | Folders |
+| `--generate-results true\|false`, `--internal-log true\|false` | Switch result files and the internal log |
+| `--junit`, `--summary`, `--text` | Where the reports go |
+| `--set NAME=value` | A value for `${NAME}` in settings and workbook cells |
+| `--notify-url`, `--notify-on`, `--notify-format` | Post the result to a webhook |
+| `--compare-with` | The summary file to compare this run with |
+| `--run-id`, `--instance-id` | Name this run / instance in the output |
+| `--validate-only` | Check the workbook and exit |
+| `--run-all` | One process per enabled instance |
+| `--serve`, `--port` | Run a mock server instead of a test run |
+
+More about reports, retries, exit codes and secrets: [Running in a pipeline](ci-cd.md).
+
+## appsettings.json
+
+| Key | Default | Meaning |
+|---|---|---|
+| `InstancesRoot` | `Instances` | The folder that holds the instance folders |
+| `WorkbookName` | `DataEngine.xlsx` | The workbook file name inside an instance folder |
+| `TemplatesFolder`, `LogsFolder`, `HistoryFolder`, `ResultsFolder` | `Templates`, `Logs`, `History`, `Results` | Relative to the instance folder |
+| `RowsExecutionMode` | `parallel` | `parallel` or `sequential` |
+| `MaxParallelRows` | 100 | How many rows run at the same time |
+| `RunEnvironmentsParallel` | false | Run the environments at the same time |
+| `TestcaseSelection` | `0` | Which testcases when `--testcases` is not given (`0` = all) |
+| `RequestTimeoutSeconds` | 300 | The default timeout of a request |
+| `GenerateResults` | true | Write the Results folder (events, reports) |
+| `HistoryStorage` | `Files` | `Files`, `Database` or both |
+| `HistoryRetentionDays`, `HistoryRetentionRuns`, `HistoryRetentionMaxMb` | 0 (keep all) | Database history: how much to keep |
+| `SaveRequestBodyToHistory`, `SaveResponseBodyToHistory` | true | Keep request and response bodies in history |
+| `MaskSensitiveData` | true | Hide values of columns marked `_NoLog` and secrets |
+| `Environments` | list | The environment names of the instances |
+| `Connections` | – | SQL connection profiles, see [SQL step](step-types.md) |
+| `Auth` | – | Authentication profiles, see [Authentication](authentication.md) |
+| `Instances` | – | One entry per instance: `Enabled`, own `Auth`, own folders |
+
+> **Tip:** Put secrets in `${NAME}` placeholders, never in the file: `"ConnectionString": "Server=db;Password=${DB_PASSWORD}"`. The value comes from `--set DB_PASSWORD=…` or the environment variable.
+
+## What a run writes
+
+| Where | What |
+|---|---|
+| `Results/` (a folder per run) | live events (`events_<id>.ndjson`), `junit.xml`, `summary.json`, `report.md`, metrics |
+| `History/` | one workbook per testcase and run, and/or the SQLite history database |
+| `Logs/` | the internal log of each testcase |
+| the paths of your File steps (the sample uses `Artifacts/`) | files File steps wrote |

@@ -50,7 +50,19 @@ public static class StepFieldHelp
     public static string? TextForLabel(string label) => WizardLabels.TryGetValue(label, out var key) ? TextFor(key) : null;
 
     /// <summary>A small (i) button: the explanation shows as a tooltip on hover and in a flyout on click, Enter or Space.</summary>
-    public static Control? Icon(string? text)
+    /// <summary>Where the manual explains a config column (page and heading), e.g. <c>config-columns#stoponfailure</c>.</summary>
+    public static string ManualTarget(string header)
+    {
+        var key = header.Trim().ToLowerInvariant();
+        if (key.StartsWith("header_", StringComparison.Ordinal)) key = "header";
+        else if (key == "assert") key = "assert-assertenabled";
+        return "config-columns#" + key;
+    }
+
+    /// <summary>The fields that have an explanation, by column name (the manual page config-columns has a heading for each).</summary>
+    public static IEnumerable<string> FieldNames => Fields.Keys;
+
+    public static Control? Icon(string? text, string? manualHeader = null)
     {
         if (string.IsNullOrEmpty(text)) return null;
         var button = new Button
@@ -59,12 +71,19 @@ public static class StepFieldHelp
             Foreground = Brush.Parse("#6FA8DC"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Focusable = true, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
         };
         ToolTip.SetTip(button, text);
-        button.Flyout = new Flyout { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 } };
+        var content = new StackPanel { Spacing = 8, MaxWidth = 320, Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap } } };
+        if (manualHeader is not null)
+        {
+            var more = new Button { Content = "Examples and use cases in the manual", Tag = "field-manual", HorizontalAlignment = HorizontalAlignment.Left };
+            more.Click += (_, _) => LoadTestingTool.UI.Manual.ManualWindow.Open(TopLevel.GetTopLevel(button) as Window, ManualTarget(manualHeader));
+            content.Children.Add(more);
+        }
+        button.Flyout = new Flyout { Content = manualHeader is null ? content.Children[0] : content };
         Avalonia.Automation.AutomationProperties.SetName(button, "About this field");
         return button;
     }
 
     /// <summary>A label with its info icon after it.</summary>
-    public static Control Labelled(Control label, string? text)
-        => Icon(text) is { } icon ? new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { label, icon } } : label;
+    public static Control Labelled(Control label, string? text, string? manualHeader = null)
+        => Icon(text, manualHeader) is { } icon ? new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { label, icon } } : label;
 }

@@ -15,19 +15,39 @@ Runs the steps inside it only when the **condition** holds. Steps with the paren
 
 The tree shows **T** or **F** next to the If step after a run. Its output is `<From_response_Gate.output_r>` (true or false).
 
+### If: use cases
+
+* **Branch on a response:** `<From_response_Fetch.count_r> gt 0`: process the items only when there are some.
+* **Branch on data:** `_country_ eq SE`: Swedish rows call the Swedish service, others the default (put those steps under `Check:else`).
+
 ## For
 
 Repeats with a counter. `from=1;to=5` runs 1 to 5, `step=-3` counts down, `var=i` names the counter (`_i_`). `stopwhen=_i_ eq 3` stops like a break; `skipwhen` skips a round like a continue. The default maximum is 10,000 rounds.
 
 > **Example:** `from=1;to=5;stopwhen=_i_ eq 3` with a child call to `/echo/count-_i_` sends two calls: `count-1` and `count-2`.
 
+### For: use cases
+
+* **Repeat a call 100 times** (`from=1;to=100`) to see that nothing leaks; the child uses `_i_` in a URL or body.
+* **Retry until it works:** `from=1;to=5;stopwhen=<From_response_Check.statusCode_r> eq 200`.
+
 ## ForEach
 
 Repeats once per item. The items can be a comma list (`items=a,b,c`), a JSON array, a list of an earlier response (`items=<From_response_Fetch.items_r>`), or the rows of a **data file** (`file=people.csv`), see [ForEach data sources](foreach-data-sources.md).
 
+### ForEach: use cases
+
+* **One call per item** the search returned: `items=<From_response_Search.ids_r>`, the child URL `/orders/_item_`.
+* **One call per row of a file:** `file=people.csv`, the child body uses `_item.name_` and `_item.email_`.
+
 ## While
 
 Repeats while the condition holds, checked before every round: `max=10;delayms=2000` polls every 2 seconds, at most 10 times. When the limit is reached the step fails (or continues, as you choose).
+
+### While: use cases
+
+* **Wait for a job:** poll `/jobs/42` while `"<From_response_Poll.state_r>" ne DONE`, `max=10;delayms=2000`.
+* **Page through results:** loop while the answer holds a `next` link.
 
 ## The round number
 

@@ -20,6 +20,11 @@ public sealed class ManualWindow : Window
     private readonly Button _back = DashboardStyle.Action("◀ Back", () => { });
     private readonly Stack<(string Id, string? Anchor)> _history = new();
     private ManualPage? _current;
+    private string? _currentAnchor;
+    private int _zoomSteps;
+    private static int _rememberedZoom;
+    private readonly Button _smaller = DashboardStyle.Action("A−", () => { });
+    private readonly Button _larger = DashboardStyle.Action("A+", () => { });
 
     public string? CurrentPageId => _current?.Id;
 
@@ -31,10 +36,21 @@ public sealed class ManualWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = DashboardStyle.Brush("#0B1622");
         _back.Click += (_, _) => GoBack();
+        _smaller.Click += (_, _) => Zoom(-1);
+        _larger.Click += (_, _) => Zoom(1);
+        ToolTip.SetTip(_smaller, "Smaller text (Ctrl+−)"); ToolTip.SetTip(_larger, "Larger text (Ctrl++)");
+        KeyDown += (_, e) =>
+        {
+            if (!e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)) return;
+            if (e.Key is Avalonia.Input.Key.OemPlus or Avalonia.Input.Key.Add) { Zoom(1); e.Handled = true; }
+            else if (e.Key is Avalonia.Input.Key.OemMinus or Avalonia.Input.Key.Subtract) { Zoom(-1); e.Handled = true; }
+        };
+        _zoomSteps = _rememberedZoom;
+        _renderer.Scale = Math.Pow(1.12, _zoomSteps);
         _back.IsEnabled = false;
-        _search.TextChanged += (_, _) => Dispatcher.UIThread.Post(RebuildIndex);
+        _search.TextChanged += (_, _) => Dispatcher.UIThread.Post(() => { RebuildIndex(); ApplyHighlight(); });
         var left = new DockPanel { Width = 290, LastChildFill = true };
-        var top = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 8), Children = { _back, _search } };
+        var top = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 8), Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _back, _smaller, _larger } }, _search } };
         DockPanel.SetDock(top, Dock.Top); left.Children.Add(top);
         left.Children.Add(new ScrollViewer { Content = _index });
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), Margin = new Thickness(16) };
@@ -114,6 +130,8 @@ public sealed class ManualWindow : Window
         if (page is null) return;
         if (remember && _current is not null) _history.Push((_current.Id, null));
         _current = page;
+        _currentAnchor = anchor;
+        _renderer.Highlight = Words();
         _pageScroll.Content = _renderer.Render(page);
         _back.IsEnabled = _history.Count > 0;
         Title = $"User manual · {page.Title}";
@@ -121,6 +139,30 @@ public sealed class ManualWindow : Window
         if (anchor is not null && _renderer.Anchors.TryGetValue(anchor, out var target)) Dispatcher.UIThread.Post(() => target.BringIntoView(), DispatcherPriority.Background);
         else _pageScroll.Offset = default;
     }
+
+    private string[] Words() => (_search.Text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Shows the page again with the found words marked (or unmarked) and the text at the same place.</summary>
+    private void ApplyHighlight()
+    {
+        if (_current is null) return;
+        var offset = _pageScroll.Offset;
+        _renderer.Highlight = Words();
+        _pageScroll.Content = _renderer.Render(_current);
+        Dispatcher.UIThread.Post(() => _pageScroll.Offset = offset, DispatcherPriority.Background);
+    }
+
+    /// <summary>A+ / A−: every text of the manual 12% larger or smaller (seven steps each way); the choice is kept while the program runs.</summary>
+    public void Zoom(int direction)
+    {
+        _zoomSteps = Math.Clamp(_zoomSteps + direction, -4, 7);
+        _rememberedZoom = _zoomSteps;
+        _renderer.Scale = Math.Pow(1.12, _zoomSteps);
+        ApplyHighlight();
+    }
+
+    /// <summary>The current text size factor (1 = normal).</summary>
+    public double TextScale => _renderer.Scale;
 
     private void GoBack()
     {

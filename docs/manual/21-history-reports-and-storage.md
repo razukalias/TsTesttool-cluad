@@ -1,0 +1,62 @@
+# Reports, history and storage
+
+## What a run leaves behind
+
+| Output | Where | Use |
+|---|---|---|
+| Live events (`events_<id>.ndjson`) | the run's folder under `Results` | What the editor and dashboard show while a run goes on |
+| **junit.xml** | the run's `Results` folder, or `--junit file` | One suite per testcase and environment, one test case per step. Publish it in your CI |
+| **summary.json** | `Results`, or `--summary file` | Result, exit code, counts, duration, the failed steps. Used to compare runs |
+| **report.md** | `Results`, or `--text file` | A readable report: counts, flaky rows, comparison, every failed step with expected and actual values |
+| **History** | `History` folder: a workbook per testcase and run, and/or the SQLite database | Browsing, comparing and re-running old runs |
+| **Internal log** | `Logs` | Every step's request, response and decisions, for finding why something failed |
+| **Metrics** | `Results` | Timings per step |
+
+Read [Running in a pipeline](ci-cd.md) for exit codes, `--fail-on`, retries, comparison with the previous run and webhooks.
+
+## Choosing what is kept: History & logs…
+
+Press **History & logs…** in the editor's left panel. Tick what a run writes:
+
+| Setting | Meaning |
+|---|---|
+| Row history (one workbook per data row) | History workbooks per testcase |
+| Aggregate history (one workbook for the whole run) | One workbook for the run |
+| Internal log | Write the log files |
+| Errors and warnings only | Keep the log short |
+| Save request bodies / Save response bodies | Keep the bodies in history |
+| Mask sensitive data | Hide secrets and `_NoLog` columns |
+| ResolvedValues (always written) | The values a re-run with old data reads |
+
+There are profiles for functional tests, debugging and load tests: a load test keeps full detail only for failed requests and a sample of the passing ones.
+
+## The database history
+
+With `HistoryStorage` = `Database` (or both), every run is also stored in a SQLite file per instance: requests, compressed bodies, assertions, logs and a copy of the workbook as the run read it. Retention can be set by age (`HistoryRetentionDays`), count (`HistoryRetentionRuns`) and size (`HistoryRetentionMaxMb`). A run can be **exported to Excel** to share it.
+
+## History Explorer
+
+The explorer lists the runs of all instances. Filters: **Search…** (instance, testcase, environment, file name, run ID), **Instance**, **Testcase**, **Environment**, **Status**, **From date**, **To date**, **Run ID**; **Clear filters** resets them. Switch between **Grouped runs** and **Individual files**.
+
+* **Open** shows a run; **Open selected in viewer** / **Open selected in Excel** open the files.
+* **Compare selected** compares two or more runs; **Compare runs…** in the editor does the same for the selected testcase. The comparison window lets you choose the sheets (**Reset to recommended sheets**) and open the result in **Excel** or in the **spreadsheet editor**.
+
+```mock
+title: LoadTestingTool • History Explorer
+(Search: instance, testcase, environment, run ID…) (Status: Failed) [Clear filters] [Grouped runs] [Individual files]
+| Run | Instance | Testcase | Env | Result |
+| 20261129_1102 | Shop | Orders | qa | ✗ failed |
+| 20261129_0950 | Shop | Orders | qa | ✓ passed |
+| 20261128_2210 | Shop | Orders | qa | ✓ passed |
+[Open] [Compare selected] [Open selected in Excel]
+```
+
+## Storage & cleanup
+
+**Storage & cleanup…** previews and permanently deletes old workbook backups, logs, history and results. Read the preview first.
+
+> **Warning:** Deleted files are gone for good; there is no recycle bin.
+
+## Backups
+
+**Backups…** lists the copies made before every save. Restore one to go back to an earlier workbook.
