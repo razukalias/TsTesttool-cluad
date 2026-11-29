@@ -64,19 +64,19 @@ public partial class DataEditorWindow
     private async Task<string?> AskNameAsync(string title, string message, string suggestion, Func<string, string?> check, string confirm = "Create copy")
     {
         var input = new TextBox { Text = suggestion, MinWidth = 360 };
-        var error = new TextBlock { FontSize = 11, Foreground = Brush.Parse("#FF7A7A"), TextWrapping = TextWrapping.Wrap };
+        var error = new TextBlock { FontSize = 11, Foreground = Palette.Brush("#FF7A7A"), TextWrapping = TextWrapping.Wrap };
         var ok = new Button { Content = confirm, Classes = { "accent" } };
         var cancel = new Button { Content = "Cancel", Margin = new Thickness(0, 0, 8, 0) };
         var dialog = new Window
         {
-            Title = title, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Brush.Parse("#0B1626"),
+            Title = title, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Palette.Brush("#0B1626"),
             Content = new StackPanel
             {
                 Margin = new Thickness(20), Spacing = 8, MaxWidth = 460,
                 Children =
                 {
-                    new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#E3EDF9") },
-                    new TextBlock { Text = message, FontSize = 11, Foreground = Brush.Parse("#8EA4BC"), TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#E3EDF9") },
+                    new TextBlock { Text = message, FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = TextWrapping.Wrap },
                     input, error,
                     new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } }
                 }

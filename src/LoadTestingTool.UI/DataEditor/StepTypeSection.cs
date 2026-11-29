@@ -21,8 +21,8 @@ public sealed class StepTypeSection : UserControl
     private enum Kind { Text, Multi, Combo, Json, Number, Path, Pairs }
     private sealed record Spec(string Key, string Label, Kind Kind, string[]? Options = null, string? Hint = null, Func<JsonObject, bool>? Visible = null, string Folder = "Files", bool CSharp = false);
 
-    private static readonly IBrush Muted = Brush.Parse("#8EA4BC");
-    private static readonly IBrush Line = Brush.Parse("#22364F");
+    private static readonly IBrush Muted = Palette.Brush("#8EA4BC");
+    private static readonly IBrush Line = Palette.Brush("#22364F");
     private static readonly string[] ContentTypes = ["text/plain", "application/octet-stream", "application/pdf", "image/png", "image/jpeg", "application/json", "application/xml", "text/csv"];
 
     private readonly StepRowViewModel _step;
@@ -203,7 +203,7 @@ public sealed class StepTypeSection : UserControl
     {
         var current = _config[spec.Key];
         var text = current is null ? string.Empty : spec.Kind == Kind.Json ? current.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) : current.ToString();
-        var error = new TextBlock { FontSize = 11, Foreground = Brush.Parse("#FF7A7A"), TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        var error = new TextBlock { FontSize = 11, Foreground = Palette.Brush("#FF7A7A"), TextWrapping = TextWrapping.Wrap, IsVisible = false };
         Control input;
         switch (spec.Kind)
         {

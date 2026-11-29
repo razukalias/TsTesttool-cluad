@@ -60,7 +60,7 @@ public sealed partial class DataEditorWindow
         return new StackPanel
         {
             Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Tag = "bug-bar",
-            Children = { new TextBlock { Text = "Known bug in", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Foreground = Avalonia.Media.Brush.Parse("#8EA4BC") }, environment, tag, remove },
+            Children = { new TextBlock { Text = "Known bug in", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Foreground = Palette.Brush("#8EA4BC") }, environment, tag, remove },
         };
     }
 
@@ -72,7 +72,7 @@ public sealed partial class DataEditorWindow
         var used = editor.CellUsedBy(editor.SheetHeaders[cellIndex], row);
         var note = new TextBlock
         {
-            Tag = "cell-used-by", FontSize = 11, Foreground = Avalonia.Media.Brush.Parse("#8EA4BC"), TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Tag = "cell-used-by", FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             Text = used.Count == 0 ? "No request cell refers to this cell (as of the last save)." : $"Used by {used.Count} {(used.Count == 1 ? "cell" : "cells")} (as of the last save): " + string.Join(", ", used),
         };
         // no warnings: a bug tag means nothing on these sheets
@@ -107,10 +107,10 @@ public sealed partial class DataEditorWindow
             header.Children.Add(new TextBlock { Text = $"Wizard for {targets.Count + 1} cells · {title}", FontWeight = Avalonia.Media.FontWeight.SemiBold, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
             Avalonia.Controls.Grid.SetColumn(close, 1); header.Children.Add(close);
             content.Children.Add(header);
-            content.Children.Add(new TextBlock { Text = $"Build the value once; Apply writes it to all {targets.Count + 1} selected cells.", FontSize = 11, Foreground = Avalonia.Media.Brush.Parse("#8EA4BC"), Tag = "cell-wizard-note" });
+            content.Children.Add(new TextBlock { Text = $"Build the value once; Apply writes it to all {targets.Count + 1} selected cells.", FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), Tag = "cell-wizard-note" });
         }
         if (others.Count > 0)
-            content.Children.Add(new TextBlock { Text = $"The result is written to this {noun} and the {others.Count} other selected {(others.Count == 1 ? noun : noun + "s")}.", FontSize = 11, Foreground = Avalonia.Media.Brush.Parse("#8EA4BC"), Tag = "cell-wizard-note" });
+            content.Children.Add(new TextBlock { Text = $"The result is written to this {noun} and the {others.Count} other selected {(others.Count == 1 ? noun : noun + "s")}.", FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), Tag = "cell-wizard-note" });
         if (targets is not { Count: > 0 })
         {
             // Single cell: a ✕ that leaves without keeping the change and an OK that keeps it (clicking away also keeps it, as before)
@@ -161,7 +161,7 @@ public sealed partial class DataEditorWindow
         if (_shell.Current is not { } editor) return;
         var column = editor.Columns.FirstOrDefault(c => c.Group == ColumnGroup.Response && string.Equals(editor.HeaderWithoutVerb(c.Title), $"{failure.StepName}.{failure.ResponsePath}", StringComparison.OrdinalIgnoreCase));
         if (column is null) return;
-        var small = Avalonia.Media.Brush.Parse("#8EA4BC");
+        var small = Palette.Brush("#8EA4BC");
         var content = new StackPanel { Spacing = 6, MinWidth = 300, MaxWidth = 480 };
         content.Children.Add(new TextBlock { Text = $"{column.Title} · Data ID {row.CurrentDataId}" + (failure.Environment.Length > 0 ? $" · {failure.Environment}" : string.Empty), FontWeight = Avalonia.Media.FontWeight.SemiBold });
         content.Children.Add(new TextBlock { Text = $"{failure.Verb}: expected \"{failure.Expected}\"", Tag = "failure-expected" });
@@ -200,8 +200,8 @@ public sealed partial class DataEditorWindow
         remove.Click += (_, _) => { flyout.Hide(); editor.RemoveBugTags([(row, index)]); };
         var content = new StackPanel { Spacing = 6, MinWidth = 340, MaxWidth = 520 };
         content.Children.Add(new TextBlock { Text = $"Known bug · {title} · Data ID {row.CurrentDataId}", FontWeight = Avalonia.Media.FontWeight.SemiBold });
-        content.Children.Add(new TextBlock { Text = $"Environments: {environments}", FontSize = 11, Foreground = Avalonia.Media.Brush.Parse("#8EA4BC"), Tag = "bug-environments" });
-        content.Children.Add(new TextBlock { Text = "A failing assertion of this cell does not fail the test; it is listed in the Bugs tab.", FontSize = 11, Foreground = Avalonia.Media.Brush.Parse("#8EA4BC"), TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        content.Children.Add(new TextBlock { Text = $"Environments: {environments}", FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), Tag = "bug-environments" });
+        content.Children.Add(new TextBlock { Text = "A failing assertion of this cell does not fail the test; it is listed in the Bugs tab.", FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         content.Children.Add(comment);
         content.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Children = { remove, save } });
         flyout.Content = content;

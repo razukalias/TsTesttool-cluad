@@ -1340,3 +1340,8 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - SQL guide text no longer mentions appsettings profiles.
 - Manual mock-ups of the step form redrawn from the real form; a test (`ManualMockupTests`) checks every label in the step-form mock-ups exists in the real form.
 - NOT DONE: mock-ups of the other windows are not compared automatically (only the step form is).
+
+## Themes and Re-run center (DONE 2026-11-29)
+- **Tools ▾ › Theme**: Dark (as before), Light (white, black text), Light grey. One `Palette` gives every colour as a shared brush, so the change is live in all open windows (editor, step form, mock server, dialogs, manual); remembered in `%LOCALAPPDATA%/DataEngine/ui-theme.txt`. Light themes are computed from the dark colours (lightness turned around, accents darkened); tests check contrast. User data colours (cell fills, environment chips, spreadsheet preview) do not change.
+- **Re-run center…** moved from the dashboard's Artifacts tab to Tools ▾.
+- NOT DONE: checked by rendered pictures of the editor and manual only; rarely used windows may still have an odd colour (tell me which). Tile borders that copy a colour at creation (a few dashboard cards) change only when rebuilt. The runner's HTML/Excel reports keep their own colours (not part of this).

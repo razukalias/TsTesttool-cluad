@@ -114,5 +114,5 @@ public sealed class WsdlImportWindow : Window
         Close();
     }
 
-    private void Say(string text, bool error) { _status.Text = text; _status.Foreground = error ? Brush.Parse("#FF7A7A") : Brush.Parse("#8A94A6"); }
+    private void Say(string text, bool error) { _status.Text = text; _status.Foreground = error ? Palette.Brush("#FF7A7A") : Palette.Brush("#8A94A6"); }
 }

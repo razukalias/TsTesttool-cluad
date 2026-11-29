@@ -27,7 +27,7 @@ public sealed class ImportWindow : Window
     ];
 
     private bool _loading;
-    private readonly TextBlock _file = new() { Text = "No file chosen", Foreground = Brush.Parse("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center, Tag = "import-file" };
+    private readonly TextBlock _file = new() { Text = "No file chosen", Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center, Tag = "import-file" };
     private readonly ComboBox _sheet = new() { MinWidth = 150, Tag = "import-sheet" };
     private readonly TextBox _range = new() { Watermark = "B3:F40 — empty = whole sheet", MinWidth = 190, Tag = "import-range" };
     private readonly NumericUpDown _headerRow = new() { Minimum = 0, Maximum = 100000, Value = 1, FormatString = "0", Width = 110, Tag = "import-header-row" };
@@ -36,7 +36,7 @@ public sealed class ImportWindow : Window
     private readonly StackPanel _csvOptions;
     private readonly TextBox _columnFilter = new() { Watermark = "Tick columns whose header contains…", MinWidth = 230, Tag = "import-column-filter" };
     private readonly Border _previewHost = new();
-    private readonly TextBlock _previewNote = new() { Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "import-preview-note" };
+    private readonly TextBlock _previewNote = new() { Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "import-preview-note" };
     private readonly ComboBox _mode = new() { Tag = "import-mode", HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox _match = new() { Tag = "import-match", HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox _rowMatch = new() { Tag = "import-rowmatch", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -52,7 +52,7 @@ public sealed class ImportWindow : Window
     private readonly StackPanel _stepBox;
     private readonly StackPanel _kindBox;
     private readonly TextBlock _impact = new() { TextWrapping = TextWrapping.Wrap, Tag = "import-impact" };
-    private readonly TextBlock _error = new() { Foreground = Brush.Parse("#FF8998"), TextWrapping = TextWrapping.Wrap, Tag = "import-error" };
+    private readonly TextBlock _error = new() { Foreground = Palette.Brush("#FF8998"), TextWrapping = TextWrapping.Wrap, Tag = "import-error" };
     private readonly Button _run = new() { Content = "Import", Classes = { "primary" }, MinWidth = 120, Tag = "import-run", IsEnabled = false };
 
     public ImportSession Session { get; }
@@ -113,7 +113,7 @@ public sealed class ImportWindow : Window
                 new TextBlock { Text = "WHAT TO DO", FontWeight = FontWeight.Bold, FontSize = 12 },
                 Labeled("Into " + editor.ImportDestination, _mode), Labeled("Match the columns", _match), _rowMatchBox,
                 _create, _clear, _stepBox, _kindBox, _verbBox, _newColumnBox,
-                new TextBlock { Text = "Tick the rows and columns to take in the preview. Rows of the file below the header row are the data rows.", Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "Tick the rows and columns to take in the preview. Rows of the file below the header row are the data rows.", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap },
             },
         };
         var sideScroll = new ScrollViewer { Content = side, Width = 320 };
@@ -152,7 +152,7 @@ public sealed class ImportWindow : Window
 
     private static Control Pad(Control child) => new Border { Margin = new Thickness(0, 0, 12, 6), Child = child };
 
-    private static StackPanel Labeled(string label, Control box) => new() { Spacing = 2, Children = { new TextBlock { Text = label, Foreground = Brush.Parse("#8EA4BC"), FontSize = 11 }, box } };
+    private static StackPanel Labeled(string label, Control box) => new() { Spacing = 2, Children = { new TextBlock { Text = label, Foreground = Palette.Brush("#8EA4BC"), FontSize = 11 }, box } };
 
     private Button Small(string text, string tag, Action click)
     {
@@ -273,7 +273,7 @@ public sealed class ImportWindow : Window
         var shown = Math.Min(table.Rows.Count, PreviewRows);
         for (var r = 0; r < shown + 1; r++) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
 
-        grid.Children.Add(Place(new TextBlock { Text = "row", Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, Margin = new Thickness(4, 2, 8, 2) }, 0, 1));
+        grid.Children.Add(Place(new TextBlock { Text = "row", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, Margin = new Thickness(4, 2, 8, 2) }, 0, 1));
         for (var c = 0; c < columns; c++)
         {
             var index = c;
@@ -290,7 +290,7 @@ public sealed class ImportWindow : Window
                 combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) { Session.Manual[index] = choices[combo.SelectedIndex].Key; RefreshSummary(); } };
                 target = combo;
             }
-            else target = new TextBlock { Text = c < labels.Length ? labels[c] : string.Empty, FontSize = 11, Foreground = Brush.Parse(c < labels.Length && labels[c] == "skipped" ? "#6C7A8A" : "#7DD3A8"), Tag = "import-column-label" };
+            else target = new TextBlock { Text = c < labels.Length ? labels[c] : string.Empty, FontSize = 11, Foreground = Palette.Brush(c < labels.Length && labels[c] == "skipped" ? "#6C7A8A" : "#7DD3A8"), Tag = "import-column-label" };
             var header = new StackPanel { Margin = new Thickness(4, 2, 10, 4), Children = { tick, target } };
             grid.Children.Add(Place(header, 0, c + 2));
         }
@@ -328,7 +328,7 @@ public sealed class ImportWindow : Window
         UpdateVisibility();
         var plan = Session.BuildPlan();
         _impact.Text = plan is null ? string.Empty : $"{plan.TakenRowCount} of {plan.TakeRow.Length} rows and {plan.TakeColumn.Count(t => t)} of {plan.TakeColumn.Length} columns ticked. {Session.Impact()}";
-        _impact.Foreground = Brush.Parse(Session.NeedsConfirmation ? "#FFB86B" : "#C8D3E0");
+        _impact.Foreground = Palette.Brush(Session.NeedsConfirmation ? "#FFB86B" : "#C8D3E0");
         _run.IsEnabled = plan is not null && (plan.TakenRowCount > 0 || plan.Mode == ImportMode.NewColumns);
         _run.Content = Session.NeedsConfirmation ? "Replace…" : "Import";
         var labels = Session.Labels();
@@ -337,7 +337,7 @@ public sealed class ImportWindow : Window
             {
                 if (block.i >= labels.Length) break;
                 block.b.Text = labels[block.i];
-                block.b.Foreground = Brush.Parse(labels[block.i] == "skipped" ? "#6C7A8A" : "#7DD3A8");
+                block.b.Foreground = Palette.Brush(labels[block.i] == "skipped" ? "#6C7A8A" : "#7DD3A8");
             }
     }
 

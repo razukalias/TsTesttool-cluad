@@ -58,7 +58,7 @@ public sealed class FormattedTextColumn : DataGridTextColumn
             flag.IsVisible = value.Contains("<bug", StringComparison.OrdinalIgnoreCase);
             if (!flag.IsVisible) { ToolTip.SetTip(holder, null); return; }
             var problems = DataEditorViewModel.BugTagWarnings(value, ExpectedColumn);
-            flag.Foreground = Avalonia.Media.Brush.Parse(problems.Count == 0 ? "#8CC1FF" : "#F6C76B");
+            flag.Foreground = Palette.Brush(problems.Count == 0 ? "#8CC1FF" : "#F6C76B");
             var tag = LoadTestingTool.Execution.BugTag.Parse(value).Tag;
             ToolTip.SetTip(holder, problems.Count > 0 ? string.Join(" ", problems)
                 : $"Known bug in {string.Join(", ", tag!.Environments)}: a failing assertion of this cell does not fail the test; it is listed in the Bugs tab. {tag.Description}");
@@ -71,14 +71,14 @@ public sealed class FormattedTextColumn : DataGridTextColumn
     /// <summary>Lays a translucent tint over the cell while the column is selected; it never takes mouse input.</summary>
     private Control Tinted(Control content, DataGridCell? cell = null)
     {
-        var overlay = new Border { Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#383291FF")), IsHitTestVisible = false, IsVisible = _selected };
+        var overlay = new Border { Background = Palette.Brush("#383291FF"), IsHitTestVisible = false, IsVisible = _selected };
         _overlays.Add(new WeakReference<Border>(overlay));
         Control inner = content;
         if (ExpectedColumn && FailureAt is not null && cell is not null) inner = FailureMarked(content, cell);
         var grid = new Grid { Children = { inner, overlay } };
         if (cell is not null)
         {
-            var frame = new Border { BorderBrush = Avalonia.Media.Brush.Parse("#3291FF"), BorderThickness = new Avalonia.Thickness(2), Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2A3291FF")), IsHitTestVisible = false, IsVisible = IsSelected(cell), Tag = "cell-selected" };
+            var frame = new Border { BorderBrush = Palette.Brush("#3291FF"), BorderThickness = new Avalonia.Thickness(2), Background = Palette.Brush("#2A3291FF"), IsHitTestVisible = false, IsVisible = IsSelected(cell), Tag = "cell-selected" };
             _selectionMarks.Add((new WeakReference<DataGridCell>(cell), frame));
             cell.DataContextChanged += (_, _) => frame.IsVisible = IsSelected(cell);
             grid.Children.Add(frame);
@@ -131,9 +131,9 @@ public sealed class FormattedTextColumn : DataGridTextColumn
             }
             passTint!.IsVisible = pill.IsVisible = pass is not null;
             if (pass is null) return;
-            passTint.Background = Avalonia.Media.Brush.Parse(pass.Absent ? "#30F6C76B" : "#2639D39B");
-            pill.Background = Avalonia.Media.Brush.Parse(pass.Absent ? "#4A3F1E" : "#17422F");
-            pillText!.Foreground = Avalonia.Media.Brush.Parse(pass.Absent ? "#F6C76B" : "#39D39B");
+            passTint.Background = Palette.Brush(pass.Absent ? "#30F6C76B" : "#2639D39B");
+            pill.Background = Palette.Brush(pass.Absent ? "#4A3F1E" : "#17422F");
+            pillText!.Foreground = Palette.Brush(pass.Absent ? "#F6C76B" : "#39D39B");
             pillText.Text = pass.Absent ? "∅ " + DataEditorViewModel.MissingText : "✓ " + (pass.Value.Length == 0 ? "(empty)" : pass.Value);
             ToolTip.SetTip(pill, (pass.Absent ? "The field was not in the response of the latest run." : "Passed in the latest run; the response had this value.") + (pass.Detail.Length > 0 ? "\n" + pass.Detail : string.Empty));
         }
@@ -145,11 +145,11 @@ public sealed class FormattedTextColumn : DataGridTextColumn
             if (current is null && mark is null) return;
             if (mark is null)
             {
-                tint = new Border { Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#40FF5A6E")), IsHitTestVisible = false };
+                tint = new Border { Background = Palette.Brush("#40FF5A6E"), IsHitTestVisible = false };
                 mark = new Button
                 {
                     Content = "!", Tag = "failed-cell", Width = 18, Height = 18, Padding = new Avalonia.Thickness(0), FontSize = 11, FontWeight = Avalonia.Media.FontWeight.Bold, CornerRadius = new Avalonia.CornerRadius(9),
-                    Background = Avalonia.Media.Brush.Parse("#E5484D"), Foreground = Avalonia.Media.Brushes.White, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                    Background = Palette.Brush("#E5484D"), Foreground = Avalonia.Media.Brushes.White, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                     HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Avalonia.Thickness(0, 0, 24, 0),
                 };
                 ToolTip.SetTip(mark, "This expected value failed in the latest run. Click to see what the run got");
@@ -212,7 +212,7 @@ public sealed class FormattedTextColumn : DataGridTextColumn
             var check = LoadTestingTool.Editing.StepFieldRules.Check(_rule, shown.Text);
             mark.IsVisible = check.State != LoadTestingTool.Editing.FieldState.Ok;
             mark.Text = check.State == LoadTestingTool.Editing.FieldState.Warning ? "⚠" : "ⓘ";
-            mark.Foreground = Avalonia.Media.Brush.Parse(check.State == LoadTestingTool.Editing.FieldState.Warning ? "#F6C76B" : "#8FA3BF");
+            mark.Foreground = Palette.Brush(check.State == LoadTestingTool.Editing.FieldState.Warning ? "#F6C76B" : "#8FA3BF");
             ToolTip.SetTip(holder, mark.IsVisible ? check.Message : null);
         }
         shown.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) Refresh(); };

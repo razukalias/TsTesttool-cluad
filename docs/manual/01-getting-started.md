@@ -13,6 +13,8 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 | Say what a good answer looks like | Response sheet columns | [Expected values](expected-values.md) |
 | Run, stop, see results | Run buttons, the Result column, the dashboard | [Running and results](running-and-results.md) |
 | Fake a service | **Tools ▾ › Mock server…** | [Mock server](mock-server.md) |
+| Repeat failed rows | **Tools ▾ › Re-run center…** | [Re-run](rerun.md) |
+| Change the colours | **Tools ▾ › Theme** | [Themes](#good-to-know) |
 | Look at old runs | **Tools ▾ › History & logs…**, **Tools ▾ › Compare runs…** | [Reports, history and storage](history-reports-and-storage.md) |
 
 ## Your first run in five minutes
@@ -28,4 +30,5 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 
 * Everything you change is kept in the editor until you press **Save**. **Undo** and **Redo** (the buttons, or Ctrl+Z / Ctrl+Y) go back and forward through your changes.
 * A run reads the **saved** workbook. If something is unsaved the run says so and does not start.
+* **Theme:** **Tools ▾ › Theme** switches every window (editor, step form, mock server, dialogs and this manual) between **Dark** (the default), **Light** (white background, black text) and **Light grey** (soft grey background, black text). It changes at once in all open windows and is remembered for your Windows user. Example: working in a bright room, choose **Light**; for a screen share on a projector choose **Light grey**. The colours you give to cells (fill, text colour) and to environment chips are your data and do not change with the theme.
 * Open this manual with the round blue **?** icon at the top right of any window (it opens the page of that window). Example: in the Mock server window press **?** and the Mock server page opens. Use the search box on the left to find any word; click a result to jump to its section.

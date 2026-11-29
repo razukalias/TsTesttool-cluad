@@ -13,7 +13,7 @@ namespace LoadTestingTool.UI.DataEditor;
 public sealed class AuthenticationWindow : Window
 {
     private static readonly string[] Types = ["bearer", "oauth2", "basic", "apikey", "headers", "cookie", "certificate"];
-    private static readonly IBrush Muted = Brush.Parse("#8EA4BC");
+    private static readonly IBrush Muted = Palette.Brush("#8EA4BC");
 
     private readonly IEnvironmentSettings _settings;
     private readonly string _instance;
@@ -236,7 +236,7 @@ public sealed class AuthenticationWindow : Window
         Refresh();
     }
 
-    public void Say(string text, bool error) { _status.Text = text; _status.Foreground = error ? Brush.Parse("#FF7A7A") : Brush.Parse("#39D39B"); }
+    public void Say(string text, bool error) { _status.Text = text; _status.Foreground = error ? Palette.Brush("#FF7A7A") : Palette.Brush("#39D39B"); }
 
     public bool Save()
     {

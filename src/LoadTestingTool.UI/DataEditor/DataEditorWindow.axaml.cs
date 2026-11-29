@@ -36,6 +36,7 @@ public partial class DataEditorWindow : Window
         InitCompletion();
         InitTreeMenu();
         InitStepCards();
+        WireThemeBox();
         InitInstanceButtons();
         Opened += async (_, _) =>
         {
@@ -76,6 +77,20 @@ public partial class DataEditorWindow : Window
         _notice.Show(this);
     }
 
+    private void WireThemeBox()
+    {
+        if (this.FindControl<ComboBox>("ThemeBox") is { } themeBox && themeBox.Tag is null)
+        {
+            themeBox.Tag = "wired";
+            themeBox.ItemsSource = Palette.All.Select(Palette.Name).ToList();
+            themeBox.SelectedIndex = Palette.All.ToList().IndexOf(Palette.Current);
+            themeBox.SelectionChanged += (_, _) => { if (themeBox.SelectedIndex >= 0 && Palette.All[themeBox.SelectedIndex] != Palette.Current) Palette.Apply(Palette.All[themeBox.SelectedIndex]); };
+            Action follow = () => { var at = Palette.All.ToList().IndexOf(Palette.Current); if (themeBox.SelectedIndex != at) themeBox.SelectedIndex = at; };
+            Palette.Changed += follow;
+            Closed += (_, _) => Palette.Changed -= follow;
+        }
+    }
+
     private void AttachRunDetails()
     {
         if (this.FindControl<Button>("ToolsButton") is { Flyout: Flyout { Content: Panel toolList } toolsFlyout } && toolList.Tag is null)
@@ -83,6 +98,7 @@ public partial class DataEditorWindow : Window
             toolList.Tag = "wired";
             foreach (var item in toolList.Children.OfType<Button>()) item.Click += (_, _) => toolsFlyout.Hide();   // the menu closes after a choice
         }
+        if (this.FindControl<Button>("RerunCenterButton") is { } rerunCenter && rerunCenter.Tag is null) { rerunCenter.Tag = "wired"; rerunCenter.Click += (_, _) => _shell.RunDetails?.OpenRerunCenter(); }
         if (this.FindControl<Button>("RefreshResultsButton") is { } refreshNow && refreshNow.Tag is null) { refreshNow.Tag = "wired"; refreshNow.Click += async (_, _) => await _shell.RefreshResultsAsync(); }
         if (this.FindControl<Button>("StorageCleanupButton") is { } cleanup && !_cleanupWired) { _cleanupWired = true; cleanup.Click += (_, _) => _shell.RunDetails?.OpenStorageCleanup(); }
         if (this.FindControl<Button>("MockServerButton") is { } mock && !_mockWired) { _mockWired = true; mock.Click += (_, _) => _shell.RunDetails?.OpenMockServer(); }
@@ -517,7 +533,7 @@ public partial class DataEditorWindow : Window
             Spacing = 1, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Children =
             {
-                new TextBlock { Text = "EXTRA", FontSize = 9.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#F6C76B")) },
+                new TextBlock { Text = "EXTRA", FontSize = 9.5, FontWeight = FontWeight.Bold, Foreground = Palette.Brush("#F6C76B") },
                 new TextBlock { Text = key, FontSize = 12.5, FontWeight = FontWeight.SemiBold },
                 AddExtraButton(editor, key)
             }
@@ -525,7 +541,7 @@ public partial class DataEditorWindow : Window
         MinWidth = Math.Clamp(key.Length * 8 + 30, 150, 320), MaxWidth = 360, Width = DataGridLength.Auto, CanUserSort = false,
         CellTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<DataRowViewModel>((_, _) =>
         {
-            var text = new TextBlock { FontSize = 12, Margin = new Avalonia.Thickness(8, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Brush.Parse("#F6C76B"), Tag = "extra-value" };
+            var text = new TextBlock { FontSize = 12, Margin = new Avalonia.Thickness(8, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#F6C76B"), Tag = "extra-value" };
             DataRowViewModel? hooked = null;
             void Refresh()
             {
@@ -722,9 +738,9 @@ public partial class DataEditorWindow : Window
             var text = new TextBlock { FontSize = 11.5, FontWeight = FontWeight.Bold, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Avalonia.Thickness(12, 0, 6, 0), Tag = "row-result" };
             text.Bind(TextBlock.TextProperty, new Binding("ResultText"));
             text.Bind(TextBlock.ForegroundProperty, new Binding("ResultColor"));
-            var counts = new TextBlock { FontSize = 10.5, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Foreground = Brush.Parse("#8EA4BC"), Tag = "row-counts" };
+            var counts = new TextBlock { FontSize = 10.5, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Foreground = Palette.Brush("#8EA4BC"), Tag = "row-counts" };
             counts.Bind(TextBlock.TextProperty, new Binding("CountsText"));
-            var tagged = new TextBlock { FontSize = 10.5, Margin = new Avalonia.Thickness(6, 0, 0, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Foreground = Brush.Parse("#8CC1FF"), Tag = "row-bug-tags" };
+            var tagged = new TextBlock { FontSize = 10.5, Margin = new Avalonia.Thickness(6, 0, 0, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Foreground = Palette.Brush("#8CC1FF"), Tag = "row-bug-tags" };
             tagged.Bind(TextBlock.TextProperty, new Binding("BugTagText"));
             ToolTip.SetTip(tagged, "Cells of this row that are tagged as a known bug");
             var panel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Children = { text, counts, tagged } };
@@ -762,22 +778,22 @@ public partial class DataEditorWindow : Window
         if (letter.Length > 0)
         {
             var bar = new Avalonia.Controls.Grid { Tag = "column-letter", ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            var text = new TextBlock { Text = letter, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#B7C7D9")), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
+            var text = new TextBlock { Text = letter, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#B7C7D9"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
             bar.Children.Add(text);
-            var holder = new Border { Background = new SolidColorBrush(Color.Parse("#26374A")), CornerRadius = new Avalonia.CornerRadius(3), Padding = new Avalonia.Thickness(4, 1), Margin = new Avalonia.Thickness(0, 0, 0, 2), Child = bar, Tag = "column-letter-bar" };
+            var holder = new Border { Background = Palette.Brush("#26374A"), CornerRadius = new Avalonia.CornerRadius(3), Padding = new Avalonia.Thickness(4, 1), Margin = new Avalonia.Thickness(0, 0, 0, 2), Child = bar, Tag = "column-letter-bar" };
             ToolTip.SetTip(holder, $"{(column.Group == ColumnGroup.Response ? "Response" : "Request")} sheet, column {letter}. Click to pick the column, Ctrl+click or Shift+click for several, right-click for the menu, double-click the header to rename it.");
             panel.Children.Add(holder);
             if (openVerbs is not null)
             {
                 var words = verb.Length == 0 ? "equals" : LoadTestingTool.Editing.ValueParts.WordsOf(verb);
-                var verbButton = new Button { Content = words + " ▾", Tag = "header-verb", FontSize = 10.5, Padding = new Avalonia.Thickness(4, 1), MinHeight = 0, MinWidth = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center, Background = new SolidColorBrush(Color.Parse("#1D3B33")), Foreground = new SolidColorBrush(Color.Parse("#39D39B")), Margin = new Avalonia.Thickness(0, 0, 0, 2) };
+                var verbButton = new Button { Content = words + " ▾", Tag = "header-verb", FontSize = 10.5, Padding = new Avalonia.Thickness(4, 1), MinHeight = 0, MinWidth = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center, Background = Palette.Brush("#1D3B33"), Foreground = Palette.Brush("#39D39B"), Margin = new Avalonia.Thickness(0, 0, 0, 2) };
                 ToolTip.SetTip(verbButton, "Assertion verb of this column: click to change it (equals, contains, greater than …)");
                 verbButton.Click += (_, e) => { e.Handled = true; openVerbs(column, verbButton); };
                 panel.Children.Add(verbButton);
             }
         }
         if (label.Length > 0)
-            panel.Children.Add(new TextBlock { Text = label, FontSize = 9.5, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse(color)) });
+            panel.Children.Add(new TextBlock { Text = label, FontSize = 9.5, FontWeight = FontWeight.Bold, Foreground = Palette.Brush(color) });
         panel.Children.Add(new TextBlock { Text = DataEditorViewModel.PlainName(column.Title), FontSize = 12.5, FontWeight = FontWeight.SemiBold });
         return panel;
     }

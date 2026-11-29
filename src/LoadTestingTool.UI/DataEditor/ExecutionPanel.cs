@@ -26,7 +26,7 @@ public sealed class ExecutionPanel : UserControl
         if (DataContext is not ExecutionSettings vm) { Content = null; return; }
         var global = vm.IsGlobal;
         var stack = new StackPanel { Spacing = 6, Width = 300 };
-        stack.Children.Add(new TextBlock { Text = global ? "ROW EXECUTION · ALL INSTANCES" : $"ROW EXECUTION · {vm.Instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#8EA4BC")) });
+        stack.Children.Add(new TextBlock { Text = global ? "ROW EXECUTION · ALL INSTANCES" : $"ROW EXECUTION · {vm.Instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
 
         ModeBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "exec" };
         var items = global ? new[] { "parallel", "sequential" } : new[] { "(use global)", "parallel", "sequential" };
@@ -58,7 +58,7 @@ public sealed class ExecutionPanel : UserControl
         IterationIntervalBox = Box(vm, ExecutionKeys.IterationInterval, nameof(ExecutionSettings.IterationInterval), nameof(ExecutionSettings.IterationIntervalEnabled), true, global ? null : vm.InheritedIterationInterval);
         stack.Children.Add(Row("Iteration interval (ms)", IterationIntervalBox, null, "Wait between the iterations of a row. Only used in sequential mode."));
 
-        stack.Children.Add(new TextBlock { Text = vm.Hint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#6F87A1")) });
+        stack.Children.Add(new TextBlock { Text = vm.Hint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") });
         Content = stack;
     }
 

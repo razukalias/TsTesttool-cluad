@@ -2,13 +2,17 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using LoadTestingTool.UI;
 using LoadTestingTool.UI.DataEditor;
 using Xunit;
 
 namespace UiTests;
 
+[Collection("Theme")]
 public class EditOnlyWindowTests
 {
+    static EditOnlyWindowTests() => Palette.SettingFileOverride ??= Path.Combine(Path.GetTempPath(), "ui-theme-test-" + Guid.NewGuid().ToString("N") + ".txt");
+
     [AvaloniaFact]
     public void The_edit_only_window_is_the_table_editor_without_running_history_or_other_modes()
     {
@@ -40,7 +44,16 @@ public class EditOnlyWindowTests
         Assert.True(tools.IsVisible);
         var list = (Panel)((Flyout)tools.Flyout!).Content!;
         var names = list.Children.OfType<Button>().Select(b => b.Name).ToArray();
-        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "StorageCleanupButton", "RefreshResultsButton" }, names);
+        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "StorageCleanupButton", "RerunCenterButton", "RefreshResultsButton" }, names);
+        // the theme is chosen in the same menu and applies at once
+        var themeBox = window.FindControl<ComboBox>("ThemeBox")!;
+        try
+        {
+            Assert.Equal(new[] { "Dark", "Light", "Light grey" }, themeBox.ItemsSource!.Cast<string>().ToArray());
+            themeBox.SelectedIndex = 1; Dispatcher.UIThread.RunJobs();
+            Assert.Equal(UiTheme.Light, Palette.Current);
+        }
+        finally { Palette.Apply(UiTheme.Dark, remember: false); }
         Assert.Null(window.FindControl<Button>("ManualButton"));   // the ? icon replaces the User manual… button
         window.Close();
     }

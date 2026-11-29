@@ -16,7 +16,7 @@ public sealed class OutputVariablesView : StackPanel
 {
     private readonly StepRowViewModel _step;
     private readonly StackPanel _rows = new() { Spacing = 4 };
-    private readonly TextBlock _message = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#F6C76B"), IsVisible = false };
+    private readonly TextBlock _message = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#F6C76B"), IsVisible = false };
     private readonly List<(TextBox Name, TextBox Source)> _fields = [];
     private bool _loading;
 
@@ -30,8 +30,8 @@ public sealed class OutputVariablesView : StackPanel
         Tag = "output-variables";
         var add = new Button { Content = "＋ Add output variable", Tag = "output-add", HorizontalAlignment = HorizontalAlignment.Left };
         add.Click += (_, _) => { AddRow(string.Empty, string.Empty); };
-        Children.Add(new TextBlock { Text = "SAVE VALUES AS VARIABLES", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#8EA4BC") });
-        Children.Add(new TextBlock { Text = "After this step runs, each value is a variable _name_ for conditions, loops and later steps. The source is a response field such as items[0].id, statusCode or header.Location.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#8EA4BC") });
+        Children.Add(new TextBlock { Text = "SAVE VALUES AS VARIABLES", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
+        Children.Add(new TextBlock { Text = "After this step runs, each value is a variable _name_ for conditions, loops and later steps. The source is a response field such as items[0].id, statusCode or header.Location.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#8EA4BC") });
         Children.Add(_rows);
         Children.Add(add);
         Children.Add(_message);

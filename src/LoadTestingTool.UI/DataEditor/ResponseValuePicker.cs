@@ -14,7 +14,7 @@ public sealed class ResponseValuePicker : Window
     private readonly TextBox _filter = new() { Watermark = "Filter (step or field name)", Tag = "picker-filter" };
     private readonly ListBox _list = new() { Tag = "picker-list", MinHeight = 200 };
     private readonly IReadOnlyList<string> _targets;
-    private readonly TextBlock _note = new() { Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "picker-note" };
+    private readonly TextBlock _note = new() { Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "picker-note" };
 
     public string? Chosen { get; private set; }
 

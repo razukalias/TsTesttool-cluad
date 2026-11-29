@@ -88,7 +88,7 @@ public sealed class CentralRerunWindow : Window
         Title = "Re-run center — failed rows of all instances";
         Width = 1040; Height = 860; MinWidth = 760; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brush.Parse("#0B1626");
+        Background = Palette.Brush("#0B1626");
 
         _rows.ItemsSource = _shown;
         _rows.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<RowChoice>((choice, _) => choice is null ? new Border() : Card(choice));

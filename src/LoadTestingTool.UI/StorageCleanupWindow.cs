@@ -182,7 +182,7 @@ public sealed class StorageCleanupWindow : Window
         var no = new Button { Content = "Cancel", Margin = new Thickness(0, 0, 8, 0) };
         var dialog = new Window
         {
-            Title = "Restore backup", SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Brush.Parse("#0B1626"),
+            Title = "Restore backup", SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Palette.Brush("#0B1626"),
             Content = new StackPanel
             {
                 Margin = new Thickness(20), Spacing = 10, MaxWidth = 520,

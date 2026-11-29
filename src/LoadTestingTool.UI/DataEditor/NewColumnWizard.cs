@@ -32,7 +32,7 @@ public static class NewColumnWizard
         ToolTip.SetTip(close, "Close without keeping the change");
         close.Click += (_, _) => { cell.Cells[0] = before; flyout.Hide(); };
         content.Children.Add(close);
-        content.Children.Add(new TextBlock { Text = "The value the new column gets for the row shown (the other rows follow the \"Cells of the new columns\" choice).", FontSize = 11, Foreground = Brush.Parse("#8EA4BC"), TextWrapping = TextWrapping.Wrap, Tag = "cell-wizard-note" });
+        content.Children.Add(new TextBlock { Text = "The value the new column gets for the row shown (the other rows follow the \"Cells of the new columns\" choice).", FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = TextWrapping.Wrap, Tag = "cell-wizard-note" });
         content.Children.Add(new RecordLineView(line, editor));
         content.Children.Add(BugBar(editor, cell));
         var ok = new Button { Content = "OK", Classes = { "primary" }, Tag = "cell-wizard-ok", HorizontalAlignment = HorizontalAlignment.Right };
@@ -65,7 +65,7 @@ public static class NewColumnWizard
         return new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, Tag = "bug-bar",
-            Children = { new TextBlock { Text = "Known bug in", VerticalAlignment = VerticalAlignment.Center, Foreground = Brush.Parse("#8EA4BC") }, environment, description, tag, remove },
+            Children = { new TextBlock { Text = "Known bug in", VerticalAlignment = VerticalAlignment.Center, Foreground = Palette.Brush("#8EA4BC") }, environment, description, tag, remove },
         };
     }
 

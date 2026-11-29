@@ -20,7 +20,7 @@ public sealed class ScriptTemplateWindow : Window
     private readonly TextBox _name = new() { Watermark = "template name, e.g. env_status", MinWidth = 260, Tag = "script-name" };
     private readonly TextBox _code = new() { AcceptsReturn = true, AcceptsTab = true, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 13, MinHeight = 280, TextWrapping = TextWrapping.NoWrap, Tag = "script-code" };
     private readonly ListBox _problems = new() { MaxHeight = 120, Tag = "script-problems", IsVisible = false };
-    private readonly TextBlock _status = new() { FontSize = 12, Foreground = Brush.Parse("#8EA4BC"), TextWrapping = TextWrapping.Wrap, Tag = "script-status" };
+    private readonly TextBlock _status = new() { FontSize = 12, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = TextWrapping.Wrap, Tag = "script-status" };
     private readonly ScriptAssist _assist;
     private Avalonia.Controls.Templates.IDataTemplate _insertTemplate = null!;
     private readonly TextBlock _signature;
@@ -65,16 +65,16 @@ public sealed class ScriptTemplateWindow : Window
         _insertTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<ScriptHelpItem>((item, _) => item is null ? null : new StackPanel { Children =
         {
             new TextBlock { Text = item.Name, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontWeight = FontWeight.SemiBold },
-            new TextBlock { Text = item.Detail, FontSize = 11, Foreground = Brush.Parse("#8EA4BC"), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 },
+            new TextBlock { Text = item.Detail, FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 },
         } });
         _assist = new ScriptAssist(_code, ScriptKind.Template, () => _items.Where(x => x.Insert.StartsWith('_') && x.Insert.EndsWith('_') && x.Insert.Length > 2).Select(x => x.Insert[1..^1]).ToList());
         _signature = _assist.Signature;
         _assist.Idle += () => _ = LiveCheckAsync();
         _problems.DoubleTapped += (_, _) => JumpToProblem();
-        _problems.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<ScriptDiagnostic>((d, _) => d is null ? null : new TextBlock { Text = $"{(d.IsError ? "✕" : "⚠")} line {d.Line}, column {d.Column}: {d.Message}", Foreground = Brush.Parse(d.IsError ? "#FF7588" : "#F6C76B"), TextWrapping = TextWrapping.Wrap });
+        _problems.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<ScriptDiagnostic>((d, _) => d is null ? null : new TextBlock { Text = $"{(d.IsError ? "✕" : "⚠")} line {d.Line}, column {d.Column}: {d.Message}", Foreground = Palette.Brush(d.IsError ? "#FF7588" : "#F6C76B"), TextWrapping = TextWrapping.Wrap });
 
         var left = new DockPanel { LastChildFill = true };
-        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8), Children = { new TextBlock { Text = "Name", VerticalAlignment = VerticalAlignment.Center }, _name, new TextBlock { Text = ".csx in the Templates folder", Foreground = Brush.Parse("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center } } };
+        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8), Children = { new TextBlock { Text = "Name", VerticalAlignment = VerticalAlignment.Center }, _name, new TextBlock { Text = ".csx in the Templates folder", Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center } } };
         DockPanel.SetDock(top, Dock.Top); left.Children.Add(top);
         var bottom = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 0), Children =
         {
@@ -98,7 +98,7 @@ public sealed class ScriptTemplateWindow : Window
         var split = new Grid { ColumnDefinitions = new ColumnDefinitions("*,6,360"), Margin = new Thickness(16) };
         split.Children.Add(left);
         var splitter = new GridSplitter { Width = 6, Background = Brushes.Transparent }; Grid.SetColumn(splitter, 1); split.Children.Add(splitter);
-        var side = new Border { Child = help, BorderBrush = Brush.Parse("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10) };
+        var side = new Border { Child = help, BorderBrush = Palette.Brush("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10) };
         Grid.SetColumn(side, 2); split.Children.Add(side);
         Content = split;
         _status.Text = "Press Validate to compile the script without running it.";
@@ -144,7 +144,7 @@ public sealed class ScriptTemplateWindow : Window
         _problems.IsVisible = found.Count > 0;
         var errors = found.Count(d => d.IsError);
         _status.Text = errors > 0 ? $"{errors} {(errors == 1 ? "error" : "errors")}. Double-click a line to go to it." : found.Count > 0 ? "No errors; there are warnings." : "The script compiles.";
-        _status.Foreground = Brush.Parse(errors > 0 ? "#FF7588" : "#39D39B");
+        _status.Foreground = Palette.Brush(errors > 0 ? "#FF7588" : "#39D39B");
     }
 
     // ---- Validate and save -------------------------------------------------------------------
@@ -157,7 +157,7 @@ public sealed class ScriptTemplateWindow : Window
         _problems.IsVisible = found.Count > 0;
         var errors = found.Count(d => d.IsError);
         _status.Text = errors > 0 ? $"{errors} {(errors == 1 ? "error" : "errors")}. Double-click a line to go to it." : found.Count > 0 ? "No errors; there are warnings." : "The script compiles. (It was not run.)";
-        _status.Foreground = Brush.Parse(errors > 0 ? "#FF7588" : "#39D39B");
+        _status.Foreground = Palette.Brush(errors > 0 ? "#FF7588" : "#39D39B");
         return errors == 0;
     }
 
@@ -193,7 +193,7 @@ public sealed class ScriptTemplateWindow : Window
     private void Say(string text, bool problem)
     {
         _status.Text = text;
-        _status.Foreground = Brush.Parse(problem ? "#F6C76B" : "#39D39B");
+        _status.Foreground = Palette.Brush(problem ? "#F6C76B" : "#39D39B");
     }
 
     /// <summary>For tests: the code box, the name box and the saved name.</summary>

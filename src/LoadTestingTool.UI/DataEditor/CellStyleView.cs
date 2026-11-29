@@ -8,7 +8,7 @@ namespace LoadTestingTool.UI.DataEditor;
 /// <summary>What the grid shows for one cell besides its text: a fill colour and whether long text wraps.</summary>
 public sealed partial class CellStyleView : ObservableObject
 {
-    private static readonly IBrush PlainText = new SolidColorBrush(Color.Parse("#E8F0FA"));
+    private static readonly IBrush PlainText = Palette.Brush("#E8F0FA");
     private static readonly IBrush FilledText = new SolidColorBrush(Color.Parse("#14202F"));
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Background), nameof(Foreground))] private string? _fill;

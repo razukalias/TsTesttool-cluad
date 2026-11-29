@@ -17,7 +17,7 @@ Fresh | the steps after them generate new values
 | Way | Where | What it does |
 |---|---|---|
 | **Re-run…** | Right-click a testcase, instance or step › **Re-run…** | Opens **Re-run from history** for the selected testcase |
-| **Re-run center** | The dashboard's **Re-run center — failed rows of all instances** | Collects the failed rows of every instance and re-runs the ones you tick, all at once |
+| **Re-run center** | **Tools ▾ › Re-run center…** in the editor's left panel | Collects the failed rows of every instance and re-runs the ones you tick, all at once |
 | **Reuse last values** | The box in the editor's run options (and a box per step) | The **next** run only uses the last run's values; the box clears itself when that run starts |
 
 ### Re-run from history

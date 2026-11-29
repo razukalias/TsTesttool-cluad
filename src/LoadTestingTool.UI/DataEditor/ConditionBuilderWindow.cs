@@ -34,10 +34,10 @@ public sealed class ConditionBuilderWindow : Window
     private readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Tag = "cond-status" };
     private readonly Button _ok = new() { Content = "Use this condition", Classes = { "accent" }, Tag = "cond-ok" };
     private bool _loading;
-    private readonly TextEditor _script = new() { ShowLineNumbers = true, FontFamily = new FontFamily("Consolas"), FontSize = 14, Foreground = Brush.Parse("#E3EDF9"), MinHeight = 200, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+    private readonly TextEditor _script = new() { ShowLineNumbers = true, FontFamily = new FontFamily("Consolas"), FontSize = 14, Foreground = Palette.Brush("#E3EDF9"), MinHeight = 200, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
     private readonly Control _wizardPane;
     private readonly Control _scriptPane;
-    private readonly TextBlock _signature = new() { FontSize = 11, Foreground = Brush.Parse("#8EA4BC"), FontFamily = new FontFamily("Consolas,Menlo,monospace"), TextWrapping = TextWrapping.Wrap, IsVisible = false, Tag = "condition-signature" };
+    private readonly TextBlock _signature = new() { FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), FontFamily = new FontFamily("Consolas,Menlo,monospace"), TextWrapping = TextWrapping.Wrap, IsVisible = false, Tag = "condition-signature" };
     private readonly Avalonia.Controls.Primitives.ToggleButton _wizardMode = new() { Content = "Wizard", Tag = "cond-mode-wizard" };
     private readonly Avalonia.Controls.Primitives.ToggleButton _scriptMode = new() { Content = "C# script", Tag = "cond-mode-script" };
     private CompletionWindow? _completion;
@@ -98,13 +98,13 @@ public sealed class ConditionBuilderWindow : Window
 
         var help = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Brush.Parse("#8EA4BC"),
+            TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Palette.Brush("#8EA4BC"),
             Text = "Each row is one comparison. Rows are joined with and, or, xor (not binds tightest, then and, then xor, then or). Use the bracket boxes to group rows like ( … ) and “not (” to turn a whole group around. "
                  + (OpenedAsRows ? "" : "The condition this step has now cannot be shown as rows, so you start from an empty row; Cancel keeps it as it is."),
         };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("84,96,48,*,126,*,72,34"), Margin = new Thickness(0, 6, 0, 2) };
         string[] heads = ["Join", "Open", "Not", "Value", "Verb", "Compare with", "Close", ""];
-        for (var i = 0; i < heads.Length; i++) { var h = new TextBlock { Text = heads[i], FontSize = 11, Foreground = Brush.Parse("#8EA4BC"), Margin = new Thickness(4, 0, 0, 0) }; Grid.SetColumn(h, i); header.Children.Add(h); }
+        for (var i = 0; i < heads.Length; i++) { var h = new TextBlock { Text = heads[i], FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), Margin = new Thickness(4, 0, 0, 0) }; Grid.SetColumn(h, i); header.Children.Add(h); }
 
         var layout = new DockPanel { Margin = new Thickness(14) };
         var wizard = new DockPanel();
@@ -117,7 +117,7 @@ public sealed class ConditionBuilderWindow : Window
 
         var scriptHelp = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Brush.Parse("#8EA4BC"),
+            TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Palette.Brush("#8EA4BC"),
             Text = "For conditions the rows cannot express. Write C# that ends with a true/false expression (or use return). Type  _  to list the variables, or  <  to list values of earlier steps and the data row. "
                  + "Helpers: Is(\"gt\", a, b) with any condition verb, True(x), Has(\"name\"), Num(\"name\"), V(\"name\"); System.Linq and Regex are available. A value inside quotes becomes its text, outside quotes a string.",
         };
@@ -129,7 +129,7 @@ public sealed class ConditionBuilderWindow : Window
         var script = new DockPanel();
         script.Children.Add(scriptHelp);
         script.Children.Add(convert);
-        script.Children.Add(new Border { Child = _script, BorderBrush = Brush.Parse("#2A3B52"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) });
+        script.Children.Add(new Border { Child = _script, BorderBrush = Palette.Brush("#2A3B52"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) });
         script.Children.Add(_signature);
         _scriptPane = script;
         _script.TextArea.TextEntered += OnScriptTextEntered;
@@ -145,7 +145,7 @@ public sealed class ConditionBuilderWindow : Window
         _scriptMode.Click += (_, _) => SetMode(true);
         DockPanel.SetDock(modes, Dock.Top);
         DockPanel.SetDock(buttons, Dock.Bottom);
-        var result = new StackPanel { Spacing = 4, Margin = new Thickness(0, 10, 0, 10), Children = { new TextBlock { Text = "THE CONDITION", FontSize = 11, Foreground = Brush.Parse("#8EA4BC") }, _preview, _status } };
+        var result = new StackPanel { Spacing = 4, Margin = new Thickness(0, 10, 0, 10), Children = { new TextBlock { Text = "THE CONDITION", FontSize = 11, Foreground = Palette.Brush("#8EA4BC") }, _preview, _status } };
         DockPanel.SetDock(result, Dock.Bottom);
         layout.Children.Add(modes);
         layout.Children.Add(buttons);
@@ -284,17 +284,17 @@ public sealed class ConditionBuilderWindow : Window
         if (_scriptActive)
         {
             var scriptProblem = text.Length == 0 ? "Write a condition, for example  Is(\"gt\", <From_response_Step.count_r>, \"3\")." : ConditionScript.Check(text, _loopVariables());
-            if (scriptProblem is not null) { _status.Text = "⚠ " + scriptProblem; _status.Foreground = Brush.Parse("#F6C76B"); _ok.IsEnabled = false; }
-            else { _status.Text = "✓ The script compiles. It runs, with the real values, when the step runs; it must give true or false."; _status.Foreground = Brush.Parse("#39D39B"); _ok.IsEnabled = true; }
+            if (scriptProblem is not null) { _status.Text = "⚠ " + scriptProblem; _status.Foreground = Palette.Brush("#F6C76B"); _ok.IsEnabled = false; }
+            else { _status.Text = "✓ The script compiles. It runs, with the real values, when the step runs; it must give true or false."; _status.Foreground = Palette.Brush("#39D39B"); _ok.IsEnabled = true; }
             return;
         }
         var problem = ConditionEvaluator.Check(text);
-        if (problem is not null) { _status.Text = "⚠ " + problem; _status.Foreground = Brush.Parse("#F6C76B"); _ok.IsEnabled = false; return; }
+        if (problem is not null) { _status.Text = "⚠ " + problem; _status.Foreground = Palette.Brush("#F6C76B"); _ok.IsEnabled = false; return; }
         _ok.IsEnabled = text.Length > 0;
         var unresolved = text.Contains("<From_", StringComparison.OrdinalIgnoreCase) || System.Text.RegularExpressions.Regex.IsMatch(text, @"_[\p{L}\p{N}._-]+_");
-        if (text.Length == 0) { _status.Text = "Choose a value and a verb in the first row."; _status.Foreground = Brush.Parse("#8EA4BC"); }
-        else if (unresolved) { _status.Text = "✓ Well formed. It reads values from the run, so it is evaluated when the step runs."; _status.Foreground = Brush.Parse("#39D39B"); }
-        else { _status.Text = "✓ Well formed. With these values it is " + (ConditionEvaluator.Evaluate(text) ? "true." : "false."); _status.Foreground = Brush.Parse("#39D39B"); }
+        if (text.Length == 0) { _status.Text = "Choose a value and a verb in the first row."; _status.Foreground = Palette.Brush("#8EA4BC"); }
+        else if (unresolved) { _status.Text = "✓ Well formed. It reads values from the run, so it is evaluated when the step runs."; _status.Foreground = Palette.Brush("#39D39B"); }
+        else { _status.Text = "✓ Well formed. With these values it is " + (ConditionEvaluator.Evaluate(text) ? "true." : "false."); _status.Foreground = Palette.Brush("#39D39B"); }
     }
 
     private async Task PickAsync(TextBox target, string kind)

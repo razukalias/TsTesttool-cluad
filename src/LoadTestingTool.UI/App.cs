@@ -77,6 +77,7 @@ public sealed class App : Application
     {
         CrashGuard.Install();
         HangMonitor.Start();
+        Palette.Apply(Palette.Saved(), remember: false);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var args = desktop.Args ?? Array.Empty<string>();

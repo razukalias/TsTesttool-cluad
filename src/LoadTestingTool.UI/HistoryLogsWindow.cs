@@ -24,7 +24,7 @@ public sealed class HistoryLogsWindow : Window
     private readonly ComboBox _detail = new() { ItemsSource = new[] { "Full detail for every request", "Full detail for failed requests and a sample of passing ones" }, MinWidth = 330 };
     private readonly NumericUpDown _sample = new() { Minimum = 1, Maximum = 1_000_000, Increment = 10, FormatString = "0", Width = 120 };
     private readonly Dictionary<string, CheckBox> _sheets = new(StringComparer.OrdinalIgnoreCase);
-    private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#E8B04A"), FontSize = 12 };
+    private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#E8B04A"), FontSize = 12 };
     private bool _loading;
     private readonly bool _largeRun;
 
@@ -37,7 +37,7 @@ public sealed class HistoryLogsWindow : Window
         Title = $"History & logs — {instanceName}";
         Width = 640; Height = 760; MinWidth = 520; MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brush.Parse("#0B1626");
+        Background = Palette.Brush("#0B1626");
 
         _profile.ItemsSource = new[] { HistoryProfiles.Functional, HistoryProfiles.Debug, HistoryProfiles.LoadTest, HistoryProfiles.Custom };
         _profile.SelectionChanged += (_, _) => { if (!_loading && _profile.SelectedItem is string name && name != HistoryProfiles.Custom) Load(HistoryProfiles.For(name, (int)(_sample.Value ?? HistoryProfiles.DefaultSampleEvery)) with { Storage = StorageChosen() }); };
@@ -58,7 +58,7 @@ public sealed class HistoryLogsWindow : Window
             Children =
             {
                 new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "Where history is kept", FontWeight = FontWeight.SemiBold }, _storage,
-                    new TextBlock { Text = "The database is one history.sqlite file in the instance's History folder: faster to write and to search, used by Re-run. Use \"Database and workbooks\" first and compare in Overview > Artifacts.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Brush.Parse("#9FB3C8") } } },
+                    new TextBlock { Text = "The database is one history.sqlite file in the instance's History folder: faster to write and to search, used by Re-run. Use \"Database and workbooks\" first and compare in Overview > Artifacts.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Palette.Brush("#9FB3C8") } } },
                 Row(_internalLog, "Writes a detailed text log of the run (one file per run in the instance's Logs folder). Useful for finding why something failed; it slows a very large run down."),
                 Row(_errorsOnly, "Keeps only warnings and errors in the internal log. The default for load tests."),
                 Row(_aggregate, "Writes one history workbook for the whole run, with the summary sheets."),

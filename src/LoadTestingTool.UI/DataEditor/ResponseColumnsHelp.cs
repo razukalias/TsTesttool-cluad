@@ -42,9 +42,9 @@ public static class ResponseColumnsHelp
         var panel = new StackPanel { Spacing = 4, Margin = new Thickness(18) };
         foreach (var section in Sections)
         {
-            panel.Children.Add(new TextBlock { Text = section.Title, FontWeight = FontWeight.SemiBold, FontSize = 14, Margin = new Thickness(0, 10, 0, 2), Foreground = Brush.Parse("#C9D8EA") });
+            panel.Children.Add(new TextBlock { Text = section.Title, FontWeight = FontWeight.SemiBold, FontSize = 14, Margin = new Thickness(0, 10, 0, 2), Foreground = Palette.Brush("#C9D8EA") });
             foreach (var line in section.Lines)
-                panel.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#AFC2D8"), Margin = new Thickness(0, 0, 0, 4) });
+                panel.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#AFC2D8"), Margin = new Thickness(0, 0, 0, 4) });
         }
         var close = new Button { Content = "Close", MinWidth = 80, HorizontalAlignment = HorizontalAlignment.Right, IsCancel = true, Margin = new Thickness(18, 0, 18, 14) };
         var window = new Window

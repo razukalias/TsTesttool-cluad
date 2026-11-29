@@ -1,12 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:LoadTestingTool.UI.DataEditor"
+        xmlns:local="using:LoadTestingTool.UI"
         x:Class="LoadTestingTool.UI.DataEditor.DataEditorWindow"
         x:DataType="vm:EditorShellViewModel"
         Title="Data editor"
         Width="1360" Height="860" MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterOwner"
-        Background="#0A1421">
+        Background="{local:Pal #0A1421}">
 
   <Window.Resources>
     <!-- Tighter tree: a child is indented 10 px per level instead of 16 -->
@@ -17,33 +18,33 @@
     <Style Selector="DataGrid ScrollBar">
       <Setter Property="AllowAutoHide" Value="False" />
     </Style>
-    <Style Selector="Border.stepcard"><Setter Property="Background" Value="#13233A" /><Setter Property="BorderBrush" Value="#22364F" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /></Style>
+    <Style Selector="Border.stepcard"><Setter Property="Background" Value="{local:Pal #13233A}" /><Setter Property="BorderBrush" Value="{local:Pal #22364F}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /></Style>
     <Style Selector="Button.stepheader"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="14,10" /><Setter Property="BorderThickness" Value="0" /></Style>
     <Style Selector="DataGridColumnHeader">
-      <Setter Property="Background" Value="#132338" />
-      <Setter Property="Foreground" Value="#E3EDF9" />
-      <Setter Property="SeparatorBrush" Value="#22364D" />
+      <Setter Property="Background" Value="{local:Pal #132338}" />
+      <Setter Property="Foreground" Value="{local:Pal #E3EDF9}" />
+      <Setter Property="SeparatorBrush" Value="{local:Pal #22364D}" />
       <Setter Property="MinHeight" Value="44" />
     </Style>
     <Style Selector="Button.tool, ToggleButton.tool">
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Padding" Value="11,4" />
       <Setter Property="FontSize" Value="12.5" />
-      <Setter Property="Background" Value="#13233A" />
-      <Setter Property="BorderBrush" Value="#26405C" />
+      <Setter Property="Background" Value="{local:Pal #13233A}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #26405C}" />
     </Style>
     <Style Selector="Button.tool:pointerover /template/ ContentPresenter, ToggleButton.tool:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#1B3454" />
+      <Setter Property="Background" Value="{local:Pal #1B3454}" />
     </Style>
     <Style Selector="Button.tool.danger">
-      <Setter Property="Background" Value="#2A1B2B" />
-      <Setter Property="BorderBrush" Value="#7C3A4A" />
+      <Setter Property="Background" Value="{local:Pal #2A1B2B}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #7C3A4A}" />
     </Style>
     <Style Selector="DataGridColumnHeader.colsel">
-      <Setter Property="Background" Value="#1D4F8F" />
+      <Setter Property="Background" Value="{local:Pal #1D4F8F}" />
     </Style>
     <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
-      <Setter Property="Fill" Value="#16335A" />
+      <Setter Property="Fill" Value="{local:Pal #16335A}" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="WrapPanel.form > :is(Control)">
@@ -56,8 +57,8 @@
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.tab.active">
-      <Setter Property="Background" Value="#16335A" />
-      <Setter Property="BorderBrush" Value="#3291FF" />
+      <Setter Property="Background" Value="{local:Pal #16335A}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #3291FF}" />
       <Setter Property="FontWeight" Value="Bold" />
     </Style>
     <Style Selector="DataGridRow">
@@ -83,10 +84,10 @@
         <ControlTemplate>
           <StackPanel Orientation="Horizontal" Spacing="0">
             <Viewbox Width="16" Height="16" Margin="0,0,3,0" VerticalAlignment="Center">
-              <Canvas Width="24" Height="24"><Path Data="{ReflectionBinding IconData}" Stroke="#8EA4BC" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
+              <Canvas Width="24" Height="24"><Path Data="{ReflectionBinding IconData}" Stroke="{local:Pal #8EA4BC}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
             </Viewbox>
-            <Border Name="box" Width="16" Height="16" CornerRadius="3" BorderThickness="1" BorderBrush="#3A5373" Background="#13233A">
-              <TextBlock Name="glyph" Text="＋" FontSize="11" FontWeight="Bold" Foreground="#9DB4CF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border Name="box" Width="16" Height="16" CornerRadius="3" BorderThickness="1" BorderBrush="{local:Pal #3A5373}" Background="{local:Pal #13233A}">
+              <TextBlock Name="glyph" Text="＋" FontSize="11" FontWeight="Bold" Foreground="{local:Pal #9DB4CF}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
           </StackPanel>
         </ControlTemplate>
@@ -96,7 +97,7 @@
       <Setter Property="Text" Value="−" />
     </Style>
     <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron:pointerover /template/ Border#box">
-      <Setter Property="BorderBrush" Value="#5AA9FF" />
+      <Setter Property="BorderBrush" Value="{local:Pal #5AA9FF}" />
     </Style>
     <Style Selector="Button.treemove">
       <Setter Property="MinWidth" Value="0" />
@@ -104,7 +105,7 @@
       <Setter Property="Padding" Value="4,2" />
       <Setter Property="FontSize" Value="9" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#8EA4BC" />
+      <Setter Property="Foreground" Value="{local:Pal #8EA4BC}" />
     </Style>
     <Style Selector="Button.treeenv">
       <Setter Property="MinHeight" Value="24" />
@@ -127,10 +128,10 @@
       <Setter Property="Padding" Value="4,2" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#39D39B" />
+      <Setter Property="Foreground" Value="{local:Pal #39D39B}" />
     </Style>
     <Style Selector="Button.treerun:disabled">
-      <Setter Property="Foreground" Value="#3F536A" />
+      <Setter Property="Foreground" Value="{local:Pal #3F536A}" />
     </Style>
     <Style Selector="Button.status">
       <Setter Property="MinWidth" Value="0" />
@@ -141,10 +142,10 @@
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.status:pointerover">
-      <Setter Property="Background" Value="#1B2D45" />
+      <Setter Property="Background" Value="{local:Pal #1B2D45}" />
     </Style>
     <Style Selector="Button.treerun:pointerover">
-      <Setter Property="Foreground" Value="#7BF0C4" />
+      <Setter Property="Foreground" Value="{local:Pal #7BF0C4}" />
     </Style>
     <Style Selector="CheckBox.treecheck">
       <Setter Property="MinWidth" Value="0" />
@@ -154,7 +155,7 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.treemove:pointerover">
-      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="Foreground" Value="{local:Pal #FFFFFF}" />
     </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="Padding" Value="12,8" />
@@ -162,15 +163,15 @@
       <Setter Property="Margin" Value="0,0,0,2" />
     </Style>
     <Style Selector="Border.panel">
-      <Setter Property="Background" Value="#0F1C2E" />
-      <Setter Property="BorderBrush" Value="#22364D" />
+      <Setter Property="Background" Value="{local:Pal #0F1C2E}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #22364D}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="10" />
     </Style>
     <Style Selector="TextBlock.caption">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="#8EA4BC" />
+      <Setter Property="Foreground" Value="{local:Pal #8EA4BC}" />
     </Style>
   </Window.Styles>
 
@@ -182,7 +183,7 @@
   </Grid.ColumnDefinitions>
 
     <!-- Instances as parents, their testcases as children -->
-    <Border x:Name="InstanceTreePanel" Grid.Column="0" Background="#0C1828" BorderBrush="#22364D" BorderThickness="0,0,1,0" Padding="6,12,4,12">
+    <Border x:Name="InstanceTreePanel" Grid.Column="0" Background="{local:Pal #0C1828}" BorderBrush="{local:Pal #22364D}" BorderThickness="0,0,1,0" Padding="6,12,4,12">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" Margin="2,0,0,8">
           <TextBlock Classes="caption" Text="INSTANCES" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -200,7 +201,7 @@
             </StackPanel>
           </Button>
           <Button x:Name="ToggleAllButton" Content="⊞" Classes="treemove" FontSize="14" ToolTip.Tip="Expand everything (instances, testcases and steps); when everything is open it collapses to the instance rows" />
-          <TextBlock Text="{Binding TickedText}" VerticalAlignment="Center" FontSize="11" Foreground="#8EA4BC" />
+          <TextBlock Text="{Binding TickedText}" VerticalAlignment="Center" FontSize="11" Foreground="{local:Pal #8EA4BC}" />
         </StackPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,0,0,8">
           <TextBox x:Name="InstanceFilterBox" Text="{Binding InstanceFilter, Mode=TwoWay}" Watermark="Filter instances: term1 &amp; term2 (any)…" MinHeight="28" FontSize="12"
@@ -213,7 +214,7 @@
             </StackPanel>
           </Button>
         </Grid>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding InstanceFilterText}" Margin="8,-4,0,6" FontSize="11" Foreground="#8EA4BC" IsVisible="{Binding InstanceFilterText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <TextBlock DockPanel.Dock="Top" Text="{Binding InstanceFilterText}" Margin="8,-4,0,6" FontSize="11" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding InstanceFilterText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <!-- Run settings: one small button opens Environments / Rows; the chosen values are written beneath -->
         <StackPanel DockPanel.Dock="Top" Margin="2,0,0,8" Spacing="1" IsVisible="{Binding HasRunSettings}">
           <Grid ColumnDefinitions="*,Auto">
@@ -238,8 +239,8 @@
                           <TextBox x:Name="NewEnvironmentBox" Watermark="New environment, e.g. qa" />
                           <Button Grid.Column="1" Content="＋ Add" Classes="primary" Margin="6,0,0,0" Click="OnAddEnvironmentClick" />
                         </Grid>
-                        <TextBlock Text="{Binding EnvironmentEditMessage}" TextWrapping="Wrap" FontSize="11.5" Foreground="#8EA4BC" IsVisible="{Binding HasEnvironmentEditMessage}" />
-                        <Border Height="1" Background="#22364D" Margin="0,2" IsVisible="{Binding HasEnvironments}" />
+                        <TextBlock Text="{Binding EnvironmentEditMessage}" TextWrapping="Wrap" FontSize="11.5" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding HasEnvironmentEditMessage}" />
+                        <Border Height="1" Background="{local:Pal #22364D}" Margin="0,2" IsVisible="{Binding HasEnvironments}" />
                         <CheckBox Content="Run environments in parallel" IsVisible="{Binding HasEnvironments}" IsChecked="{Binding GlobalRunParallel, Mode=TwoWay}" ToolTip.Tip="Run environments (and testcases) at the same time, for every instance. This is the central setting the runner uses." />
                       </StackPanel>
                     </TabItem>
@@ -252,13 +253,13 @@
             </Button>
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding CanManageEnvironments}">
-            <TextBlock Text="Env" FontSize="11" Foreground="#6F87A1" />
-            <TextBlock Text="{Binding GlobalEnvironmentsText}" FontSize="11" Foreground="#C9D8EA" />
-            <TextBlock Text="· parallel" FontSize="11" Foreground="#8EA4BC" IsVisible="{Binding GlobalRunParallel}" />
+            <TextBlock Text="Env" FontSize="11" Foreground="{local:Pal #6F87A1}" />
+            <TextBlock Text="{Binding GlobalEnvironmentsText}" FontSize="11" Foreground="{local:Pal #C9D8EA}" />
+            <TextBlock Text="· parallel" FontSize="11" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding GlobalRunParallel}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasExecution}">
-            <TextBlock Text="Rows" FontSize="11" Foreground="#6F87A1" />
-            <TextBlock Text="{Binding Execution.Summary}" FontSize="11" Foreground="#C9D8EA" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Rows" FontSize="11" Foreground="{local:Pal #6F87A1}" />
+            <TextBlock Text="{Binding Execution.Summary}" FontSize="11" Foreground="{local:Pal #C9D8EA}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </StackPanel>
         <Button x:Name="ToolsButton" DockPanel.Dock="Bottom" Content="Tools ▾" HorizontalAlignment="Left" Margin="0,12,0,0" MinHeight="28" Padding="10,2" FontSize="12"
@@ -274,8 +275,14 @@
                 ToolTip.Tip="Configure a local test server (any HTTP method, headers, status and body per route), run it as its own process and watch the requests it gets." />
         <Button x:Name="StorageCleanupButton" Content="Storage &amp; cleanup…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Preview and permanently delete old workbook backups, logs, history and results." />
+                <Button x:Name="RerunCenterButton" Content="Re-run center…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12" Margin="0,0,0,6"
+                        ToolTip.Tip="Collect the failed rows of all instances and run them again, with the same generated values if you want." />
                 <Button x:Name="RefreshResultsButton" Content="Refresh results" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12"
                         ToolTip.Tip="Read the results of the shown run again. The table also does this by itself every few seconds while a run writes; use this for very large runs, which are not re-read by themselves." />
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+                  <TextBlock Text="Theme" FontSize="12" VerticalAlignment="Center" />
+                  <ComboBox x:Name="ThemeBox" MinWidth="120" FontSize="12" ToolTip.Tip="Dark, Light (white, black text) or Light grey. Applies to every window at once and is remembered." />
+                </StackPanel>
               </StackPanel>
             </Flyout>
           </Button.Flyout>
@@ -287,23 +294,23 @@
             <TreeDataTemplate DataType="vm:InstanceNode" ItemsSource="{Binding Testcases}">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,3,0,3">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
-                  <Viewbox Width="16" Height="16" Margin="0,1,6,0" VerticalAlignment="Top" IsVisible="{Binding $parent[TreeViewItem].ItemCount, Converter={x:Static vm:TreeConverters.IsZero}}"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="#8EA4BC" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                  <Viewbox Width="16" Height="16" Margin="0,1,6,0" VerticalAlignment="Top" IsVisible="{Binding $parent[TreeViewItem].ItemCount, Converter={x:Static vm:TreeConverters.IsZero}}"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="{local:Pal #8EA4BC}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
                   <Ellipse Width="8" Height="8" Margin="0,4,6,0" Fill="{Binding DirtyColor}" IsVisible="{Binding IsDirty}" />
                 </StackPanel>
                 <CheckBox Grid.Column="3" Classes="treecheck" Margin="6,0,0,0" IsChecked="{Binding ChosenState, Mode=TwoWay}" IsEnabled="{Binding IsLoaded}" ToolTip.Tip="Tick to run this instance's testcases together with the other ticked items" />
                 <StackPanel Grid.Column="1" Spacing="1">
                   <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                   <StackPanel Spacing="1" IsVisible="{Binding $parent[TreeViewItem].IsExpanded}">
-                  <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="#8EA4BC" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding RunSummary}" FontSize="11" Foreground="#6F87A1" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{local:Pal #8EA4BC}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding RunSummary}" FontSize="11" Foreground="{local:Pal #6F87A1}" TextWrapping="Wrap" />
                   <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasEnvironments}">
-                    <TextBlock Text="Env" FontSize="11" Foreground="#6F87A1" />
-                    <TextBlock Text="{Binding EnvironmentsText}" FontSize="11" Foreground="#C9D8EA" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="· parallel" FontSize="11" Foreground="#8EA4BC" IsVisible="{Binding RunParallel}" />
+                    <TextBlock Text="Env" FontSize="11" Foreground="{local:Pal #6F87A1}" />
+                    <TextBlock Text="{Binding EnvironmentsText}" FontSize="11" Foreground="{local:Pal #C9D8EA}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="· parallel" FontSize="11" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding RunParallel}" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasExecution}">
-                    <TextBlock Text="Rows" FontSize="11" Foreground="#6F87A1" />
-                    <TextBlock Text="{Binding Execution.Summary}" FontSize="11" Foreground="#C9D8EA" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="Rows" FontSize="11" Foreground="{local:Pal #6F87A1}" />
+                    <TextBlock Text="{Binding Execution.Summary}" FontSize="11" Foreground="{local:Pal #C9D8EA}" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                   </StackPanel>
                 </StackPanel>
@@ -321,7 +328,7 @@
                                   </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                               </ItemsControl>
-                              <Border Height="1" Background="#22364D" Margin="0,2" />
+                              <Border Height="1" Background="{local:Pal #22364D}" Margin="0,2" />
                               <CheckBox Content="Run environments in parallel" IsChecked="{Binding RunParallel, Mode=TwoWay}" ToolTip.Tip="Run this instance's environments (and testcases) at the same time." />
                             </StackPanel>
                           </TabItem>
@@ -343,13 +350,13 @@
                   <Button Classes="treerun" Tag="run" IsEnabled="{Binding Run.NotRunning}" IsVisible="{Binding Run.NotRunning}" ToolTip.Tip="Run the whole instance (only the ticked rows of this instance, if any are ticked)">
                     <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="▶" /><TextBlock Text="{Binding TickedRowsText}" IsVisible="{Binding HasTickedRows}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
                   </Button>
-                  <Button Classes="treerun" Tag="stop" Content="⏹" Foreground="#FF6B6B" IsVisible="{Binding Run.IsRunning}" ToolTip.Tip="Stop this run (finishes the current requests, then stops)" />
+                  <Button Classes="treerun" Tag="stop" Content="⏹" Foreground="{local:Pal #FF6B6B}" IsVisible="{Binding Run.IsRunning}" ToolTip.Tip="Stop this run (finishes the current requests, then stops)" />
                 </StackPanel>
               </Grid>
             </TreeDataTemplate>
             <DataTemplate DataType="vm:StepNode">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="{Binding Indent}" Opacity="{Binding Fade}">
-                <Viewbox Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center" IsVisible="{Binding $parent[TreeViewItem].ItemCount, Converter={x:Static vm:TreeConverters.IsZero}}"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="#8EA4BC" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                <Viewbox Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center" IsVisible="{Binding $parent[TreeViewItem].ItemCount, Converter={x:Static vm:TreeConverters.IsZero}}"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="{local:Pal #8EA4BC}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
                 <Button Grid.Column="3" Classes="treemove" Tag="config" Content="⚙" FontSize="13" Margin="4,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsNotEditing}" ToolTip.Tip="Open this step's settings (Config edit mode)" />
                 <CheckBox Grid.Column="4" Classes="treecheck" Margin="2,0,0,0" IsChecked="{Binding IsChosen, Mode=TwoWay}" ToolTip.Tip="Tick to run this step on its own" />
                 <TextBlock Grid.Column="1" Text="{Binding Title}" IsVisible="{Binding IsNotEditing}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -374,12 +381,12 @@
             </DataTemplate>
             <TreeDataTemplate DataType="vm:TestcaseItem" ItemsSource="{Binding StepNodes}">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,3">
-                <Viewbox Width="16" Height="16" Margin="0,1,7,0" VerticalAlignment="Top" IsVisible="{Binding $parent[TreeViewItem].ItemCount, Converter={x:Static vm:TreeConverters.IsZero}}"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="#8EA4BC" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                <Viewbox Width="16" Height="16" Margin="0,1,7,0" VerticalAlignment="Top" IsVisible="{Binding $parent[TreeViewItem].ItemCount, Converter={x:Static vm:TreeConverters.IsZero}}"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="{local:Pal #8EA4BC}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
                 <CheckBox Grid.Column="3" Classes="treecheck" Margin="6,0,0,0" VerticalAlignment="Top" IsChecked="{Binding ChosenState, Mode=TwoWay}" ToolTip.Tip="Tick to run this testcase together with the other ticked items" />
                 <StackPanel Grid.Column="1" Spacing="1">
                   <TextBlock Text="{Binding Title}" IsVisible="{Binding IsNotEditing}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   <TextBox Classes="treeedit" Text="{Binding EditText, Mode=TwoWay}" IsVisible="{Binding IsEditing}" FontWeight="SemiBold" MinHeight="26" Padding="4,2" />
-                  <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="#8EA4BC" />
+                  <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{local:Pal #8EA4BC}" />
                   <TextBlock Text="{Binding ResultText}" IsVisible="{Binding HasResults}" Foreground="{Binding ResultColor}" FontSize="11" FontWeight="SemiBold" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="0" VerticalAlignment="Top" IsVisible="{Binding IsNotEditing}">
@@ -408,18 +415,18 @@
   <!-- Shown only while no workbook is open (no instances yet, e.g. an empty Instances folder) -->
   <StackPanel Grid.Column="2" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center"
               IsVisible="{Binding Current, Converter={x:Static ObjectConverters.IsNull}}">
-    <TextBlock Text="No instances yet" FontSize="18" FontWeight="SemiBold" Foreground="#E3EDF9" HorizontalAlignment="Center" />
-    <TextBlock Text="Click + next to INSTANCES to create one, or add instance folders to the Instances folder and press refresh." Foreground="#8EA4BC" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
+    <TextBlock Text="No instances yet" FontSize="18" FontWeight="SemiBold" Foreground="{local:Pal #E3EDF9}" HorizontalAlignment="Center" />
+    <TextBlock Text="Click + next to INSTANCES to create one, or add instance folders to the Instances folder and press refresh." Foreground="{local:Pal #8EA4BC}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
   </StackPanel>
 
   <Grid Grid.Column="2" DataContext="{Binding Current}" x:DataType="vm:DataEditorViewModel" RowDefinitions="Auto,Auto,*,Auto"
         IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}">
 
     <!-- Title bar: what is open, whether it is saved, and the main actions -->
-    <Border Grid.Row="0" Background="#0F1C2E" BorderBrush="#22364D" BorderThickness="0,0,0,1" Padding="20,14">
+    <Border Grid.Row="0" Background="{local:Pal #0F1C2E}" BorderBrush="{local:Pal #22364D}" BorderThickness="0,0,0,1" Padding="20,14">
       <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto">
         <StackPanel Spacing="2" VerticalAlignment="Center">
-          <TextBlock Text="{Binding InstanceName}" FontSize="12" Foreground="#8EA4BC" />
+          <TextBlock Text="{Binding InstanceName}" FontSize="12" Foreground="{local:Pal #8EA4BC}" />
           <TextBlock Text="{Binding SelectedTestcase.Title, FallbackValue=Data editor}" FontSize="20" FontWeight="Bold" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -430,7 +437,7 @@
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="12,0,0,0">
             <Button Content="↶  Undo" Classes="tool" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{Binding UndoTip}" />
             <Button Content="↷  Redo" Classes="tool" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{Binding RedoTip}" />
-            <Border Width="1" Background="#22364D" Margin="4,4" />
+            <Border Width="1" Background="{local:Pal #22364D}" Margin="4,4" />
             <Button Content="Reload" Classes="tool" Command="{Binding ReloadCommand}" ToolTip.Tip="Read the workbook from disk again" />
             <Button Content="Backups…" Classes="tool" Click="OnBackupsClick" ToolTip.Tip="Restore this workbook from an earlier backup (filter by date and time)" />
             <Button Content="Save" Classes="primary" Click="OnSaveClick" MinHeight="32" MinWidth="84" ToolTip.Tip="Write the changes to the workbook (Ctrl+S)" />
@@ -445,7 +452,7 @@
           </WrapPanel>
             <WrapPanel IsVisible="{Binding ShowData}">
               <CheckBox Content="Show all rows" IsChecked="{Binding ShowAllRows, Mode=TwoWay}" IsVisible="{Binding SheetHasRowToggle}" VerticalAlignment="Center" Margin="0,0,14,8" ToolTip.Tip="Config sheet: show every row, not only the selected testcase's or step's" />
-              <TextBlock Text="{Binding SheetSummary}" IsVisible="{Binding ShowSheetGrid}" Foreground="#8EA4BC" VerticalAlignment="Center" Margin="0,0,14,8" />
+              <TextBlock Text="{Binding SheetSummary}" IsVisible="{Binding ShowSheetGrid}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" Margin="0,0,14,8" />
             </WrapPanel>
             <WrapPanel IsVisible="{Binding ShowDataGrid}">
               <TextBox Width="260" Text="{Binding HeaderFilter, Mode=TwoWay}" Watermark="Headers: header1 &amp; header2…" ToolTip.Tip="Keep columns whose header contains any term. Separate terms with &amp;" MinHeight="36" Margin="0,0,10,8" />
@@ -472,14 +479,14 @@
                     </Flyout>
                   </Button.Flyout>
                 </Button>
-                <TextBlock Tag="differing-columns-text" Text="{Binding DifferingColumnsText}" IsVisible="{Binding ShowDifferingColumns}" Foreground="#F6C76B" VerticalAlignment="Center" />
+                <TextBlock Tag="differing-columns-text" Text="{Binding DifferingColumnsText}" IsVisible="{Binding ShowDifferingColumns}" Foreground="{local:Pal #F6C76B}" VerticalAlignment="Center" />
                 <ComboBox Tag="environment-filter" ItemsSource="{Binding EnvironmentOptions}" SelectedItem="{Binding EnvironmentChoice, Mode=TwoWay}" IsVisible="{Binding HasEnvironmentChoice}" IsEnabled="{Binding HasResults}" MinWidth="150" ToolTip.Tip="Which environment the failed rows, columns and cells and the red marks refer to. The run covers several environments; All environments mixes them" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,14,8" VerticalAlignment="Center" IsVisible="{Binding HasRunOptions}">
-                <TextBlock Text="Run" Foreground="#8EA4BC" VerticalAlignment="Center" />
+                <TextBlock Text="Run" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" />
                 <ComboBox Tag="table-run" ItemsSource="{Binding RunOptions}" SelectedItem="{Binding RunChoice, Mode=TwoWay}" MinWidth="230" MinHeight="36" ToolTip.Tip="Which run the table shows. The same choice as the dashboard's Run drop-down: pick an earlier run and both show it" />
                 <Button Tag="table-run-latest" Content="Show the latest run" Command="{Binding ShowLatestRunCommand}" IsVisible="{Binding ShowingEarlierRun}" MinHeight="36" />
-                <TextBlock Text="{Binding EarlierRunText}" IsVisible="{Binding ShowingEarlierRun}" Foreground="#F6A623" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding EarlierRunText}" IsVisible="{Binding ShowingEarlierRun}" Foreground="{local:Pal #F6A623}" VerticalAlignment="Center" />
               </StackPanel>
               <Button Content="Find &amp; replace" Command="{Binding OpenFindCommand}" Margin="0,0,8,8" MinHeight="36" />
               <Button Content="+ Column" Tag="add-column" Command="{Binding OpenAddColumnCommand}" Margin="0,0,8,8" MinHeight="36" ToolTip.Tip="Add a request (variable) or expected-value column for a step of this testcase, even a step that has no columns yet" />
@@ -497,14 +504,14 @@
 
     <!-- Banners: file changed on disk, and unsaved changes on close -->
     <StackPanel Grid.Row="1">
-      <Border IsVisible="{Binding ExcelOpen}" Background="#3A2E14" BorderBrush="#8A6A1F" BorderThickness="0,0,0,1" Padding="20,8" Tag="excel-open">
-        <TextBlock Text="The last save failed because this workbook is open in Excel (or locked by another program). Your edits are still here. Close it there and press Save again." TextWrapping="Wrap" Foreground="#F3D9A4" FontSize="12.5" />
+      <Border IsVisible="{Binding ExcelOpen}" Background="{local:Pal #3A2E14}" BorderBrush="{local:Pal #8A6A1F}" BorderThickness="0,0,0,1" Padding="20,8" Tag="excel-open">
+        <TextBlock Text="The last save failed because this workbook is open in Excel (or locked by another program). Your edits are still here. Close it there and press Save again." TextWrapping="Wrap" Foreground="{local:Pal #F3D9A4}" FontSize="12.5" />
       </Border>
-      <Border IsVisible="{Binding FileChangedVisible}" Background="#12315A" BorderBrush="#2F6FD0" BorderThickness="0,0,0,1" Padding="20,12" Tag="file-changed">
+      <Border IsVisible="{Binding FileChangedVisible}" Background="{local:Pal #12315A}" BorderBrush="{local:Pal #2F6FD0}" BorderThickness="0,0,0,1" Padding="20,12" Tag="file-changed">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2">
-            <TextBlock Text="Not saved yet: the workbook file changed on disk" FontWeight="Bold" Foreground="#9CC4F5" />
-            <TextBlock Text="{Binding FileChangedText}" TextWrapping="Wrap" Foreground="#C6DEFA" FontSize="12.5" />
+            <TextBlock Text="Not saved yet: the workbook file changed on disk" FontWeight="Bold" Foreground="{local:Pal #9CC4F5}" />
+            <TextBlock Text="{Binding FileChangedText}" TextWrapping="Wrap" Foreground="{local:Pal #C6DEFA}" FontSize="12.5" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
             <Button Content="Reload, lose my edits" Command="{Binding ReloadChangedFileCommand}" Tag="file-changed-reload" />
@@ -513,12 +520,12 @@
           </StackPanel>
         </Grid>
       </Border>
-      <Border IsVisible="{Binding ConflictVisible}" Background="#3A2E14" BorderBrush="#8A6A1F" BorderThickness="0,0,0,1" Padding="20,12">
+      <Border IsVisible="{Binding ConflictVisible}" Background="{local:Pal #3A2E14}" BorderBrush="{local:Pal #8A6A1F}" BorderThickness="0,0,0,1" Padding="20,12">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2">
-            <TextBlock Text="The workbook changed on disk" FontWeight="Bold" Foreground="#F6C76B" />
+            <TextBlock Text="The workbook changed on disk" FontWeight="Bold" Foreground="{local:Pal #F6C76B}" />
             <TextBlock Text="It was saved by someone else, or by Excel, after you opened it. Reload to take that version and lose your edits, or overwrite it with yours."
-                       TextWrapping="Wrap" Foreground="#F3D9A4" FontSize="12.5" />
+                       TextWrapping="Wrap" Foreground="{local:Pal #F3D9A4}" FontSize="12.5" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
             <Button Content="Reload, lose my edits" Command="{Binding ReloadCommand}" />
@@ -526,12 +533,12 @@
           </StackPanel>
         </Grid>
       </Border>
-      <Border IsVisible="{Binding RenameFixVisible}" Background="#12315A" BorderBrush="#2F6FD0" BorderThickness="0,0,0,1" Padding="20,12" Tag="rename-fix">
+      <Border IsVisible="{Binding RenameFixVisible}" Background="{local:Pal #12315A}" BorderBrush="{local:Pal #2F6FD0}" BorderThickness="0,0,0,1" Padding="20,12" Tag="rename-fix">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="4">
-            <TextBlock Text="Fix references to the renamed column?" FontWeight="Bold" Foreground="#9CCBFF" />
-            <TextBlock Text="{Binding RenameFixSummary}" TextWrapping="Wrap" Foreground="#C6DEFA" FontSize="12.5" />
-            <TextBlock Text="{Binding RenameFixList}" FontFamily="Consolas,Menlo,monospace" FontSize="11.5" Foreground="#C6DEFA" />
+            <TextBlock Text="Fix references to the renamed column?" FontWeight="Bold" Foreground="{local:Pal #9CCBFF}" />
+            <TextBlock Text="{Binding RenameFixSummary}" TextWrapping="Wrap" Foreground="{local:Pal #C6DEFA}" FontSize="12.5" />
+            <TextBlock Text="{Binding RenameFixList}" FontFamily="Consolas,Menlo,monospace" FontSize="11.5" Foreground="{local:Pal #C6DEFA}" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
             <Button Content="Cancel" Command="{Binding CancelRenameFixCommand}" />
@@ -540,11 +547,11 @@
           </StackPanel>
         </Grid>
       </Border>
-      <Border IsVisible="{Binding ClosePromptVisible}" Background="#12315A" BorderBrush="#2F6FD0" BorderThickness="0,0,0,1" Padding="20,12">
+      <Border IsVisible="{Binding ClosePromptVisible}" Background="{local:Pal #12315A}" BorderBrush="{local:Pal #2F6FD0}" BorderThickness="0,0,0,1" Padding="20,12">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2">
-            <TextBlock Text="You have unsaved changes" FontWeight="Bold" Foreground="#9CCBFF" />
-            <TextBlock Text="Save them to the workbook before closing, or discard them." Foreground="#C6DEFA" FontSize="12.5" />
+            <TextBlock Text="You have unsaved changes" FontWeight="Bold" Foreground="{local:Pal #9CCBFF}" />
+            <TextBlock Text="Save them to the workbook before closing, or discard them." Foreground="{local:Pal #C6DEFA}" FontSize="12.5" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
             <Button Content="Keep editing" Command="{Binding KeepEditingCommand}" />
@@ -567,7 +574,7 @@
       <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" Margin="0,0,6,0" ClipToBounds="True">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
           <ComboBox x:Name="ViewModeBox" Tag="view-mode" ItemsSource="{Binding ViewModes}" SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}" MinWidth="210" MinHeight="36" ToolTip.Tip="View mode. Table view: the rows of the request and response sheets, one row per data row. Config edit mode: the steps of the testcase as forms. Record view: one data row as a list, each value built from parts." />
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowData}" VerticalAlignment="Center"><TextBlock Text="{Binding RowCountText}" Foreground="#8EA4BC" VerticalAlignment="Center" /><TextBlock Text="{Binding SelectionText}" Foreground="#8CC1FF" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowData}" VerticalAlignment="Center"><TextBlock Text="{Binding RowCountText}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" /><TextBlock Text="{Binding SelectionText}" Foreground="{local:Pal #8CC1FF}" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
         </Grid>
         <StackPanel Grid.Row="1" Spacing="10" Margin="0,0,0,10">
         <Border IsVisible="{Binding ColumnFiltersVisible}" Classes="panel" Padding="14,12">
@@ -584,7 +591,7 @@
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ColumnFilter">
-                  <Border Background="#16335A" BorderBrush="#2F6FD0" BorderThickness="1" CornerRadius="14" Padding="10,3,4,3" Margin="0,0,8,6">
+                  <Border Background="{local:Pal #16335A}" BorderBrush="{local:Pal #2F6FD0}" BorderThickness="1" CornerRadius="14" Padding="10,3,4,3" Margin="0,0,8,6">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <TextBlock Text="{Binding Text}" VerticalAlignment="Center" FontSize="12.5" />
                       <Button Content="✕" Command="{Binding RemoveCommand}" CommandParameter="{Binding}" MinHeight="22" MinWidth="22" Padding="0" FontSize="11" />
@@ -608,8 +615,8 @@
               <Button Content="Close" Command="{Binding CloseFindCommand}" />
             </WrapPanel>
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="{Binding MatchSummary}" Foreground="#8EA4BC" />
-              <TextBlock Foreground="#8EA4BC" IsVisible="{Binding FindScopeIsCurrent}">
+              <TextBlock Text="{Binding MatchSummary}" Foreground="{local:Pal #8EA4BC}" />
+              <TextBlock Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding FindScopeIsCurrent}">
                 <Run Text="Current column:" /><Run Text="{Binding CurrentColumnTitle, Mode=OneWay}" FontWeight="SemiBold" />
               </TextBlock>
             </StackPanel>
@@ -635,7 +642,7 @@
               <Button Content="{Binding TestcasePanelConfirmText}" Classes="danger" Command="{Binding ConfirmTestcaseActionCommand}" IsVisible="{Binding TestcasePanelIsDelete}" />
               <Button Content="Cancel" Command="{Binding CloseTestcasePanelCommand}" />
             </WrapPanel>
-            <TextBlock Text="{Binding TestcasePanelNote}" Foreground="#8EA4BC" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding TestcasePanelNote}" Foreground="{local:Pal #8EA4BC}" FontSize="12" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
         <Border IsVisible="{Binding SheetPanelVisible}" Classes="panel" Padding="14,12">
@@ -649,7 +656,7 @@
               <Button Content="{Binding SheetPanelConfirmText}" Classes="danger" Command="{Binding ConfirmSheetActionCommand}" IsVisible="{Binding SheetPanelIsDelete}" />
               <Button Content="Cancel" Command="{Binding CloseSheetPanelCommand}" />
             </WrapPanel>
-            <TextBlock Text="{Binding SheetPanelNote}" Foreground="#8EA4BC" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SheetPanelNote}" Foreground="{local:Pal #8EA4BC}" FontSize="12" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
         <Border IsVisible="{Binding EditColumnVisible}" Classes="panel" Padding="14,12">
@@ -661,7 +668,7 @@
               <Button Content="Remove column" Classes="danger" Command="{Binding ConfirmRemoveColumnCommand}" />
               <Button Content="Cancel" Command="{Binding CloseEditColumnCommand}" />
             </WrapPanel>
-            <TextBlock Text="{Binding EditColumnNote}" Foreground="#8EA4BC" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding EditColumnNote}" Foreground="{local:Pal #8EA4BC}" FontSize="12" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
         <Border IsVisible="{Binding AddColumnVisible}" Classes="panel" Padding="14,12">
@@ -706,11 +713,11 @@
             <TextBlock Text="{Binding ActiveSheet, StringFormat='SHEET · {0}'}" Classes="caption" />
             <Button Content="＋ Rows…" Command="{Binding OpenAddSheetRowsCommand}" ToolTip.Tip="Add empty rows at the end" />
             <Button Content="Remove row" Command="{Binding RemoveSheetRowCommand}" IsEnabled="{Binding SelectedSheetRow, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="Remove the selected row" />
-            <Border Width="1" Background="#22364D" Margin="2,4" />
+            <Border Width="1" Background="{local:Pal #22364D}" Margin="2,4" />
             <Button Content="＋ Columns…" Command="{Binding OpenAddSheetColumnsCommand}" ToolTip.Tip="Add one or more columns" />
             <Button Content="Rename column" Command="{Binding OpenRenameSheetColumnCommand}" ToolTip.Tip="Acts on the column whose cell you last clicked" />
             <Button Content="Remove column" Command="{Binding OpenRemoveSheetColumnCommand}" ToolTip.Tip="Acts on the column whose cell you last clicked" />
-            <Border Width="1" Background="#22364D" Margin="2,4" />
+            <Border Width="1" Background="{local:Pal #22364D}" Margin="2,4" />
             <Button Content="Rename sheet" Command="{Binding OpenRenameSheetCommand}" />
             <Button Content="Remove sheet" Classes="danger" Command="{Binding OpenRemoveSheetCommand}" />
           </WrapPanel>
@@ -727,8 +734,8 @@
                     HeadersVisibility="Column"
                     Background="Transparent"
                     BorderThickness="0"
-                    HorizontalGridLinesBrush="#1B2D44"
-                    VerticalGridLinesBrush="#1B2D44" />
+                    HorizontalGridLinesBrush="{local:Pal #1B2D44}"
+                    VerticalGridLinesBrush="{local:Pal #1B2D44}" />
           <Border x:Name="FailedCellsHost" IsVisible="{Binding ShowFailedCellsList}" />
           <Border x:Name="JsonHost" IsVisible="{Binding ShowJsonView}" />
           <DataGrid x:Name="Grid"
@@ -745,18 +752,18 @@
                     FrozenColumnCount="2"
                     Background="Transparent"
                     BorderThickness="0"
-                    HorizontalGridLinesBrush="#1B2D44"
-                    VerticalGridLinesBrush="#1B2D44" />
+                    HorizontalGridLinesBrush="{local:Pal #1B2D44}"
+                    VerticalGridLinesBrush="{local:Pal #1B2D44}" />
           </DockPanel>
         </Border>
         <Border x:Name="RecordHost" Grid.Row="2" IsVisible="{Binding ShowRecord}" Classes="panel" ClipToBounds="True" />
         <Border Grid.Row="2" IsVisible="{Binding ShowSteps}" Classes="panel" ClipToBounds="True">
           <DockPanel>
-            <Border DockPanel.Dock="Top" Padding="14,10" BorderBrush="#22364D" BorderThickness="0,0,0,1">
+            <Border DockPanel.Dock="Top" Padding="14,10" BorderBrush="{local:Pal #22364D}" BorderThickness="0,0,0,1">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Steps run top to bottom, in sheet order. Renaming a step also renames its data columns and updates references to it." Foreground="#8EA4BC" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Text="Steps run top to bottom, in sheet order. Renaming a step also renames its data columns and updates references to it." Foreground="{local:Pal #8EA4BC}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0">
-                  <TextBlock Text="{Binding StepCountText}" Foreground="#8EA4BC" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding StepCountText}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" />
                   <Button Content="▦ Back to table" Tag="back-to-table" Command="{Binding OpenDataTabCommand}" ToolTip.Tip="Leave Config edit mode and show the data table again" />
                   <Button Content="All steps" Command="{Binding ShowAllStepsCommand}" IsVisible="{Binding HasFocusedStep}" />
                   <Button Content="Expand all" Command="{Binding ExpandAllStepsCommand}" IsVisible="{Binding NoFocusedStep}" />
@@ -778,8 +785,8 @@
                       FrozenColumnCount="1"
                       Background="Transparent"
                       BorderThickness="0"
-                      HorizontalGridLinesBrush="#1B2D44"
-                      VerticalGridLinesBrush="#1B2D44" />
+                      HorizontalGridLinesBrush="{local:Pal #1B2D44}"
+                      VerticalGridLinesBrush="{local:Pal #1B2D44}" />
             <ScrollViewer x:Name="StepCardsScroll" IsVisible="{Binding ShowStepCards}" HorizontalScrollBarVisibility="Disabled">
               <StackPanel Margin="14" Spacing="10">
                 <!-- one step alone, from the tree -->
@@ -793,12 +800,12 @@
                           <Grid ColumnDefinitions="*,Auto">
                           <Button Tag="toggle" Classes="stepheader" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                             <Grid ColumnDefinitions="Auto,22,48,Auto,Auto,*,Auto">
-                              <Viewbox Width="16" Height="16" Margin="0,0,0,0" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="#8EA4BC" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
-                              <TextBlock Grid.Column="1" Text="{Binding IsExpanded, Converter={x:Static vm:StepConverters.Chevron}}" Foreground="#8EA4BC" VerticalAlignment="Center" Margin="4,0,0,0" ToolTip.Tip="Open or close this step" />
-                              <TextBlock Grid.Column="2" Text="{Binding NumberText}" Foreground="#8EA4BC" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="3" Text="{Binding CurrentName}" FontWeight="SemiBold" Foreground="#E3EDF9" VerticalAlignment="Center" Margin="0,0,12,0" />
-                              <TextBlock Grid.Column="4" Text="{Binding TypeText}" Foreground="#6FB7FF" VerticalAlignment="Center" Margin="0,0,12,0" />
-                              <TextBlock Grid.Column="5" Text="{Binding SummaryText}" Foreground="#8EA4BC" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                              <Viewbox Width="16" Height="16" Margin="0,0,0,0" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="{local:Pal #8EA4BC}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                              <TextBlock Grid.Column="1" Text="{Binding IsExpanded, Converter={x:Static vm:StepConverters.Chevron}}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" Margin="4,0,0,0" ToolTip.Tip="Open or close this step" />
+                              <TextBlock Grid.Column="2" Text="{Binding NumberText}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="3" Text="{Binding CurrentName}" FontWeight="SemiBold" Foreground="{local:Pal #E3EDF9}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                              <TextBlock Grid.Column="4" Text="{Binding TypeText}" Foreground="{local:Pal #6FB7FF}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                              <TextBlock Grid.Column="5" Text="{Binding SummaryText}" Foreground="{local:Pal #8EA4BC}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                               <TextBlock Grid.Column="6" Text="{Binding EnabledText}" Foreground="{Binding EnabledColor, Converter={x:Static vm:StepConverters.Brush}}" VerticalAlignment="Center" Margin="12,0,0,0" />
                             </Grid>
                           </Button>
@@ -806,10 +813,10 @@
                             <Button Tag="step-up" Classes="treemove" Content="▲" FontSize="11" Padding="6,4" Command="{Binding MoveUpCommand}" ToolTip.Tip="Run this step earlier" />
                             <Button Tag="step-down" Classes="treemove" Content="▼" FontSize="11" Padding="6,4" Command="{Binding MoveDownCommand}" ToolTip.Tip="Run this step later" />
                             <Button Tag="step-duplicate" Classes="treemove" Padding="6,4" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate this step (asks for the new name)">
-                              <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="M9 9h11v11H9z M5 15V4h11" Stroke="#8EA4BC" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                              <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="M9 9h11v11H9z M5 15V4h11" Stroke="{local:Pal #8EA4BC}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
                             </Button>
                             <Button Tag="step-remove" Classes="treemove" Padding="6,4" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this step and its data columns (Undo brings them back)">
-                              <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6 M14 11v6" Stroke="#F0707D" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                              <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6 M14 11v6" Stroke="{local:Pal #F0707D}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
                             </Button>
                           </StackPanel>
                           </Grid>
@@ -836,7 +843,7 @@
               <Button Grid.Column="1" Content="Edit template…" Command="{Binding EditTemplateCommand}" Margin="8,0,0,0" ToolTip.Tip="Open this step's template file in the template editor" />
             </Grid>
           </StackPanel>
-          <TextBlock DockPanel.Dock="Top" Text="{Binding Preview.Warning}" IsVisible="{Binding Preview.HasWarning, FallbackValue=False}" Foreground="#F6C76B" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8" />
+          <TextBlock DockPanel.Dock="Top" Text="{Binding Preview.Warning}" IsVisible="{Binding Preview.HasWarning, FallbackValue=False}" Foreground="{local:Pal #F6C76B}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8" />
           <ScrollViewer>
             <StackPanel Spacing="6" IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock Text="{Binding Preview.Title}" FontWeight="SemiBold" />
@@ -855,7 +862,7 @@
             <TextBlock Classes="caption" Text="PROBLEMS" />
             <TextBlock Text="{Binding ProblemSummary}" FontWeight="SemiBold" />
           </StackPanel>
-          <TextBlock DockPanel.Dock="Top" IsVisible="{Binding HasNoProblems}" Foreground="#39D39B"
+          <TextBlock DockPanel.Dock="Top" IsVisible="{Binding HasNoProblems}" Foreground="{local:Pal #39D39B}"
                      Text="The runner will accept this workbook." TextWrapping="Wrap" />
           <ListBox ItemsSource="{Binding Problems}" SelectedItem="{Binding SelectedProblem, Mode=TwoWay}" Background="Transparent">
             <ListBox.ItemTemplate>
@@ -865,7 +872,7 @@
                     <Border CornerRadius="10" Padding="8,1" Background="{Binding BadgeBackground}">
                       <TextBlock Text="{Binding SeverityText}" Foreground="{Binding BadgeForeground}" FontSize="11" FontWeight="Bold" />
                     </Border>
-                    <TextBlock Text="{Binding Location}" Foreground="#8EA4BC" FontSize="11.5" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Location}" Foreground="{local:Pal #8EA4BC}" FontSize="11.5" VerticalAlignment="Center" />
                   </StackPanel>
                   <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12.5" />
                 </StackPanel>
@@ -885,12 +892,12 @@
               <DataTemplate x:DataType="vm:FailureViewModel">
                 <StackPanel Spacing="4">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Border CornerRadius="10" Padding="8,1" Background="#432333">
-                      <TextBlock Text="{Binding Kind}" Foreground="#FF7588" FontSize="10.5" FontWeight="Bold" />
+                    <Border CornerRadius="10" Padding="8,1" Background="{local:Pal #432333}">
+                      <TextBlock Text="{Binding Kind}" Foreground="{local:Pal #FF7588}" FontSize="10.5" FontWeight="Bold" />
                     </Border>
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
-                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" Foreground="#C9D8EA" />
+                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" Foreground="{local:Pal #C9D8EA}" />
                 </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -902,16 +909,16 @@
     </Grid>
 
     <!-- Status line -->
-    <Border Grid.Row="3" Background="#0F1C2E" BorderBrush="#22364D" BorderThickness="0,1,0,0" Padding="20,10">
+    <Border Grid.Row="3" Background="{local:Pal #0F1C2E}" BorderBrush="{local:Pal #22364D}" BorderThickness="0,1,0,0" Padding="20,10">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="{Binding StatusMessage}" Foreground="#8EA4BC" TextTrimming="CharacterEllipsis">
+        <TextBlock Text="{Binding StatusMessage}" Foreground="{local:Pal #8EA4BC}" TextTrimming="CharacterEllipsis">
           <TextBlock.Styles>
             <Style Selector="TextBlock">
-              <Setter Property="Foreground" Value="#8EA4BC" />
+              <Setter Property="Foreground" Value="{local:Pal #8EA4BC}" />
             </Style>
           </TextBlock.Styles>
         </TextBlock>
-        <TextBlock Grid.Column="1" Text="{Binding FileName}" Foreground="#8EA4BC" FontSize="12" Margin="16,0,0,0" />
+        <TextBlock Grid.Column="1" Text="{Binding FileName}" Foreground="{local:Pal #8EA4BC}" FontSize="12" Margin="16,0,0,0" />
       </Grid>
     </Border>
   </Grid>

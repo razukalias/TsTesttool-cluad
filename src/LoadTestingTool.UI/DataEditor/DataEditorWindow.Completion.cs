@@ -31,7 +31,7 @@ public partial class DataEditorWindow
                 var row = new StackPanel { Spacing = 1 };
                 if (item is null) return row;
                 row.Children.Add(new TextBlock { Text = item.Label, FontWeight = FontWeight.SemiBold, FontSize = 13 });
-                row.Children.Add(new TextBlock { Text = item.Detail, FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#8EA4BC")), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 });
+                row.Children.Add(new TextBlock { Text = item.Detail, FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 });
                 return row;
             }),
         };
@@ -43,8 +43,8 @@ public partial class DataEditorWindow
             IsVisible = false,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
-            Background = new SolidColorBrush(Color.Parse("#12233A")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2F5F9B")),
+            Background = Palette.Brush("#12233A"),
+            BorderBrush = Palette.Brush("#2F5F9B"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(2),

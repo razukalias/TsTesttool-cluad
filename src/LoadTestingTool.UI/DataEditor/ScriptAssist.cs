@@ -23,7 +23,7 @@ public sealed class ScriptAssist
     private bool _inserting;
 
     public ListBox Suggestions { get; }
-    public TextBlock Signature { get; } = new() { FontSize = 11, Foreground = Brush.Parse("#8EA4BC"), FontFamily = new FontFamily("Consolas,Menlo,monospace"), TextWrapping = TextWrapping.Wrap, IsVisible = false, Tag = "script-signature" };
+    public TextBlock Signature { get; } = new() { FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), FontFamily = new FontFamily("Consolas,Menlo,monospace"), TextWrapping = TextWrapping.Wrap, IsVisible = false, Tag = "script-signature" };
 
     /// <summary>Raised when typing paused for a moment (the caller can compile and show errors).</summary>
     public event Action? Idle;
@@ -46,9 +46,9 @@ public sealed class ScriptAssist
         Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10,
         Children =
         {
-            new TextBlock { Text = Icon(item.Kind), Width = 14, Foreground = Brush.Parse("#8CC1FF") },
+            new TextBlock { Text = Icon(item.Kind), Width = 14, Foreground = Palette.Brush("#8CC1FF") },
             new TextBlock { Text = item.Label, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontWeight = FontWeight.SemiBold },
-            new TextBlock { Text = item.Detail, FontSize = 11, Foreground = Brush.Parse("#8EA4BC"), MaxWidth = 520, TextTrimming = TextTrimming.CharacterEllipsis },
+            new TextBlock { Text = item.Detail, FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), MaxWidth = 520, TextTrimming = TextTrimming.CharacterEllipsis },
         },
     };
 

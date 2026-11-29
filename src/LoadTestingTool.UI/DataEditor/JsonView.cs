@@ -19,8 +19,8 @@ namespace LoadTestingTool.UI.DataEditor;
 /// </summary>
 public sealed class JsonView : UserControl
 {
-    private static readonly IBrush Muted = Brush.Parse("#8EA4BC");
-    private static readonly IBrush Line = Brush.Parse("#22364F");
+    private static readonly IBrush Muted = Palette.Brush("#8EA4BC");
+    private static readonly IBrush Line = Palette.Brush("#22364F");
 
     private readonly DataEditorViewModel _editor;
     private readonly TreeView _tree = new() { Tag = "json-tree" };
@@ -193,13 +193,13 @@ public sealed class JsonView : UserControl
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Tag = "json-node" };
         var name = new TextBlock { Text = node.Name, FontWeight = node.IsLeaf ? FontWeight.Normal : FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        if (node.Extra) name.Foreground = Brush.Parse("#8CC1FF");
-        if (node.Missing) { name.Foreground = Brush.Parse("#FF7588"); name.TextDecorations = TextDecorations.Strikethrough; }
+        if (node.Extra) name.Foreground = Palette.Brush("#8CC1FF");
+        if (node.Missing) { name.Foreground = Palette.Brush("#FF7588"); name.TextDecorations = TextDecorations.Strikethrough; }
         panel.Children.Add(name);
         if (node.Variable.Length > 0 && !node.Variable.Equals(node.Name, StringComparison.OrdinalIgnoreCase)) panel.Children.Add(new TextBlock { Text = "← " + node.Variable, Foreground = Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
-        if (node.Constant) panel.Children.Add(new TextBlock { Text = "= " + (node.Sample.Length > 24 ? node.Sample[..24] + "…" : node.Sample), Foreground = Brush.Parse("#5E7590"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+        if (node.Constant) panel.Children.Add(new TextBlock { Text = "= " + (node.Sample.Length > 24 ? node.Sample[..24] + "…" : node.Sample), Foreground = Palette.Brush("#5E7590"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
         if (!node.IsLeaf) panel.Children.Add(new TextBlock { Text = node.Children.All(c => c.Name.StartsWith('[')) ? $"[ ] {node.Children.Count}" : $"{{ }} {node.Children.Count}", Foreground = Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
-        void Badge(string text, string color, string tip) => panel.Children.Add(new TextBlock { Text = text, Foreground = Brush.Parse(color), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Tag = "json-badge", [ToolTip.TipProperty] = tip });
+        void Badge(string text, string color, string tip) => panel.Children.Add(new TextBlock { Text = text, Foreground = Palette.Brush(color), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Tag = "json-badge", [ToolTip.TipProperty] = tip });
         if (node.Passed > 0) Badge($"✓ {node.Passed}", DataRowViewModel.ColorOf("PASS"), $"{node.Passed} passed in the rows shown");
         if (node.Failed > 0) Badge($"✗ {node.Failed}", DataRowViewModel.ColorOf("FAIL"), $"{node.Failed} failed in the rows shown");
         if (node.Errors > 0) Badge($"⚠ {node.Errors}", DataRowViewModel.ColorOf("ERROR"), $"{node.Errors} where the step broke");
@@ -354,7 +354,7 @@ public sealed class JsonView : UserControl
     private Control Results(DataRowViewModel row, JsonViewNode node)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Tag = "json-result" };
-        TextBlock Chip(string text, string state) => new() { Text = text, Foreground = Brush.Parse(DataRowViewModel.ColorOf(state)), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        TextBlock Chip(string text, string state) => new() { Text = text, Foreground = Palette.Brush(DataRowViewModel.ColorOf(state)), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         if (!node.IsLeaf)
         {
             var results = node.Leaves().Where(l => l.Column is not null).SelectMany(l => _editor.JsonCellResults(row, StepOf(l), l)).ToList();
@@ -363,7 +363,7 @@ public sealed class JsonView : UserControl
             return panel;
         }
         var cells = _editor.JsonCellResults(row, StepOf(node), node);
-        if (cells.Count == 0) { panel.Children.Add(new TextBlock { Text = "—", Foreground = Brush.Parse("#5E7590") }); return panel; }
+        if (cells.Count == 0) { panel.Children.Add(new TextBlock { Text = "—", Foreground = Palette.Brush("#5E7590") }); return panel; }
         var agree = cells.Select(c => (c.State, c.Actual)).Distinct().Count() == 1;
         string Text(JsonCellResult c) => $"{DataRowViewModel.SymbolOf(c.State)}{(c.State is "FAIL" or "BUG" && c.Actual.Length > 0 ? " got " + (c.Actual.Length > 30 ? c.Actual[..30] + "…" : c.Actual) : string.Empty)}";
         if (agree) { var chip = Chip(Text(cells[0]), cells[0].State); ToolTip.SetTip(chip, cells[0].Message); Detail(chip, row, node, cells[0]); panel.Children.Add(chip); }
@@ -376,7 +376,7 @@ public sealed class JsonView : UserControl
                 Detail(chip, row, node, cell);
                 panel.Children.Add(chip);
             }
-            panel.Children.Add(new TextBlock { Text = "▲", Foreground = Brush.Parse("#F6C76B"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+            panel.Children.Add(new TextBlock { Text = "▲", Foreground = Palette.Brush("#F6C76B"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         }
         return panel;
     }

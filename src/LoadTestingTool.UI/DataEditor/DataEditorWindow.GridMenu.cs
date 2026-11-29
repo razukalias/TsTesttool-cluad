@@ -348,7 +348,7 @@ public partial class DataEditorWindow
         var no = new Button { Content = "Cancel", Margin = new Thickness(0, 0, 8, 0) };
         var dialog = new Window
         {
-            Title = "Remove rows", SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Brush.Parse("#0B1626"),
+            Title = "Remove rows", SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Palette.Brush("#0B1626"),
             Content = new StackPanel
             {
                 Margin = new Thickness(20), Spacing = 10, MaxWidth = 560,
@@ -368,7 +368,7 @@ public partial class DataEditorWindow
     private static MenuItem Item(string header, Action click, bool enabled = true, bool danger = false)
     {
         var item = new MenuItem { Header = header, IsEnabled = enabled };
-        if (danger) item.Foreground = new SolidColorBrush(Color.Parse("#FF8998"));
+        if (danger) item.Foreground = Palette.Brush("#FF8998");
         item.Click += (_, _) => click();
         return item;
     }
@@ -406,7 +406,7 @@ public partial class DataEditorWindow
         {
             var colour = hex;
             var item = Item(name, () => apply(colour));
-            item.Icon = new Border { Width = 14, Height = 14, CornerRadius = new Avalonia.CornerRadius(3), Background = new SolidColorBrush(Color.Parse(hex)), VerticalAlignment = VerticalAlignment.Center };
+            item.Icon = new Border { Width = 14, Height = 14, CornerRadius = new Avalonia.CornerRadius(3), Background = Palette.Fixed(hex), VerticalAlignment = VerticalAlignment.Center };
             parent.Items.Add(item);
         }
         parent.Items.Add(new Separator());

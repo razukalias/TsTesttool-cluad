@@ -27,10 +27,10 @@ public static class StepFormTemplates
 /// </summary>
 public sealed class StepFormView : UserControl
 {
-    private static readonly IBrush Card = Brush.Parse("#13233A");
-    private static readonly IBrush Line = Brush.Parse("#22364F");
-    private static readonly IBrush Muted = Brush.Parse("#8EA4BC");
-    private static readonly IBrush Orange = Brush.Parse("#F6A623");
+    private static readonly IBrush Card = Palette.Brush("#13233A");
+    private static readonly IBrush Line = Palette.Brush("#22364F");
+    private static readonly IBrush Muted = Palette.Brush("#8EA4BC");
+    private static readonly IBrush Orange = Palette.Brush("#F6A623");
     private static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["steptype"] = "Type", ["stage"] = "Stage", ["enabled"] = "Enabled", ["async"] = "Run asynchronously", ["verb"] = "Verb", ["targeturl"] = "Target URL",
@@ -366,10 +366,10 @@ public sealed class StepFormView : UserControl
             var check = LoadTestingTool.Editing.StepFieldRules.Check(title, value);
             hint.Text = (check.State == LoadTestingTool.Editing.FieldState.Warning ? "⚠ " : "ⓘ ") + check.Message;
             hint.IsVisible = check.State != LoadTestingTool.Editing.FieldState.Ok;
-            hint.Foreground = Brush.Parse(check.State == LoadTestingTool.Editing.FieldState.Warning ? "#F6C76B" : "#8FA3BF");
+            hint.Foreground = Palette.Brush(check.State == LoadTestingTool.Editing.FieldState.Warning ? "#F6C76B" : "#8FA3BF");
             if (input is TextBox box)
             {
-                if (check.State == LoadTestingTool.Editing.FieldState.Warning) box.BorderBrush = Brush.Parse("#F6C76B");
+                if (check.State == LoadTestingTool.Editing.FieldState.Warning) box.BorderBrush = Palette.Brush("#F6C76B");
                 else box.ClearValue(TextBox.BorderBrushProperty);
             }
         }
@@ -396,18 +396,18 @@ public sealed class StepFormView : UserControl
     private static async Task<string?> AskNameAsync(Window owner, string suggestion, string extension)
     {
         var input = new TextBox { Text = suggestion, MinWidth = 340 };
-        var error = new TextBlock { FontSize = 11, Foreground = Brush.Parse("#FF7A7A") };
+        var error = new TextBlock { FontSize = 11, Foreground = Palette.Brush("#FF7A7A") };
         var ok = new Button { Content = "Create", Classes = { "accent" } };
         var cancel = new Button { Content = "Cancel", Margin = new Thickness(0, 0, 8, 0) };
         var dialog = new Window
         {
-            Title = "New template", SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Brush.Parse("#0B1626"),
+            Title = "New template", SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Palette.Brush("#0B1626"),
             Content = new StackPanel
             {
                 Margin = new Thickness(20), Spacing = 8,
                 Children =
                 {
-                    Text("Template name", 14, Brush.Parse("#E3EDF9"), bold: true),
+                    Text("Template name", 14, Palette.Brush("#E3EDF9"), bold: true),
                     Text("Relative to the Templates folder. Use a folder to organise, for example requests/create.json. A missing extension is added.", 11, Muted),
                     input, error,
                     new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } }
@@ -548,7 +548,7 @@ public sealed class StepFormView : UserControl
         name.GotFocus += (_, _) => name.IsDropDownOpen = true;
         var value = new TextBox { Watermark = "Value", HorizontalAlignment = HorizontalAlignment.Stretch };
         var add = new Button { Content = "＋ Add", Margin = new Thickness(6, 0, 0, 0) };
-        var message = Text("", 11, Brush.Parse("#FF7A7A"));
+        var message = Text("", 11, Palette.Brush("#FF7A7A"));
         message.TextWrapping = TextWrapping.Wrap;
         add.Click += (_, _) =>
         {
@@ -725,13 +725,13 @@ public sealed class StepFormView : UserControl
         _editor.ShowLineNumbers = true;
         _editor.FontFamily = new FontFamily("Consolas,Menlo,monospace");
         _editor.FontSize = 12;
-        _editor.Foreground = Brush.Parse("#E3EDF9");
-        _editor.Background = Brush.Parse("#08111F");
+        _editor.Foreground = Palette.Brush("#E3EDF9");
+        _editor.Background = Palette.Brush("#08111F");
         _editor.MinHeight = 230;
         _editor.MaxHeight = 560;   // a long template scrolls inside the editor; if it grew with the text the whole form would scroll and jump while typing
         _editor.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
         _editor.VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
-        _editor.TextArea.SelectionBrush = Brush.Parse("#C98A1B");
+        _editor.TextArea.SelectionBrush = Palette.Brush("#C98A1B");
         _editor.TextArea.SelectionForeground = Brushes.Black;
         _editor.TextArea.TextView.LineTransformers.Add(_highlighter);
         _editor.TextChanged += (_, _) => { if (!_loading) { UpdateDirty(); UpdateSearch(); } };
@@ -891,7 +891,7 @@ public sealed class StepFormView : UserControl
         _editor.TextArea.TextView.Redraw();
         var summary = TemplateSearch.Summary(_editor.Text ?? string.Empty, terms);
         _matches.Text = summary;
-        _matches.Foreground = summary.Contains("not found") ? Brush.Parse("#F6C76B") : Orange;
+        _matches.Foreground = summary.Contains("not found") ? Palette.Brush("#F6C76B") : Orange;
     }
 
     private void JumpToNextMatch()
@@ -911,7 +911,7 @@ public sealed class StepFormView : UserControl
         _status.Text = text;
         _status.FontWeight = error ? FontWeight.SemiBold : FontWeight.Normal;
         _status.FontSize = error ? 12 : 11;
-        _status.Foreground = Brush.Parse(color ?? (error ? "#FF7A7A" : "#8EA4BC"));
+        _status.Foreground = Palette.Brush(color ?? (error ? "#FF7A7A" : "#8EA4BC"));
     }
 
     // ---- helpers -------------------------------------------------------------------------------

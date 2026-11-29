@@ -139,7 +139,7 @@ public static class StepTypeGuide
         if (guide.ExampleConfig is { } example)
         {
             body.Children.Add(new TextBlock { Text = "Example Step config", FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 6, 0, 0) });
-            body.Children.Add(new Border { Background = Brush.Parse("#0E1B2B"), CornerRadius = new CornerRadius(4), Padding = new Thickness(8),
+            body.Children.Add(new Border { Background = Palette.Brush("#0E1B2B"), CornerRadius = new CornerRadius(4), Padding = new Thickness(8),
                 Child = new TextBlock { Text = example, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap } });
             if (guide.ExampleNote is { } note) body.Children.Add(new TextBlock { Text = note, FontSize = 11, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
             var use = new Button { Content = "Use this example", Tag = "use-example", HorizontalAlignment = HorizontalAlignment.Left };
@@ -164,7 +164,7 @@ public static class StepTypeGuide
         var button = new Button
         {
             Content = "ⓘ", Tag = "type-guide", Padding = new Thickness(4, 0), Margin = new Thickness(6, 0, 0, 0), MinHeight = 0, MinWidth = 0, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Foreground = Brush.Parse("#6FA8DC"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+            Foreground = Palette.Brush("#6FA8DC"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
         };
         ToolTip.SetTip(button, $"How to fill a {guide.Title.ToLowerInvariant()}");
         button.Flyout = new Flyout { Content = new ScrollViewer { Content = body, MaxHeight = 520 } };

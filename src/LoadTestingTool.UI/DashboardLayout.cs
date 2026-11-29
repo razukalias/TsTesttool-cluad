@@ -17,7 +17,7 @@ namespace LoadTestingTool.UI;
 internal static class DashboardStyle
 {
     public const string Build = "Dashboard 2026.10.31.1";
-    public static IBrush Brush(string color) => new SolidColorBrush(Color.Parse(color));
+    public static IBrush Brush(string color) => Palette.Brush(color);
     public static IBrush Panel => Brush("#101E2E");
     public static IBrush Muted => Brush("#8EA4BC");
     public static IBrush Line => Brush("#23364B");
@@ -1526,7 +1526,6 @@ public sealed partial class MainWindow
         _artifactPanel.Children.Add(DashboardStyle.Section("Open"));
         var openButtons = new WrapPanel();
         if (_hostWindow is not { IsVisible: true }) openButtons.Children.Add(DashboardStyle.Action("Edit data", OpenDataEditor, "primary"));
-        openButtons.Children.Add(DashboardStyle.Action("Re-run center…", () => OpenRerunCenter()));
         openButtons.Children.Add(DashboardStyle.Action("Open latest result workbook", OpenLatestResultWorkbook));
         openButtons.Children.Add(DashboardStyle.Action("Open Templates folder", OpenTemplatesFolder));
         openButtons.Children.Add(DashboardStyle.Action("Open Results folder", () =>

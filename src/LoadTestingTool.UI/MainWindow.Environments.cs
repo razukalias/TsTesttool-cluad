@@ -50,6 +50,8 @@ public sealed partial class MainWindow
 
         public void OpenMockServer() => window.ShowMockServer();
 
+        public void OpenRerunCenter() => window.OpenRerunCenter();
+
         public void OpenHistoryLogs(string instanceName) => window.ShowHistoryLogs(instanceName);
 
         public void Stop(string instanceName)

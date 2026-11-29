@@ -68,7 +68,7 @@ public static class ManualHelp
     {
         var button = new Button
         {
-            Content = "?", Width = 22, Height = 22, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, CornerRadius = new CornerRadius(11), Background = Brush.Parse("#2B5C8F"), Foreground = Brushes.White,
+            Content = "?", Width = 22, Height = 22, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, CornerRadius = new CornerRadius(11), Background = Palette.Brush("#2B5C8F"), Foreground = Brushes.White,
             BorderThickness = new Thickness(0), FontSize = 13, FontWeight = FontWeight.Bold, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             Tag = "manual-help", VerticalAlignment = VerticalAlignment.Center, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
         };

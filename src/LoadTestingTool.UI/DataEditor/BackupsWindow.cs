@@ -24,7 +24,7 @@ public sealed class BackupsWindow : Window
         Title = $"Backups — {editor.FileName}";
         Width = 760; Height = 520; MinWidth = 560; MinHeight = 380;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brush.Parse("#0B1626");
+        Background = Palette.Brush("#0B1626");
 
         var restore = new Button { Content = "Restore selected", Classes = { "primary" }, MinHeight = 34 };
         var open = new Button { Content = "Open a copy", MinHeight = 34 };
@@ -108,7 +108,7 @@ public sealed class BackupsWindow : Window
     private void Say(string text, bool error)
     {
         _status.Text = text;
-        _status.Foreground = Brush.Parse(error ? "#FF7A7A" : "#39D39B");
+        _status.Foreground = Palette.Brush(error ? "#FF7A7A" : "#39D39B");
     }
 
     private async Task<bool> AskAsync(string question)
@@ -118,7 +118,7 @@ public sealed class BackupsWindow : Window
         var no = new Button { Content = "Cancel", Margin = new Thickness(0, 0, 8, 0) };
         var dialog = new Window
         {
-            Title = "Restore backup", SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Brush.Parse("#0B1626"),
+            Title = "Restore backup", SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Palette.Brush("#0B1626"),
             Content = new StackPanel
             {
                 Margin = new Thickness(20), Spacing = 12, MaxWidth = 480,

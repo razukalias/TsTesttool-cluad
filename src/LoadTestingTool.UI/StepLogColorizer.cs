@@ -12,12 +12,12 @@ internal sealed class StepLogColorizer(SectionKind kind) : DocumentColorizingTra
     private static readonly Regex Key = new(@"^(?<key>\S+(?: \S+)*) {2,}\S", RegexOptions.Compiled);
     private static readonly Regex Verdict = new(@"\b(?<pass>PASS(?:ED)?|OK)\b|\b(?<fail>FAIL(?:ED)?|ERROR)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    private static readonly IBrush Muted = new SolidColorBrush(Color.Parse("#6F87A1"));
-    private static readonly IBrush Info = new SolidColorBrush(Color.Parse("#8EA4BC"));
-    private static readonly IBrush Warn = new SolidColorBrush(Color.Parse("#F6C76B"));
-    private static readonly IBrush Error = new SolidColorBrush(Color.Parse("#FF8998"));
-    private static readonly IBrush Good = new SolidColorBrush(Color.Parse("#39D39B"));
-    private static readonly IBrush Heading = new SolidColorBrush(Color.Parse("#79BCFF"));
+    private static readonly IBrush Muted = Palette.Brush("#6F87A1");
+    private static readonly IBrush Info = Palette.Brush("#8EA4BC");
+    private static readonly IBrush Warn = Palette.Brush("#F6C76B");
+    private static readonly IBrush Error = Palette.Brush("#FF8998");
+    private static readonly IBrush Good = Palette.Brush("#39D39B");
+    private static readonly IBrush Heading = Palette.Brush("#79BCFF");
 
     protected override void ColorizeLine(DocumentLine line)
     {

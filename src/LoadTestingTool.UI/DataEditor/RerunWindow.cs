@@ -61,7 +61,7 @@ public sealed class RerunWindow : Window
         Title = $"Re-run from history — {testcase.Name}";
         Width = 760; Height = 700; MinWidth = 560; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brush.Parse("#0B1626");
+        Background = Palette.Brush("#0B1626");
 
         var cancel = new Button { Content = "Cancel", MinHeight = 34 };
         cancel.Click += (_, _) => Close();

@@ -31,6 +31,7 @@ public interface IRunDetails
 
     /// <summary>Opens the Mock server window (a configurable local test server and its monitor).</summary>
     void OpenMockServer() { }
+    void OpenRerunCenter() { }
 
     /// <summary>Opens the "History &amp; logs" form for an instance.</summary>
     void OpenHistoryLogs(string instanceName) { }

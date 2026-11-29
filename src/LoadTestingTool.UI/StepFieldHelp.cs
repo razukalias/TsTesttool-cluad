@@ -70,7 +70,7 @@ public static class StepFieldHelp
         var button = new Button
         {
             Content = "ⓘ", Padding = new Thickness(3, 0), Margin = new Thickness(4, 0, 0, 0), MinHeight = 0, MinWidth = 0, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Foreground = Brush.Parse("#6FA8DC"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Focusable = true, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+            Foreground = Palette.Brush("#6FA8DC"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Focusable = true, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
         };
         ToolTip.SetTip(button, text);
         var content = new StackPanel { Spacing = 8, MaxWidth = 320, Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap } } };

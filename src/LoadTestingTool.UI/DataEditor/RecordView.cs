@@ -71,7 +71,7 @@ public sealed class RecordView : UserControl
             var row = rows[i];
             var active = ReferenceEquals(row, _editor.SelectedRow);
             var label = new TextBlock { Text = $"{i + 1} · {row.CurrentDataId}" };
-            if (row.Outcome is { Passed: false } && !active) label.Foreground = Brush.Parse("#FF7588");   // a null Foreground would draw nothing, so it is only set for a failed row
+            if (row.Outcome is { Passed: false } && !active) label.Foreground = Palette.Brush("#FF7588");   // a null Foreground would draw nothing, so it is only set for a failed row
             button.Content = label;
             if (active) { if (!button.Classes.Contains("primary")) button.Classes.Add("primary"); }
             else button.Classes.Remove("primary");
@@ -112,7 +112,7 @@ public sealed class RecordView : UserControl
         _body.Children.Add(head);
         if (_editor.SelectedRow is null) return;
         if (_editor.SelectedTestcase?.ControlSummary is { Length: > 0 } controls)
-            _body.Children.Add(new TextBlock { Text = controls, Tag = "control-summary", Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
+            _body.Children.Add(new TextBlock { Text = controls, Tag = "control-summary", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
         Section("REQUEST", _editor.RequestLines);
         Section("EXPECTED RESPONSE", _editor.ExpectedLines);
     }
@@ -134,7 +134,7 @@ public sealed class RecordView : UserControl
     {
         var list = lines.ToList();
         if (list.Count == 0) return;
-        _body.Children.Add(new TextBlock { Text = title, Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 10, 0, 2) });
+        _body.Children.Add(new TextBlock { Text = title, Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 10, 0, 2) });
         foreach (var line in list) _body.Children.Add(new RecordLineView(line, _editor));
     }
 }
@@ -152,17 +152,17 @@ public sealed class RecordLineView : Border
     private readonly DataEditorViewModel _editor;
     private readonly WrapPanel _chips = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _alternatives = new() { Spacing = 4, Tag = "alternatives" };
-    private readonly TextBlock _raw = new() { FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 11, Foreground = Brush.Parse("#6F87A3"), TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _warning = new() { FontSize = 11, Foreground = Brush.Parse("#F6A623"), TextWrapping = TextWrapping.Wrap, Tag = "line-warning" };
-    private readonly TextBlock _help = new() { FontSize = 11, Foreground = Brush.Parse("#8EA4BC"), TextWrapping = TextWrapping.Wrap, Tag = "line-help", IsVisible = false };
-    private readonly TextBlock _example = new() { FontSize = 11, Foreground = Brush.Parse("#6F87A3"), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _raw = new() { FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 11, Foreground = Palette.Brush("#6F87A3"), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _warning = new() { FontSize = 11, Foreground = Palette.Brush("#F6A623"), TextWrapping = TextWrapping.Wrap, Tag = "line-warning" };
+    private readonly TextBlock _help = new() { FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = TextWrapping.Wrap, Tag = "line-help", IsVisible = false };
+    private readonly TextBlock _example = new() { FontSize = 11, Foreground = Palette.Brush("#6F87A3"), TextWrapping = TextWrapping.Wrap };
 
     public RecordLineView(RecordLineViewModel line, DataEditorViewModel editor)
     {
         _line = line;
         _editor = editor;
-        Background = Brush.Parse("#13233A");
-        BorderBrush = Brush.Parse("#22364F");
+        Background = Palette.Brush("#13233A");
+        BorderBrush = Palette.Brush("#22364F");
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(8);
         Padding = new Thickness(12, 8);
@@ -191,7 +191,7 @@ public sealed class RecordLineView : Border
             var box = new ComboBox { ItemsSource = RecordLineViewModel.ConditionChoices, SelectedItem = _line.ConditionWords, MinWidth = 150, Margin = new Thickness(0, 0, 8, 4), Tag = "condition" };
             box.SelectionChanged += (_, _) => { if (box.SelectedItem is string words && words != _line.ConditionWords) _line.ConditionWords = words; };
             _chips.Children.Add(box);
-            if (_line.ExtraVerbWords.Length > 0) _chips.Children.Add(new TextBlock { Text = _line.ExtraVerbWords + " (set in the column header)", Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), Tag = "header-or-note" });
+            if (_line.ExtraVerbWords.Length > 0) _chips.Children.Add(new TextBlock { Text = _line.ExtraVerbWords + " (set in the column header)", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), Tag = "header-or-note" });
         }
         if (_line.ShowsValue)
         {
@@ -234,7 +234,7 @@ public sealed class RecordLineView : Border
         {
             var index = i;
             var item = _line.Alternatives[i];
-            var kind = new Button { Content = item.IsOr ? "OR" : "AND", Tag = "alt-kind", MinWidth = 52, Padding = new Thickness(8, 3), Background = Brush.Parse(item.IsOr ? "#3B2F6B" : "#1E4D5F") };
+            var kind = new Button { Content = item.IsOr ? "OR" : "AND", Tag = "alt-kind", MinWidth = 52, Padding = new Thickness(8, 3), Background = Palette.Brush(item.IsOr ? "#3B2F6B" : "#1E4D5F") };
             ToolTip.SetTip(kind, "Click to switch between OR and AND");
             kind.Click += (_, _) => _line.ChangeAlternative(index, item with { IsOr = !item.IsOr });
             var verb = new ComboBox { ItemsSource = verbs.Select(v => v.Words).ToList(), SelectedItem = verbs.FirstOrDefault(v => v.Verb == item.Verb).Words ?? verbs.First().Words, MinWidth = 150, Tag = "alt-verb" };
@@ -256,8 +256,8 @@ public sealed class RecordLineView : Border
         var (back, fore) = Colors[part.Kind];
         var button = new Button
         {
-            Content = new TextBlock { Text = part.Kind == ValuePartKind.Text ? "“" + part.Label + "”" : part.Label, Foreground = Brush.Parse(fore), MaxWidth = 360, TextTrimming = TextTrimming.CharacterEllipsis },
-            Background = Brush.Parse(back), Padding = new Thickness(10, 3), Margin = new Thickness(0, 0, 6, 4), MinHeight = 28, CornerRadius = new CornerRadius(14), Tag = "chip",
+            Content = new TextBlock { Text = part.Kind == ValuePartKind.Text ? "“" + part.Label + "”" : part.Label, Foreground = Palette.Brush(fore), MaxWidth = 360, TextTrimming = TextTrimming.CharacterEllipsis },
+            Background = Palette.Brush(back), Padding = new Thickness(10, 3), Margin = new Thickness(0, 0, 6, 4), MinHeight = 28, CornerRadius = new CornerRadius(14), Tag = "chip",
         };
         ToolTip.SetTip(button, part.Kind + ": click to change");
         button.Flyout = ChipFlyout(index, part);
@@ -293,7 +293,7 @@ public sealed class RecordLineView : Border
         right.Click += (_, _) => { flyout.Hide(); _line.Move(index, 1); };
         remove.Click += (_, _) => { flyout.Hide(); _line.Remove(index); };
         ok.Click += (_, _) => Apply();
-        flyout.Content = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = part.Kind == ValuePartKind.Text ? "Text" : "As stored in the workbook", Foreground = Brush.Parse("#8EA4BC"), FontSize = 11 }, box, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { left, right, editScript, remove, ok } } } };
+        flyout.Content = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = part.Kind == ValuePartKind.Text ? "Text" : "As stored in the workbook", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11 }, box, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { left, right, editScript, remove, ok } } } };
         flyout.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
         return flyout;
     }
@@ -311,8 +311,8 @@ public sealed class RecordLineView : Border
         ToolTip.SetTip(button, "Tick the steps of this testcase that this row skips. Names already listed that are not steps stay as they are (and are warned about)");
         var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         var list = new StackPanel { Spacing = 4 };
-        var note = new TextBlock { Text = "This testcase has no steps yet.", Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, IsVisible = false };
-        flyout.Content = new StackPanel { Spacing = 8, MinWidth = 240, Children = { new TextBlock { Text = "Skip these steps for this row", Foreground = Brush.Parse("#8EA4BC"), FontSize = 11 }, list, note } };
+        var note = new TextBlock { Text = "This testcase has no steps yet.", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, IsVisible = false };
+        flyout.Content = new StackPanel { Spacing = 8, MinWidth = 240, Children = { new TextBlock { Text = "Skip these steps for this row", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11 }, list, note } };
         flyout.Opened += (_, _) =>
         {
             var steps = _editor.ResponseSteps();
@@ -423,7 +423,7 @@ public sealed class DrillDownMenu : UserControl
     private readonly TextBox _filter = new() { Watermark = "Type to filter…", Tag = "menu-filter" };
     private readonly ListBox _list = new() { MaxHeight = 280, Tag = "menu-list" };
     private readonly TextBox _input = new() { Tag = "menu-input" };
-    private readonly TextBlock _prompt = new() { Foreground = Brush.Parse("#8EA4BC"), FontSize = 11 };
+    private readonly TextBlock _prompt = new() { Foreground = Palette.Brush("#8EA4BC"), FontSize = 11 };
     private readonly StackPanel _promptPanel = new() { Spacing = 6, IsVisible = false };
     private MenuNode? _asking;
     private IReadOnlyList<MenuNode> _level;
@@ -482,7 +482,7 @@ public sealed class DrillDownMenu : UserControl
         for (var i = 0; i < _path.Count; i++)
         {
             var depth = i + 1;
-            _crumbs.Children.Add(new TextBlock { Text = "›", VerticalAlignment = VerticalAlignment.Center, Foreground = Brush.Parse("#8EA4BC") });
+            _crumbs.Children.Add(new TextBlock { Text = "›", VerticalAlignment = VerticalAlignment.Center, Foreground = Palette.Brush("#8EA4BC") });
             var crumb = new Button { Content = _path[i].Title, Padding = new Thickness(4, 0), Background = Brushes.Transparent, Tag = "crumb" };
             crumb.Click += (_, _) => GoTo(depth);
             _crumbs.Children.Add(crumb);

@@ -9,7 +9,9 @@ A list of what the editor offers and where. Use the search box to find a word; e
 | **＋** (New instance…) | Create an instance from the Simple or Complex template |
 | **⟳** | Refresh instances: pick up folders added or removed outside the editor and create missing standard folders |
 | **⧉** | Duplicate the selected instance (workbook, templates and files; no results or logs) |
-| **Tools ▾** | One menu with the five entries below |
+| **Tools ▾** | One menu with the entries below |
+| **Tools ▾ › Re-run center…** | Failed rows of all instances, to run again ([Re-run](rerun.md)) |
+| **Tools ▾ › Theme** | **Dark**, **Light** or **Light grey** for all windows, remembered |
 | **Tools ▾ › Refresh results** | Re-read the latest run of every instance now (the editor also does it by itself every few seconds, except for very large runs) |
 | **⊞** | Expand or collapse everything |
 | **✎** (run settings) | Environments and rows settings of an instance or of all |
@@ -80,7 +82,7 @@ All the fields of [Config sheet columns](config-columns.md) plus the step type's
 | Template editor | Edit template… | [Template editor](template-editor.md) |
 | Authentication | Authentication… | [Authentication](authentication.md) |
 | Re-run from history | Re-run… | [Re-run](rerun.md) |
-| Re-run center | the dashboard | [Re-run](rerun.md) |
+| Re-run center | Tools ▾ › Re-run center… | [Re-run](rerun.md) |
 | Import, Template and response, Condition builder, Authentication (drawn) | grid and step menus | [Dialogs](dialogs.md) |
 | History Explorer, Comparison | Compare runs… | [Reports, history and storage](history-reports-and-storage.md) |
 | History & logs, Storage & cleanup, Backups | the left panel | [Reports, history and storage](history-reports-and-storage.md) |

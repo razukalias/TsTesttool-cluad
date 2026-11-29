@@ -15,8 +15,8 @@ public sealed class ScriptPartWindow : Window
     private readonly DataEditorViewModel _editor;
     private readonly ComboBox _template = new() { MinWidth = 280, Tag = "script-template" };
     private readonly StackPanel _rows = new() { Spacing = 6, Tag = "script-parameters" };
-    private readonly TextBlock _preview = new() { FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 12, Foreground = Brush.Parse("#8CC1FF"), TextWrapping = TextWrapping.Wrap, Tag = "script-preview" };
-    private readonly TextBlock _note = new() { FontSize = 12, Foreground = Brush.Parse("#F6C76B"), TextWrapping = TextWrapping.Wrap, Tag = "script-note" };
+    private readonly TextBlock _preview = new() { FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 12, Foreground = Palette.Brush("#8CC1FF"), TextWrapping = TextWrapping.Wrap, Tag = "script-preview" };
+    private readonly TextBlock _note = new() { FontSize = 12, Foreground = Palette.Brush("#F6C76B"), TextWrapping = TextWrapping.Wrap, Tag = "script-note" };
     private readonly List<(TextBox Name, TextBox Value)> _parameters = [];
     private ValuePart? _result;
     private bool _filling;
@@ -47,11 +47,11 @@ public sealed class ScriptPartWindow : Window
         Content = new StackPanel { Margin = new Thickness(18), Spacing = 10, Children =
         {
             new TextBlock { Text = "Run a script and use what it returns", FontWeight = FontWeight.SemiBold },
-            new TextBlock { Text = "The script (a .csx template) gets the parameters below as variables and returns the value for the cell. Parameters can be text or references to other cells.", FontSize = 12, Foreground = Brush.Parse("#8EA4BC"), TextWrapping = TextWrapping.Wrap },
+            new TextBlock { Text = "The script (a .csx template) gets the parameters below as variables and returns the value for the cell. Parameters can be text or references to other cells.", FontSize = 12, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = TextWrapping.Wrap },
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Template", VerticalAlignment = VerticalAlignment.Center }, _template, edit, create } },
             new TextBlock { Text = "Parameters (name and value)", FontWeight = FontWeight.SemiBold },
             _rows, add, _note,
-            new TextBlock { Text = "Stored in the cell as", FontSize = 11, Foreground = Brush.Parse("#8EA4BC") }, _preview,
+            new TextBlock { Text = "Stored in the cell as", FontSize = 11, Foreground = Palette.Brush("#8EA4BC") }, _preview,
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } },
         } };
 

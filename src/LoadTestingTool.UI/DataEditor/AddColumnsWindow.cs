@@ -16,11 +16,11 @@ public sealed class AddColumnsWindow : Window
     private readonly DataEditorViewModel _editor;
     private readonly string? _onlyStep;
     private readonly StackPanel _requestList = new() { Spacing = 2 };
-    private readonly TextBlock _requestNote = new() { Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "request-note" };
+    private readonly TextBlock _requestNote = new() { Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "request-note" };
     private readonly ResponseColumnsPane _responsePane;
     private readonly ComboBox _headerVerb = new() { MinWidth = 100, Tag = "header-default-verb" };
     private readonly ComboBox _headerStep = new() { MinWidth = 260, Tag = "header-step" };
-    private readonly TextBlock _headerNote = new() { Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "header-note" };
+    private readonly TextBlock _headerNote = new() { Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "header-note" };
     private readonly StackPanel _headerList = new() { Spacing = 2 };
     private readonly CheckBox _headerFill = new() { Content = "Fill the expected values for this row from the response", IsChecked = true, Tag = "header-fill" };
     private readonly TabControl _tabs = new();
@@ -69,7 +69,7 @@ public sealed class AddColumnsWindow : Window
         LoadHeaders();
     }
 
-    private static Control Labeled(string label, Control box) => new StackPanel { Spacing = 2, Children = { new TextBlock { Text = label, Foreground = Brush.Parse("#8EA4BC"), FontSize = 11 }, box } };
+    private static Control Labeled(string label, Control box) => new StackPanel { Spacing = 2, Children = { new TextBlock { Text = label, Foreground = Palette.Brush("#8EA4BC"), FontSize = 11 }, box } };
 
     private static Control Tab(params Control[] children)
     {

@@ -13,7 +13,7 @@ namespace LoadTestingTool.UI.DataEditor;
 /// </summary>
 public sealed class LoopSettingsView : StackPanel
 {
-    private static readonly IBrush Muted = Brush.Parse("#8EA4BC");
+    private static readonly IBrush Muted = Palette.Brush("#8EA4BC");
     private readonly StepRowViewModel _step;
     private readonly Dictionary<string, TextBox> _boxes = new(StringComparer.OrdinalIgnoreCase);
 

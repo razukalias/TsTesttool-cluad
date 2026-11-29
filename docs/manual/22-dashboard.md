@@ -14,7 +14,7 @@ The dashboard shows the instances, lets you choose what to run, and shows a run 
 
 * The **Run** drop-down chooses an earlier run to show in all tabs and in the editor's table (**Show the latest run** goes back).
 * **Mock server…**, **History & logs…**, **Compare runs…** and **Storage & cleanup…** open from the editor's left panel too, all in one **Tools ▾** menu. Example: press **Tools ▾**, then **Compare runs…**.
-* **Re-run center** collects failed rows of all instances, see [Re-run](rerun.md).
+* **Re-run center** collects failed rows of all instances, see [Re-run](rerun.md). It opens from **Tools ▾ › Re-run center…** in the editor's left panel (it is no longer a button of the Artifacts tab). Example: after a nightly run press **Tools ▾**, then **Re-run center…**, tick the failed rows and press the run button.
 
 ```mock
 title: Dashboard

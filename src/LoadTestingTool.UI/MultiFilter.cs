@@ -86,7 +86,7 @@ internal sealed class MultiFilter : Button
             };
             _list.Children.Add(box);
         }
-        if (_list.Children.Count == 0) _list.Children.Add(new TextBlock { Text = "Nothing to choose yet", Foreground = Brush.Parse("#8EA4BC"), FontSize = 12 });
+        if (_list.Children.Count == 0) _list.Children.Add(new TextBlock { Text = "Nothing to choose yet", Foreground = Palette.Brush("#8EA4BC"), FontSize = 12 });
     }
 
     private void UpdateLabel()

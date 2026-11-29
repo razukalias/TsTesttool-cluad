@@ -28,8 +28,8 @@ public sealed class ResponseColumnsPane : Grid
     private readonly ComboBox _step = new() { MinWidth = 200, Tag = "response-step" };
     private readonly ComboBox _row = new() { MinWidth = 150, Tag = "response-row" };
     private readonly ComboBox _defaultVerb = new() { MinWidth = 100, Tag = "response-default-verb" };
-    private readonly TextBlock _source = new() { Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Tag = "response-source" };
-    private readonly TextBlock _note = new() { Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "response-note" };
+    private readonly TextBlock _source = new() { Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Tag = "response-source" };
+    private readonly TextBlock _note = new() { Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "response-note" };
     private readonly TreeView _tree = new() { Tag = "response-tree" };
     private readonly ItemsControl _results = new() { Tag = "response-results" };
     private readonly TextBlock _summary = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Tag = "response-summary" };
@@ -92,14 +92,14 @@ public sealed class ResponseColumnsPane : Grid
         treeStyle.Setters.Add(new Setter(TreeViewItem.IsExpandedProperty, new Binding("Depth") { Converter = new FuncValueConverter<int, bool>(depth => depth < 1), Mode = BindingMode.OneTime }));
         _tree.Styles.Add(treeStyle);
         _raw.IsVisible = false;
-        var left = new Border { BorderBrush = Brush.Parse("#26364A"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Child = new Grid { Children = { _tree, _raw } } };
+        var left = new Border { BorderBrush = Palette.Brush("#26364A"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Child = new Grid { Children = { _tree, _raw } } };
         SetRow(left, 2); SetColumn(left, 0);
         Children.Add(left);
         var splitter = new GridSplitter { Width = 6, Background = Brushes.Transparent };
         SetRow(splitter, 2); SetColumn(splitter, 1);
         Children.Add(splitter);
         _results.ItemTemplate = new FuncDataTemplate<ResultRow>((row, _) => ResultView(row));
-        var right = new Border { BorderBrush = Brush.Parse("#26364A"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Child = new ScrollViewer { Content = _results } };
+        var right = new Border { BorderBrush = Palette.Brush("#26364A"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Child = new ScrollViewer { Content = _results } };
         SetRow(right, 2); SetColumn(right, 2);
         Children.Add(right);
 
@@ -127,7 +127,7 @@ public sealed class ResponseColumnsPane : Grid
     }
 
     private static Control Pad(Control child) => new Border { Margin = new Thickness(0, 0, 12, 4), Child = child };
-    private static StackPanel Labeled(string label, Control box) => new() { Spacing = 2, Children = { new TextBlock { Text = label, Foreground = Brush.Parse("#8EA4BC"), FontSize = 11 }, box } };
+    private static StackPanel Labeled(string label, Control box) => new() { Spacing = 2, Children = { new TextBlock { Text = label, Foreground = Palette.Brush("#8EA4BC"), FontSize = 11 }, box } };
 
     /// <summary>The headers the choices make, for the window's Add button.</summary>
     public int IncludedCount => Session?.Included.Count ?? 0;
@@ -176,10 +176,10 @@ public sealed class ResponseColumnsPane : Grid
     {
         var tick = new CheckBox { Tag = "node-tick", MinWidth = 0, Margin = new Thickness(0, 0, 4, 0) };
         var name = new TextBlock { Text = node.Path.Length == 0 ? "(response)" : node.Name, FontWeight = node.IsLeaf ? FontWeight.Normal : FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        var kind = new TextBlock { Foreground = Brush.Parse("#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
+        var kind = new TextBlock { Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
             Text = node.Kind switch { ResponseNodeKind.Object => $"{{ }} {node.Count}", ResponseNodeKind.Array => $"[ ] {node.Count}" + (node.Cut ? $" (first {node.Children.Count} shown)" : string.Empty), _ => string.Empty } };
-        var value = new TextBlock { Text = node.IsLeaf ? (node.Value.Length > 50 ? node.Value[..50] + "…" : node.Value) : string.Empty, Foreground = Brush.Parse("#7DD3A8"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        var badge = new TextBlock { Foreground = Brush.Parse("#FFB86B"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Tag = "node-badge" };
+        var value = new TextBlock { Text = node.IsLeaf ? (node.Value.Length > 50 ? node.Value[..50] + "…" : node.Value) : string.Empty, Foreground = Palette.Brush("#7DD3A8"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        var badge = new TextBlock { Foreground = Palette.Brush("#FFB86B"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Tag = "node-badge" };
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Children = { tick, name, kind, value, badge } };
         if (node.OddName) ToolTip.SetTip(panel, "This name contains a dot or a bracket, so the runner cannot tell its path from a nested one.");
 
@@ -242,13 +242,13 @@ public sealed class ResponseColumnsPane : Grid
         var verb = new ComboBox { Tag = "result-verb", ItemsSource = DataEditorViewModel.AssertionVerbs, MinWidth = 96, FontSize = 12, IsEnabled = row.CanInclude };
         verb.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(ResultRow.Verb)) { Mode = BindingMode.TwoWay });
         var header = new TextBlock { Text = $"{row.Step}.{row.Header.Path}", VerticalAlignment = VerticalAlignment.Center, Tag = "result-header", FontWeight = FontWeight.SemiBold };
-        var value = new TextBlock { Text = row.Header.Value.Length == 0 ? string.Empty : "= " + row.ValueText, Foreground = Brush.Parse("#7DD3A8"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        var status = new TextBlock { Text = row.Status, Foreground = Brush.Parse(row.Existing ? "#6C7A8A" : "#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Tag = "result-status" };
+        var value = new TextBlock { Text = row.Header.Value.Length == 0 ? string.Empty : "= " + row.ValueText, Foreground = Palette.Brush("#7DD3A8"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        var status = new TextBlock { Text = row.Status, Foreground = Palette.Brush(row.Existing ? "#6C7A8A" : "#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Tag = "result-status" };
         include.IsCheckedChanged += (_, _) => RefreshSummaryOnly();
         var wizard = NewColumnWizard.Button(anchor => NewColumnWizard.Open(_editor, anchor, row.Value, row.WizardTitle, () =>
         {
             value.Text = row.TypedValue is { } typed ? "= " + typed : row.Header.Value.Length == 0 ? string.Empty : "= " + row.ValueText;
-            value.Foreground = Brush.Parse(row.TypedValue is null ? "#7DD3A8" : "#FFB86B");
+            value.Foreground = Palette.Brush(row.TypedValue is null ? "#7DD3A8" : "#FFB86B");
         }));
         wizard.IsEnabled = row.CanInclude;
         value.Tag = "result-value";
