@@ -147,6 +147,7 @@ public partial class DataEditorWindow : Window
             _subscribed.ExportRequested -= OnExportRequested;
             _subscribed.EditTemplateRequested -= OnEditTemplateRequested;
             _subscribed.NewTestcaseRequested -= OnNewTestcaseRequested;
+            _subscribed.CommitPendingEdits = null;
             _subscribed.RunStarted -= OnRunStarted;
             _subscribed.RunRefused -= OnRunRefused;
         }
@@ -170,6 +171,7 @@ public partial class DataEditorWindow : Window
         _subscribed.ExportRequested += OnExportRequested;
         _subscribed.EditTemplateRequested += OnEditTemplateRequested;
         _subscribed.NewTestcaseRequested += OnNewTestcaseRequested;
+        _subscribed.CommitPendingEdits = CommitPendingEdit;
         _subscribed.RunStarted += OnRunStarted;
         _subscribed.RunRefused += OnRunRefused;
         RebuildColumns();

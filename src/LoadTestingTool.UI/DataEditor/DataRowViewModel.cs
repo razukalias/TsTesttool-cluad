@@ -429,7 +429,6 @@ public sealed partial class DataRowViewModel : ObservableObject, IFormattedRow, 
     /// <summary>The data ID as last accepted by the workbook, so a rejected rename can be undone.</summary>
     public string CurrentDataId { get; internal set; }
 
-    /// <summary>Puts a value in a cell without treating it as a user edit.</summary>
     /// <summary>True while the edit handler runs inside the cells' change notice; the cells cannot be changed again until it ends.</summary>
     private bool _inEdit;
 

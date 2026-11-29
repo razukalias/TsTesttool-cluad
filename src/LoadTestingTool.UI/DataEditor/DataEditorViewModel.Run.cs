@@ -275,6 +275,8 @@ public sealed partial class DataEditorViewModel
     }
 
     /// <summary>Raised when a run has been started, so the window can show the Overview.</summary>
+    /// <summary>Set by the window: finishes a cell still being typed in (a Data ID or step name is taken when the cell is left), so a run never reads the old value.</summary>
+    public Action? CommitPendingEdits { get; set; }
     public event EventHandler? RunStarted;
 
     /// <summary>Raised whenever pressing Run did not start a run, with the reason. The window shows it prominently: the status line alone was easy to miss.</summary>
@@ -285,6 +287,7 @@ public sealed partial class DataEditorViewModel
     private async Task StartRunAsync(RunRequest request, string label, bool applyReuseChoices = true)
     {
         if (RunHandler is not { } handler) { Refuse("Running is only available when the editor is opened from the dashboard."); return; }
+        CommitPendingEdits?.Invoke();
         if (IsRunning) { Refuse("This instance is already running. Wait for it to finish or stop it first."); return; }
         if (IsDirty) { Refuse("Save your changes first — a run reads the saved workbook."); return; }
         IsStartingRun = true;
