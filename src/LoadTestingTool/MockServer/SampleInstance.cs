@@ -43,7 +43,6 @@ public static class SampleInstance
         File.WriteAllText(Path.Combine(folder, "Files", "payload.json"), "{\n  \"customer\": { \"id\": \"C-100\", \"name\": \"Example Customer\" }\n}\n");
 
         SampleDatabase.Create(Path.Combine(folder, "Files", "sample.db"));
-        if (!string.IsNullOrWhiteSpace(settingsFile)) SampleDatabase.RegisterProfile(settingsFile, Path.Combine(folder, "Files", "sample.db"), ProfileName);
 
         var mock = MockConfig(port);
         mock.Save(Path.Combine(folder, MockConfigFile));
@@ -131,7 +130,7 @@ public static class SampleInstance
         // 4 GraphQL
         s.Add(new(4, "GraphQl", "GetOrderGql", "GraphQL", "get-order.graphql", Url: o + "/graphql", Verb: "POST", Config: "{\"OperationName\":\"GetOrder\",\"Variables\":{\"id\":\"_orderid_\"}}", Note: "GraphQL. The query is the template Templates/get-order.graphql, variables come from the request sheet. Asserted as data.order.status."));
         // 5 SQL
-        s.Add(new(5, "Sql", "OrdersOfCustomer", "SQL", "orders-of-customer.sql", Config: "{\"ConnectionProfile\":\"" + ProfileName + "\",\"Parameters\":{\"c\":\"_customer_\"},\"Outputs\":{\"firstOrder\":\"id\"}}", Note: "SQL on SQLite (Files/sample.db). @c is a parameter filled from the request sheet; Outputs keeps the first order id as _firstOrder_. #count asserts the number of rows."));
+        s.Add(new(5, "Sql", "OrdersOfCustomer", "SQL", "orders-of-customer.sql", Config: "{\"Provider\":\"Sqlite\",\"ConnectionString\":\"Data Source=Files/sample.db\",\"Parameters\":{\"c\":\"_customer_\"},\"Outputs\":{\"firstOrder\":\"id\"}}", Note: "SQL on SQLite (Files/sample.db). @c is a parameter filled from the request sheet; Outputs keeps the first order id as _firstOrder_. #count asserts the number of rows."));
         s.Add(new(5, "Sql", "UseDbValue", "HTTP", "empty.json", o + "/orders/_firstOrder_", Note: "Takes the value the SQL step kept and uses it in an HTTP call: the usual way to mix database data and API calls."));
         // 6 File
         s.Add(new(6, "File", "WriteText", "File", Config: "{\"Action\":\"Write\",\"Path\":\"Artifacts/sample-output.txt\",\"Content\":\"first line\\n\"}", Note: "File Write: creates Artifacts/sample-output.txt."));

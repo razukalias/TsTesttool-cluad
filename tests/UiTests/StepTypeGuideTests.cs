@@ -31,7 +31,7 @@ public class StepTypeGuideTests
         var use = FindButton(flyout.Content!);
 
         use.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.Contains("ConnectionProfile", config);
+        Assert.Contains("ConnectionString", config);
 
         config = "{\"mine\":1}";
         use.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));

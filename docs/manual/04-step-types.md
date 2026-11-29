@@ -74,10 +74,36 @@ Use it exactly like GraphQL when the service calls its endpoint CaseQL.
 
 | Setting | Meaning |
 |---|---|
-| Connection profile | A name defined under `Connections` in `appsettings.json` (SQL Server or SQLite) |
+| Database | `SqlServer` or `Sqlite` |
+| Connection string | The whole connection string, with `{password}` where the password goes |
+| Password | **Set password…** saves it encrypted; see below |
+| (older workbooks) Connection profile | A name under `Connections` in `appsettings.json`. Still works; the form shows it only while a step has it |
 | Command | The Template (the SQL text, with parameters as `@name`), or for a stored procedure its name in **Procedure** |
 | Parameters | Rows of a name and a value (`id` = `_userId_`); the value may be a number, text, `_column_` or a `<From_response…>` reference |
 | Outputs | Copy values of the result into variables for later steps |
+
+### Connection string and password
+
+The step carries its own connection. Nothing has to be added to `appsettings.json`.
+
+```mock
+title: SQL settings · OrderRow
+~ Database: SqlServer
+~ Connection string: Server=db1;Database=Shop;User Id=app;Password={password};TrustServerCertificate=true
+~ Password: •••••••• saved (encrypted for this computer and user)   [Change password…] [Remove]
+~ Command type: Text
+| Parameters | id | <From_response_Create.id_r> |
+```
+
+1. Pick the database: `SqlServer` or `Sqlite`.
+2. Write the connection string and put `{password}` where the password belongs (`Password={password}`). Leave the marker out when there is no password; a SQLite file needs none: `Data Source=Files/sample.db`.
+3. Press **Set password…**, type it once. It is encrypted (AES-256) before it is written, and the workbook cell holds only `enc:v1:…`. The runner decrypts it in memory when the step runs; the logs show the connection string with the password hidden.
+
+> **Example:** `Server=db1;Database=Shop;User Id=app;Password={password};TrustServerCertificate=true` with the saved password `S3cret;pw` connects as `app`. The password may contain `;` or quotes; it is quoted for you.
+
+> **Warning:** The key that decrypts the password is a file that stays on **this computer, for this user** (`secret.key` in your application-data folder `DataEngine`). A workbook that is copied to another computer or opened by another user cannot read the password: the step fails with "set the password again with Set password…". On a CI machine open the instance once under the CI account and press **Set password…**, or keep using a profile in `appsettings.json` with `${DB_PASSWORD}` (see [Runner and CLI](runner-and-cli.md)).
+
+> **Tip:** Never type the password into the connection string itself: it would be saved in clear text in the workbook. The logs hide any `Password=` or `Pwd=` value of the connection string, but the workbook cell would still show it.
 
 A select answers with its rows as a JSON array, so `OrdersOfCustomer.#count` counts them; an insert, update or delete answers `{"rowsAffected": n}`.
 

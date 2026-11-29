@@ -163,7 +163,14 @@ public sealed class BinaryFileReference
 
 public sealed class SqlStepOptions
 {
+    /// <summary>Older workbooks name a profile of appsettings.json; new steps carry their own ConnectionString.</summary>
     public string ConnectionProfile { get; set; } = string.Empty;
+    /// <summary>SqlServer (default) or Sqlite.</summary>
+    public string Provider { get; set; } = "SqlServer";
+    /// <summary>The connection string; <c>{password}</c> marks where the Password goes.</summary>
+    public string ConnectionString { get; set; } = string.Empty;
+    /// <summary>The password as <c>enc:v1:…</c> (set with Set password…) or, for a throw-away database, plain text.</summary>
+    public string? Password { get; set; }
     public string CommandType { get; set; } = "Text";
     public string? Source { get; set; }
     public string? CommandText { get; set; }

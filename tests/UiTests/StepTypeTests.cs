@@ -61,7 +61,7 @@ public class StepTypeTests
         Assert.DoesNotContain("Verb", Labels(form));
         Assert.DoesNotContain("Target URL", Labels(form));
         Assert.Contains("SQL SETTINGS", Labels(form));
-        Assert.Contains("Connection", Labels(form));
+        Assert.Contains("Connection string", Labels(form));
         step.Write("steptype", "ActionManual");
         Pump();
         form = window.GetVisualDescendants().OfType<StepFormView>().Single();
@@ -163,6 +163,26 @@ public class StepTypeTests
         Assert.Equal(8, (int)json["Parameters"]!["id"]!);
         Assert.Equal("_name_", json["Parameters"]!["name"]!.ToString());
         Assert.Equal("Main", json["ConnectionProfile"]!.ToString());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_sql_password_is_never_shown_and_can_be_removed()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", "SQL");
+        step.Write("stepconfig", "{\"Provider\":\"SqlServer\",\"ConnectionString\":\"Server=db;User Id=a;Password={password}\",\"Password\":\"enc:v1:AAAA\"}");
+        Pump();
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single();
+        Assert.DoesNotContain(section.GetVisualDescendants().OfType<TextBox>(), t => (t.Text ?? string.Empty).Contains("enc:v1:"));
+        Assert.Contains("saved", section.GetVisualDescendants().OfType<TextBlock>().Single(t => Equals(t.Tag, "password-status")).Text);
+        Assert.DoesNotContain(section.GetVisualDescendants().OfType<TextBox>(), t => t.Watermark?.Contains("Profile name") == true);   // no connection profile field for a new step
+        section.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "password-clear")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        var json = JsonNode.Parse(shell.Current!.FocusedStep!.Value("stepconfig"))!.AsObject();
+        Assert.False(json.ContainsKey("Password"));
+        Assert.Equal("SqlServer", json["Provider"]!.ToString());
         window.Close();
     }
 

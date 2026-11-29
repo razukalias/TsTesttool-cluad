@@ -48,13 +48,13 @@ public static class StepTypeGuide
 
         ["sql"] = new("SQL step",
         [
-            "Connection: the name of a connection profile defined in appsettings.json (not the connection string itself).",
+            "Database and Connection string: SqlServer or Sqlite, and the connection string with {password} where the password goes. Press Set password… once: the password is encrypted for this computer and user and decrypted in memory only when the step runs.",
             "Command type: Text for a normal statement, StoredProcedure to call a procedure.",
-            "Command: type it in the Command box, or use the Template / a Command file (the file overrides the template). Write parameters as @name.",
-            "Parameters: a JSON object with a value per @name; values may use _column_ placeholders.",
+            "Command: the SQL text is the Template (Template tab). Write parameters as @name.",
+            "Parameters: rows of a name and a value per @name; values may use _column_ placeholders.",
             "Outputs: copies result values into variables for later steps, as output name → variable name (a value of the first row, or rowsAffected for the number of changed rows).",
             "Result: a select gives its rows as a JSON array; an insert/update/delete gives {\"rowsAffected\": n}; several result sets give {\"resultSets\": [[…],[…]], \"rowsAffected\": n}.",
-        ], "{\n  \"ConnectionProfile\": \"MainDb\",\n  \"CommandType\": \"Text\",\n  \"CommandText\": \"select Id, Email from Users where Id = @id\",\n  \"Parameters\": { \"id\": \"_userId_\" }\n}", "MainDb must exist under Connections in appsettings.json. For SQL Server leave Provider out; for a SQLite file give the profile \"Provider\": \"Sqlite\" and a connection string like Data Source=Files/my.db (the Mock server window's Databases tab makes SQLite databases with tables and data; \"Use in SQL steps\" adds their profile, and Sample adds the ready profile SampleSqlite)."),
+        ], "{\n  \"Provider\": \"SqlServer\",\n  \"ConnectionString\": \"Server=db1;Database=Shop;User Id=app;Password={password};TrustServerCertificate=true\",\n  \"CommandType\": \"Text\",\n  \"Parameters\": { \"id\": \"_userId_\" }\n}", "The Template holds the SQL: select Id, Email from Users where Id = @id. For a SQLite file use Provider Sqlite and Data Source=Files/my.db (no password needed; the Mock server window's Databases tab makes SQLite databases). Press Set password… to save the password encrypted: it can only be read on this computer by this user, so on another computer set it again."),
 
         ["file"] = new("File step",
         [

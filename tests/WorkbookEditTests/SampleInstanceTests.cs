@@ -27,7 +27,7 @@ public class SampleInstanceTests : IDisposable
         var folder = Path.GetDirectoryName(workbook)!;
         Assert.True(File.Exists(Path.Combine(folder, "Files", "sample.db")));
         Assert.True(File.Exists(Path.Combine(folder, SampleInstance.MockConfigFile)));
-        Assert.Contains(SampleInstance.ProfileName, File.ReadAllText(settings));
+        Assert.DoesNotContain("Connections", File.Exists(settings) ? File.ReadAllText(settings) : string.Empty);   // the SQL step carries its own connection string: nothing is registered in appsettings
         var config = MockServerConfig.Load(Path.Combine(folder, SampleInstance.MockConfigFile));
         Assert.Empty(config.Validate());
         var model = new WorkbookReader().Read(workbook);
@@ -49,8 +49,6 @@ public class SampleInstanceTests : IDisposable
         _host = new MockServerHost(MockServerConfig.Load(Path.Combine(folder, SampleInstance.MockConfigFile))); _host.Start();
         var model = new WorkbookReader().Read(workbook);
         var features = new FeatureConfig { WorkspaceRoot = folder };
-        var profiles = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings)).RootElement.GetProperty("Connections");
-        foreach (var p in profiles.EnumerateObject()) features.Connections[p.Name] = new SqlConnectionProfile { Provider = p.Value.GetProperty("Provider").GetString()!, ConnectionString = p.Value.GetProperty("ConnectionString").GetString()! };
         var runner = new TestRunner(new HttpClient(), new AssertionEngine(), Path.Combine(folder, "Templates"), 30, features: features);
         var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
         var previous = Directory.GetCurrentDirectory();
@@ -89,5 +87,38 @@ public class SampleInstanceTests : IDisposable
         var results = run.Testcases.SelectMany(t => t.Requests).ToList();
         Assert.Equal(2, results.Count);
         Assert.All(results, r => Assert.True(r.Result == "PASS", $"{r.StepName}: {r.ErrorMessage}"));
+    }
+
+    [Fact]
+    public void A_password_is_saved_encrypted_and_only_decrypts_with_the_same_key()
+    {
+        var keyFile = Path.Combine(Path.GetTempPath(), "dekey-" + Guid.NewGuid().ToString("N"), "secret.key");
+        var protector = new SecretProtector(keyFile);
+        var saved = protector.Protect("S3cret;pw");
+        Assert.StartsWith("enc:v1:", saved);
+        Assert.DoesNotContain("S3cret", saved);
+        Assert.NotEqual(saved, protector.Protect("S3cret;pw"));   // a new random nonce each time
+        Assert.Equal("S3cret;pw", new SecretProtector(keyFile).Unprotect(saved));
+        Assert.Equal("plain", protector.Unprotect("plain"));   // text that is not encrypted passes through
+        // another key (another computer or user) cannot read it, and says what to do
+        var other = new SecretProtector(Path.Combine(Path.GetTempPath(), "dekey-" + Guid.NewGuid().ToString("N"), "secret.key"));
+        other.Protect("x");
+        var ex = Assert.Throws<InvalidDataException>(() => other.Unprotect(saved));
+        Assert.Contains("Set password", ex.Message);
+        // a missing key file is not created by reading
+        Assert.Throws<InvalidDataException>(() => new SecretProtector(Path.Combine(Path.GetTempPath(), "dekey-" + Guid.NewGuid().ToString("N"), "none.key")).Unprotect(saved));
+    }
+
+    [Fact]
+    public void The_connection_string_gets_the_decrypted_password_at_the_marker_and_logs_hide_it()
+    {
+        var protector = new SecretProtector(Path.Combine(Path.GetTempPath(), "dekey-" + Guid.NewGuid().ToString("N"), "secret.key"));
+        var saved = protector.Protect("p;w \"1\"");
+        var built = SqlConnectionStrings.Build("Server=db1;User Id=app;Password={password};TrustServerCertificate=true", saved, protector, t => t);
+        Assert.Equal("Server=db1;User Id=app;Password=\"p;w \"\"1\"\"\";TrustServerCertificate=true", built);
+        Assert.Equal("Server=db1;User Id=app;Password=simple", SqlConnectionStrings.Build("Server=db1;User Id=app;", protector.Protect("simple"), protector, t => t).Replace("Password=simple", "Password=simple"));
+        Assert.DoesNotContain("S3", SqlConnectionStrings.Mask("Server=db1;Password=S3cret;Pwd='a b';Database=x"));
+        Assert.Equal("Server=db1;Password=***;Pwd=***;Database=x", SqlConnectionStrings.Mask("Server=db1;Password=S3cret;Pwd='a b';Database=x"));
+        Assert.Equal("Data Source=Files/sample.db", SqlConnectionStrings.Build("Data Source=Files/sample.db", null, protector, t => t));
     }
 }

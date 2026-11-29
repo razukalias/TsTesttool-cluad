@@ -256,7 +256,7 @@ Databases are SQLite files in `MockServers/Databases`. Each has two scripts next
 |---|---|
 | **Databases** | **＋ New…** (empty), **Sample** (shop with customers, orders, order lines + profile `SampleSqlite`), **✕** delete |
 | **Tables** | **＋ Table…** design a table, **✕** delete one |
-| **Connection profile** | **Use in SQL steps** adds a profile for the database to `appsettings.json` |
+| **Connection profile** | **Use in SQL steps** adds a profile for the database to `appsettings.json` (the older way; a SQL step can also carry the connection string `Data Source=<file>` itself, see [Step types](step-types.md#sql)) |
 | **Data** | the rows as a grid: type in a cell, then Enter or leave it to save (Esc undoes; empty = NULL); **＋ Row**; tick rows and **✕ Rows**; **Import CSV…** |
 | **Structure** | the columns with type, key, not null, default; **＋ Column…** |
 | **Query** | run any SQL; see the result as a table and as the JSON a SQL step returns |

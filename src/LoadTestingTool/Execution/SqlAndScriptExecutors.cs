@@ -21,13 +21,25 @@ public sealed class SqlStepExecutor : IStepExecutor
         try
         {
             var options = StepConfig.Read<SqlStepOptions>(request.Step);
-            if (!_features.Connections.TryGetValue(options.ConnectionProfile, out var profile)) throw new InvalidDataException($"SQL connection profile '{options.ConnectionProfile}' was not found.");
+            SqlConnectionProfile profile;
+            string connectionString;
+            if (!string.IsNullOrWhiteSpace(options.ConnectionString))
+            {
+                profile = new SqlConnectionProfile { Provider = options.Provider };
+                connectionString = SqlConnectionStrings.Build(options.ConnectionString, options.Password, new SecretProtector(), request.Context.Resolve);
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(options.ConnectionProfile)) throw new InvalidDataException("The SQL step needs a ConnectionString (Provider and Password are optional).");
+                if (!_features.Connections.TryGetValue(options.ConnectionProfile, out profile!)) throw new InvalidDataException($"SQL connection profile '{options.ConnectionProfile}' was not found.");
+                connectionString = request.Context.Resolve(profile.ConnectionString);
+            }
             var commandText = string.IsNullOrWhiteSpace(request.TemplateText) ? options.CommandText ?? options.Procedure : request.TemplateText;
             if (!string.IsNullOrWhiteSpace(options.Source)) commandText = await File.ReadAllTextAsync(WorkspaceGuard.Resolve(request.WorkspaceRoot, options.Source), request.CancellationToken);
             if (string.IsNullOrWhiteSpace(commandText)) throw new InvalidDataException("SQL requires CommandText, Procedure, or Source.");
             commandText = request.Context.Resolve(commandText);
             result.RequestText = JsonSerializer.Serialize(new { commandType = options.CommandType, commandText, parameters = options.Parameters });
-            await using var connection = SqlProviders.Create(profile, request.Context.Resolve(profile.ConnectionString), request.WorkspaceRoot);
+            await using var connection = SqlProviders.Create(profile, connectionString, request.WorkspaceRoot);
             await connection.OpenAsync(request.CancellationToken);
             await using var command = connection.CreateCommand();
             command.CommandText = commandText;
@@ -46,7 +58,7 @@ public sealed class SqlStepExecutor : IStepExecutor
             }
             result.LogMethod = options.CommandType;
             result.LogBody = commandText;
-            result.LogDetails["connection"] = options.ConnectionProfile;
+            result.LogDetails["connection"] = options.ConnectionString.Length > 0 ? SqlConnectionStrings.Mask(options.ConnectionString) : options.ConnectionProfile;
             result.LogDetails["parameters"] = JsonSerializer.Serialize(loggedParameters);
             // Every result set is read (a procedure or a batch can return several); the rows changed by insert/update/delete are counted.
             var sets = new List<List<Dictionary<string, object?>>>();

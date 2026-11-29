@@ -100,7 +100,7 @@ More about reports, retries, exit codes and secrets: [Running in a pipeline](ci-
 | `SaveRequestBodyToHistory`, `SaveResponseBodyToHistory` | true | Keep request and response bodies in history |
 | `MaskSensitiveData` | true | Hide values of columns marked `_NoLog` and secrets |
 | `Environments` | list | The environment names of the instances |
-| `Connections` | – | SQL connection profiles, see [SQL step](step-types.md) |
+| `Connections` | – | SQL connection profiles (the older way). A SQL step can carry its own connection string and an encrypted password instead, see [SQL step](step-types.md#sql) |
 | `Auth` | – | Authentication profiles, see [Authentication](authentication.md) |
 | `Instances` | – | One entry per instance: `Enabled`, own `Auth`, own folders |
 

@@ -23,6 +23,10 @@ Write `${NAME}` in `appsettings.json` or in any workbook cell, for example the h
 The value comes from `--set NAME=value` first, then from the environment variable `NAME`. `${NAME:-default}` uses `default` when neither exists; a missing value without default stops the run before it starts and names the cell.
 Every value that was filled in is shown as `***` in the internal log, the reports and the history.
 
+## SQL passwords on a CI machine
+
+A SQL step's saved password is encrypted for one computer and user, so it cannot be read on the CI server. Either open the instance on the CI machine under the CI account once and press **Set password…** on the step, or use a connection profile in `appsettings.json` with `"Password=${DB_PASSWORD}"` and pass the value with `--set DB_PASSWORD=…` (see [SQL step](step-types.md#sql)).
+
 ## Check the workbook without running it
 `dotnet LoadTestingTool.dll --validate-only --excel orders.xlsx --junit validation.xml` prints every problem (the same checks as the editor) and exits 1 when there are errors.
 

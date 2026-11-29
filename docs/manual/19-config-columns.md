@@ -83,7 +83,7 @@ The file with the request body (HTTP, WCF), the query (GraphQL, SQL) or the scri
 
 ## targeturl
 
-The address. May hold `_name_` and `<From_response_…>`. For GraphQL it is the endpoint; for SQL it is empty.
+The address. May hold `_name_` and `<From_response_…>`; the **ƒx** button next to the field inserts a value from an earlier step. For GraphQL it is the endpoint; for SQL it is empty.
 
 **Use case:** `https://api.test/customers/<From_response_Create.id_r>` calls the customer the previous step created.
 
@@ -99,17 +99,19 @@ The address. May hold `_name_` and `<From_response_…>`. For GraphQL it is the 
 
 One column per request header; the part after `header_` is the header name: `header_Authorization`, `header_Content-Type`, `header_X-Request-Id`. The cell is the value and may hold `_name_`, `<From_response_…>` and `<guid>`.
 
+In the form the header name box suggests common headers (Authorization, Accept, X-Request-Id, …) and every value has the **ƒx** button.
+
 **Use case:** `header_Authorization` = `Bearer <From_response_Login.token_r>` and `header_X-Request-Id` = `<guid>` (a new ID per row).
 
 ## expectedstatus
 
-A status `201`, a range `200-299` or a family `2xx`. Empty accepts any 2xx. A status that does not fit makes the step fail even when the body is right.
+A status `201`, a range `200-299` or a family `2xx`. The **▾** next to the field lists the usual ones. Empty accepts any 2xx. A status that does not fit makes the step fail even when the body is right.
 
 **Use case:** A negative test expects `404` for a missing order, with `{eq}GetOrder.error` = `not found` in the response sheet.
 
 ## wait
 
-Milliseconds to pause **before** the step: `500`. Use it to let a system settle. A text (not a number) makes the run pause for a person to confirm that message.
+Milliseconds to pause **before** the step: `500`. The **▾** next to the field offers no wait, 500 ms, 1 s, 5 s or asking a person. Use it to let a system settle. A text (not a number) makes the run pause for a person to confirm that message.
 
 **Use case:** After `CreateOrder` give the backend time: `wait` = `2000` on the `GetOrder` step.
 
