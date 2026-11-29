@@ -1276,7 +1276,7 @@ NOT DONE: the mock-ups are drawn from the code, nobody has compared them with th
 Field types:
 - Inside (parent): drop-list of the testcase's If/For/ForEach/While steps + "Top level"; an else-branch choice for an If (writes `Name:else`).
 - Wait: choice none / N ms / value from a column / ask a person (today one text box with three meanings).
-- Timeout (s) and Response timeout (ms): number boxes with the unit shown, maybe one "Timeouts" group.
+- Timeout and Response timeout: user said leave as they are (no number boxes).
 - Expected status: editable drop-list (200, 201, 204, 400, 401, 404, 500, 2xx, 200-299).
 - Assertions / Ignore empty / Only response: one drop-list (Strict / Only fields with an expected column / Skip empty expected cells) — user has not decided.
 - Stage: only a label today (the runner does not reorder or run Teardown after a failure) — user said forget it for now.
@@ -1287,3 +1287,16 @@ Duplicates / needless:
 - "Configure…" wizard window shows the same fields as the inline type settings: keep one (user has not decided).
 - Left panel: "User manual…" button is replaced by the ? bar; "Refresh results" could happen by itself; "Load instances only when opened" belongs in settings; History & logs / Compare runs / Mock server / Storage & cleanup / Backups could be one Tools menu.
 - Mock server and Template editor have their own Help button plus the ? bar; Authentication and Template and response still open the old short text help.
+
+Wizard icon (like the cell wizard) on text fields — decided as wanted, order not chosen:
+- Target URL (HTTP/GraphQL/CaseQL/WCF): build from base URL + path + `_column_` / `<From_response…>` pieces.
+- Header values: insert a value from a step, a token or a generated value (`<guid>`, `<datum>`).
+- Wait: none / ms / value from a column / ask a person.
+- Expected status: pick common codes and ranges.
+- SQL Parameters and Outputs, GraphQL/CaseQL Variables: name/value rows; the value from a column or an earlier step, output names from the result columns.
+- SQL command, GraphQL/CaseQL query, ActionManual message: value picker for `_column_` / `<From_…>`.
+- File: Content gets the value picker; Sheet from the file's sheet names; JSON path from a sample file.
+- WCF SOAP action: fill from the WSDL operation list.
+- Condition, Stop when, Skip when: the Condition builder button on every one that lacks it. ForEach Items: value picker next to Column.
+- Not for: Name, Enabled, Async, Stop on failure, Stage, Verb, Content type, numbers (Timeout, Max rows).
+- Cheapest first step: "Insert value from a step…" on Target URL, header values and Wait; builder button on Stop when / Skip when.
