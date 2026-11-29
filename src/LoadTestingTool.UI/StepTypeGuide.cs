@@ -153,6 +153,14 @@ public static class StepTypeGuide
             body.Children.Add(use);
             body.Children.Add(status);
         }
+        var more = new Button { Content = "Open in the manual", Tag = "type-manual", HorizontalAlignment = HorizontalAlignment.Left };
+        more.Click += (_, _) =>
+        {
+            var name = guide.Title.Replace(" step", string.Empty).Replace("Action manual", "ActionManual");
+            var page = name is "If" or "For" or "ForEach" or "While" ? "loops-and-conditions" : "step-types";
+            LoadTestingTool.UI.Manual.ManualWindow.Open(TopLevel.GetTopLevel(more) as Window, page + "#" + LoadTestingTool.UI.Manual.ManualLibrary.Slug(name));
+        };
+        body.Children.Add(more);
         var button = new Button
         {
             Content = "ⓘ", Tag = "type-guide", Padding = new Thickness(4, 0), Margin = new Thickness(6, 0, 0, 0), MinHeight = 0, MinWidth = 0, Background = Brushes.Transparent, BorderThickness = new Thickness(0),

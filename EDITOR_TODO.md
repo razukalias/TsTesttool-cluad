@@ -1224,7 +1224,7 @@ DONE: "Add variable..." for C# conditions (`cs:`): puts `var name = "_column_";`
 - [ ] NOT DONE: interactive OAuth2 authorization-code sign-in (a browser cannot run unattended; the refresh_token grant covers it); certificates from the Windows certificate store / hardware tokens (file certificates only); the certificate path cannot be browsed with a file picker yet (typed).
 
 ## ForEach data sources (2026-11-28)
-- [x] ForEach reads CSV, Excel (sheet, header, columns, skip/take) and JSON files (array path) from the instance `Files` folder or any full path; objects in `items` / a response array also give `_item.<field>_`. Browse… and Preview in the loop form; help with examples in `docs/FOREACH_DATA_SOURCES.md` and the loop form.
+- [x] ForEach reads CSV, Excel (sheet, header, columns, skip/take) and JSON files (array path) from the instance `Files` folder or any full path; objects in `items` / a response array also give `_item.<field>_`. Browse… and Preview in the loop form; help with examples in `docs/manual/07-foreach-data-sources.md` and the loop form.
 - [ ] NOT DONE: Preview is text (sheet / column / array names are typed, not clicked); no response-array picker that lists the fields of an earlier step's response (type `<From_response_Step.path_r>` by hand); no Excel row range by cell address (use Skip/Take).
 - [ ] TODO (asked 2026-11-28): File step that WRITES files of types Excel (.xlsx), Word (.docx), PDF, JSON and CSV (today it reads, copies and writes plain/binary content): content from a template or from earlier responses, rows from a data source, with help text and examples.
 
@@ -1232,13 +1232,13 @@ DONE: "Add variable..." for C# conditions (`cs:`): puts `var name = "_column_";`
 - [x] Read with "Return as": Excel/CSV → rows (JSON, default) | csv | text; Word → text | paragraphs | tables | markdown; PDF → text | pages. Sheet, cell range, header, delimiter, Max rows.
 - [x] Write builds .xlsx, .docx, .pdf, .csv from rows JSON, CSV text or plain text.
 - [x] Info action: size, dates, MIME type, SHA-256, image size and EXIF (GPS only on request), Excel sheets, Word/PDF pages and author, CSV/JSON rows and columns.
-- [x] Help in the step form, the step guide and `docs/FILE_FORMATS.md`.
+- [x] Help in the step form, the step guide and `docs/manual/05-file-step.md`.
 - [ ] NOT DONE: old binary Word `.doc`, Excel `.xls` and `.pptx`; PDF tables and scanned (image-only) PDFs (no OCR); Word/PDF styling when writing (fonts, colours, images, several sheets in one Excel file); Excel formulas are read as their shown values; Write cannot append a sheet to an existing workbook; no editor Preview for these files yet.
 
 ## Instances, filters, toggle, columns, manual message (2026-11-28)
 - [x] Instance right-click: Rename instance… (folder + settings, needs saved changes, not while running) and Delete instance… (permanent, confirmed).
 - [x] Instance filter: `a & b` now keeps instances matching ANY term.
-- [x] Assertions: inline `{or}` / `{and}` next to `<or:>` / `<and:>` (docs/ASSERTION_OR_AND.md).
+- [x] Assertions: inline `{or}` / `{and}` next to `<or:>` / `<and:>` (docs/manual/09-or-and.md).
 - [x] One toggle button expands or collapses the whole tree.
 - [x] "Show every column" is on by default, so a selected testcase shows every step's columns like the instance view (untick it to narrow to the testcase's steps).
 - [x] ActionManual step has a Message box (StepConfig "Message", with _column_ and <From_response_…> values); the ManualInfo data column still works.
@@ -1257,3 +1257,11 @@ DONE: "Add variable..." for C# conditions (`cs:`): puts `var name = "_column_";`
 ## Copy step to instance → testcase: with values or empty (2026-11-28)
 - [x] The menu now asks per testcase: "With values" (the step's values go to the data rows with the same dataid, as before) or "Empty" (the data columns are made, cells stay blank, extract mappings are not copied).
 - [ ] NOT DONE: a third choice "fill only the empty cells of columns that already exist" (needed only when the target already has a column of that name; a copy always gets a new unique step name, so this normally cannot happen).
+
+## User manual and new-instance templates (2026-11-29)
+- [x] Manual: one Markdown file per topic in `docs/manual/` (numbered for order), embedded in the program. **User manual…** (editor, left panel) opens a window with an index of pages and sections, a search box (every word must occur, headings rank first), clickable links between pages, Back. Mock server Help and Template editor Help open their own page; the step type ⓘ flyout has "Open in the manual". To change help: edit the `.md`, rebuild. Tests check that every link between pages and every heading it points at exists.
+- [x] The old docs (file formats, ForEach sources, OR/AND, async steps, authentication, mock server manual) moved into the manual.
+- [x] New instance: two templates only. **Simple** (one HTTP step + `MockServer.json`) and **Complex** (every step type incl. File Info/Read as rows/Write Excel, ForEach over a data file, ActionManual message, `{or}` in an expected cell; `MockServer.json` and sample database). The old "Full DataEngine" and "Minimal HTTP" (internet) templates are gone.
+- [ ] NOT DONE: pages for the windows that have none yet: Dashboard (overview, requests, assertions, environments), History explorer and run comparison, History & logs profiles, Storage & cleanup, Backups, Import, Add columns, Condition builder, Instance builder dialog details, Environments/run settings. They are summarised in [History and storage] only.
+- [ ] NOT DONE: the manual shows no screenshots (not wanted for now); no "print / export as one HTML or PDF file"; the step type ⓘ flyout and `StepTypeGuide.cs` still hold their own short copy of the step help (the manual page `step-types` is the long version), so a change to a step type needs both edited.
+- [ ] NOT DONE: other windows' Help buttons (if any) still show their old text; a test that fails when a new window class has no manual page.

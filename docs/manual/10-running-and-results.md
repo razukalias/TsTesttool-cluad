@@ -1,0 +1,36 @@
+# Running and results
+
+## Running
+
+* The ▶ button on an instance, testcase or step runs that part. Running a loop also runs the steps inside it.
+* **Run ticked** runs the data rows you ticked; **Run shown** runs the rows the filters show.
+* Rows can run **sequentially** or in **parallel**; environments can run in parallel too (the tree's Environments tab).
+* **Reuse last values** takes the values a step saw in the last run instead of calling it again, so you can test a later step alone.
+* ⏹ stops a run. Running asynchronous steps are cancelled too.
+* A run reads the **saved** workbook. With unsaved changes it refuses and says so.
+
+## Seeing results
+
+* The **Result** column, the cell colours and the status icons next to steps in the tree follow the run while it goes on. Loop steps show **(n)**, the round; If steps show **T** or **F**.
+* **Refresh results** re-reads the latest run of every instance (the editor does this by itself every few seconds while a run writes, except for very large runs).
+* The **Run** drop-down above the grid shows an earlier run instead of the latest. The dashboard follows the same choice.
+* The **dashboard** shows overview, per-request details, assertions and environments.
+
+## Stop on failure
+
+Every step has **Stop on failure**, ticked by default. When a step fails:
+
+| Stop on failure | What happens |
+|---|---|
+| ticked | The row stops. In a loop, the loop's **On failure** setting then decides how the loop ends |
+| unticked | The row carries on with the next step (or the next loop round) |
+
+This holds for every step type, ActionManual included: a person pressing **Fail**, or the manual timeout running out, stops the row only when **Stop on failure** is ticked.
+
+## Manual steps
+
+An ActionManual step shows its message in the **Action Manual** tab of the Overview. Press **Pass** or **Fail** (and add a comment). In a loop, each round asks again.
+
+## Mock server
+
+Runs against the offline templates need the mock server running first, see [Mock server](mock-server.md).

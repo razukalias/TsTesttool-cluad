@@ -82,7 +82,7 @@ public sealed partial class MockServerWindow : Window
 
     private Control Build()
     {
-        var help = DashboardStyle.Action("Help", () => ContextHelpWindow.Show(this, MockServerHelp.Title, MockServerHelp.Text));
+        var help = DashboardStyle.Action("Help", () => LoadTestingTool.UI.Manual.ManualWindow.Open(this, "mock-server"));
         var bar = new WrapPanel { Orientation = Orientation.Horizontal, Children =
         {
             Labeled("Name", _name), Labeled("Port", _port), Labeled("Base path", _basePath), Labeled("Extra latency (ms)", _extraDelay), Pad(_allInterfaces),

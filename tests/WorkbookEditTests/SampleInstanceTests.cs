@@ -66,5 +66,28 @@ public class SampleInstanceTests : IDisposable
         Assert.True(failures.Count == 0, string.Join("\n", failures));
         Assert.Equal(["Calc", "GetOrderGql", "GetOrderSoap"], run.Testcases.SelectMany(t => t.Requests).Select(r => r.StepName).Where(n => n is "Calc" or "GetOrderGql" or "GetOrderSoap").Distinct().Order().ToArray());
         Assert.True(File.Exists(Path.Combine(folder, "Artifacts", "sample-output.txt")));
+        Assert.True(File.Exists(Path.Combine(folder, "Artifacts", "people.xlsx")));
+        var steps = run.Testcases.SelectMany(t => t.Requests).ToList();
+        Assert.Equal(3, steps.Count(r => r.StepName == "EchoPerson"));    // one call per row of people.csv
+        Assert.Contains(steps, r => r.StepName == "InfoFile" && r.ResponseBody.Contains("sizeBytes"));
+    }
+
+    [Fact]
+    public async Task TheSimpleInstanceRunsOneHttpStepAgainstItsOwnMockServer()
+    {
+        var port = MockServerHost.FreePort();
+        var workbook = SampleInstance.BuildSimple(Path.Combine(_root, "Simple"), "DataEngine.xlsx", port);
+        var folder = Path.GetDirectoryName(workbook)!;
+        var config = MockServerConfig.Load(Path.Combine(folder, SampleInstance.MockConfigFile));
+        Assert.Empty(config.Validate());
+        _host = new MockServerHost(config); _host.Start();
+        var model = new WorkbookReader().Read(workbook);
+        Assert.Equal([StepType.Http], model.Testcases.SelectMany(t => t.Steps).Select(r => r.StepType).Distinct().ToArray());
+        var runner = new TestRunner(new HttpClient(), new AssertionEngine(), Path.Combine(folder, "Templates"), 30, features: new FeatureConfig { WorkspaceRoot = folder });
+        var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
+        foreach (var testcase in model.Testcases) await runner.RunAsync(testcase, model, run, CancellationToken.None, executionMode: "sequential");
+        var results = run.Testcases.SelectMany(t => t.Requests).ToList();
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.True(r.Result == "PASS", $"{r.StepName}: {r.ErrorMessage}"));
     }
 }

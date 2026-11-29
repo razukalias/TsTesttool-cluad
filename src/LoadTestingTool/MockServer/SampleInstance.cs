@@ -10,7 +10,8 @@ namespace LoadTestingTool.MockServer;
 /// </summary>
 public static class SampleInstance
 {
-    public const string TemplateName = "Sample instance (all step types, runs offline)";
+    public const string TemplateName = "Complex: every step type, with files and a mock server (runs offline)";
+    public const string SimpleTemplateName = "Simple: one HTTP step against a mock server (runs offline)";
     public const string MockConfigFile = "MockServer.json";
     public const string ProfileName = "AllStepsSqlite";
     public const int DefaultPort = 8099;
@@ -36,6 +37,7 @@ public static class SampleInstance
         File.WriteAllText(Path.Combine(folder, "Templates", "empty.json"), "{}\n");
         File.WriteAllText(Path.Combine(folder, "Queries", "get-order.graphql"), "query GetOrder($id: ID!) {\n  order(id: $id) { id status }\n}\n");
         File.WriteAllText(Path.Combine(folder, "Files", "input.txt"), "hello from the sample instance\n");
+        File.WriteAllText(Path.Combine(folder, "Files", "people.csv"), "id,name,email\n1,Ann,ann@example.test\n2,Bob,bob@example.test\n3,Cy,cy@example.test\n");
         File.WriteAllText(Path.Combine(folder, "Files", "payload.json"), "{\n  \"customer\": { \"id\": \"C-100\", \"name\": \"Example Customer\" }\n}\n");
 
         SampleDatabase.Create(Path.Combine(folder, "Files", "sample.db"));
@@ -53,6 +55,43 @@ public static class SampleInstance
         File.WriteAllText(Path.Combine(folder, "README.md"),
             $"# Sample instance (all step types)\n\nEvery testcase shows one step type; the `note` column of the config sheet explains each step.\n\n1. Open the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run (port {port}).\n2. Run the instance. Everything passes without internet.\n\nThe SQL step uses the connection profile `{ProfileName}` (SQLite, `Files/sample.db`), registered in the central settings file when the instance is created.\n" +
             "ActionManual (testcase 10) is disabled: it waits for a person, so enable it when you want to try it.\n");
+        return Path.Combine(folder, workbookName);
+    }
+
+    /// <summary>The small start: one testcase with one HTTP step and a mock server with the route it calls. Runs offline.</summary>
+    public static string BuildSimple(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort)
+    {
+        folder = Path.GetFullPath(folder);
+        foreach (var sub in new[] { "Templates", "Files", "Queries", "Scripts", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
+        var origin = $"http://127.0.0.1:{port}";
+        File.WriteAllText(Path.Combine(folder, "Templates", "empty.json"), "{}\n");
+        new MockServerConfig
+        {
+            Name = "SimpleInstance", Port = port,
+            Routes = [new() { Name = "Get user", Method = "GET", Path = "/users/{id}", Response = new MockResponse { Body = "{\"id\":\"{{path.id}}\",\"name\":\"Ann\",\"active\":true}" } }]
+        }.Save(Path.Combine(folder, MockConfigFile));
+        using (var workbook = new XLWorkbook())
+        {
+            WriteConfig(workbook, [new(1, "FirstTest", "GetUser", "HTTP", "empty.json", origin + "/users/<From_request_userid_r>", Expected: "200", Note: "One HTTP GET. The user id comes from this row's request data (<From_request_userid_r>); the response sheet checks the answer.")]);
+            var request = workbook.Worksheets.Add("request");
+            string[] rh = ["testcaseindex", "testcase", "dataid", "userid"];
+            for (var c = 0; c < rh.Length; c++) request.Cell(1, c + 1).Value = rh[c];
+            object[][] rows = [[1, "FirstTest", "U1", "7"], [1, "FirstTest", "U2", "8"]];
+            for (var r = 0; r < rows.Length; r++) for (var c = 0; c < rows[r].Length; c++) request.Cell(r + 2, c + 1).Value = XLCellValue.FromObject(rows[r][c]);
+            Style(request, rh.Length);
+            var response = workbook.Worksheets.Add("response");
+            string[] ph = ["testcaseindex", "testcase", "dataid", "{eq}GetUser.statusCode", "{eq}GetUser.name", "{eq}GetUser.id"];
+            for (var c = 0; c < ph.Length; c++) response.Cell(1, c + 1).Value = ph[c];
+            object[][] answers = [[1, "FirstTest", "U1", 200, "Ann", "7"], [1, "FirstTest", "U2", 200, "Ann", "8"]];
+            for (var r = 0; r < answers.Length; r++) for (var c = 0; c < answers[r].Length; c++) response.Cell(r + 2, c + 1).Value = XLCellValue.FromObject(answers[r][c]);
+            Style(response, ph.Length);
+            var readme = workbook.Worksheets.Add("README");
+            string[][] lines = [["Simple instance", "One testcase, one HTTP step, two data rows."], ["Before you run", $"Start the mock server (editor: Mock server… > open {MockConfigFile} > Run). It listens on {origin}."], ["Next", "Add steps in the editor, or create the Complex instance to see every step type."]];
+            for (var r = 0; r < lines.Length; r++) { readme.Cell(r + 1, 1).Value = lines[r][0]; readme.Cell(r + 1, 2).Value = lines[r][1]; }
+            readme.Column(1).Width = 20; readme.Column(2).Width = 110;
+            workbook.SaveAs(Path.Combine(folder, workbookName));
+        }
+        File.WriteAllText(Path.Combine(folder, "README.md"), $"# Simple instance\n\nOne HTTP step. Open the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run, then run the instance.\n");
         return Path.Combine(folder, workbookName);
     }
 
@@ -97,6 +136,9 @@ public static class SampleInstance
         s.Add(new(6, "File", "AppendText", "File", Config: "{\"Action\":\"Append\",\"Path\":\"Artifacts/sample-output.txt\",\"Content\":\"second line\\n\"}", Note: "File Append: adds a line."));
         s.Add(new(6, "File", "ReadText", "File", Config: "{\"Action\":\"Read\",\"Path\":\"Artifacts/sample-output.txt\",\"OutputVariable\":\"textData\"}", Note: "File Read: puts the content in the variable _textData_."));
         s.Add(new(6, "File", "ReadJson", "File", Config: "{\"Action\":\"Json\",\"Path\":\"Files/payload.json\",\"OutputVariable\":\"customerId\",\"JsonPath\":\"$.customer.id\"}", Note: "File Json: reads one value of a JSON file with a JsonPath into _customerId_."));
+        s.Add(new(6, "File", "InfoFile", "File", Config: "{\"Action\":\"Info\",\"Path\":\"Files/people.csv\"}", Note: "File Info: properties of any file (name, size, dates, hash, and rows/columns of a CSV). Read them as <From_response_InfoFile.sizeBytes_r>."));
+        s.Add(new(6, "File", "ReadCsv", "File", Config: "{\"Action\":\"Read\",\"Path\":\"Files/people.csv\",\"ReturnAs\":\"rows\"}", Note: "File Read of a CSV as rows: {\"rows\":[{id,name,email}, ...]}. The same works for Excel; Word and PDF give text, paragraphs, tables or pages."));
+        s.Add(new(6, "File", "WriteExcel", "File", Config: "{\"Action\":\"Write\",\"Path\":\"Artifacts/people.xlsx\",\"Content\":\"id,name\\n1,Ann\\n2,Bob\\n\",\"Sheet\":\"People\"}", Note: "File Write: the extension decides the format (.xlsx, .docx, .pdf, .csv). Here CSV text becomes an Excel sheet."));
         s.Add(new(6, "File", "UseFileValue", "HTTP", "empty.json", o + "/echo/_customerId_", Note: "Uses the value read from the file."));
         // 7 Script
         s.Add(new(7, "Script", "Calc", "Script", Config: "{\"Inline\":\"var total = 2 * 21; return new { total, label = \\\"answer\\\" };\"}", Note: "C# script. The returned object is the response, so total and label can be asserted like any response field."));
@@ -111,10 +153,12 @@ public static class SampleInstance
         s.Add(new(9, "Loops", "EachCount", "HTTP", "empty.json", o + "/echo/count-_i_", Parent: "Count", Note: "Child of the For loop (parent = Count)."));
         s.Add(new(9, "Loops", "Each", "ForEach", Config: "items=<From_response_Fetch.items_r>;var=item", Note: "ForEach over the array of the Fetch response (a, b, c)."));
         s.Add(new(9, "Loops", "EachItem", "HTTP", "empty.json", o + "/echo/item-_item_", Parent: "Each", Note: "Child of the ForEach: one call per item."));
+        s.Add(new(9, "Loops", "EachPerson", "ForEach", Config: "file=people.csv;var=item", Note: "ForEach over the rows of a data file (CSV, Excel or JSON). Each round has _item.id_, _item.name_ and _item.email_."));
+        s.Add(new(9, "Loops", "EchoPerson", "HTTP", "empty.json", o + "/echo/_item.name_", Parent: "EachPerson", Note: "Child of EachPerson: one call per row of people.csv."));
         s.Add(new(9, "Loops", "Wait", "While", Condition: "<From_response_Poll.state_r> ne DONE", Config: "max=5;delayms=50", Note: "While: repeats its children while the condition holds. The poll answers DONE on the first pass, so the loop ends after one round; max stops runaway loops."));
         s.Add(new(9, "Loops", "Poll", "HTTP", "empty.json", o + "/slow", Parent: "Wait", Note: "Child of the While loop."));
         // 10 manual
-        s.Add(new(10, "Manual", "AskPerson", "ActionManual", Config: "", Enabled: false, Note: "ActionManual waits for a person to confirm something. Disabled so unattended runs do not stop; enable it to try."));
+        s.Add(new(10, "Manual", "AskPerson", "ActionManual", Config: "{\"Message\":\"Open the order screen and check that order O1 shows CREATED, then press Pass or Fail.\"}", Enabled: false, Note: "ActionManual waits for a person to confirm something; the Message above is what the person sees. Disabled so unattended runs do not stop; enable it to try. Untick Stop on failure to carry on after a Fail."));
         return s;
     }
 
@@ -178,7 +222,7 @@ public static class SampleInstance
         s.Cell(2, 1).Value = 1; s.Cell(2, 2).Value = "Http"; s.Cell(2, 3).Value = "H1";
         Put(2, ("{eq}GetOrder.statusCode", 200), ("{eq}GetOrder.status", "CREATED"), ("{gte}GetOrder.lines.#count", 2), ("{eq}GetOrder.customer.city", "Berlin"), ("{eq}CreateOrder.statusCode", 201), ("{eq}CreateOrder.sku", "SKU-1"));
         s.Cell(3, 1).Value = 1; s.Cell(3, 2).Value = "Http"; s.Cell(3, 3).Value = "H2";
-        Put(3, ("{eq}GetOrder.statusCode", 200), ("{eq}GetOrder.status", "CREATED"), ("{gte}GetOrder.lines.#count", 2), ("{eq}GetOrder.customer.city", "Berlin"), ("{eq}CreateOrder.statusCode", 201), ("{eq}CreateOrder.sku", "SKU-9"));
+        Put(3, ("{eq}GetOrder.statusCode", 200), ("{eq}GetOrder.status", "PAID {or} CREATED"), ("{gte}GetOrder.lines.#count", 2), ("{eq}GetOrder.customer.city", "Berlin"), ("{eq}CreateOrder.statusCode", 201), ("{eq}CreateOrder.sku", "SKU-9"));
         s.Cell(4, 1).Value = 3; s.Cell(4, 2).Value = "Wcf"; s.Cell(4, 3).Value = "W1";
         Put(4, ("{eq}GetOrderSoap.GetOrderResponse.Status", "SHIPPED"), ("{eq}GetOrderSoap.GetOrderResponse.Id", "O42"), ("{eq}GetMissingSoap.statusCode", 500), ("{eq}GetMissingSoap.Fault.faultstring", "Order NOPE not found"));
         s.Cell(5, 1).Value = 4; s.Cell(5, 2).Value = "GraphQl"; s.Cell(5, 3).Value = "G1";
@@ -207,10 +251,11 @@ public static class SampleInstance
             ["3 Wcf", "SOAP envelope, SOAPAction, fault as expected result"],
             ["4 GraphQl", "Query file, variables, one /graphql path answering by operation"],
             ["5 Sql", "SQLite sample database, parameters, outputs"],
-            ["6 File", "Write, Append, Read, Json"],
+            ["6 File", "Write, Append, Read, Json, Info, Read as rows, Write Excel"],
             ["7 Script", "C# script returning an object"],
-            ["8 If, 9 Loops", "If/else, For, ForEach, While"],
-            ["10 Manual", "ActionManual (disabled)"],
+            ["8 If, 9 Loops", "If/else, For, ForEach (list, response or data file), While"],
+            ["Expected values", "Row H2 of testcase 1 uses PAID {or} CREATED: several accepted values in one cell"],
+            ["10 Manual", "ActionManual with a message (disabled)"],
         ];
         for (var r = 0; r < rows.Length; r++) { s.Cell(r + 1, 1).Value = rows[r][0]; s.Cell(r + 1, 2).Value = rows[r][1]; }
         s.Column(1).Width = 20; s.Column(2).Width = 110;

@@ -1,0 +1,82 @@
+using System.Text.RegularExpressions;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using LoadTestingTool.UI.Manual;
+using Xunit;
+
+namespace UiTests;
+
+public class ManualTests
+{
+    private static readonly ManualLibrary Library = ManualLibrary.Shared;
+
+    [Fact]
+    public void The_manual_is_embedded_and_every_page_has_a_unique_id_and_a_title()
+    {
+        Assert.True(Library.Pages.Count >= 12);
+        Assert.Equal(Library.Pages.Count, Library.Pages.Select(p => p.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(Library.Pages, p => Assert.False(string.IsNullOrWhiteSpace(p.Title)));
+        Assert.Equal("getting-started", Library.Pages[0].Id);   // 01- comes first
+    }
+
+    [Fact]
+    public void Every_link_between_pages_points_at_a_page_and_a_heading_that_exist()
+    {
+        var broken = new List<string>();
+        foreach (var page in Library.Pages)
+            foreach (Match link in Regex.Matches(page.Text, @"\]\(([^)\s]+)\)"))
+            {
+                var target = link.Groups[1].Value;
+                if (target.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;
+                var hash = target.IndexOf('#');
+                var id = hash >= 0 ? target[..hash] : target;
+                var anchor = hash >= 0 ? target[(hash + 1)..] : null;
+                var other = id.Length == 0 ? page : Library.Find(id);
+                if (other is null) { broken.Add($"{page.Id}: {target} (no such page)"); continue; }
+                if (anchor is not null && other.Sections.All(s => s.Anchor != anchor)) broken.Add($"{page.Id}: {target} (no such heading)");
+            }
+        Assert.True(broken.Count == 0, string.Join("\n", broken));
+    }
+
+    [Fact]
+    public void Each_window_that_has_a_help_button_has_a_page_to_open()
+    {
+        foreach (var id in new[] { "data-editor", "mock-server", "template-editor", "step-types", "loops-and-conditions", "instances" })
+            Assert.NotNull(Library.Find(id));
+    }
+
+    [Fact]
+    public void Search_finds_the_section_that_explains_a_word_and_ranks_a_heading_first()
+    {
+        var hits = Library.Search("stop on failure");
+        Assert.NotEmpty(hits);
+        Assert.Contains(hits, h => h.Page.Id == "running-and-results");
+        Assert.Empty(Library.Search("zzzzqqqq"));
+        var heading = Library.Search("template editor");
+        Assert.Equal("template-editor", heading[0].Page.Id);
+    }
+
+    [Fact]
+    public void A_page_with_a_changed_function_is_one_file_edit_away()
+    {
+        var library = new ManualLibrary([("01-a.md", "# First\n\n## Alpha\ntext about apples"), ("02-b.md", "# Second\n\n## Beta\nmore about pears")]);
+        Assert.Equal(["a", "b"], library.Pages.Select(p => p.Id).ToArray());
+        Assert.Equal("Second", library.Find("b.md")!.Title);
+        Assert.Equal("beta", library.Search("pears")[0].Section!.Anchor);
+    }
+
+    [AvaloniaFact]
+    public void The_manual_window_shows_the_pages_follows_links_and_searches()
+    {
+        var window = new ManualWindow();
+        window.Show();
+        Assert.Equal("getting-started", window.CurrentPageId);
+        window.Navigate("data-editor.md#undo-redo-save");
+        Assert.Equal("data-editor", window.CurrentPageId);
+        window.Navigate("mock-server");
+        Assert.Equal("mock-server", window.CurrentPageId);
+        window.Navigate("no-such-page");
+        Assert.Equal("mock-server", window.CurrentPageId);   // an unknown link changes nothing
+        window.Close();
+    }
+}

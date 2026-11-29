@@ -21,6 +21,10 @@
     <PackageReference Include="Spreadalonia" Version="1.1.0" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The user manual: one Markdown file per window, shown by the Help window. Edit the file, rebuild, done. -->
+    <EmbeddedResource Include="../../docs/manual/*.md" LogicalName="Manual/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="UiTests" />
   </ItemGroup>
 </Project>

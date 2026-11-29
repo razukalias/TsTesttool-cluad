@@ -52,7 +52,7 @@ internal sealed class TemplateEditorWindow : Window
         var validate = DashboardStyle.Action("Validate", Validate, "primary");
         var save = DashboardStyle.Action("Save template", Save, "primary");
         var close = DashboardStyle.Action("Close", Close);
-        var help = DashboardStyle.Action("Help", () => ContextHelpWindow.Show(this, "Template editor help", "Template files are stored under the instance Templates folder. Use relative paths such as requests/create-user.json or sql/find-user.sql.\n\nTemplates use underscore variables only, for example _userId_, _token_, or _requestId_. The editor does not suggest or generate <guid>, <randomnumber>, or <From_...> syntax.\n\nJSON and XML are syntax-checked. SQL and GraphQL receive basic required-content checks. C# script templates must contain content and require trusted scripts at runtime."));
+        var help = DashboardStyle.Action("Help", () => LoadTestingTool.UI.Manual.ManualWindow.Open(this, "template-editor"));
         var meta = new Grid { ColumnDefinitions = new ColumnDefinitions("90,*,Auto") };
         meta.Children.Add(DashboardStyle.Text("File", 12, false, DashboardStyle.Muted)); Grid.SetColumn(_path, 1); meta.Children.Add(_path); Grid.SetColumn(_format, 2); meta.Children.Add(_format);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { help, validate, save, close } };
