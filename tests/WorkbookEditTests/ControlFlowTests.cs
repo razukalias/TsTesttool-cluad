@@ -589,6 +589,25 @@ public class ControlFlowTests
     }
 
     [Fact]
+    public async Task An_ActionManual_message_can_come_from_the_request_column_of_the_data_row()
+    {
+        using var dir = new TempDir();
+        var path = Build(dir, null, request => { request.Cell(1, 5).Value = "Ask.message"; request.Cell(2, 5).Value = "Approve order 17"; },
+            new Step("Ask", "ActionManual", Config: "{\"Message\":\"_message_\"}"));
+        var model = new WorkbookReader().Read(path);
+        var control = dir.Combine("manual"); Directory.CreateDirectory(control);
+        var messages = new List<string>();
+        var runner = new TestRunner(new HttpClient(new Server(_ => "{}")), new AssertionEngine(), dir.Combine("Templates"), 30, manualPending: (request, text, _) =>
+        {
+            messages.Add(text);
+            LoadTestingTool.Reporting.ManualActionControl.WriteResponse(control, request.RequestId, "pass", "ok");
+        }, manualControlFolder: control);
+        var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
+        await runner.RunAsync(model.Testcases[0], model, run, CancellationToken.None, selectedDataIds: new HashSet<string> { "D1" }, executionMode: "sequential");
+        Assert.Equal(["Approve order 17"], messages);
+    }
+
+    [Fact]
     public async Task An_asynchronous_ActionManual_step_in_a_loop_asks_every_round_without_waiting_for_answers()
     {
         using var dir = new TempDir();

@@ -59,21 +59,20 @@ title: Backups — Shop.xlsx
 * **Open a copy** shows the old workbook without changing anything. Use it to look before you decide.
 * **Restore selected** puts the backup in place of the current workbook (the current one is kept as a backup first).
 
-## Step wizard
+## The Step config area
 
-Opens from **⚙ Open step settings**. It is the step form in its own window: **Config** (the columns of [Config sheet columns](config-columns.md) and the settings of the step type) and **Template** (the request body). The ⓘ and ? icons next to each field explain it.
+At the bottom of the step form. **Guided** shows the settings of the step type field by field; **Text** shows the StepConfig text itself. Both edit the same cell, so a change in one appears in the other.
 
 ```mock
-title: Configure HTTP step · Create
+title: Step form · Create (HTTP)
 tabs: *Config | Template
-~ About this step type ?
-| Name | Create |
-| Type | HTTP |
-| Verb | POST |
-| Target URL | http://localhost:5080/orders |
-| Expected status | 201 |
-[Close]
+~ STEP CONFIG   (Guided)  [Text]
+| Body format | application/json |
+| Authentication | default |
 ```
+
+* Use **Text** for experts, or when the text cannot be shown as fields (older `key=value` text on a step that expects JSON opens in Text).
+* For, ForEach and While show their loop panel in Guided; an If has no step config.
 
 ## WSDL import
 

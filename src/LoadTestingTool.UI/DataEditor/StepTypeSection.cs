@@ -18,7 +18,7 @@ namespace LoadTestingTool.UI.DataEditor;
 /// </summary>
 public sealed class StepTypeSection : UserControl
 {
-    private enum Kind { Text, Multi, Combo, Json, Number, Path }
+    private enum Kind { Text, Multi, Combo, Json, Number, Path, Pairs }
     private sealed record Spec(string Key, string Label, Kind Kind, string[]? Options = null, string? Hint = null, Func<JsonObject, bool>? Visible = null, string Folder = "Files", bool CSharp = false);
 
     private static readonly IBrush Muted = Brush.Parse("#8EA4BC");
@@ -100,8 +100,10 @@ public sealed class StepTypeSection : UserControl
                 AddAll(new Spec("Message", "Message", Kind.Multi, Hint: "What the person sees when the run stops here. May use _column_ values and <From_response_Step.path_r>. Example: Approve order _orderId_ for <From_response_Create.customer.name_r> in the test system, then press Pass. Empty = the ManualInfo column of the data sheet."));
                 break;
             case "graphql" or "caseql":
-                AddAll(new Spec("OperationName", "Operation name", Kind.Text), new Spec("Source", "Query file", Kind.Path, Hint: "Optional. Overrides the template.", Folder: "Queries"),
-                    new Spec("Inline", "Query", Kind.Multi, Hint: "Used when no template is set."), new Spec("Variables", "Variables", Kind.Json));
+                _body.Children.Add(Note("The query is the Template (Template tab). Variables are name and value rows; a value may be _column_ or a <From_response_Step.path_r> reference."));
+                AddAll(new Spec("OperationName", "Operation name", Kind.Text), new Spec("Variables", "Variables", Kind.Pairs),
+                    new Spec("Source", "Query file (older workbooks)", Kind.Path, Hint: "Overrides the template.", Folder: "Queries", Visible: c => c.ContainsKey("Source")),
+                    new Spec("Inline", "Query (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", Visible: c => c.ContainsKey("Inline")));
                 break;
             case "wcf":
                 _body.Children.Add(WsdlButton());
@@ -110,9 +112,12 @@ public sealed class StepTypeSection : UserControl
                     new Spec("HeaderXml", "Extra header XML", Kind.Multi, Hint: "Optional. Put inside the SOAP header."));
                 break;
             case "sql":
+                _body.Children.Add(Note("The SQL is the Template (Template tab); use @name for the parameters below. A stored procedure only needs its name."));
                 AddAll(new Spec("ConnectionProfile", "Connection", Kind.Text, Hint: "Profile name from appsettings.json (SQL Server or SQLite)"), new Spec("CommandType", "Command type", Kind.Combo, ["Text", "StoredProcedure"]),
-                    new Spec("CommandText", "Command", Kind.Multi, Visible: c => !IsProcedure(c)), new Spec("Procedure", "Procedure", Kind.Text, Visible: IsProcedure),
-                    new Spec("Source", "Command file", Kind.Path, Hint: "Optional. Overrides the template.", Folder: "Queries"), new Spec("Parameters", "Parameters", Kind.Json), new Spec("Outputs", "Outputs", Kind.Json, Hint: "Output name → variable name"));
+                    new Spec("Procedure", "Procedure", Kind.Text, Visible: IsProcedure), new Spec("Parameters", "Parameters", Kind.Pairs, Hint: "Name and value; the value may be _column_ or a <From_response_Step.path_r> reference."),
+                    new Spec("Outputs", "Outputs", Kind.Pairs, Hint: "Output name → variable to keep from the result"),
+                    new Spec("CommandText", "Command (older workbooks)", Kind.Multi, Visible: c => c.ContainsKey("CommandText") && !IsProcedure(c)),
+                    new Spec("Source", "Command file (older workbooks)", Kind.Path, Hint: "Overrides the template.", Folder: "Queries", Visible: c => c.ContainsKey("Source")));
                 break;
             case "file":
                 AddAll(new Spec("Action", "Action", Kind.Combo, ["Read", "Json", "Info", "ReadBinary", "Write", "Append", "WriteBinary", "AppendBinary"]));
@@ -129,7 +134,10 @@ public sealed class StepTypeSection : UserControl
                     new Spec("ContentType", "Content type", Kind.Combo, ContentTypes), new Spec("MaxBytes", "Max bytes", Kind.Number));
                 break;
             case "script":
-                AddAll(new Spec("Source", "Script file", Kind.Path, Folder: "Scripts"), new Spec("Inline", "Inline script", Kind.Multi, Hint: "Used when no file is set. Ctrl+Space or a dot suggests C#.", CSharp: true));
+                _body.Children.Add(Note("The C# code is the Template (Template tab). Edit script… opens it with suggestions, Validate and Add variable."));
+                _body.Children.Add(ScriptTemplateButton());
+                AddAll(new Spec("Source", "Script file (older workbooks)", Kind.Path, Folder: "Scripts", Visible: c => c.ContainsKey("Source")),
+                    new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set. Ctrl+Space or a dot suggests C#.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
                 break;
             case "http" when string.Equals(_step.Value("contenttype").Trim(), "multipart/form-data", StringComparison.OrdinalIgnoreCase):
                 _body.Children.Add(BuildParts());
@@ -206,6 +214,9 @@ public sealed class StepTypeSection : UserControl
                 };
                 input = combo;
                 break;
+            case Kind.Pairs:
+                input = PairsField(spec, error);
+                break;
             default:
                 var box = new TextBox
                 {
@@ -251,7 +262,7 @@ public sealed class StepTypeSection : UserControl
                     };
                     input = new StackPanel { Spacing = 4, Children = { addVariable, box, assist.Signature, assist.Suggestions } };
                 }
-                else input = box;
+                else input = WithTools(spec, box, error);
                 break;
         }
         var stack = new StackPanel { Spacing = 4 };
@@ -263,11 +274,143 @@ public sealed class StepTypeSection : UserControl
         return stack;
     }
 
+    /// <summary>The value picker (and for the ActionManual message the request column) next to a text field that may hold a reference.</summary>
+    private Control WithTools(Spec spec, TextBox box, TextBlock error)
+    {
+        var pickable = spec.Key is "Message" or "Content" or "SoapAction" or "Username" or "Password" or "OperationName" or "Procedure" or "Path";
+        var sheets = spec.Key == "Sheet";
+        if (!pickable && !sheets && !(spec.Key == "Message")) return box;
+        var tools = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal };
+        if (pickable && _step.Editor is { } source)
+        {
+            var pick = new Button { Content = "ƒx", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2), Tag = "type-insert-value" };
+            ToolTip.SetTip(pick, "Insert a value from a step: a status code, response field or header of another step, a data column or a generated value");
+            pick.Click += async (_, _) =>
+            {
+                if (TopLevel.GetTopLevel(this) is not Window owner) return;
+                var chosen = await new ResponseValuePicker(source, _step.CurrentName).ShowDialog<string?>(owner);
+                if (chosen is null) return;
+                var text = box.Text ?? string.Empty;
+                var start = Math.Clamp(Math.Min(box.SelectionStart, box.SelectionEnd), 0, text.Length);
+                var end = Math.Clamp(Math.Max(box.SelectionStart, box.SelectionEnd), start, text.Length);
+                box.Text = text[..start] + chosen + text[end..];
+                box.CaretIndex = start + chosen.Length;
+                Commit(spec, box.Text, error);
+            };
+            tools.Children.Add(pick);
+        }
+        if (spec.Key == "Message" && Type == "actionmanual")
+        {
+            var column = new Button { Content = "Column", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2), Tag = "message-column" };
+            ToolTip.SetTip(column, $"Take the message from the data row: adds the request column {_step.CurrentName}.message and puts _message_ here, so each row can ask something different");
+            column.Click += (_, _) =>
+            {
+                _step.Editor?.AddControlColumn(_step.CurrentName, "message");
+                box.Text = "_message_";
+                Commit(spec, "_message_", error);
+            };
+            tools.Children.Add(column);
+        }
+        if (sheets && _step.Editor is { } sheetSource)
+        {
+            var list = new Button { Content = "▾", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2), Tag = "sheet-list" };
+            ToolTip.SetTip(list, "Choose one of the sheets of the file named above");
+            var menu = new MenuFlyout();
+            list.Click += (_, _) =>
+            {
+                menu.Items.Clear();
+                var path = _config["Path"]?.ToString() ?? string.Empty;
+                try
+                {
+                    var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(sheetSource.WorkbookPath)) ?? ".";
+                    var info = path.Length == 0 || path.Contains('_') && path.StartsWith('_') ? null : LoadTestingTool.Execution.RowSources.Inspect(root, path, new LoadTestingTool.Execution.RowSourceOptions());
+                    if (info is null || info.Sheets.Count == 0) { menu.Items.Add(new MenuItem { Header = "No sheets found: name an Excel file first", IsEnabled = false }); return; }
+                    foreach (var sheet in info.Sheets)
+                    {
+                        var item = new MenuItem { Header = sheet };
+                        item.Click += (_, _) => { box.Text = sheet; Commit(spec, sheet, error); };
+                        menu.Items.Add(item);
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or InvalidOperationException) { menu.Items.Add(new MenuItem { Header = ex.Message, IsEnabled = false }); }
+            };
+            list.Flyout = menu;
+            tools.Children.Add(list);
+        }
+        if (tools.Children.Count == 0) return box;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        grid.Children.Add(box);
+        Grid.SetColumn(tools, 1);
+        grid.Children.Add(tools);
+        return grid;
+    }
+
+    /// <summary>A JSON object of name → value as rows (name, value with a value picker, ✕) and ＋ Add; "Text" of the Step config shows the JSON.</summary>
+    private Control PairsField(Spec spec, TextBlock error)
+    {
+        var rows = new StackPanel { Spacing = 4, Tag = "pairs-" + spec.Key };
+        var list = new List<(TextBox Name, TextBox Value)>();
+        var current = _config[spec.Key] as JsonObject;
+        void Save()
+        {
+            var json = new JsonObject();
+            foreach (var (name, value) in list)
+            {
+                var key = (name.Text ?? string.Empty).Trim();
+                if (key.Length == 0) continue;
+                var text = value.Text ?? string.Empty;
+                JsonNode? node = text;
+                var trimmed = text.Trim();
+                if (trimmed.StartsWith('{') || trimmed.StartsWith('[') || trimmed is "true" or "false" or "null" || (long.TryParse(trimmed, out _) && !(trimmed.Length > 1 && trimmed[0] == '0')))
+                { try { node = JsonNode.Parse(trimmed); } catch (JsonException) { node = text; } }
+                json[key] = node;
+            }
+            Commit(spec, json.Count == 0 ? string.Empty : json.ToJsonString(), error);
+        }
+        void AddRow(string name, string value)
+        {
+            var nameBox = new TextBox { Text = name, Watermark = "Name", Tag = "pair-name", HorizontalAlignment = HorizontalAlignment.Stretch };
+            var valueBox = new TextBox { Text = value, Watermark = "Value", Tag = "pair-value", HorizontalAlignment = HorizontalAlignment.Stretch };
+            list.Add((nameBox, valueBox));
+            nameBox.LostFocus += (_, _) => Save();
+            valueBox.LostFocus += (_, _) => Save();
+            var remove = new Button { Content = "✕", Margin = new Thickness(6, 0, 0, 0), Tag = "pair-remove" };
+            var tools = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal };
+            if (_step.Editor is { } source)
+            {
+                var pick = new Button { Content = "ƒx", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2), Tag = "pair-insert-value" };
+                ToolTip.SetTip(pick, "Insert a value from a step, a data column or a generated value");
+                pick.Click += async (_, _) =>
+                {
+                    if (TopLevel.GetTopLevel(this) is not Window owner) return;
+                    var chosen = await new ResponseValuePicker(source, _step.CurrentName).ShowDialog<string?>(owner);
+                    if (chosen is null) return;
+                    var text = valueBox.Text ?? string.Empty;
+                    var start = Math.Clamp(Math.Min(valueBox.SelectionStart, valueBox.SelectionEnd), 0, text.Length);
+                    var end = Math.Clamp(Math.Max(valueBox.SelectionStart, valueBox.SelectionEnd), start, text.Length);
+                    valueBox.Text = text[..start] + chosen + text[end..];
+                    Save();
+                };
+                tools.Children.Add(pick);
+            }
+            tools.Children.Add(remove);
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,Auto") };
+            Grid.SetColumn(valueBox, 1); Grid.SetColumn(tools, 2);
+            row.Children.Add(nameBox); row.Children.Add(valueBox); row.Children.Add(tools);
+            remove.Click += (_, _) => { list.Remove((nameBox, valueBox)); rows.Children.Remove(row); Save(); };
+            rows.Children.Add(row);
+        }
+        foreach (var pair in current ?? []) AddRow(pair.Key, pair.Value is null ? "null" : pair.Value is JsonValue v && v.TryGetValue<string>(out var str) ? str : pair.Value.ToJsonString());
+        var add = new Button { Content = "＋ Add", HorizontalAlignment = HorizontalAlignment.Left, Tag = "pair-add-" + spec.Key };
+        add.Click += (_, _) => AddRow(string.Empty, string.Empty);
+        return new StackPanel { Spacing = 4, Children = { rows, add } };
+    }
+
     private void Commit(Spec spec, string text, TextBlock error)
     {
         error.IsVisible = false;
         if (text.Trim().Length == 0) _config.Remove(spec.Key);
-        else if (spec.Kind == Kind.Json)
+        else if (spec.Kind is Kind.Json or Kind.Pairs)
         {
             try { _config[spec.Key] = JsonNode.Parse(text) is JsonObject parsed ? parsed : throw new JsonException("must be a JSON object, for example {\"name\": \"value\"}"); }
             catch (JsonException ex) { error.Text = $"Not saved: {ex.Message}"; error.IsVisible = true; return; }
@@ -297,6 +440,22 @@ public sealed class StepTypeSection : UserControl
         };
         var note = Note("Fixed path: one file for every row. The data row: each row of the request sheet names its own file in the column " + _step.CurrentName + ".file (a bare name is read from the instance's Files folder).");
         return new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "File comes from", FontSize = 12, Foreground = Muted }, combo, note } };
+    }
+
+    private Control ScriptTemplateButton()
+    {
+        var button = new Button { Content = "Edit script…", HorizontalAlignment = HorizontalAlignment.Left, Tag = "script-edit-template" };
+        ToolTip.SetTip(button, "Open this step's script template with C# suggestions, Validate and Add variable; a new template is created when the step has none");
+        button.Click += async (_, _) =>
+        {
+            if (_step.Editor is not { } editor || TopLevel.GetTopLevel(this) is not Window owner) return;
+            var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
+            var current = _step.Value("templetsource").Trim();
+            var existing = current.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? current[..^4] : null;
+            var saved = await ScriptTemplateWindow.OpenAsync(owner, root, "Templates", existing, editor.MenuSources().RequestHeaders);
+            if (saved is not null) _step.Write("templetsource", saved.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? saved : saved + ".csx");
+        };
+        return button;
     }
 
     private Control WsdlButton()

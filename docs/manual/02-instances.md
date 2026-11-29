@@ -9,7 +9,7 @@ title: Create DataEngine instance
 (Instance name: Shop_Simple)
 (Template: Simple: one HTTP step against a mock server (runs offline))
 ~ Other choice: Complex: every step type, with files and a mock server (runs offline)
-~ Generated: DataEngine.xlsx (config, request, response, README), MockServer.json, folders Templates, Files, Queries, Scripts, Inputs, Artifacts, History, Logs, Results
+~ Generated: DataEngine.xlsx (config, request, response, README), MockServer.json, folders Templates, Files, Inputs, Artifacts, History, Logs, Results
 [Cancel] [Create instance]
 ```
 
@@ -46,8 +46,6 @@ Row H2 of testcase 1 also shows several accepted values in one cell (`PAID {or} 
 | Folder | What goes there |
 |---|---|
 | `Templates` | Request bodies (`order.json`, `get-order.xml`, …) |
-| `Queries` | GraphQL and SQL text files |
-| `Scripts` | C# scripts |
 | `Files` | Data files for File and ForEach steps (CSV, Excel, JSON, the sample database) |
 | `Inputs`, `Artifacts` | Files the runner reads and writes |
 | `History`, `Logs`, `Results` | What runs leave behind |

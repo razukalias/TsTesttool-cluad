@@ -29,13 +29,15 @@ public static class SampleInstance
     public static string Build(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort, string? settingsFile = null)
     {
         folder = Path.GetFullPath(folder);
-        foreach (var sub in new[] { "Templates", "Files", "Queries", "Scripts", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
+        foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
         var origin = $"http://127.0.0.1:{port}";
 
         File.WriteAllText(Path.Combine(folder, "Templates", "order.json"), "{\n  \"customer\": \"_customer_\",\n  \"sku\": \"_sku_\",\n  \"qty\": _qty_\n}\n");
         File.WriteAllText(Path.Combine(folder, "Templates", "get-order.xml"), "<GetOrder xmlns=\"http://shop.example/\"><OrderId>_orderid_</OrderId></GetOrder>\n");
         File.WriteAllText(Path.Combine(folder, "Templates", "empty.json"), "{}\n");
-        File.WriteAllText(Path.Combine(folder, "Queries", "get-order.graphql"), "query GetOrder($id: ID!) {\n  order(id: $id) { id status }\n}\n");
+        File.WriteAllText(Path.Combine(folder, "Templates", "get-order.graphql"), "query GetOrder($id: ID!) {\n  order(id: $id) { id status }\n}\n");
+        File.WriteAllText(Path.Combine(folder, "Templates", "orders-of-customer.sql"), "select id, status, total from orders where customer_id = @c order by id\n");
+        File.WriteAllText(Path.Combine(folder, "Templates", "calc.csx"), "var total = 2 * 21;\nreturn new { total, label = \"answer\" };\n");
         File.WriteAllText(Path.Combine(folder, "Files", "input.txt"), "hello from the sample instance\n");
         File.WriteAllText(Path.Combine(folder, "Files", "people.csv"), "id,name,email\n1,Ann,ann@example.test\n2,Bob,bob@example.test\n3,Cy,cy@example.test\n");
         File.WriteAllText(Path.Combine(folder, "Files", "payload.json"), "{\n  \"customer\": { \"id\": \"C-100\", \"name\": \"Example Customer\" }\n}\n");
@@ -62,7 +64,7 @@ public static class SampleInstance
     public static string BuildSimple(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort)
     {
         folder = Path.GetFullPath(folder);
-        foreach (var sub in new[] { "Templates", "Files", "Queries", "Scripts", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
+        foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
         var origin = $"http://127.0.0.1:{port}";
         File.WriteAllText(Path.Combine(folder, "Templates", "empty.json"), "{}\n");
         new MockServerConfig
@@ -127,9 +129,9 @@ public static class SampleInstance
         s.Add(new(3, "Wcf", "GetOrderSoap", "WCF", "get-order.xml", o + "/Orders.svc", "POST", "xml", Config: "{\"SoapAction\":\"http://shop.example/IOrders/GetOrder\"}", Note: "WCF/SOAP. The template is the Body content; the runner wraps it in an envelope and sends the SOAPAction. Response fields are asserted as GetOrderResponse.Id and so on."));
         s.Add(new(3, "Wcf", "GetMissingSoap", "WCF", "get-order.xml", o + "/Orders.svc", "POST", "xml", Expected: "500", Config: "{\"SoapAction\":\"http://shop.example/IOrders/GetOrder\"}", Note: "A SOAP Fault is an expected result here (expectedstatus 500). Its own request column (GetMissingSoap.orderid = NOPE) makes the mock server answer with a fault; its text is asserted."));
         // 4 GraphQL
-        s.Add(new(4, "GraphQl", "GetOrderGql", "GraphQL", Url: o + "/graphql", Verb: "POST", Config: "{\"Source\":\"Queries/get-order.graphql\",\"OperationName\":\"GetOrder\",\"Variables\":{\"id\":\"_orderid_\"}}", Note: "GraphQL. The query is read from Queries/get-order.graphql, variables come from the request sheet. Asserted as data.order.status."));
+        s.Add(new(4, "GraphQl", "GetOrderGql", "GraphQL", "get-order.graphql", Url: o + "/graphql", Verb: "POST", Config: "{\"OperationName\":\"GetOrder\",\"Variables\":{\"id\":\"_orderid_\"}}", Note: "GraphQL. The query is the template Templates/get-order.graphql, variables come from the request sheet. Asserted as data.order.status."));
         // 5 SQL
-        s.Add(new(5, "Sql", "OrdersOfCustomer", "SQL", Config: "{\"ConnectionProfile\":\"" + ProfileName + "\",\"CommandText\":\"select id, status, total from orders where customer_id = @c order by id\",\"Parameters\":{\"c\":\"_customer_\"},\"Outputs\":{\"firstOrder\":\"id\"}}", Note: "SQL on SQLite (Files/sample.db). @c is a parameter filled from the request sheet; Outputs keeps the first order id as _firstOrder_. #count asserts the number of rows."));
+        s.Add(new(5, "Sql", "OrdersOfCustomer", "SQL", "orders-of-customer.sql", Config: "{\"ConnectionProfile\":\"" + ProfileName + "\",\"Parameters\":{\"c\":\"_customer_\"},\"Outputs\":{\"firstOrder\":\"id\"}}", Note: "SQL on SQLite (Files/sample.db). @c is a parameter filled from the request sheet; Outputs keeps the first order id as _firstOrder_. #count asserts the number of rows."));
         s.Add(new(5, "Sql", "UseDbValue", "HTTP", "empty.json", o + "/orders/_firstOrder_", Note: "Takes the value the SQL step kept and uses it in an HTTP call: the usual way to mix database data and API calls."));
         // 6 File
         s.Add(new(6, "File", "WriteText", "File", Config: "{\"Action\":\"Write\",\"Path\":\"Artifacts/sample-output.txt\",\"Content\":\"first line\\n\"}", Note: "File Write: creates Artifacts/sample-output.txt."));
@@ -141,7 +143,7 @@ public static class SampleInstance
         s.Add(new(6, "File", "WriteExcel", "File", Config: "{\"Action\":\"Write\",\"Path\":\"Artifacts/people.xlsx\",\"Content\":\"id,name\\n1,Ann\\n2,Bob\\n\",\"Sheet\":\"People\"}", Note: "File Write: the extension decides the format (.xlsx, .docx, .pdf, .csv). Here CSV text becomes an Excel sheet."));
         s.Add(new(6, "File", "UseFileValue", "HTTP", "empty.json", o + "/echo/_customerId_", Note: "Uses the value read from the file."));
         // 7 Script
-        s.Add(new(7, "Script", "Calc", "Script", Config: "{\"Inline\":\"var total = 2 * 21; return new { total, label = \\\"answer\\\" };\"}", Note: "C# script. The returned object is the response, so total and label can be asserted like any response field."));
+        s.Add(new(7, "Script", "Calc", "Script", "calc.csx", Note: "C# script (the template Templates/calc.csx). The returned object is the response, so total and label can be asserted like any response field."));
         // 8 If
         s.Add(new(8, "If", "Fetch", "HTTP", "empty.json", o + "/items", Note: "Control steps: first an ordinary call whose response the If looks at."));
         s.Add(new(8, "If", "Check", "If", Condition: "<From_response_Fetch.count_r> gt 2", Note: "If: the steps with parent 'Check' run when the condition is true, the ones with parent 'Check:else' when it is false."));
@@ -158,7 +160,7 @@ public static class SampleInstance
         s.Add(new(9, "Loops", "Wait", "While", Condition: "<From_response_Poll.state_r> ne DONE", Config: "max=5;delayms=50", Note: "While: repeats its children while the condition holds. The poll answers DONE on the first pass, so the loop ends after one round; max stops runaway loops."));
         s.Add(new(9, "Loops", "Poll", "HTTP", "empty.json", o + "/slow", Parent: "Wait", Note: "Child of the While loop."));
         // 10 manual
-        s.Add(new(10, "Manual", "AskPerson", "ActionManual", Config: "{\"Message\":\"Open the order screen and check that order O1 shows CREATED, then press Pass or Fail.\"}", Enabled: false, Note: "ActionManual waits for a person to confirm something; the Message above is what the person sees. Disabled so unattended runs do not stop; enable it to try. Untick Stop on failure to carry on after a Fail."));
+        s.Add(new(10, "Manual", "AskPerson", "ActionManual", Config: "{\"Message\":\"_message_\"}", Enabled: false, Note: "ActionManual waits for a person to confirm something; the Message above is what the person sees. Disabled so unattended runs do not stop; enable it to try. Untick Stop on failure to carry on after a Fail."));
         return s;
     }
 
@@ -183,7 +185,7 @@ public static class SampleInstance
     private static void WriteRequest(XLWorkbook w)
     {
         var s = w.Worksheets.Add("request");
-        string[] h = ["testcaseindex", "testcase", "dataid", "orderid", "customer", "sku", "qty", "GetMissingSoap.orderid"];
+        string[] h = ["testcaseindex", "testcase", "dataid", "orderid", "customer", "sku", "qty", "GetMissingSoap.orderid", "AskPerson.message"];
         for (var c = 0; c < h.Length; c++) s.Cell(1, c + 1).Value = h[c];
         object[][] rows =
         [
@@ -196,7 +198,7 @@ public static class SampleInstance
             [7, "Script", "X1", null!, null!, null!, null!],
             [8, "If", "I1", null!, null!, null!, null!],
             [9, "Loops", "L1", null!, null!, null!, null!],
-            [10, "Manual", "M1", null!, null!, null!, null!],
+            [10, "Manual", "M1", null!, null!, null!, null!, null!, "Open the order screen and check that order O1 shows CREATED, then press Pass or Fail."],
         ];
         for (var r = 0; r < rows.Length; r++)
             for (var c = 0; c < rows[r].Length; c++) if (rows[r][c] is { } v) s.Cell(r + 2, c + 1).Value = XLCellValue.FromObject(v);

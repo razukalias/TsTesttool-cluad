@@ -84,4 +84,4 @@ All the fields of [Config sheet columns](config-columns.md) plus the step type's
 | Import, Template and response, Condition builder, Authentication (drawn) | grid and step menus | [Dialogs](dialogs.md) |
 | History Explorer, Comparison | Compare runs… | [Reports, history and storage](history-reports-and-storage.md) |
 | History & logs, Storage & cleanup, Backups | the left panel | [Reports, history and storage](history-reports-and-storage.md) |
-| History Explorer, History comparison, Storage & Cleanup, Backups, Step wizard, WSDL import, Script template, Script part | various | [More windows](more-windows.md) |
+| History Explorer, History comparison, Storage & Cleanup, Backups, WSDL import, Script template, Script part | various | [More windows](more-windows.md) |

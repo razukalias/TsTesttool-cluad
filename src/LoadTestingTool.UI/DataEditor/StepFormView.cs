@@ -52,8 +52,8 @@ public sealed class StepFormView : UserControl
         "script" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait"],
         "actionmanual" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "manualtimeoutminutes"],
         "if" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
-        "while" => ["steptype", "parent", "stage", "enabled", "async", "condition", "stepconfig"],
-        "for" or "foreach" => ["steptype", "parent", "stage", "enabled", "async", "stepconfig"],
+        "while" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
+        "for" or "foreach" => ["steptype", "parent", "stage", "enabled", "async"],
         _ => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "verb", "targeturl", "contenttype", "templetsource", "expectedstatus", "timeout", "responsetimeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
     };
 
@@ -68,6 +68,8 @@ public sealed class StepFormView : UserControl
     private readonly StackPanel _settings = new() { Spacing = 8 };
     private TextBox? _templateBox;
     private readonly Border _typeCard = new();
+    private LoopSettingsView? _loopView;
+    private bool _stepConfigText;
     private Control? _templatePanel;
     private readonly ToggleButton _configTab = new();
     private readonly ToggleButton _templateTab = new();
@@ -165,18 +167,10 @@ public sealed class StepFormView : UserControl
         _settings.Children.Clear();
         var type = _step.TypeText;
 
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*") };
         var settingsTitle = new StackPanel { Orientation = Orientation.Horizontal, Children = { Text("STEP SETTINGS", 11, Muted, bold: true, vertical: VerticalAlignment.Center) } };
         if (IsControl(type) && StepTypeGuide.Icon(type, () => _step.Value("stepconfig"), example => _step.Write("stepconfig", example)) is { } controlGuide) settingsTitle.Children.Add(controlGuide);
         head.Children.Add(settingsTitle);
-        if (StepTypeSection.HasSettings(type))
-        {
-            var wizard = new Button { Content = "Configure…", Classes = { "accent" } };
-            ToolTip.SetTip(wizard, "A guided window with just the settings of this step type");
-            wizard.Click += (_, _) => StepWizardWindow.Open(this, _step);
-            Grid.SetColumn(wizard, 1);
-            head.Children.Add(wizard);
-        }
         _settings.Children.Add(head);
         _settings.Children.Add(NameField());
 
@@ -190,7 +184,8 @@ public sealed class StepFormView : UserControl
         }
         if (UsesHeaders(type)) _settings.Children.Add(HeadersSection());
         if (!IsControl(type) && !type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase)) _settings.Children.Add(new OutputVariablesView(_step));
-        if (type.Trim().ToLowerInvariant() is "for" or "foreach" or "while") _settings.Children.Add(new LoopSettingsView(_step, type.Trim().ToLowerInvariant() switch { "for" => "For", "foreach" => "ForEach", _ => "While" }, Follow));
+        _loopView = null;
+        if (type.Trim().ToLowerInvariant() is "for" or "foreach" or "while") _settings.Children.Add(_loopView = new LoopSettingsView(_step, type.Trim().ToLowerInvariant() switch { "for" => "For", "foreach" => "ForEach", _ => "While" }, Follow));
         if (IsControl(type)) _settings.Children.Add(new ControlOutputView(_step, !type.Trim().Equals("If", StringComparison.OrdinalIgnoreCase)));
         _settings.Children.Add(RawConfig());
         if (_step.Editor is { } owner)
@@ -322,6 +317,8 @@ public sealed class StepFormView : UserControl
                 withButton.Children.Add(buttons);
                 input = withButton;
             }
+            else if (title.ToLowerInvariant() is "targeturl" or "wait" or "expectedstatus")
+                input = WithValueTools(box, Commit, title.Equals("expectedstatus", StringComparison.OrdinalIgnoreCase) ? StatusChoices : title.Equals("wait", StringComparison.OrdinalIgnoreCase) ? WaitChoices : null, picker: !title.Equals("expectedstatus", StringComparison.OrdinalIgnoreCase));
         }
         if (title.Equals("templetsource", StringComparison.OrdinalIgnoreCase) && _step.Editor is not null && input is TextBox templateBox)
         {
@@ -456,6 +453,55 @@ public sealed class StepFormView : UserControl
     }
 
     /// <summary>The HTTP headers this step sends: those with a value in its row. Empty ones stay hidden until added.</summary>
+    private static readonly string[] CommonHeaders = ["Accept", "Accept-Language", "Authorization", "Cache-Control", "Content-Language", "If-Match", "If-None-Match", "User-Agent", "X-Api-Key", "X-Correlation-Id", "X-Request-Id"];
+    private static readonly (string Label, string Text)[] StatusChoices = [("200 OK", "200"), ("201 Created", "201"), ("202 Accepted", "202"), ("204 No Content", "204"), ("400 Bad Request", "400"), ("401 Unauthorized", "401"), ("403 Forbidden", "403"), ("404 Not Found", "404"), ("409 Conflict", "409"), ("500 Server Error", "500"), ("Any 2xx", "2xx"), ("200 to 299", "200-299")];
+    private static readonly (string Label, string Text)[] WaitChoices = [("No wait", ""), ("500 ms", "500"), ("1 second", "1000"), ("5 seconds", "5000"), ("Ask a person to confirm", "Please confirm to continue")];
+
+    /// <summary>
+    /// A text box with a small value picker (inserts a reference to a value of an earlier step at the cursor) and, when given, a ▾ list of ready-made values.
+    /// </summary>
+    private Control WithValueTools(TextBox box, Action commit, (string Label, string Text)[]? presets = null, bool picker = true, string? pickerTag = "insert-response-value")
+    {
+        var tools = new StackPanel { Orientation = Orientation.Horizontal };
+        if (picker && _step.Editor is { } source)
+        {
+            var pick = new Button { Content = "ƒx", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2), Tag = pickerTag };
+            ToolTip.SetTip(pick, "Insert a value from a step: a status code, response field or header of another step, a data column or a generated value");
+            pick.Click += async (_, _) =>
+            {
+                if (TopLevel.GetTopLevel(this) is not Window owner) return;
+                var chosen = await new ResponseValuePicker(source, _step.CurrentName).ShowDialog<string?>(owner);
+                if (chosen is null) return;
+                var text = box.Text ?? string.Empty;
+                var start = Math.Clamp(Math.Min(box.SelectionStart, box.SelectionEnd), 0, text.Length);
+                var end = Math.Clamp(Math.Max(box.SelectionStart, box.SelectionEnd), start, text.Length);
+                box.Text = text[..start] + chosen + text[end..];
+                box.CaretIndex = start + chosen.Length;
+                commit();
+            };
+            tools.Children.Add(pick);
+        }
+        if (presets is not null)
+        {
+            var list = new Button { Content = "▾", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2), Tag = "value-presets" };
+            ToolTip.SetTip(list, "Choose a ready-made value");
+            var menu = new MenuFlyout();
+            foreach (var (label, text) in presets)
+            {
+                var item = new MenuItem { Header = label };
+                item.Click += (_, _) => { box.Text = text; commit(); };
+                menu.Items.Add(item);
+            }
+            list.Flyout = menu;
+            tools.Children.Add(list);
+        }
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        grid.Children.Add(box);
+        Grid.SetColumn(tools, 1);
+        grid.Children.Add(tools);
+        return grid;
+    }
+
     private Control HeadersSection()
     {
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
@@ -480,15 +526,16 @@ public sealed class StepFormView : UserControl
             var remove = new Button { Content = "✕", Margin = new Thickness(6, 0, 0, 0) };
             ToolTip.SetTip(remove, "Remove this header from the step (the value is cleared; the column stays for other steps)");
             remove.Click += (_, _) => { _step.Write(title, string.Empty); Avalonia.Threading.Dispatcher.UIThread.Post(BuildSettings); };
-            Grid.SetColumn(box, 1); row.Children.Add(box);
+            var boxWithTools = WithValueTools(box, Commit);
+            Grid.SetColumn(boxWithTools, 1); row.Children.Add(boxWithTools);
             Grid.SetColumn(remove, 2); row.Children.Add(remove);
             panel.Children.Add(row);
         }
         if (!headers.Any(c => _step.Value(c.Title).Trim().Length > 0)) panel.Children.Add(Text("No headers on this step.", 11, Muted));
 
         var unused = headers.Where(c => _step.Value(c.Title).Trim().Length == 0).Select(c => c.Title[7..]).ToList();
-        var name = new AutoCompleteBox { ItemsSource = unused, MinimumPrefixLength = 0, Watermark = "Header name", HorizontalAlignment = HorizontalAlignment.Stretch };
-        name.GotFocus += (_, _) => { if (unused.Count > 0) name.IsDropDownOpen = true; };
+        var name = new AutoCompleteBox { ItemsSource = unused.Concat(CommonHeaders.Where(h => !headers.Any(c => c.Title[7..].Equals(h, StringComparison.OrdinalIgnoreCase)))).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), MinimumPrefixLength = 0, Watermark = "Header name", HorizontalAlignment = HorizontalAlignment.Stretch };
+        name.GotFocus += (_, _) => name.IsDropDownOpen = true;
         var value = new TextBox { Watermark = "Value", HorizontalAlignment = HorizontalAlignment.Stretch };
         var add = new Button { Content = "＋ Add", Margin = new Thickness(6, 0, 0, 0) };
         var message = Text("", 11, Brush.Parse("#FF7A7A"));
@@ -522,12 +569,40 @@ public sealed class StepFormView : UserControl
     }
 
     /// <summary>The raw StepConfig text, for anything the structured fields do not cover.</summary>
+    /// <summary>
+    /// The one Step config area: <b>Guided</b> shows the fields of the step type (the loop panel for For, ForEach and While, the type's settings card for the rest),
+    /// <b>Text</b> shows the raw StepConfig. Both edit the same cell, so a change in one appears in the other.
+    /// </summary>
     private Control RawConfig()
     {
-        var box = new TextBox { Text = _step.Value("stepconfig"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 11 };
+        var type = _step.TypeText.Trim();
+        var control = IsControl(type);
+        var hasGuided = _loopView is not null || StepTypeSection.HasSettings(type) || type.Equals("ActionManual", StringComparison.OrdinalIgnoreCase);
+        if (control && !hasGuided) return new Border();   // an If has no step config: the Condition field is its setting
+        var box = new TextBox { Text = _step.Value("stepconfig"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 12 };
         box.LostFocus += (_, _) => { if ((box.Text ?? string.Empty) != _step.Value("stepconfig")) _step.Write("stepconfig", box.Text ?? string.Empty); };
         Follow("stepconfig", v => { if (box.Text != v) box.Text = v; });
-        return new Expander { Header = "Raw StepConfig", Content = box, Margin = new Thickness(0, 4, 0, 0) };
+        if (!hasGuided) return new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0), Children = { Text("STEP CONFIG", 11, Muted, bold: true), box } };
+
+        var guided = new ToggleButton { Content = "Guided", Tag = "stepconfig-guided", Padding = new Thickness(12, 3) };
+        var text = new ToggleButton { Content = "Text", Tag = "stepconfig-text", Padding = new Thickness(12, 3) };
+        ToolTip.SetTip(guided, "Fill in the settings of this step type field by field");
+        ToolTip.SetTip(text, "Edit the StepConfig text itself (for experts, or text the fields cannot show)");
+        // text the fields cannot show (older key=value text on a step that expects JSON) opens in Text view
+        var raw = _step.Value("stepconfig").Trim();
+        if (!control && raw.Length > 0 && !raw.StartsWith('{')) _stepConfigText = true;
+        void Apply()
+        {
+            guided.IsChecked = !_stepConfigText; text.IsChecked = _stepConfigText;
+            box.IsVisible = _stepConfigText;
+            if (_loopView is not null) _loopView.IsVisible = !_stepConfigText;
+            _typeCard.IsVisible = (StepTypeSection.HasSettings(type) || type.Equals("ActionManual", StringComparison.OrdinalIgnoreCase)) && !_stepConfigText;
+        }
+        guided.Click += (_, _) => { _stepConfigText = false; Apply(); };
+        text.Click += (_, _) => { _stepConfigText = true; Apply(); };
+        Apply();
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Text("STEP CONFIG", 11, Muted, bold: true, vertical: VerticalAlignment.Center), guided, text } };
+        return new StackPanel { Spacing = 4, Margin = new Thickness(0, 6, 0, 0), Children = { head, box } };
     }
 
     /// <summary>Shows the type's own settings card and hides the template editor for types that have no template.</summary>
@@ -535,7 +610,7 @@ public sealed class StepFormView : UserControl
     {
         var type = _step.TypeText;
         var hasSection = StepTypeSection.HasSettings(type) || type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase);
-        _typeCard.IsVisible = hasSection;
+        _typeCard.IsVisible = hasSection && !_stepConfigText;
         if (hasSection)
         {
             _typeCard.Child = null;

@@ -4,6 +4,8 @@ Every row of the config sheet is a step with a **step type**. The step form show
 
 Settings every step has: **Enabled**, **Stop on failure** (ticked by default), **Run asynchronously** ([Async steps](async-steps.md)), **Timeout**, **Wait (ms)**, **Authentication** ([Authentication](authentication.md)).
 
+> **Tip:** the **Step config** area of the step form has two views. **Guided** shows the fields of the step type; **Text** shows the StepConfig text itself. Both edit the same cell. Next to many fields the **ƒx** button inserts a value from an earlier step, a data column or a generated value, and **▾** offers ready-made values (status codes, waits).
+
 ## HTTP
 
 A normal web call.
@@ -42,12 +44,11 @@ Target URL is the endpoint, the call is always POST. The template holds the oper
 
 ## GraphQL
 
-Target URL is the endpoint, verb normally POST. A **CaseQL** step works the same way (see CaseQL below). The query comes from a **Query file**, the **Template**, or the Query box (the file wins).
+Target URL is the endpoint, verb normally POST. A **CaseQL** step works the same way (see CaseQL below). The query is the **Template** (the Template tab of the step form). Older workbooks may still use a query file or an inline query: the runner keeps reading them, and the form shows them while a step has them.
 
 ```
 {
   "OperationName": "GetUser",
-  "Inline": "query GetUser($id: ID!) { user(id: $id) { id name } }",
   "Variables": { "id": "_*userId*_" }
 }
 ```
@@ -57,7 +58,9 @@ Target URL is the endpoint, verb normally POST. A **CaseQL** step works the same
 ### Use cases
 
 * **Query by variable:** `Variables` = `{"id": "_*orderId*_"}`, assert `{eq}GetOrder.data.order.status` = `PAID`.
-* **Query kept in a file:** `Source` = `Queries/get-order.graphql` so the query can be edited with an editor you like.
+* **Query in a template:** `Templates/get-order.graphql` holds `query GetOrder($id: ID!) { order(id: $id) { id status } }`; the step's template is that file, so several steps can share it.
+
+In the form **Variables** are rows of a name and a value. The **ƒx** button next to a value inserts a value from an earlier step or a data column.
 
 ## CaseQL
 
@@ -72,8 +75,8 @@ Use it exactly like GraphQL when the service calls its endpoint CaseQL.
 | Setting | Meaning |
 |---|---|
 | Connection profile | A name defined under `Connections` in `appsettings.json` (SQL Server or SQLite) |
-| Command | Text or a stored procedure; write parameters as `@name` |
-| Parameters | A JSON object: `{"id": "_userId_"}` |
+| Command | The Template (the SQL text, with parameters as `@name`), or for a stored procedure its name in **Procedure** |
+| Parameters | Rows of a name and a value (`id` = `_userId_`); the value may be a number, text, `_column_` or a `<From_response…>` reference |
 | Outputs | Copy values of the result into variables for later steps |
 
 A select answers with its rows as a JSON array, so `OrdersOfCustomer.#count` counts them; an insert, update or delete answers `{"rowsAffected": n}`.
@@ -96,7 +99,7 @@ Reads, writes and inspects files. See [File step](file-step.md) for every action
 
 ## Script
 
-Runs a C# script (trusted scripts must be enabled in the instance settings). The returned value is the step's answer: `var qty = "_qty_"; return int.Parse(qty) * 2;` with `qty` = 21 gives `42`. A returned object can be read by path (`Calc.total`).
+Runs a C# script (trusted scripts must be enabled in the instance settings). The code is the **Template** of the step (a `.csx` file in Templates); **Edit script…** opens it with C# suggestions, Validate and Add variable. The returned value is the step's answer: `var qty = "_qty_"; return int.Parse(qty) * 2;` with `qty` = 21 gives `42`. A returned object can be read by path (`Calc.total`).
 
 ### Use cases
 
@@ -118,11 +121,11 @@ Pauses the row until a person presses **Pass** or **Fail** in the Action Manual 
 
 | Setting | Meaning |
 |---|---|
-| Message | The text the person sees. May hold `_column_` values and `<From_response_Step.path_r>` |
+| Message | The text the person sees. May hold `_column_` values and `<From_response_Step.path_r>`. The **Column** button gives the step its own request column `Step.message`, so every data row can ask something different |
 | Manual timeout (min) | How long to wait before the step fails (default 15) |
 | Stop on failure | Ticked by default: a Fail, or the time running out, stops the row. Untick it to carry on |
 
-> **Example:** `{"Message": "Open the order screen and check that order _orderId_ shows CREATED, then press Pass."}`
+> **Example:** the step's Message is `_message_` and the request column `AskPerson.message` holds `Open the order screen and check that order O1 shows CREATED, then press Pass.` in one row and another text in the next.
 
 > **Warning:** A person has to answer, so unattended runs stall on this step. The Complex template keeps its ActionManual step disabled for that reason.
 

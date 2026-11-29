@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -89,7 +90,8 @@ public class StepTypeTests
         step.Write("steptype", "ForEach");
         Pump();
         form = window.GetVisualDescendants().OfType<StepFormView>().Single();
-        Assert.Contains("Step config", Labels(form));
+        Assert.DoesNotContain("Step config", Labels(form));   // the loop panel below holds every key
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBox>(), b => Equals(b.Tag, "loop-items"));
         Assert.DoesNotContain("Condition", Labels(form));
         Assert.DoesNotContain("Template", Labels(form));
         Assert.Contains("ForEach", StepOptions.StepTypes);
@@ -101,7 +103,7 @@ public class StepTypeTests
         step.Write("steptype", "HTTP");
         Pump();
         form = window.GetVisualDescendants().OfType<StepFormView>().Single();
-        Assert.DoesNotContain(form.GetVisualDescendants().OfType<Button>(), b => Equals(b.Tag, "insert-response-value"));
+        Assert.Contains(form.GetVisualDescendants().OfType<Button>(), b => Equals(b.Tag, "insert-response-value"));   // Target URL, header values and Wait have the value picker too
         window.Close();
     }
 
@@ -117,13 +119,87 @@ public class StepTypeTests
         var box = section.GetVisualDescendants().OfType<TextBox>().First(t => t.Text == "Old");
         box.Text = "GetCustomers";
         Leave(box);
-        var query = section.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark == "Used when no template is set.");
-        query.Text = "query { customers { id } }";
-        Leave(query);
+        // the query is the template: no inline query or query file field for a new step, and Variables are name/value rows
+        Assert.DoesNotContain(section.GetVisualDescendants().OfType<TextBox>(), t => t.Watermark == "Used when no template is set.");
+        section.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "pair-add-Variables")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        section = window.GetVisualDescendants().OfType<StepTypeSection>().Single();
+        var name = section.GetVisualDescendants().OfType<TextBox>().Single(t => Equals(t.Tag, "pair-name"));
+        var value = section.GetVisualDescendants().OfType<TextBox>().Single(t => Equals(t.Tag, "pair-value"));
+        name.Text = "id"; value.Text = "42"; Leave(value);
         var json = JsonNode.Parse(shell.Current!.FocusedStep!.Value("stepconfig"))!.AsObject();
         Assert.Equal("GetCustomers", json["OperationName"]!.ToString());
-        Assert.Equal("query { customers { id } }", json["Inline"]!.ToString());
+        Assert.Equal(42, (int)json["Variables"]!["id"]!);
         Assert.Equal(1, (int)json["Extra"]!);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_older_step_that_still_has_an_inline_query_keeps_showing_it()
+    {
+        using var dir = new TempDir();
+        var (window, _, step) = Open(dir);
+        step.Write("steptype", "GraphQL");
+        step.Write("stepconfig", "{\"Inline\":\"query { a }\"}");
+        Pump();
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single();
+        Assert.Contains(section.GetVisualDescendants().OfType<TextBox>(), t => t.Text == "query { a }");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Sql_parameters_are_rows_and_keep_text_and_numbers_apart()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", "SQL");
+        step.Write("stepconfig", "{\"ConnectionProfile\":\"Main\",\"Parameters\":{\"id\":7,\"name\":\"_name_\"}}");
+        Pump();
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single();
+        Assert.Equal(["id", "name"], section.GetVisualDescendants().OfType<TextBox>().Where(t => Equals(t.Tag, "pair-name") && t.Text is "id" or "name").Select(t => t.Text!).ToList());
+        var value = section.GetVisualDescendants().OfType<TextBox>().First(t => Equals(t.Tag, "pair-value") && t.Text == "7");
+        value.Text = "8"; Leave(value);
+        var json = JsonNode.Parse(shell.Current!.FocusedStep!.Value("stepconfig"))!.AsObject();
+        Assert.Equal(8, (int)json["Parameters"]!["id"]!);
+        Assert.Equal("_name_", json["Parameters"]!["name"]!.ToString());
+        Assert.Equal("Main", json["ConnectionProfile"]!.ToString());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_manual_action_message_can_come_from_a_request_column()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", "ActionManual");
+        Pump();
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single();
+        section.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "message-column")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        var json = JsonNode.Parse(shell.Current!.FocusedStep!.Value("stepconfig"))!.AsObject();
+        Assert.Equal("_message_", json["Message"]!.ToString());
+        Assert.False(shell.Current!.AddControlColumn(step.CurrentName, "message"));   // the request column Step.message exists now
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_step_config_area_switches_between_guided_fields_and_the_text_and_shares_the_value()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", "SQL");
+        step.Write("stepconfig", "{\"ConnectionProfile\":\"Main\"}");
+        Pump();
+        var form = window.GetVisualDescendants().OfType<StepFormView>().Single();
+        Assert.True(form.GetVisualDescendants().OfType<StepTypeSection>().Single().IsEffectivelyVisible);
+        form.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "stepconfig-text")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Assert.False(form.GetVisualDescendants().OfType<StepTypeSection>().Single().IsEffectivelyVisible);
+        var raw = form.GetVisualDescendants().OfType<TextBox>().Single(t => t.IsEffectivelyVisible && t.Text == "{\"ConnectionProfile\":\"Main\"}");
+        raw.Text = "{\"ConnectionProfile\":\"Other\"}"; Leave(raw);
+        form.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "stepconfig-guided")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBox>(), t => t.IsEffectivelyVisible && t.Text == "Other");
         window.Close();
     }
 

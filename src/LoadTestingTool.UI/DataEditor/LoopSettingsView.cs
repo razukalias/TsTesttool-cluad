@@ -62,9 +62,47 @@ public sealed class LoopSettingsView : StackPanel
         };
         var label = new TextBlock { Text = setting.Label, FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center };
         if (setting.Help.Length > 0) ToolTip.SetTip(label, setting.Help);
+        var tools = new StackPanel { Orientation = Orientation.Horizontal };
+        if (_step.Editor is { } source)
+        {
+            if (setting.Key is "stopwhen" or "skipwhen")
+            {
+                var title = setting.Key == "stopwhen" ? "Stop when…" : "Skip when…";
+                var build = new Button { Content = title, Margin = new Thickness(6, 0, 0, 0), Tag = setting.Key == "stopwhen" ? "stop-when" : "skip-when" };
+                ToolTip.SetTip(build, setting.Key == "stopwhen" ? "A condition checked after every round; when it holds, the loop ends" : "A condition checked before every round; when it holds, that round is skipped");
+                build.Click += async (_, _) =>
+                {
+                    if (TopLevel.GetTopLevel(this) is not Window owner) return;
+                    var built = await new ConditionBuilderWindow(source, _step.CurrentName, box.Text ?? string.Empty, title.TrimEnd('…')).ShowDialog<string?>(owner);
+                    if (built is null) return;
+                    box.Text = built;
+                    Commit();
+                };
+                tools.Children.Add(build);
+            }
+            if (setting.Key is "items")
+            {
+                var pick = new Button { Content = "Insert value from a step…", Margin = new Thickness(6, 0, 0, 0), Tag = "insert-response-value" };
+                ToolTip.SetTip(pick, "Choose a status code, response field or header of another step; its reference is inserted at the cursor");
+                pick.Click += async (_, _) =>
+                {
+                    if (TopLevel.GetTopLevel(this) is not Window owner) return;
+                    var chosen = await new ResponseValuePicker(source, _step.CurrentName).ShowDialog<string?>(owner);
+                    if (chosen is null) return;
+                    var text = box.Text ?? string.Empty;
+                    var start = Math.Clamp(Math.Min(box.SelectionStart, box.SelectionEnd), 0, text.Length);
+                    var end = Math.Clamp(Math.Max(box.SelectionStart, box.SelectionEnd), start, text.Length);
+                    box.Text = text[..start] + chosen + text[end..];
+                    box.CaretIndex = start + chosen.Length;
+                    Commit();
+                };
+                tools.Children.Add(pick);
+            }
+        }
+        tools.Children.Add(column);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("170,*,Auto") };
-        Grid.SetColumn(box, 1); Grid.SetColumn(column, 2);
-        grid.Children.Add(label); grid.Children.Add(box); grid.Children.Add(column);
+        Grid.SetColumn(box, 1); Grid.SetColumn(tools, 2);
+        grid.Children.Add(label); grid.Children.Add(box); grid.Children.Add(tools);
         var help = new TextBlock { Text = setting.Help, FontSize = 11, Foreground = Muted, TextWrapping = TextWrapping.Wrap, IsVisible = setting.Help.Length > 0 };
         return new StackPanel { Spacing = 1, Children = { grid, help } };
     }
