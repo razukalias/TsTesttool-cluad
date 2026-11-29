@@ -128,7 +128,7 @@ public sealed class StepFormView : UserControl
             _templateTab.Content = "Template"; _templateTab.Tag = "step-tab-template"; _templateTab.Padding = new Thickness(14, 5);
             _configTab.Click += (_, _) => ShowTab(false);
             _templateTab.Click += (_, _) => ShowTab(true);
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 10), Children = { _configTab, _templateTab } };
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 10), Children = { _configTab, _templateTab, LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => ShowingTemplate ? "template-editor" : "config-columns", "Open the manual: every column of this form, with examples") } };
             DockPanel.SetDock(bar, Dock.Top);
             Content = new DockPanel { Children = { bar, host } };
         }

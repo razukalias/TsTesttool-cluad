@@ -88,6 +88,9 @@ public sealed class StepTypeSection : UserControl
 
         var type = Type;
         var description = Describe(type);
+        var typeHelp = LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => ManualTarget(Type), "Open the manual: what this step type does, its settings, examples and use cases");
+        typeHelp.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+        _body.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Children = { typeHelp, new TextBlock { Text = "About this step type", FontSize = 11, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } });
         if (description.Length > 0) _body.Children.Add(Note(description));
         if (type == "http") _body.Children.Add(ContentTypeField());
         if (type is "http" or "wcf" or "graphql" or "caseql") _body.Children.Add(AuthField());

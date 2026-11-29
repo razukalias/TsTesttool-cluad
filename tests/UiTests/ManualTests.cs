@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
+using LoadTestingTool.UI;
 using Avalonia.Headless.XUnit;
 using LoadTestingTool.UI.Manual;
 using Xunit;
@@ -63,6 +65,35 @@ public class ManualTests
         var target = LoadTestingTool.UI.DataEditor.StepTypeSection.ManualTarget(type);
         var page = Library.Find(target.Split('#')[0])!;
         Assert.Contains(page.Sections, s => s.Anchor == target.Split('#')[1]);
+    }
+
+    [Fact]
+    public void Every_window_and_tab_help_target_exists_in_the_manual()
+    {
+        var targets = LoadTestingTool.UI.Manual.ManualHelp.Windows.Values
+            .Concat(LoadTestingTool.UI.Manual.ManualHelp.Tabs.Values.SelectMany(t => t.Values))
+            .Concat(new[] { "template-editor", "config-columns" }).Distinct();
+        var broken = new List<string>();
+        foreach (var target in targets)
+        {
+            var parts = target.Split('#');
+            var page = Library.Find(parts[0]);
+            if (page is null || (parts.Length > 1 && page.Sections.All(s => s.Anchor != parts[1]))) broken.Add(target);
+        }
+        Assert.True(broken.Count == 0, "Missing in the manual: " + string.Join(", ", broken));
+    }
+
+    [AvaloniaFact]
+    public void A_window_with_a_manual_page_gets_the_book_icon_on_top_and_it_follows_the_tab()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ms-" + Guid.NewGuid().ToString("N"));
+        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll"), dir);
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var button = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => Equals(b.Tag, "manual-help"));
+        Assert.NotNull(button);
+        Assert.Equal("mock-server#2-how-a-request-finds-its-route", LoadTestingTool.UI.Manual.ManualHelp.TargetFor(window));
+        window.Close();
     }
 
     [Fact]

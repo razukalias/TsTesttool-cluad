@@ -71,7 +71,7 @@ public sealed class UiInstanceDefinition
 
 public sealed class App : Application
 {
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize() { AvaloniaXamlLoader.Load(this); LoadTestingTool.UI.Manual.ManualHelp.Register(); }
 
     public override void OnFrameworkInitializationCompleted()
     {

@@ -25,3 +25,24 @@ tabs: *Overview | Action Manual | Run Summary | Assertions | Bugs (0) | Environm
 | 2 Chaining | ✓ 4 | ✗ 1 | 0 |
 | 9 Loops | ✓ 21 | 0 | ⚠ 1 |
 ```
+
+## Overview
+The selected instance and its latest run: counts, live status and failures. **Copy overview** puts the text on the clipboard.
+
+## Action Manual
+Each ActionManual step that waits for a person shows its message here with **Pass** and **Fail**; the tab title counts how many wait.
+
+## Run Summary
+Whether the selection is ready, the failed and passed results, and the status summary (see the table above).
+
+## Assertions
+Every check of the run with its expected and actual value. Filter, or tick **Failed only**.
+
+## Bugs
+Failures that carry a `<bug: …>` tag, counted apart from real failures. See [Expected values](expected-values.md).
+
+## Environments
+The results per environment side by side, and the rows that differ between them.
+
+## Artifacts
+The files the run produced: history workbooks, logs, reports.
