@@ -1300,3 +1300,6 @@ Wizard icon (like the cell wizard) on text fields — decided as wanted, order n
 - Condition, Stop when, Skip when: the Condition builder button on every one that lacks it. ForEach Items: value picker next to Column.
 - Not for: Name, Enabled, Async, Stop on failure, Stage, Verb, Content type, numbers (Timeout, Max rows).
 - Cheapest first step: "Insert value from a step…" on Target URL, header values and Wait; builder button on Stop when / Skip when.
+
+## One Step config area (idea from the user, 2026-11-29, not built)
+Replace the three places that edit the same StepConfig (inline type settings, the plain Step config box of For/ForEach/While, the Raw StepConfig expander) and the Configure… window with one "Step config" area with a **Guided | Text** toggle: Guided = the fields of the step type (loop panel for the loops), Text = the raw StepConfig box. Both edit the same cell and follow each other. If the text is not valid JSON (older key=value form on a non-loop step), open in Text view with a short note, as today.
