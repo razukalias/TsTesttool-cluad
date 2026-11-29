@@ -63,7 +63,9 @@ public sealed class TestRunner
         public Dictionary<string, CorrelationRecord> Sources { get; } = sources;
         public Dictionary<string, string> References { get; } = references;
         public Dictionary<string, string> LoopVars { get; } = loopVars;
-        public RowState Clone() => new(new(Correlation, StringComparer.OrdinalIgnoreCase), new(Sources, StringComparer.OrdinalIgnoreCase), new(References, StringComparer.OrdinalIgnoreCase), new(LoopVars, StringComparer.OrdinalIgnoreCase));
+        /// <summary>The variable names of the innermost loop the running step is inside (<c>i</c>, <c>item</c>, <c>index</c>, <c>round</c>); a condition may write them without underscores.</summary>
+        public string[] InnerLoopNames { get; set; } = [];
+        public RowState Clone() => new(new(Correlation, StringComparer.OrdinalIgnoreCase), new(Sources, StringComparer.OrdinalIgnoreCase), new(References, StringComparer.OrdinalIgnoreCase), new(LoopVars, StringComparer.OrdinalIgnoreCase)) { InnerLoopNames = InnerLoopNames };
     }
 
     private sealed class BackgroundStep(string stepName, Task<bool> task, RowState state, Dictionary<string, string> before)
@@ -359,7 +361,7 @@ public sealed class TestRunner
                         var names = S().Correlation.Keys.Concat(S().LoopVars.Keys).Concat(StepVariables(data, control.StepName).Keys).Append("env").ToList();
                         return await ConditionScript.EvaluateAsync(text!, names, TextAsync, token);
                     }
-                    async Task<bool> ConditionAsync() => await ConditionTextAsync(control.Condition);
+                    async Task<bool> ConditionAsync() => await ConditionTextAsync(string.IsNullOrWhiteSpace(control.Condition) ? control.Condition : LoopConditionText.WithPlainNames(control.Condition, S().InnerLoopNames));
                     var totalMs = control.ResponseTimeoutMs > 0 ? control.ResponseTimeoutMs : control.TimeoutSeconds > 0 ? control.TimeoutSeconds * 1000L : 0L;
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     // 0 = next round, 1 = leave the loop, 2 = stop the data row, 3 = the whole loop took longer than its timeout
@@ -382,6 +384,8 @@ public sealed class TestRunner
                         var savedFields = fieldNames.ToDictionary(n => n, n => S().LoopVars.TryGetValue(n, out var old) ? old : null);
                         S().LoopVars.TryGetValue(variable, out var savedValue);
                         var savedIndex = indexName is not null && S().LoopVars.TryGetValue(indexName, out var oldIndex) ? oldIndex : null;
+                        var savedNames = S().InnerLoopNames;
+                        S().InnerLoopNames = new[] { variable }.Concat(fieldNames).Concat(indexName is null ? [] : new[] { indexName }).ToArray();
                         try
                         {
                             var round = 0;
@@ -411,6 +415,7 @@ public sealed class TestRunner
                         }
                         finally
                         {
+                            S().InnerLoopNames = savedNames;
                             if (savedValue is null) S().LoopVars.Remove(variable); else S().LoopVars[variable] = savedValue;
                             foreach (var (name, old) in savedFields) { if (old is null) S().LoopVars.Remove(name); else S().LoopVars[name] = old; }
                             if (indexName is not null) { if (savedIndex is null) S().LoopVars.Remove(indexName); else S().LoopVars[indexName] = savedIndex; }
@@ -485,6 +490,8 @@ public sealed class TestRunner
                                 var delay = await NumberAsync("delayms", 0);
                                 var rounds = 0;
                                 S().LoopVars.TryGetValue("round", out var savedRound);
+                                var savedWhileNames = S().InnerLoopNames;
+                                S().InnerLoopNames = savedWhileNames.Append("round").ToArray();
                                 try
                                 {
                                     while (true)
@@ -509,7 +516,7 @@ public sealed class TestRunner
                                         if (delay > 0) await Task.Delay((int)Math.Min(delay, int.MaxValue), token);
                                     }
                                 }
-                                finally { if (savedRound is null) S().LoopVars.Remove("round"); else S().LoopVars["round"] = savedRound; }
+                                finally { S().InnerLoopNames = savedWhileNames; if (savedRound is null) S().LoopVars.Remove("round"); else S().LoopVars["round"] = savedRound; }
                                 return true;
                             }
                         }

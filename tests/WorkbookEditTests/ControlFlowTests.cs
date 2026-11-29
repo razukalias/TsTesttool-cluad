@@ -363,6 +363,16 @@ public class ControlFlowTests
     }
 
     [Fact]
+    public async Task An_If_inside_a_loop_may_name_the_loop_variable_without_underscores()
+    {
+        var run = await RunAsync(Build(new TempDir(),
+            new Step("Loop", "For", Config: "from=1;to=4"),
+            new Step("Big", "If", Parent: "Loop", Condition: "i gte 3"),
+            new Step("Call", Parent: "Big", Url: "/big/_i_")), Ok);
+        Assert.Equal(["/big/3", "/big/4"], run.Paths);
+    }
+
+    [Fact]
     public async Task For_can_stop_when_a_condition_holds_after_a_round_and_skip_rounds_before_they_start()
     {
         var stop = await RunAsync(Build(new TempDir(),
