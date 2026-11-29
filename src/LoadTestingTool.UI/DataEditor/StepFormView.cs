@@ -35,7 +35,7 @@ public sealed class StepFormView : UserControl
     {
         ["steptype"] = "Type", ["stage"] = "Stage", ["enabled"] = "Enabled", ["async"] = "Run asynchronously", ["verb"] = "Verb", ["targeturl"] = "Target URL",
         ["templetsource"] = "Template", ["stoponfailure"] = "Stop on failure", ["contenttype"] = "Content type", ["timeout"] = "Timeout (s)", ["responsetimeout"] = "Response timeout (ms)",
-        ["wait"] = "Wait before (ms or message)", ["expectedstatus"] = "Expected status", ["assert"] = "Assertions", ["ignoreempty"] = "Ignore empty",
+        ["wait"] = "Wait before (ms or message)", ["expectedstatus"] = "Expected status", ["assert"] = "Assertions", ["responsecheck"] = "Response check", ["ignoreempty"] = "Ignore empty",
         ["assertonlyresponse"] = "Only response", ["manualtimeoutminutes"] = "Manual timeout (min)", ["parent"] = "Inside (parent)", ["condition"] = "Condition", ["stepconfig"] = "Step config",
     };
 
@@ -44,7 +44,15 @@ public sealed class StepFormView : UserControl
     private static readonly HashSet<string> Known = new(["steptype", "stage", "enabled", "async", "stoponfailure", "verb", "targeturl", "contenttype", "templetsource", "expectedstatus", "timeout", "responsetimeout", "wait", "assert", "ignoreempty", "assertonlyresponse", "manualtimeoutminutes", "stepconfig", "parent", "condition"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The fields each step type uses, in the order they are shown.</summary>
-    private static string[] FieldsFor(string type) => type.Trim().ToLowerInvariant() switch
+    private static string[] FieldsFor(string type)
+    {
+        // the three check columns (assert, assertonlyresponse, ignoreempty) are one drop-list in the form
+        var raw = RawFieldsFor(type);
+        if (!raw.Contains("assert")) return raw;
+        return raw.Where(f => f is not ("ignoreempty" or "assertonlyresponse")).Select(f => f == "assert" ? "responsecheck" : f).ToArray();
+    }
+
+    private static string[] RawFieldsFor(string type) => type.Trim().ToLowerInvariant() switch
     {
         "graphql" or "caseql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "targeturl", "templetsource", "expectedstatus", "timeout", "responsetimeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "sql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
@@ -228,6 +236,8 @@ public sealed class StepFormView : UserControl
         var label = Labels.GetValueOrDefault(title, title.StartsWith("header_", StringComparison.OrdinalIgnoreCase) ? "Header " + title[7..] : title);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("120,*") };
         row.Children.Add(StepFieldHelp.Labelled(Text(label, 12, Muted, vertical: VerticalAlignment.Center), StepFieldHelp.TextFor(title), title));
+        if (title == "responsecheck") { var rc = ResponseCheckBox(); Grid.SetColumn(rc, 1); row.Children.Add(rc); return row; }
+        if (title == "parent") { var pb = ParentBox(); Grid.SetColumn(pb, 1); row.Children.Add(pb); return row; }
         Control input;
         var options = title.Equals("contenttype", StringComparison.OrdinalIgnoreCase) ? ContentTypeChoices : StepOptions.For(title)?.ToArray();
         var current = _step.Value(title);
@@ -556,6 +566,89 @@ public sealed class StepFormView : UserControl
         panel.Children.Add(addRow);
         panel.Children.Add(message);
         return panel;
+    }
+
+    // ---- response check: one choice sets assert, assertonlyresponse and ignoreempty ----------------
+
+    private static readonly (string Text, string Assert, string Only, string Empty)[] ResponseChecks =
+    [
+        ("Strict: every response field must have an expected column", "True", "False", "False"),
+        ("Strict, but unlisted empty fields are fine", "True", "False", "True"),
+        ("Only the fields I list (other response fields are ignored)", "True", "True", "False"),
+        ("No checks (only the status is checked)", "False", "False", "False"),
+    ];
+
+    private static bool On(string value, bool whenEmpty) => value.Trim().Length == 0 ? whenEmpty : !(value.Trim().ToLowerInvariant() is "false" or "0" or "no" or "off");
+
+    private int CurrentResponseCheck()
+    {
+        if (!On(_step.Value("assert"), true)) return 3;
+        if (On(_step.Value("assertonlyresponse"), false)) return 2;
+        return On(_step.Value("ignoreempty"), false) ? 1 : 0;
+    }
+
+    private Control ResponseCheckBox()
+    {
+        var box = new ComboBox { ItemsSource = ResponseChecks.Select(c => c.Text).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "response-check", SelectedIndex = CurrentResponseCheck() };
+        var writing = false;
+        box.SelectionChanged += (_, _) =>
+        {
+            if (writing || box.SelectedIndex < 0 || box.SelectedIndex == CurrentResponseCheck()) return;
+            var choice = ResponseChecks[box.SelectedIndex];
+            writing = true;
+            try
+            {
+                foreach (var (column, value) in new[] { ("assert", choice.Assert), ("assertonlyresponse", choice.Only), ("ignoreempty", choice.Empty) })
+                    if (On(_step.Value(column), column == "assert") != (value == "True") || _step.CellOf(column) < 0) _step.Write(column, value);
+            }
+            finally { writing = false; }
+        };
+        foreach (var column in new[] { "assert", "assertonlyresponse", "ignoreempty" })
+            Follow(column, _ => { if (!writing && box.SelectedIndex != CurrentResponseCheck()) { writing = true; try { box.SelectedIndex = CurrentResponseCheck(); } finally { writing = false; } } });
+        return box;
+    }
+
+    // ---- parent: the control steps this step can sit inside -------------------------------------
+
+    private IEnumerable<(string Text, string Value)> ParentChoices()
+    {
+        yield return ("Top level (not inside another step)", string.Empty);
+        var rows = _step.Editor?.StepRows.ToList() ?? [];
+        string ParentOf(string name) => (rows.FirstOrDefault(r => string.Equals(r.CurrentName, name, StringComparison.OrdinalIgnoreCase))?.Value("parent") ?? string.Empty).Replace(":else", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+        bool InsideThis(string name)
+        {
+            for (var hops = 0; name.Length > 0 && hops < 50; hops++, name = ParentOf(name))
+                if (string.Equals(name, _step.CurrentName, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+        foreach (var row in rows)
+        {
+            var kind = row.TypeText.Trim().ToLowerInvariant();
+            if (kind is not ("if" or "for" or "foreach" or "while") || InsideThis(row.CurrentName)) continue;
+            if (kind == "if")
+            {
+                yield return ($"{row.CurrentName}  (If, then branch)", row.CurrentName);
+                yield return ($"{row.CurrentName}  (If, else branch)", row.CurrentName + ":else");
+            }
+            else yield return ($"{row.CurrentName}  ({row.TypeText.Trim()})", row.CurrentName);
+        }
+    }
+
+    private Control ParentBox()
+    {
+        var choices = ParentChoices().ToList();
+        var current = _step.Value("parent").Trim();
+        if (current.Length > 0 && !choices.Any(c => string.Equals(c.Value, current, StringComparison.OrdinalIgnoreCase))) choices.Add((current, current));   // a name that is not a control step here: keep it visible
+        int IndexOf(string value) => choices.FindIndex(c => string.Equals(c.Value, value.Trim(), StringComparison.OrdinalIgnoreCase));
+        var box = new ComboBox { ItemsSource = choices.Select(c => c.Text).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "parent-box", SelectedIndex = IndexOf(current) };
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedIndex < 0) return;
+            var value = choices[box.SelectedIndex].Value;
+            if (!string.Equals(value, _step.Value("parent").Trim(), StringComparison.OrdinalIgnoreCase)) _step.Write("parent", value);
+        };
+        Follow("parent", v => { var i = IndexOf(v); if (i != box.SelectedIndex) box.SelectedIndex = i; });
+        return box;
     }
 
     private void Follow(string title, Action<string> apply)

@@ -52,7 +52,7 @@ public sealed class StepTypeSection : UserControl
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
         "graphql" or "caseql" => "The query comes from the Template, a query file, or the inline text below. Variables are a JSON object and may use _*column*_ to read a request column.",
-        "sql" => "The command comes from the Template, a file, or the text below. The connection profile is a name defined in appsettings.json.",
+        "sql" => "The command comes from the Template. The connection is the Connection string of this step, with the saved password put in at {password}.",
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
         "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the instance settings.",
         "wcf" => "A SOAP call to a WCF (or any SOAP) service over HTTP. The Template is the request body (one element such as <GetOrder xmlns=\"…\">…</GetOrder>) or a whole <Envelope>; it is put in an envelope for you. Faults fail the step.",
@@ -128,7 +128,7 @@ public sealed class StepTypeSection : UserControl
                 AddAll(new Spec("Action", "Action", Kind.Combo, ["Read", "Json", "Info", "ReadBinary", "Write", "Append", "WriteBinary", "AppendBinary"]));
                 _body.Children.Add(FileSourceField());
                 AddAll(new Spec("Path", "File", Kind.Path),
-                    new Spec("Content", "Content", Kind.Multi, Visible: c => Writes(c)), new Spec("JsonPath", "JSON path", Kind.Text, Visible: c => Is(c, "Action", "Json")), new Spec("Gps", "Include GPS position", Kind.Combo, ["no", "yes"], Visible: c => Is(c, "Action", "Info")),
+                    new Spec("Content", "Content", Kind.Multi, Visible: c => Writes(c)), new Spec("JsonPath", "JSON path", Kind.Text, Hint: "For Read or Json: take one value of the JSON file, e.g. $.items[0].id", Visible: c => Is(c, "Action", "Json") || Is(c, "Action", "Read")), new Spec("TextEncoding", "Text encoding", Kind.Combo, LoadTestingTool.Execution.FileEncodings.Choices.ToArray(), Hint: "Empty = UTF-8. Choose iso-8859-1 or windows-1252 for old Western files, utf-16 for files saved as Unicode by Windows tools, utf-8-bom to write a byte order mark.", Visible: c => Is(c, "Action", "Read") || Is(c, "Action", "Json") || Is(c, "Action", "Write") || Is(c, "Action", "Append")), new Spec("Gps", "Include GPS position", Kind.Combo, ["no", "yes"], Visible: c => Is(c, "Action", "Info")),
                     new Spec("ReturnAs", "Return as", Kind.Combo, ["", "rows", "csv", "text", "paragraphs", "tables", "markdown", "pages"], Hint: "Read of Excel/CSV: rows (JSON list of objects, default for Excel), csv, text. Word: text (default), paragraphs, tables, markdown. PDF: text (default), pages. Empty = plain text for text files.", Visible: c => Is(c, "Action", "Read")),
                     new Spec("Sheet", "Sheet (Excel)", Kind.Text, Hint: "Read: name or number, empty = first sheet. Write: the name of the new sheet (default Sheet1)", Visible: c => Is(c, "Action", "Read") || Is(c, "Action", "Write")),
                     new Spec("Range", "Cell range (Excel)", Kind.Text, Hint: "For example A1:D20; empty = all used cells", Visible: c => Is(c, "Action", "Read")),

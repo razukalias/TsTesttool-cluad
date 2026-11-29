@@ -27,8 +27,9 @@ public static class StepFieldHelp
         ["assert"] = ("Assertions", "Check the response against the expected cells of the response sheet. Untick to run the step without checking."),
         ["ignoreempty"] = ("Ignore empty", "Skip expected cells that are empty instead of treating them as 'must be empty'."),
         ["assertonlyresponse"] = ("Only response", "Check only the response fields that have an expected column; unexpected fields are not reported."),
+        ["responsecheck"] = ("Response check", "How strictly the response is compared with the expected columns: strict (every field must be listed), strict but unlisted empty fields are fine, only the fields you list, or no checks at all. The one choice sets Assertions, Only response and Ignore empty together."),
         ["manualtimeoutminutes"] = ("Manual timeout (min)", "How many minutes an ActionManual step waits for a person to continue before it is stopped and counted as failed. Default 15."),
-        ["parent"] = ("Inside (parent)", "The name of an If, While, For or ForEach step this step runs inside; leave empty for a top-level step. For the else branch of an If write IfName:else."),
+        ["parent"] = ("Inside (parent)", "The If, While, For or ForEach step this step runs inside; choose Top level for a step that is not inside another. For an If you can choose its then branch or its else branch (saved as IfName:else)."),
         ["condition"] = ("Condition", "left verb right, with the same verbs as assertions: _status_ eq 200, <From_response_Poll.state_r> ne DONE, _name_ notempty. Quote values with spaces. A single word is true when it is true, 1 or yes."),
         ["stepconfig"] = ("Step config", "Extra settings of the step type as JSON, e.g. the SQL connection, the script source or the multipart parts. Use the guided window when unsure."),
     };

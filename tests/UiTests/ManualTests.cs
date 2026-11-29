@@ -131,3 +131,44 @@ public class ManualTests
         window.Close();
     }
 }
+
+public class ManualMockupTests
+{
+    [AvaloniaFact]
+    public void Step_form_mock_ups_use_the_labels_of_the_real_step_form()
+    {
+        using var dir = new TempDir();
+        var window = LoadTestingTool.UI.DataEditor.DataEditorWindow.Open(Samples.CreateLarge(dir, rows: 3), null);
+        window.Width = 1300; window.Height = 900; window.Show();
+        var shell = window.Shell; shell.Current!.ShowSteps = true;
+        shell.SelectedNode = shell.Instances[0].Testcases[0].StepNodes[0];
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var real = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (type, config) in new[] { ("HTTP", ""), ("WCF", ""), ("SQL", "{\"Provider\":\"Sqlite\",\"ConnectionString\":\"Data Source=x\",\"Password\":\"enc:v1:x\"}"), ("File", "{\"Action\":\"Read\"}"), ("If", ""), ("For", "") })
+        {
+            shell.Current!.FocusedStep!.Write("steptype", type);
+            if (config.Length > 0) shell.Current!.FocusedStep!.Write("stepconfig", config);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            foreach (var t in window.GetVisualDescendants().OfType<LoadTestingTool.UI.DataEditor.StepFormView>().Single().GetVisualDescendants().OfType<TextBlock>()) if (!string.IsNullOrWhiteSpace(t.Text)) real.Add(t.Text.Trim());
+        }
+        window.Close();
+        // what a mock-up may name besides real labels: words that are not field names
+        var allowed = new HashSet<string>(["Strict", "Examples", "Example", "Note"], StringComparer.OrdinalIgnoreCase);
+        var problems = new List<string>(); var checkedLabels = 0;
+        foreach (var id in new[] { "data-editor", "more-windows", "step-types", "config-columns" })
+            foreach (Match block in Regex.Matches(ManualLibrary.Shared.Find(id)!.Text, "```mock\\s*\\n(.*?)```", RegexOptions.Singleline))
+            {
+                var text = block.Groups[1].Value;
+                if (!Regex.IsMatch(text, @"title:\s*Step form")) continue;
+                foreach (var line in text.Split('\n').Where(l => l.TrimStart().StartsWith('~')))
+                    foreach (Match label in Regex.Matches(line, @"(?<![\w/])([A-Z][A-Za-z()]*(?: [A-Za-z()]+)*):"))
+                    {
+                        var name = label.Groups[1].Value; checkedLabels++;
+                        if (!allowed.Contains(name) && !real.Contains(name) && !real.Any(r => r.StartsWith(name, StringComparison.OrdinalIgnoreCase)))
+                            problems.Add($"{id}: '{name}'");
+                    }
+            }
+        Assert.True(checkedLabels >= 20, "The check read only " + checkedLabels + " labels");
+        Assert.True(problems.Count == 0, "Mock-up labels that the real step form does not have: " + string.Join(", ", problems.Distinct()));
+    }
+}

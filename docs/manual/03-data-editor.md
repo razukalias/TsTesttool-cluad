@@ -53,13 +53,17 @@ One row per data ID. The first columns are the request values (what each step se
 ```mock
 title: Step form · OrderRow (SQL)
 tabs: *Config | Template
-~ Name: OrderRow     Step type: SQL ⓘ     [?]
-~ Step config: *Guided | Text
-~ Database: SqlServer
-~ Connection string: Server=db1;Database=Shop;User Id=app;Password={password};...
+~ STEP SETTINGS
+~ Name: OrderRow        Type: SQL ⓘ      Inside (parent): Top level
+~ Stage: Test    [x] Enabled    [ ] Run asynchronously    [x] Stop on failure
+~ Template: orders.sql  [Browse…] [New…]
+~ Timeout (s): 30      Wait before (ms or message): [ƒx] [▾]
+~ Response check: Strict: every response field must have an expected column  ▾
+~ SAVE VALUES AS VARIABLES   [＋ Add output variable]
+~ STEP CONFIG   *Guided | Text
+~ SQL SETTINGS   Database: SqlServer   Connection string: Server=db1;…Password={password};…
 ~ Password: •••••••• saved (encrypted for this computer and user)   [Change password…] [Remove]
-~ Parameters: id = <From_response_Create.id_r>   [ƒx]
-[x] Stop on failure   [ ] Run asynchronously
+[Data columns of this step →]
 ```
 
 Selecting a step shows the settings of its type: URL, verb, template, expected status, timeout, **Stop on failure**, **Run asynchronously**, and the type's own Step config. The small **?** or ⓘ next to a step type explains the fields and gives a working example of the config. See [Step types](step-types.md).

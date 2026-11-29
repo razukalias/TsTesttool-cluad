@@ -166,6 +166,84 @@ public class StepTypeTests
         window.Close();
     }
 
+    private static ComboBox TaggedCombo(Control root, string tag) => root.GetVisualDescendants().OfType<ComboBox>().Single(c => Equals(c.Tag, tag));
+
+    [AvaloniaFact]
+    public void One_response_check_drop_list_sets_the_three_assertion_columns_together()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", "HTTP");
+        Pump();
+        var form = window.GetVisualDescendants().OfType<StepFormView>().Single();
+        Assert.DoesNotContain("Ignore empty", Labels(form));
+        Assert.DoesNotContain("Only response", Labels(form));
+        Assert.Contains("Response check", Labels(form));
+        var box = TaggedCombo(form, "response-check");
+        Assert.Equal(0, box.SelectedIndex);   // strict is the default
+        box.SelectedIndex = 2; Pump();
+        Assert.Equal(("True", "True", "False"), (shell.Current!.FocusedStep!.Value("assert"), shell.Current!.FocusedStep!.Value("assertonlyresponse"), shell.Current!.FocusedStep!.Value("ignoreempty")));
+        box = TaggedCombo(window.GetVisualDescendants().OfType<StepFormView>().Single(), "response-check"); box.SelectedIndex = 1; Pump();
+        Assert.Equal(("True", "False", "True"), (shell.Current!.FocusedStep!.Value("assert"), shell.Current!.FocusedStep!.Value("assertonlyresponse"), shell.Current!.FocusedStep!.Value("ignoreempty")));
+        box = TaggedCombo(window.GetVisualDescendants().OfType<StepFormView>().Single(), "response-check"); box.SelectedIndex = 3; Pump();
+        Assert.Equal("False", shell.Current!.FocusedStep!.Value("assert"));
+        // a workbook that already has the old columns shows the matching choice
+        foreach (var (k, v) in new[] { ("assert", "True"), ("assertonlyresponse", "True"), ("ignoreempty", "False") }) shell.Current!.FocusedStep!.Write(k, v);
+        Pump();
+        Assert.Equal(2, TaggedCombo(window.GetVisualDescendants().OfType<StepFormView>().Single(), "response-check").SelectedIndex);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_parent_drop_list_offers_top_level_control_steps_and_the_else_branch_but_never_itself_or_its_children()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        var editor = shell.Current!;
+        while (editor.StepRows.Count < 3) editor.AddStepCommand.Execute(null);
+        StepRowViewModel Row(string name) => editor.StepRows.First(r => r.CurrentName == name);
+        var names = editor.StepRows.Take(3).Select(r => r.CurrentName).ToArray();
+        Row(names[0]).Write("steptype", "If"); Row(names[1]).Write("steptype", "For"); Row(names[2]).Write("steptype", "HTTP");
+        Row(names[1]).Write("parent", names[0]);
+        var (a, b, c) = (Row(names[0]), Row(names[1]), Row(names[2]));   // b (For) sits in the then branch of a (If)
+        shell.SelectedNode = shell.Instances[0].Testcases[0].StepNodes.First(n => n.Name == c.CurrentName);
+        Pump();
+        var form = window.GetVisualDescendants().OfType<StepFormView>().Single();
+        var box = TaggedCombo(form, "parent-box");
+        var items = box.ItemsSource!.Cast<string>().ToList();
+        Assert.StartsWith("Top level", items[0]);
+        Assert.Contains(items, t => t.Contains(a.CurrentName) && t.Contains("then branch"));
+        Assert.Contains(items, t => t.Contains(a.CurrentName) && t.Contains("else branch"));
+        Assert.Contains(items, t => t.StartsWith(b.CurrentName) && t.Contains("(For)"));
+        box.SelectedItem = items.Single(t => t.Contains(a.CurrentName) && t.Contains("else branch")); Pump();
+        Assert.Equal(a.CurrentName + ":else", Row(c.CurrentName).Value("parent"));
+        box = TaggedCombo(window.GetVisualDescendants().OfType<StepFormView>().Single(), "parent-box"); box.SelectedIndex = 0; Pump();
+        Assert.Equal(string.Empty, Row(c.CurrentName).Value("parent"));
+        // the If cannot be put inside its own child
+        shell.SelectedNode = shell.Instances[0].Testcases[0].StepNodes.First(n => n.Name == a.CurrentName);
+        Pump();
+        var own = TaggedCombo(window.GetVisualDescendants().OfType<StepFormView>().Single(), "parent-box").ItemsSource!.Cast<string>().ToList();
+        Assert.DoesNotContain(own, t => t.Contains(a.CurrentName));
+        Assert.DoesNotContain(own, t => t.StartsWith(b.CurrentName));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_file_step_has_a_text_encoding_choice_for_text_actions_only()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", "File");
+        step.Write("stepconfig", "{\"Action\":\"Read\",\"Path\":\"old.txt\"}");
+        Pump();
+        var form = window.GetVisualDescendants().OfType<StepFormView>().Single();
+        Assert.Contains("Text encoding", Labels(form));
+        step.Write("stepconfig", "{\"Action\":\"ReadBinary\",\"Path\":\"x.bin\"}");
+        Pump();
+        Assert.DoesNotContain("Text encoding", Labels(window.GetVisualDescendants().OfType<StepFormView>().Single()));
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void The_sql_password_is_never_shown_and_can_be_removed()
     {

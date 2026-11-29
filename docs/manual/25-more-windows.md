@@ -66,9 +66,15 @@ At the bottom of the step form. **Guided** shows the settings of the step type f
 ```mock
 title: Step form · Create (HTTP)
 tabs: *Config | Template
-~ STEP CONFIG   (Guided)  [Text]
-| Body format | application/json |
-| Authentication | default |
+~ STEP SETTINGS   Name: Create      Type: HTTP ⓘ      Inside (parent): Top level
+~ Verb: POST      Target URL: https://api.test/orders [ƒx]      Content type: application/json
+~ Template: create.json [Browse…] [New…]      Expected status: 201 ▾
+~ Timeout (s): 30     Response timeout (ms): 30000     Wait before (ms or message): [ƒx] [▾]
+~ Response check: Strict: every response field must have an expected column  ▾
+~ HEADERS   Header name | Value   [＋ Add]
+~ SAVE VALUES AS VARIABLES   [＋ Add output variable]
+~ STEP CONFIG   *Guided | Text
+[Data columns of this step →]
 ```
 
 * Use **Text** for experts, or when the text cannot be shown as fields (older `key=value` text on a step that expects JSON opens in Text).

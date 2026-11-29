@@ -59,7 +59,18 @@ The name other cells use: `Login.token`, `<From_response_Login.token_r>`, reques
 
 ## parent
 
-The name of the control step this step runs inside. For the else branch of an If step write `Name:else`. Empty = top level. See [Loops and conditions](loops-and-conditions.md).
+The control step this step runs inside. In the step form it is a **drop-list**: *Top level*, then every If, For, ForEach and While of the testcase (a step cannot be put inside itself or inside its own children, so those are not offered). An If is offered twice: **then branch** (saved as `Name`) and **else branch** (saved as `Name:else`). In the cell it is the name, or `Name:else`. See [Loops and conditions](loops-and-conditions.md).
+
+```mock
+title: Step form · Inside (parent)
+~ Inside (parent): Check  (If, else branch)  ▾
+  Top level (not inside another step)
+  Count  (For)
+  Check  (If, then branch)
+* Check  (If, else branch)
+```
+
+**Example:** an If step `Check` with a `Call` step in its then branch and a `Report` step that should run only when the check fails: choose `Check (If, then branch)` for `Call` and `Check (If, else branch)` for `Report`.
 
 **Use case:** A `For` step `Count` and a step `Call` with parent `Count` repeat the call once per round.
 
@@ -138,6 +149,19 @@ Ticked (default): when the step fails, the row stops (inside a loop, the loop's 
 ## assert (assertenabled)
 
 `false` skips all expected-value checks of this step (it is only counted as passed when it ran and had the right status).
+
+## responsecheck
+
+In the step form the three columns `assert`, `assertonlyresponse` and `ignoreempty` are **one drop-list, Response check**. The choice writes all three columns, so old workbooks and the runner are unchanged:
+
+| Choice | `assert` | `assertonlyresponse` | `ignoreempty` |
+|---|---|---|---|
+| Strict: every response field must have an expected column (default) | True | False | False |
+| Strict, but unlisted empty fields are fine | True | False | True |
+| Only the fields I list (other response fields are ignored) | True | True | False |
+| No checks (only the status is checked) | False | False | False |
+
+**Example:** a response has 40 fields and you only care about `status`: choose *Only the fields I list* and keep one column `{eq}Step.status` in the response sheet. A response that sometimes returns empty optional fields you did not list (`"note": ""`): choose *Strict, but unlisted empty fields are fine*.
 
 ## assertonlyresponse
 

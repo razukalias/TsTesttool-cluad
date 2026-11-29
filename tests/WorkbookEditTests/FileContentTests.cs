@@ -171,4 +171,30 @@ public class FileContentTests
         var outside = await Run("../escape.xlsx", RowsJson);
         Assert.False(outside.Succeeded);
     }
+
+    [Fact]
+    public async Task Text_encoding_changes_how_text_files_are_read_and_written_and_an_unknown_name_is_explained()
+    {
+        var dir = new TempDir(); Directory.CreateDirectory(dir.Path);
+        async Task<LoadTestingTool.Domain.StepResult> Run(object config)
+        {
+            var step = new LoadTestingTool.Domain.RequestStep { StepName = "F", StepType = LoadTestingTool.Domain.StepType.File, StepConfig = JsonSerializer.Serialize(config) };
+            return await new FileStepExecutor().ExecuteAsync(new LoadTestingTool.Domain.StepExecutionRequest { Step = step, Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = dir.Path, CancellationToken = CancellationToken.None });
+        }
+        var write = await Run(new { Action = "Write", Path = "old.txt", Content = "Müller", TextEncoding = "windows-1252" });
+        Assert.True(write.Succeeded, write.ErrorMessage);
+        Assert.Equal(new byte[] { 0x4D, 0xFC, 0x6C, 0x6C, 0x65, 0x72 }, File.ReadAllBytes(Path.Combine(dir.Path, "old.txt")));   // ü is one byte FC
+        var read = await Run(new { Action = "Read", Path = "old.txt", TextEncoding = "windows-1252" });
+        Assert.Equal("Müller", read.ResponseText);
+        Assert.NotEqual("Müller", (await Run(new { Action = "Read", Path = "old.txt" })).ResponseText);   // read as UTF-8 the byte FC is not ü
+        await Run(new { Action = "Write", Path = "bom.txt", Content = "a", TextEncoding = "utf-8-bom" });
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF, 0x61 }, File.ReadAllBytes(Path.Combine(dir.Path, "bom.txt")));
+        await Run(new { Action = "Write", Path = "plain.txt", Content = "ü" });
+        Assert.Equal(new byte[] { 0xC3, 0xBC }, File.ReadAllBytes(Path.Combine(dir.Path, "plain.txt")));   // default: UTF-8 without a mark
+        await Run(new { Action = "Append", Path = "plain.txt", Content = "!", TextEncoding = "utf-16" });
+        Assert.Equal(new byte[] { 0xC3, 0xBC, 0x21, 0x00 }, File.ReadAllBytes(Path.Combine(dir.Path, "plain.txt")));
+        var unknown = await Run(new { Action = "Read", Path = "plain.txt", TextEncoding = "klingon" });
+        Assert.False(unknown.Succeeded);
+        Assert.Contains("utf-8-bom", unknown.ErrorMessage);
+    }
 }

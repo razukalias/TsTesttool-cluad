@@ -138,6 +138,8 @@ public sealed class FileStepOptions
     public string OutputVariable { get; set; } = "fileContent";
     public string? JsonPath { get; set; }
     public string Encoding { get; set; } = "Base64";
+    /// <summary>The text encoding of Read, Json, Write and Append: utf-8 (default), utf-8-bom, utf-16, utf-16be, iso-8859-1, windows-1252, ascii.</summary>
+    public string TextEncoding { get; set; } = string.Empty;
     public string OutputMode { get; set; } = "Reference";
     public long MaxBytes { get; set; } = 52428800;
     public string ContentType { get; set; } = "application/octet-stream";

@@ -21,6 +21,14 @@ Other options: **Sheet** (name or number), **Cell range** (`A1:D20`), **First ro
 
 Use the result in later steps: `<From_response_Rd.rows[0].name_r>`, `<From_response_Doc.tables[0][1].city_r>`, `<From_response_Pdf.pages[0].text_r>`. The whole list is `<From_response_Rd.output_r>`, which a ForEach step can walk (`items=<From_response_Rd.rows_r>` gives `_item.name_`).
 
+### Text encoding
+
+Text files are read and written as UTF-8. **Text encoding** (Read, Json, Write, Append) changes that: `utf-8`, `utf-8-bom` (writes a byte order mark), `utf-16`, `utf-16be`, `iso-8859-1`, `windows-1252`, `ascii`. Empty means UTF-8.
+
+**Example:** an old export `customers.txt` saved by a Windows tool with names like `Müller`: Read with **Text encoding** = `windows-1252`, otherwise the `ü` shows as `�`. To write a file that Excel opens correctly as Unicode, Write with `utf-8-bom`. An unknown name fails the step with a message that lists the allowed names.
+
+**JSON path** (Read or Json): take one value out of a JSON file, for example `$.items[0].id`; the value is the output variable of the step.
+
 ## Info (properties of any file)
 
 `Action = Info, File = photo.jpg` answers with JSON: `name, extension, sizeBytes, created, modified, mimeType, sha256, kind`, and by type:

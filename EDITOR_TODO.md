@@ -1332,3 +1332,11 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 ## Tools menu (DONE 2026-11-29)
 - Left panel: History & logs…, Compare runs…, Mock server…, Storage & cleanup… and Refresh results are in one **Tools ▾** menu. The table already re-reads results by itself every 4 s while a run writes (only when the results changed, and not for very large runs); **Refresh results** stays in the menu for those large runs. Manual 01, 02, 03, 10, 13, 22, 23 updated.
+
+## Response check, parent drop-list, text encoding, mock-up check (DONE 2026-11-29)
+- Step form: one **Response check** drop-list replaces Assertions / Only response / Ignore empty (writes the three columns together; old workbooks show the matching choice).
+- **Inside (parent)** is a drop-list: Top level, every If/For/ForEach/While of the testcase (never the step itself or its children), an If twice (then / else branch, saved as `Name:else`).
+- File step: **Text encoding** (Read, Json, Write, Append: utf-8, utf-8-bom, utf-16, utf-16be, iso-8859-1, windows-1252, ascii; unknown name fails with the list) and **JSON path** also for Read. The old `Encoding` option was never used by the runner and is left alone.
+- SQL guide text no longer mentions appsettings profiles.
+- Manual mock-ups of the step form redrawn from the real form; a test (`ManualMockupTests`) checks every label in the step-form mock-ups exists in the real form.
+- NOT DONE: mock-ups of the other windows are not compared automatically (only the step form is).

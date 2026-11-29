@@ -151,7 +151,7 @@ public sealed class FileStepExecutor : IStepExecutor
                 }
                 case "read":
                 case "json":
-                    result.ResponseText = await File.ReadAllTextAsync(path, request.CancellationToken);
+                    result.ResponseText = FileEncodings.Get(request.Context.Resolve(options.TextEncoding)) is { } readAs ? await File.ReadAllTextAsync(path, readAs, request.CancellationToken) : await File.ReadAllTextAsync(path, request.CancellationToken);
                     object? output = result.ResponseText;
                     if (options.Action.Equals("json", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(options.JsonPath))
                     {
@@ -188,11 +188,11 @@ public sealed class FileStepExecutor : IStepExecutor
                     break;
                 case "write":
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    await File.WriteAllTextAsync(path, request.Context.Resolve(options.Content ?? string.Empty), request.CancellationToken);
+                    await File.WriteAllTextAsync(path, request.Context.Resolve(options.Content ?? string.Empty), FileEncodings.Get(request.Context.Resolve(options.TextEncoding)) ?? new System.Text.UTF8Encoding(false), request.CancellationToken);
                     break;
                 case "append":
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    await File.AppendAllTextAsync(path, request.Context.Resolve(options.Content ?? string.Empty), request.CancellationToken);
+                    await File.AppendAllTextAsync(path, request.Context.Resolve(options.Content ?? string.Empty), FileEncodings.Get(request.Context.Resolve(options.TextEncoding)) ?? new System.Text.UTF8Encoding(false), request.CancellationToken);
                     break;
                 case "writebinary":
                 case "appendbinary":
