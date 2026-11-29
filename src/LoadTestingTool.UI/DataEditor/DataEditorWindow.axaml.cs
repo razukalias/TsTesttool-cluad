@@ -729,7 +729,9 @@ public partial class DataEditorWindow : Window
     {
         Tag = column.CellIndex,
         Header = CreateHeader(step ? column with { Group = ColumnGroup.Id } : column, letter, openVerbs, verb),
-        Binding = new Binding($"Cells[{column.CellIndex}]") { Mode = BindingMode.TwoWay },
+        // A Data ID or step name is a rename: it is taken when the cell is left, not at every key (typing CUST10 next to CUST1 would be
+        // refused half way, and every key would rename the row's or step's columns). Other cells follow the typing.
+        Binding = new Binding($"Cells[{column.CellIndex}]") { Mode = BindingMode.TwoWay, UpdateSourceTrigger = column.Group == ColumnGroup.Id ? UpdateSourceTrigger.LostFocus : UpdateSourceTrigger.PropertyChanged },
         MinWidth = 110,
         MaxWidth = 320,
         Width = DataGridLength.Auto,

@@ -79,3 +79,29 @@ public class EditDuringChangeTests
         Assert.Equal(before, row.Cells[1]);
     }
 }
+
+public class TypingUndoTests
+{
+    [AvaloniaFact]
+    public void TheKeysTypedInOneCellAreOneUndoStep()
+    {
+        using var dir = new TempDir();
+        var editor = new DataEditorViewModel(Samples.CreateLarge(dir, rows: 3), "Customers");
+        editor.SelectedTestcase = editor.Testcases.First();
+        var row = editor.VisibleRows.First();
+        var before = row.Cells[2];
+        foreach (var text in new[] { before + "a", before + "ab", before + "abc" }) row.Cells[2] = text;   // the grid saves at every key
+        row.Cells[1] = row.Cells[1] + "z";                                                                     // another cell: its own step
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(before + "abc", row.Cells[2]);
+        editor.UndoCommand.Execute(null);
+        row = editor.VisibleRows.First();
+        Assert.Equal(before, row.Cells[2]);
+        Assert.False(editor.CanUndo);
+    }
+
+    [Theory]
+    [InlineData("abc", "abcd", true)] [InlineData("abcd", "abc", true)] [InlineData("abc", "aXbc", true)] [InlineData("", "a", true)]
+    [InlineData("abc", "abc", false)] [InlineData("AA", "BB", false)] [InlineData("abc", "abcde", false)] [InlineData("abc", "xbcd", false)]
+    public void OnlyOneTypedOrDeletedCharacterCountsAsAKey(string before, string after, bool key) => Assert.Equal(key, DataEditorViewModel.IsOneKey(before, after));
+}

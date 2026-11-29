@@ -19,10 +19,34 @@ public sealed partial class DataEditorViewModel
     public string UndoTip => CanUndo ? $"Undo: {_undo[^1].Description} (Ctrl+Z)" : "Nothing to undo";
     public string RedoTip => CanRedo ? $"Redo: {_redo[^1].Description} (Ctrl+Y)" : "Nothing to redo";
 
+    /// <summary>The cell being typed in and the undo step its first key made; any other recorded change ends the typing.</summary>
+    private (DataRowViewModel Row, int Cell, UndoState Entry, DateTime At)? _typing;
+    private static readonly TimeSpan TypingPause = TimeSpan.FromSeconds(3);
+
+    /// <summary>True when this edit is the next key in the same cell as the last edit, with nothing else changed in between and no long pause.</summary>
+    private bool ContinuesTyping(DataRowViewModel row, int cell) =>
+        _typing is { } t && ReferenceEquals(t.Row, row) && t.Cell == cell && _undo.Count > 0 && ReferenceEquals(_undo[^1], t.Entry) && DateTime.UtcNow - t.At < TypingPause;
+
+    /// <summary>True when <paramref name="after"/> is <paramref name="before"/> with one character typed or deleted: a key, not a paste or a whole new value.</summary>
+    internal static bool IsOneKey(string before, string after)
+    {
+        if (Math.Abs(before.Length - after.Length) != 1) return false;
+        var (longer, shorter) = before.Length > after.Length ? (before, after) : (after, before);
+        var at = 0;
+        while (at < shorter.Length && longer[at] == shorter[at]) at++;
+        return string.CompareOrdinal(longer, at + 1, shorter, at, shorter.Length - at) == 0;
+    }
+
+    private void RememberTyping(DataRowViewModel row, int cell)
+    {
+        if (_undo.Count > 0) _typing = (row, cell, _undo[^1], DateTime.UtcNow);
+    }
+
     /// <summary>Call before changing the workbook, so the change can be undone.</summary>
     private void Record(string description)
     {
         if (_batchDepth > 0) return;   // a batch records once, up front
+        _typing = null;
         _undo.Add(Capture(description));
         if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
         _redo.Clear();

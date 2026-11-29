@@ -228,6 +228,13 @@ public sealed partial class DataEditorViewModel : ObservableObject
         RememberTicks();
         _allRows.Clear();
         SelectedRow = null;
+        _responseLookup = BuildResponseLookup();
+        try { BuildRowsCore(); }
+        finally { _responseLookup = null; }
+    }
+
+    private void BuildRowsCore()
+    {
         var testcase = SelectedTestcase;
         if (testcase is null && ShowInstance)
         {
@@ -366,8 +373,27 @@ public sealed partial class DataEditorViewModel : ObservableObject
     {
         var index = WorkbookDocument.EffectiveIndex(request);
         var dataId = request.Get("dataid").Trim();
+        if (_responseLookup is { } lookup) return lookup.TryGetValue((index, dataId), out var found) ? found : null;
         return _document.Response.Rows.FirstOrDefault(r => WorkbookDocument.EffectiveIndex(r) == index
             && string.Equals(r.Get("dataid").Trim(), dataId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>While the rows are being built: the response row of each (testcase, data ID), the first one when there are several.</summary>
+    private Dictionary<(int Index, string DataId), TableRow>? _responseLookup;
+
+    private sealed class ResponseKeyComparer : IEqualityComparer<(int Index, string DataId)>
+    {
+        public static readonly ResponseKeyComparer Instance = new();
+        public bool Equals((int Index, string DataId) a, (int Index, string DataId) b) => a.Index == b.Index && string.Equals(a.DataId, b.DataId, StringComparison.OrdinalIgnoreCase);
+        public int GetHashCode((int Index, string DataId) key) => HashCode.Combine(key.Index, StringComparer.OrdinalIgnoreCase.GetHashCode(key.DataId));
+    }
+
+    /// <summary>Finding each row's response by scanning all response rows made building the rows slow for big instances (rows × rows); one pass is enough.</summary>
+    private Dictionary<(int Index, string DataId), TableRow> BuildResponseLookup()
+    {
+        var lookup = new Dictionary<(int, string), TableRow>(ResponseKeyComparer.Instance);
+        foreach (var row in _document.Response.Rows) lookup.TryAdd((WorkbookDocument.EffectiveIndex(row), row.Get("dataid").Trim()), row);
+        return lookup;
     }
 
     // ---- Editing -------------------------------------------------------------------------
@@ -415,7 +441,10 @@ public sealed partial class DataEditorViewModel : ObservableObject
         else
         {
             var column = Columns[cellIndex - 1];
-            Record($"edit {column.Title} of {row.CurrentDataId}");
+            // Typing in a cell saves at every key; the keys of one cell are one undo step (and one copy of the workbook, not one per key).
+            var previous = column.Group == ColumnGroup.Request ? row.Request.GetAt(column.SheetColumn) : row.Response?.GetAt(column.SheetColumn) ?? string.Empty;
+            if (!(IsOneKey(previous, value) && ContinuesTyping(row, cellIndex))) Record($"edit {column.Title} of {row.CurrentDataId}");
+            RememberTyping(row, cellIndex);
             if (column.Group == ColumnGroup.Request) row.Request.SetAt(column.SheetColumn, value);
             else EnsureResponse(row).SetAt(column.SheetColumn, value);
         }
