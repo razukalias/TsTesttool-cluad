@@ -34,6 +34,7 @@ public sealed class ManualWindow : Window
         _renderer = new ManualRenderer(Navigate);
         Title = "User manual"; Width = 1100; Height = 760; MinWidth = 760; MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Topmost = true;
         Background = DashboardStyle.Brush("#0B1622");
         _back.Click += (_, _) => GoBack();
         _smaller.Click += (_, _) => Zoom(-1);

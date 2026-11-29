@@ -8,7 +8,7 @@ using Avalonia.VisualTree;
 namespace LoadTestingTool.UI.Manual;
 
 /// <summary>
-/// The 📖 icon on top of every window: one click opens the manual at the part that explains that window, and at the part for the tab you are on.
+/// The round ? icon on top of every window: one click opens the manual at the part that explains that window, and at the part for the tab you are on.
 /// One place maps windows (and their tabs) to manual pages, so a new window only needs a line here.
 /// </summary>
 public static class ManualHelp
@@ -69,7 +69,8 @@ public static class ManualHelp
     {
         var button = new Button
         {
-            Content = "📖", Padding = new Thickness(6, 1), MinHeight = 0, MinWidth = 0, Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontSize = 14,
+            Content = "?", Width = 22, Height = 22, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, CornerRadius = new CornerRadius(11), Background = Brush.Parse("#2B5C8F"), Foreground = Brushes.White,
+            BorderThickness = new Thickness(0), FontSize = 13, FontWeight = FontWeight.Bold, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             Tag = "manual-help", VerticalAlignment = VerticalAlignment.Center, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
         };
         ToolTip.SetTip(button, tip);

@@ -1,6 +1,6 @@
 # More windows
 
-Smaller windows, each with a drawn mock-up, what it is for and an example. Every window has the 📖 icon on top that opens this part of the manual.
+Smaller windows, each with a drawn mock-up, what it is for and an example. Every window has the ? icon on top that opens this part of the manual.
 
 ## History Explorer
 
@@ -61,12 +61,12 @@ title: Backups — Shop.xlsx
 
 ## Step wizard
 
-Opens from **⚙ Open step settings**. It is the step form in its own window: **Config** (the columns of [Config sheet columns](config-columns.md) and the settings of the step type) and **Template** (the request body). The ⓘ and 📖 icons next to each field explain it.
+Opens from **⚙ Open step settings**. It is the step form in its own window: **Config** (the columns of [Config sheet columns](config-columns.md) and the settings of the step type) and **Template** (the request body). The ⓘ and ? icons next to each field explain it.
 
 ```mock
 title: Configure HTTP step · Create
 tabs: *Config | Template
-~ About this step type 📖
+~ About this step type ?
 | Name | Create |
 | Type | HTTP |
 | Verb | POST |
