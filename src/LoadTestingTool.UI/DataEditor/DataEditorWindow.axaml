@@ -191,7 +191,6 @@
             <Button x:Name="RefreshInstancesButton" Content="⟳" Classes="treemove" FontSize="13" ToolTip.Tip="Refresh instances: pick up instance folders added or removed outside the editor, and create any missing standard folders" />
             <Button x:Name="DuplicateInstanceButton" Content="⧉" Classes="treemove" FontSize="13" ToolTip.Tip="Duplicate the selected instance (workbook, templates and files; no results or logs)" />
           </StackPanel>
-          <Button Grid.Column="3" Content="Refresh results" Command="{Binding RefreshResultsCommand}" IsEnabled="{Binding !IsLoadingResults}" MinHeight="28" Padding="10,2" FontSize="12" />
         </Grid>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="6,0,0,10">
           <Button x:Name="RunTickedButton" IsEnabled="{Binding CanRunTicked}" MinHeight="28" Padding="10,2" FontSize="12" ToolTip.Tip="Run what is ticked (save first). If data rows are ticked in the grid, only those rows run; otherwise the ticked testcases and steps in the tree. Each instance is started with its own selection.">
@@ -262,14 +261,25 @@
             <TextBlock Text="{Binding Execution.Summary}" FontSize="11" Foreground="#C9D8EA" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </StackPanel>
-        <Button x:Name="HistoryLogsButton" DockPanel.Dock="Bottom" Content="History &amp; logs…" HorizontalAlignment="Left" Margin="0,8,0,0" MinHeight="28" Padding="10,2" FontSize="12"
+        <Button x:Name="ToolsButton" DockPanel.Dock="Bottom" Content="Tools ▾" HorizontalAlignment="Left" Margin="0,12,0,0" MinHeight="28" Padding="10,2" FontSize="12"
+                ToolTip.Tip="History &amp; logs, Compare runs, Mock server, Storage &amp; cleanup and Refresh results.">
+          <Button.Flyout>
+            <Flyout Placement="TopEdgeAlignedLeft">
+              <StackPanel MinWidth="190">
+        <Button x:Name="HistoryLogsButton" Content="History &amp; logs…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Choose what runs write to history and the internal log, with profiles for functional tests, debugging and load tests." />
-        <Button x:Name="CompareRunsButton" DockPanel.Dock="Bottom" Content="Compare runs…" HorizontalAlignment="Left" Margin="0,8,0,0" MinHeight="28" Padding="10,2" FontSize="12"
+        <Button x:Name="CompareRunsButton" Content="Compare runs…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Open the run history of the selected test case to tick two or more runs and compare them; the comparison opens in the dataset editor." />
-        <Button x:Name="MockServerButton" DockPanel.Dock="Bottom" Content="Mock server…" HorizontalAlignment="Left" Margin="0,12,0,0" MinHeight="28" Padding="10,2" FontSize="12"
+        <Button x:Name="MockServerButton" Content="Mock server…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Configure a local test server (any HTTP method, headers, status and body per route), run it as its own process and watch the requests it gets." />
-        <Button x:Name="StorageCleanupButton" DockPanel.Dock="Bottom" Content="Storage &amp; cleanup…" HorizontalAlignment="Left" Margin="0,12,0,0" MinHeight="28" Padding="10,2" FontSize="12"
+        <Button x:Name="StorageCleanupButton" Content="Storage &amp; cleanup…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Preview and permanently delete old workbook backups, logs, history and results." />
+                <Button x:Name="RefreshResultsButton" Content="Refresh results" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12"
+                        ToolTip.Tip="Read the results of the shown run again. The table also does this by itself every few seconds while a run writes; use this for very large runs, which are not re-read by themselves." />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
         <CheckBox DockPanel.Dock="Bottom" Content="Load instances only when opened" IsChecked="{Binding LazyLoading, Mode=TwoWay}" Margin="6,12,0,0" FontSize="12"
                   ToolTip.Tip="On: a workbook is read the first time you click its instance, so the editor opens quickly with many or large workbooks. Off: every workbook is read when the editor opens." />
         <TreeView x:Name="Tree" Padding="0,0,14,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding VisibleInstances}" SelectedItem="{Binding SelectedNode, Mode=TwoWay}" Background="Transparent">

@@ -20,7 +20,7 @@ Press **＋** above the tree. Give the instance a name and choose a template:
 | **Simple: one HTTP step against a mock server** | One testcase `FirstTest` with one HTTP step and two data rows. A `MockServer.json` with the route it calls. | You start a new test and want an empty, working frame |
 | **Complex: every step type, with files and a mock server** | Ten testcases, one per step type, each step explained in its `note` column; example files; a SQLite sample database and a `MockServer.json` with every route the steps call | You want to learn the tool, or copy a working example of a step type |
 
-Both run **offline**: start the mock server first (**Mock server…** › open `MockServer.json` › **Run**), then run the instance.
+Both run **offline**: start the mock server first (**Tools ▾ › Mock server…** › open `MockServer.json` › **Run**), then run the instance.
 
 > **Example:** Create `Shop_Simple` with the Simple template. Run the mock server, run the instance: two rows, both green. Now add a second step in the editor and copy the URL pattern of **GetUser**.
 

@@ -1329,3 +1329,6 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Removed the duplicate text Help buttons (Mock server, Template editor, Authentication) and the left-panel "User manual…" button: the round **?** icon covers them. Manual 01, 03, 23, 24 updated.
 - Manual: step-form mock-up added to 03-data-editor.
 - NOT DONE: Tools menu for the left-panel buttons and automatic "Refresh results" (needs a decision); mock-ups still not compared with real windows; Parent drop-list with else; Assertions drop-list; File encoding field.
+
+## Tools menu (DONE 2026-11-29)
+- Left panel: History & logs…, Compare runs…, Mock server…, Storage & cleanup… and Refresh results are in one **Tools ▾** menu. The table already re-reads results by itself every 4 s while a run writes (only when the results changed, and not for very large runs); **Refresh results** stays in the menu for those large runs. Manual 01, 02, 03, 10, 13, 22, 23 updated.

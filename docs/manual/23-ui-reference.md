@@ -9,15 +9,16 @@ A list of what the editor offers and where. Use the search box to find a word; e
 | **＋** (New instance…) | Create an instance from the Simple or Complex template |
 | **⟳** | Refresh instances: pick up folders added or removed outside the editor and create missing standard folders |
 | **⧉** | Duplicate the selected instance (workbook, templates and files; no results or logs) |
-| **Refresh results** | Re-read the latest run of every instance |
+| **Tools ▾** | One menu with the five entries below |
+| **Tools ▾ › Refresh results** | Re-read the latest run of every instance now (the editor also does it by itself every few seconds, except for very large runs) |
 | **⊞** | Expand or collapse everything |
 | **✎** (run settings) | Environments and rows settings of an instance or of all |
 | **Environments** tab | Tick the environments to run; **Run environments in parallel**; **＋ Add**, **✕** remove |
 | **Rows** tab | Rows run in parallel or sequentially, how many at a time |
-| **Mock server…** | The [mock server](mock-server.md) window |
-| **History & logs…** | What a run writes, see [Reports, history and storage](history-reports-and-storage.md) |
-| **Compare runs…** | Compare runs of the selected testcase |
-| **Storage & cleanup…** | Delete old backups, logs, history and results |
+| **Tools ▾ › Mock server…** | The [mock server](mock-server.md) window |
+| **Tools ▾ › History & logs…** | What a run writes, see [Reports, history and storage](history-reports-and-storage.md) |
+| **Tools ▾ › Compare runs…** | Compare runs of the selected testcase |
+| **Tools ▾ › Storage & cleanup…** | Delete old backups, logs, history and results |
 | **Load instances only when opened** | Do not read every workbook at start |
 
 ## The tree: menu of an instance, testcase and step

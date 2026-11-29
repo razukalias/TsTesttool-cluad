@@ -15,14 +15,14 @@ left:
     ▸ Count   ✓ (2)
     ▸ Check   T
     ▸ Else   F
-[Mock server…]
+[Tools ▾]  opens: History & logs… · Compare runs… · Mock server… · Storage & cleanup… · Refresh results
 right:
 tabs: *Table | Steps | Preview
 [x] Show every column  [ ] Failed rows only  (Cell values: H1 & H2)
 | dataid | Result | GetOrder.orderid | {eq}GetOrder.status |
 | H1 | ✓ PASS | O1 | ✓ CREATED |
 | H2 | ✗ FAIL | O2 | ✗ PAID |
-[↶ Undo] [↷ Redo] [Save] [Refresh results]
+[↶ Undo] [↷ Redo] [Save]
 ```
 
 ## The tree
@@ -75,7 +75,7 @@ Selecting a step shows the settings of its type: URL, verb, template, expected s
 
 ## Results in the grid
 
-After a run each cell is marked: green passed, red failed, yellow warning. **Refresh results** re-reads the latest run (see [Running and results](running-and-results.md)). **Failed columns only** hides the columns without a failure.
+After a run each cell is marked: green passed, red failed, yellow warning. The table re-reads the latest run by itself every few seconds while a run writes; **Tools ▾ › Refresh results** does it at once (needed only for very large runs). It re-reads the latest run (see [Running and results](running-and-results.md)). **Failed columns only** hides the columns without a failure.
 
 ## Importing
 

@@ -13,7 +13,7 @@ The dashboard shows the instances, lets you choose what to run, and shows a run 
 | **Action Manual** | (the second tab) The question of each ActionManual step that waits for a person, with **Pass** and **Fail** |
 
 * The **Run** drop-down chooses an earlier run to show in all tabs and in the editor's table (**Show the latest run** goes back).
-* **Mock server…**, **History & logs…**, **Compare runs…** and **Storage & cleanup…** open from the editor's left panel too.
+* **Mock server…**, **History & logs…**, **Compare runs…** and **Storage & cleanup…** open from the editor's left panel too, all in one **Tools ▾** menu. Example: press **Tools ▾**, then **Compare runs…**.
 * **Re-run center** collects failed rows of all instances, see [Re-run](rerun.md).
 
 ```mock

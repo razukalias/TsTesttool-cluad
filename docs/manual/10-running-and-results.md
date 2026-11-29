@@ -27,7 +27,7 @@ right:
 ```
 
 * The **Result** column, the cell colours and the status icons next to steps in the tree follow the run while it goes on. Loop steps show **(n)**, the round; If steps show **T** or **F**.
-* **Refresh results** re-reads the latest run of every instance (the editor does this by itself every few seconds while a run writes, except for very large runs).
+* **Tools ▾ › Refresh results** (in the editor's left panel) re-reads the latest run of every instance (the editor does this by itself every few seconds while a run writes, except for very large runs).
 * The **Run** drop-down above the grid shows an earlier run instead of the latest. The dashboard follows the same choice.
 * The **dashboard** shows overview, per-request details, assertions and environments.
 

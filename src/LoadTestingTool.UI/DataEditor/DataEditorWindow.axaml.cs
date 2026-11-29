@@ -78,6 +78,12 @@ public partial class DataEditorWindow : Window
 
     private void AttachRunDetails()
     {
+        if (this.FindControl<Button>("ToolsButton") is { Flyout: Flyout { Content: Panel toolList } toolsFlyout } && toolList.Tag is null)
+        {
+            toolList.Tag = "wired";
+            foreach (var item in toolList.Children.OfType<Button>()) item.Click += (_, _) => toolsFlyout.Hide();   // the menu closes after a choice
+        }
+        if (this.FindControl<Button>("RefreshResultsButton") is { } refreshNow && refreshNow.Tag is null) { refreshNow.Tag = "wired"; refreshNow.Click += async (_, _) => await _shell.RefreshResultsAsync(); }
         if (this.FindControl<Button>("StorageCleanupButton") is { } cleanup && !_cleanupWired) { _cleanupWired = true; cleanup.Click += (_, _) => _shell.RunDetails?.OpenStorageCleanup(); }
         if (this.FindControl<Button>("MockServerButton") is { } mock && !_mockWired) { _mockWired = true; mock.Click += (_, _) => _shell.RunDetails?.OpenMockServer(); }
         if (this.FindControl<Button>("CompareRunsButton") is { } compareRuns && compareRuns.Tag is null) { compareRuns.Tag = "wired"; compareRuns.Click += (_, _) => _shell.Current?.OpenHistoryCommand.Execute(null); }

@@ -4,7 +4,7 @@ The mock server is a small web server on your own computer that answers the way 
 real service: to fake an API that does not exist yet, to make a service fail on purpose, or to have data that really changes when your
 test creates, updates and deletes it.
 
-Open it from the editor with **Mock server…**. The window has three tabs:
+Open it from the editor with **Tools ▾ › Mock server…**. The window has three tabs:
 
 | Tab | What it is for |
 |---|---|
@@ -33,7 +33,7 @@ Contents
 
 ## 1. Quick start (5 minutes)
 
-1. In the editor press **Mock server…**. A new server starts with three example routes (`/health`, `GET /orders/{id}`, `POST /orders`).
+1. In the editor press **Tools ▾ › Mock server…**. A new server starts with three example routes (`/health`, `GET /orders/{id}`, `POST /orders`).
 2. Press **Run**. The light turns green; the status line shows `Running on http://127.0.0.1:8099`.
 3. Open `http://127.0.0.1:8099/orders/42` in a browser. You get `{"id":"42","status":"NEW"}`: the `{{path.id}}` in the body was filled from the URL.
 4. Open the **Monitor** tab: the request is listed with the route that answered it.

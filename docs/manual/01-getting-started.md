@@ -12,13 +12,13 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 | Repeat things or branch | If, For, ForEach, While steps | [Loops and conditions](loops-and-conditions.md) |
 | Say what a good answer looks like | Response sheet columns | [Expected values](expected-values.md) |
 | Run, stop, see results | Run buttons, the Result column, the dashboard | [Running and results](running-and-results.md) |
-| Fake a service | **Mock server…** | [Mock server](mock-server.md) |
-| Look at old runs | **History & logs…**, **Compare runs…** | [Reports, history and storage](history-reports-and-storage.md) |
+| Fake a service | **Tools ▾ › Mock server…** | [Mock server](mock-server.md) |
+| Look at old runs | **Tools ▾ › History & logs…**, **Tools ▾ › Compare runs…** | [Reports, history and storage](history-reports-and-storage.md) |
 
 ## Your first run in five minutes
 
 1. Press **＋** above the instance tree. Choose the template **Simple: one HTTP step against a mock server** and press **Create instance**.
-2. Press **Mock server…**, open `MockServer.json` from the new instance folder and press **Run**. The light turns green.
+2. Press **Tools ▾ › Mock server…**, open `MockServer.json` from the new instance folder and press **Run**. The light turns green.
 3. In the tree open the instance, then the testcase **FirstTest**. You see the step **GetUser** and two data rows (U1, U2).
 4. Select the instance and press the run button (▶). Results appear in the Result column as it runs; green is a pass, red a failure.
 

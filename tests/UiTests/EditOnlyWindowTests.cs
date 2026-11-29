@@ -19,7 +19,7 @@ public class EditOnlyWindowTests
         Dispatcher.UIThread.RunJobs();
         Assert.StartsWith("Edit only", window.Title);
         Assert.Equal(0, window.ViewModel.ViewModeIndex);
-        foreach (var name in new[] { "RunTickedButton", "RunShownButton", "HistoryLogsButton", "MockServerButton", "ViewModeBox", "OpenSeparateToolButton", "InstanceTreePanel", "TreeSplitter", "BodySplitter", "RightHost" })
+        foreach (var name in new[] { "RunTickedButton", "RunShownButton", "ToolsButton", "HistoryLogsButton", "MockServerButton", "ViewModeBox", "OpenSeparateToolButton", "InstanceTreePanel", "TreeSplitter", "BodySplitter", "RightHost" })
             Assert.False(window.FindControl<Control>(name)!.IsVisible, name);
         Assert.NotEmpty(window.FindControl<DataGrid>("Grid")!.Columns);   // the table view with its columns is there
         var shots = Environment.GetEnvironmentVariable("UI_SCREENSHOT_DIR") ?? Path.Combine(Path.GetTempPath(), "ui-shots");
@@ -27,6 +27,22 @@ public class EditOnlyWindowTests
         window.CaptureRenderedFrame()!.Save(Path.Combine(shots, "edit-only.png"));
         window.Close();
         Assert.False(TableEditorLock.OtherProcessHas(path));
+    }
+
+    [AvaloniaFact]
+    public void The_tools_menu_holds_history_compare_mock_server_storage_and_refresh_results()
+    {
+        using var dir = new TempDir();
+        var window = DataEditorWindow.Open(Samples.CreateLarge(dir, rows: 3), "Customers");
+        window.Width = 1440; window.Height = 800; window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var tools = window.FindControl<Button>("ToolsButton")!;
+        Assert.True(tools.IsVisible);
+        var list = (Panel)((Flyout)tools.Flyout!).Content!;
+        var names = list.Children.OfType<Button>().Select(b => b.Name).ToArray();
+        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "StorageCleanupButton", "RefreshResultsButton" }, names);
+        Assert.Null(window.FindControl<Button>("ManualButton"));   // the ? icon replaces the User manual… button
+        window.Close();
     }
 
     [AvaloniaFact]
