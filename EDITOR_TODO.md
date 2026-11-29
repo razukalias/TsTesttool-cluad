@@ -1271,3 +1271,19 @@ Done: A+/A−/Ctrl± text size, found text highlighted, ```flow and ```mock bloc
 Round 2b done: dashboard page checked against the window (Run Summary corrected, tab order), new page 24-dialogs.md with mock-ups of Import, Template and response, Condition builder, Authentication; every step-type setting (SQL, GraphQL, WCF, File, Script, ActionManual, HTTP) has an ⓘ with "Examples and use cases in the manual".
 Round 2c done: 📖 "User manual" bar on top of every window that has a manual page (ManualHelp.cs holds the window→page and tab→heading map; the dashboard and Mock server follow the selected tab), 📖 on the step form (Config/Template) and on each step type's settings, page 25-more-windows.md (History Explorer, comparison, Storage & Cleanup, Backups, Step wizard, WSDL import, Script windows) with mock-ups.
 NOT DONE: the mock-ups are drawn from the code, nobody has compared them with the real windows by eye; the older Help buttons of Authentication and Template and response still open the short text help, not the manual; Mock server and Template editor have two help buttons now (their own and the bar).
+
+## Step form audit (2026-11-29, nothing built yet; waiting for the user to choose the order)
+Field types:
+- Inside (parent): drop-list of the testcase's If/For/ForEach/While steps + "Top level"; an else-branch choice for an If (writes `Name:else`).
+- Wait: choice none / N ms / value from a column / ask a person (today one text box with three meanings).
+- Timeout (s) and Response timeout (ms): number boxes with the unit shown, maybe one "Timeouts" group.
+- Expected status: editable drop-list (200, 201, 204, 400, 401, 404, 500, 2xx, 200-299).
+- Assertions / Ignore empty / Only response: one drop-list (Strict / Only fields with an expected column / Skip empty expected cells) — user has not decided.
+- Stage: only a label today (the runner does not reorder or run Teardown after a failure) — user said forget it for now.
+- SQL Connection: drop-list of the appsettings profiles (and the mock server sample database). SQL Parameters/Outputs and GraphQL Variables: name/value rows instead of JSON. WCF Password: masked. File: Sheet from the file's sheet names, Delimiter drop-list, **Encoding** field (the runner reads it; no field yet — check what it changes first). Header names: suggestion list.
+- "Insert value from a step…" on Target URL, header values and Wait (today only Condition and loop settings have it).
+Duplicates / needless:
+- Remove the plain Step config text box of For/ForEach/While (LoopSettingsView already has every key); keep the Raw StepConfig expander.
+- "Configure…" wizard window shows the same fields as the inline type settings: keep one (user has not decided).
+- Left panel: "User manual…" button is replaced by the ? bar; "Refresh results" could happen by itself; "Load instances only when opened" belongs in settings; History & logs / Compare runs / Mock server / Storage & cleanup / Backups could be one Tools menu.
+- Mock server and Template editor have their own Help button plus the ? bar; Authentication and Template and response still open the old short text help.
