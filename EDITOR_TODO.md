@@ -1269,7 +1269,7 @@ DONE: "Add variable..." for C# conditions (`cs:`): puts `var name = "_column_";`
 ## User manual round 2 (2026-11-29)
 Done: A+/A−/Ctrl± text size, found text highlighted, ```flow and ```mock blocks (drawn mock-ups instead of screenshots), pages 15–23 (re-run, runner and CLI, CI/CD, references and functions, config columns, request/response sheets, reports/history/storage, dashboard, UI reference), use cases for every step type and loop, ⓘ on each step-form field now has "Examples and use cases in the manual".
 Round 2b done: dashboard page checked against the window (Run Summary corrected, tab order), new page 24-dialogs.md with mock-ups of Import, Template and response, Condition builder, Authentication; every step-type setting (SQL, GraphQL, WCF, File, Script, ActionManual, HTTP) has an ⓘ with "Examples and use cases in the manual".
-Round 2c done: 📖 "User manual" bar on top of every window that has a manual page (ManualHelp.cs holds the window→page and tab→heading map; the dashboard and Mock server follow the selected tab), 📖 on the step form (Config/Template) and on each step type's settings, page 25-more-windows.md (History Explorer, comparison, Storage & Cleanup, Backups, Step wizard, WSDL import, Script windows) with mock-ups.
+Round 2c done: round ? "User manual" bar on top of every window that has a manual page (ManualHelp.cs holds the window→page and tab→heading map; the dashboard and Mock server follow the selected tab), ? on the step form (Config/Template) and on each step type's settings, page 25-more-windows.md (History Explorer, comparison, Storage & Cleanup, Backups, Step wizard, WSDL import, Script windows) with mock-ups.
 NOT DONE: the mock-ups are drawn from the code, nobody has compared them with the real windows by eye; the older Help buttons of Authentication and Template and response still open the short text help, not the manual; Mock server and Template editor have two help buttons now (their own and the bar).
 
 ## Step form audit (2026-11-29, nothing built yet; waiting for the user to choose the order)
@@ -1306,7 +1306,10 @@ Replace the three places that edit the same StepConfig (inline type settings, th
 
 ## Templates only for script / query / command (idea from the user, 2026-11-29, not built)
 - Script, GraphQL/CaseQL and SQL take their code only from the step's Template (Template tab). The form drops Inline script, inline query, query file (Source), script file (Source) and SQL command text/command file; the Scripts and Queries folders are no longer needed for new instances.
-- The runner keeps reading the old keys (Source, Inline, CommandText) so existing workbooks keep working; the form shows a short note when a step still uses them, and offers to move the text into a template.
+- The runner keeps reading the old keys (Source, Inline, CommandText) so existing workbooks keep working; no migration offer (user said no need).
 - ActionManual message becomes a request-sheet column (`Step.message`), one per data row, edited in the grid with the cell wizard (value from a step, `_column_`); the runner reads the column first and falls back to the StepConfig `Message`.
-- Open question: SQL stored procedures (CommandType/Procedure) and Parameters/Outputs stay in the step config? Needs the user's answer.
+- Open question: SQL stored procedures (CommandType/Procedure) and Parameters/Outputs stay in the step config? Not answered yet.
 - Work list when built: new-instance templates (Simple/Complex sample instance and its files), manual pages 04/05 and the mock-ups, tests that use Source/Inline, ActionManual sample.
+
+## Loop conditions with plain names (DONE 2026-11-29)
+Stop when / Skip a round when and the Condition of an If/While inside a loop accept the innermost loop's variable without underscores (`i gte 3`, `item eq STOP`, `round lt 3`). URLs, bodies, headers and response-sheet expected cells still need `_i_`.
