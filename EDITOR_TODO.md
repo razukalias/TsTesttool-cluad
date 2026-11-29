@@ -1323,3 +1323,9 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - The SQL step carries Provider, ConnectionString (with `{password}`) and an encrypted Password (`enc:v1:`, AES-256-GCM, key bound to this computer and user, decrypted in memory at run). No appsettings profile needed; the SQL connection drop-list is no longer needed. Old `ConnectionProfile` workbooks still run.
 - Manual: 04-step-types (SQL), 13, 16, 17 (CI), 19, 06 updated with examples.
 - NOT DONE: WCF password could reuse SecretProtector; Parent drop-list with else; Assertions drop-list; File encoding field; left-panel clean-up; outdated step-form mock-ups.
+
+## Quick wins (DONE 2026-11-29)
+- WCF WS-Security password: never shown, **Set password…** saves `enc:v1:` (same key as SQL), decrypted in memory when the envelope is built; `_column_` placeholder still works. Manual 04 has an example.
+- Removed the duplicate text Help buttons (Mock server, Template editor, Authentication) and the left-panel "User manual…" button: the round **?** icon covers them. Manual 01, 03, 23, 24 updated.
+- Manual: step-form mock-up added to 03-data-editor.
+- NOT DONE: Tools menu for the left-panel buttons and automatic "Refresh results" (needs a decision); mock-ups still not compared with real windows; Parent drop-list with else; Assertions drop-list; File encoding field.

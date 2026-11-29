@@ -50,7 +50,7 @@ public static class SoapEnvelope
         var ns = Is12(options.SoapVersion) ? Ns12 : Ns11;
         var header = new System.Text.StringBuilder();
         if (options.Username.Length > 0)
-            header.Append($"<wsse:Security xmlns:wsse=\"{WsseNs}\"><wsse:UsernameToken><wsse:Username>{SecurityElement.Escape(options.Username)}</wsse:Username><wsse:Password Type=\"{PasswordTextType}\">{SecurityElement.Escape(options.Password)}</wsse:Password></wsse:UsernameToken></wsse:Security>");
+            header.Append($"<wsse:Security xmlns:wsse=\"{WsseNs}\"><wsse:UsernameToken><wsse:Username>{SecurityElement.Escape(options.Username)}</wsse:Username><wsse:Password Type=\"{PasswordTextType}\">{SecurityElement.Escape(new SecretProtector().Unprotect(options.Password))}</wsse:Password></wsse:UsernameToken></wsse:Security>");
         header.Append(options.HeaderXml);
         return $"<soap:Envelope xmlns:soap=\"{ns}\">" + (header.Length > 0 ? $"<soap:Header>{header}</soap:Header>" : "") + $"<soap:Body>{trimmed}</soap:Body></soap:Envelope>";
     }

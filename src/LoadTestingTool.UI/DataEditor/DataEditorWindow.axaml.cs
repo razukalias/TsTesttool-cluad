@@ -37,7 +37,6 @@ public partial class DataEditorWindow : Window
         InitTreeMenu();
         InitStepCards();
         InitInstanceButtons();
-        if (this.FindControl<Button>("ManualButton") is { } manual) manual.Click += (_, _) => LoadTestingTool.UI.Manual.ManualWindow.Open(this, "data-editor");
         Opened += async (_, _) =>
         {
             await shell.RefreshResultsAsync();

@@ -76,7 +76,7 @@ right:
 ~ Scope: This instance only
 ~ Type: oauth2 · Grant: password
 ~ Token URL, user name and password (use ${ADMIN_PASSWORD} for secrets)
-[Add profile] [Remove] [Test login] [Save] [Help] [Close]
+[Add profile] [Remove] [Test login] [Save] [Close]
 ```
 
 * **Test login** sends the login now and shows what came back, before any run.

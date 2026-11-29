@@ -18,7 +18,6 @@ A list of what the editor offers and where. Use the search box to find a word; e
 | **History & logs…** | What a run writes, see [Reports, history and storage](history-reports-and-storage.md) |
 | **Compare runs…** | Compare runs of the selected testcase |
 | **Storage & cleanup…** | Delete old backups, logs, history and results |
-| **User manual…** | This manual |
 | **Load instances only when opened** | Do not read every workbook at start |
 
 ## The tree: menu of an instance, testcase and step

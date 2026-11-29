@@ -34,12 +34,14 @@ Extra headers go in the Step config: `{"Headers": {"Authorization": "Bearer _tok
 Target URL is the endpoint, the call is always POST. The template holds the operation element (for example `<GetOrder xmlns="http://tempuri.org/"><OrderId>_orderId_</OrderId></GetOrder>`); it is wrapped in a SOAP envelope for you.
 
 * Step config: `{"SoapAction": "http://tempuri.org/IOrders/GetOrder", "SoapVersion": "1.1"}`.
+* **User name** and **WS-Security password** add a WS-Security UsernameToken to the header. The password is never shown: press **Set password…**, type it once, and it is saved encrypted (`enc:v1:…`, bound to this computer and user, exactly like the SQL password, see [SQL](#sql)); the runner decrypts it in memory when the call is made and the logs show `***`. A `_password_` column placeholder still works and is taken from the data row.
 * Expected values start at the body's first element: `GetOrderResponse.Status`. A fault is `Fault.faultstring`.
 * A SOAP fault fails the step. For a negative test set **Expected status** to 500 and assert on `Fault.faultstring`.
 
 ### Use cases
 
 * **Call a legacy service:** template with the operation element, `SoapAction` in the step config; assert `{eq}GetOrder.GetOrderResponse.Status` = `SHIPPED`.
+* **Call a service that needs a login:** `User name` = `svc_orders`, press **Set password…** and type the password. The envelope sent gets `<wsse:Username>svc_orders</wsse:Username>` and the decrypted password; the log shows `<wsse:Password …>***</wsse:Password>`.
 * **Expected fault:** a missing order returns a SOAP fault; set `expectedstatus` = `500` and assert `{eq}GetMissing.Fault.faultstring` = `Order NOPE not found`.
 
 ## GraphQL

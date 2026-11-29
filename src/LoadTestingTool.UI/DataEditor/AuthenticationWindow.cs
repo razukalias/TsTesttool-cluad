@@ -41,7 +41,6 @@ public sealed class AuthenticationWindow : Window
         var test = new Button { Content = "Test login", Tag = "auth-test" }; test.Click += async (_, _) => await TestAsync();
         var save = new Button { Content = "Save", Classes = { "accent" }, Tag = "auth-save" }; save.Click += (_, _) => Save();
         var close = new Button { Content = "Close" }; close.Click += (_, _) => Close();
-        var help = new Button { Content = "Help", Tag = "auth-help" }; help.Click += (_, _) => ContextHelpText.Show(this, "Authentication – help", HelpText);
 
         var left = new DockPanel { Margin = new Thickness(0, 0, 12, 0) };
         var leftButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 6, 0, 0), Children = { add, remove } };
@@ -53,7 +52,7 @@ public sealed class AuthenticationWindow : Window
             new TextBlock { Text = "Profiles are used by HTTP, GraphQL and WCF steps. A step picks one in its settings (Authentication), or uses the default below; \"none\" turns it off for a step.", TextWrapping = TextWrapping.Wrap, Foreground = Muted, FontSize = 12 },
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new TextBlock { Text = "Save for", VerticalAlignment = VerticalAlignment.Center }, _scope, new TextBlock { Text = "Default profile", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) }, _default } },
         } };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { help, test, close, save } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { test, close, save } };
         var bottom = new StackPanel { Spacing = 6, Margin = new Thickness(0, 10, 0, 0), Children = { _status, buttons } };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(16) };
         Grid.SetColumn(left, 0);

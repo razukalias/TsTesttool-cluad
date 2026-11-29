@@ -330,4 +330,14 @@ public class StepConfigPlaceholderTests
         }
         Assert.Equal("_user_", StepConfig.Read<WcfStepOptions>(step).Username);   // outside the scope nothing is filled
     }
+
+    [Fact]
+    public void An_encrypted_password_is_decrypted_into_the_header_and_a_plain_one_is_kept()
+    {
+        var saved = new SecretProtector().Protect("p<w&1");
+        var wrapped = SoapEnvelope.Wrap("<A/>", new WcfStepOptions { Username = "u", Password = saved });
+        Assert.Contains(">p&lt;w&amp;1</wsse:Password>", wrapped);
+        Assert.DoesNotContain("enc:v1:", wrapped);
+        Assert.Contains(">plain</wsse:Password>", SoapEnvelope.Wrap("<A/>", new WcfStepOptions { Username = "u", Password = "plain" }));
+    }
 }

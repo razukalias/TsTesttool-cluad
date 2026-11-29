@@ -82,11 +82,10 @@ public sealed partial class MockServerWindow : Window
 
     private Control Build()
     {
-        var help = DashboardStyle.Action("Help", () => LoadTestingTool.UI.Manual.ManualWindow.Open(this, "mock-server"));
         var bar = new WrapPanel { Orientation = Orientation.Horizontal, Children =
         {
             Labeled("Name", _name), Labeled("Port", _port), Labeled("Base path", _basePath), Labeled("Extra latency (ms)", _extraDelay), Pad(_allInterfaces),
-            DashboardStyle.Action("New", NewServer), DashboardStyle.Action("Open…", async () => await OpenAsync()), DashboardStyle.Action("Save", () => Save()), help
+            DashboardStyle.Action("New", NewServer), DashboardStyle.Action("Open…", async () => await OpenAsync()), DashboardStyle.Action("Save", () => Save())
         }};
         _runButton.Click += async (_, _) => await ToggleRunAsync();
         _runButton.Classes.Add("primary");

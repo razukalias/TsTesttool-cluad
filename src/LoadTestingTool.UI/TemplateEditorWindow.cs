@@ -52,10 +52,9 @@ internal sealed class TemplateEditorWindow : Window
         var validate = DashboardStyle.Action("Validate", Validate, "primary");
         var save = DashboardStyle.Action("Save template", Save, "primary");
         var close = DashboardStyle.Action("Close", Close);
-        var help = DashboardStyle.Action("Help", () => LoadTestingTool.UI.Manual.ManualWindow.Open(this, "template-editor"));
         var meta = new Grid { ColumnDefinitions = new ColumnDefinitions("90,*,Auto") };
         meta.Children.Add(DashboardStyle.Text("File", 12, false, DashboardStyle.Muted)); Grid.SetColumn(_path, 1); meta.Children.Add(_path); Grid.SetColumn(_format, 2); meta.Children.Add(_format);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { help, validate, save, close } };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { validate, save, close } };
         var textTools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _search, DashboardStyle.Action("−", () => ChangeFontSize(-1)), DashboardStyle.Action("+", () => ChangeFontSize(1)), DashboardStyle.Text("Text size", 11, false, DashboardStyle.Muted), _matchCount } };
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto") };
         body.Children.Add(DashboardStyle.Text($"Edit {stepType} template — Instance: {_instanceName} · Testcase: {_testcaseName} · Test step: {_stepName}", 19, true));

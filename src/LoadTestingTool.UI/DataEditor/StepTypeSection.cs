@@ -108,8 +108,9 @@ public sealed class StepTypeSection : UserControl
             case "wcf":
                 _body.Children.Add(WsdlButton());
                 AddAll(new Spec("SoapAction", "SOAP action", Kind.Text, Hint: "e.g. http://tempuri.org/IOrders/GetOrder"), new Spec("SoapVersion", "SOAP version", Kind.Combo, ["1.1", "1.2"]),
-                    new Spec("Username", "User name", Kind.Text, Hint: "Optional. Adds a WS-Security UsernameToken. Can use _column_ placeholders."), new Spec("Password", "Password", Kind.Text, Hint: "Can be a _column_ placeholder; masked in logs and results."),
+                    new Spec("Username", "User name", Kind.Text, Hint: "Optional. Adds a WS-Security UsernameToken. Can use _column_ placeholders."), 
                     new Spec("HeaderXml", "Extra header XML", Kind.Multi, Hint: "Optional. Put inside the SOAP header."));
+                _body.Children.Add(PasswordField("WS-Security password", "The password of the user name above (WS-Security UsernameToken)."));
                 break;
             case "sql":
                 _body.Children.Add(Note("The SQL is the Template (Template tab); use @name for the parameters below. A stored procedure only needs its name."));
@@ -447,18 +448,18 @@ public sealed class StepTypeSection : UserControl
     }
 
     /// <summary>The SQL password: never shown, saved encrypted for this computer and user (<c>enc:v1:…</c>) and decrypted in memory when the step runs.</summary>
-    private Control PasswordField()
+    private Control PasswordField(string title = "SQL password", string help = "The password for the {password} marker of the connection string.")
     {
         var saved = _config["Password"]?.ToString() ?? string.Empty;
         var status = new TextBlock { FontSize = 12, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Foreground = Muted, Tag = "password-status",
-            Text = saved.Length == 0 ? "No password saved" : LoadTestingTool.Execution.SecretProtector.IsProtected(saved) ? "•••••••• saved (encrypted for this computer and user)" : "A plain-text password is in the step: press Set password… to encrypt it" };
+            Text = saved.Length == 0 ? "No password saved" : saved.Length > 2 && saved[0] == '_' && saved[^1] == '_' ? "Taken from the data column " + saved : LoadTestingTool.Execution.SecretProtector.IsProtected(saved) ? "•••••••• saved (encrypted for this computer and user)" : "A plain-text password is in the step: press Set password… to encrypt it" };
         var set = new Button { Content = saved.Length == 0 ? "Set password…" : "Change password…", Tag = "password-set", Margin = new Thickness(8, 0, 0, 0) };
         var clear = new Button { Content = "Remove", Tag = "password-clear", Margin = new Thickness(6, 0, 0, 0), IsVisible = saved.Length > 0 };
         ToolTip.SetTip(set, "Type the password once; it is encrypted before it is written to the workbook, and decrypted in memory only when the step runs");
         set.Click += async (_, _) =>
         {
             if (TopLevel.GetTopLevel(this) is not Window owner) return;
-            var typed = await PasswordPromptWindow.AskAsync(owner, "SQL password");
+            var typed = await PasswordPromptWindow.AskAsync(owner, title);
             if (typed is null) return;
             _config["Password"] = typed.Length == 0 ? null : new LoadTestingTool.Execution.SecretProtector().Protect(typed);
             if (typed.Length == 0) _config.Remove("Password");
@@ -467,7 +468,7 @@ public sealed class StepTypeSection : UserControl
         };
         clear.Click += (_, _) => { _config.Remove("Password"); Save(); Rebuild(); };
         var label = new TextBlock { Text = "Password", FontSize = 12, Foreground = Muted };
-        return new StackPanel { Spacing = 4, Children = { StepFieldHelp.Labelled(label, "The password for the {password} marker of the connection string. Saved encrypted (enc:v1:…) with a key that stays on this computer for this user, so the workbook alone cannot reveal it. On another computer or user, set it again.", ManualTarget(Type)), new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Children = { status, set, clear } } } };
+        return new StackPanel { Spacing = 4, Children = { StepFieldHelp.Labelled(label, help + " Saved encrypted (enc:v1:…) with a key that stays on this computer for this user, so the workbook alone cannot reveal it. On another computer or user, set it again.", ManualTarget(Type)), new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Children = { status, set, clear } } } };
     }
 
     private Control ScriptTemplateButton()

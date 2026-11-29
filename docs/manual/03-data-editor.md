@@ -15,7 +15,7 @@ left:
     ▸ Count   ✓ (2)
     ▸ Check   T
     ▸ Else   F
-[Mock server…] [User manual…]
+[Mock server…]
 right:
 tabs: *Table | Steps | Preview
 [x] Show every column  [ ] Failed rows only  (Cell values: H1 & H2)
@@ -49,6 +49,18 @@ One row per data ID. The first columns are the request values (what each step se
 > **Tip:** Press Ctrl+Space in a cell to see suggestions (variables, functions, verbs).
 
 ## The step form
+
+```mock
+title: Step form · OrderRow (SQL)
+tabs: *Config | Template
+~ Name: OrderRow     Step type: SQL ⓘ     [?]
+~ Step config: *Guided | Text
+~ Database: SqlServer
+~ Connection string: Server=db1;Database=Shop;User Id=app;Password={password};...
+~ Password: •••••••• saved (encrypted for this computer and user)   [Change password…] [Remove]
+~ Parameters: id = <From_response_Create.id_r>   [ƒx]
+[x] Stop on failure   [ ] Run asynchronously
+```
 
 Selecting a step shows the settings of its type: URL, verb, template, expected status, timeout, **Stop on failure**, **Run asynchronously**, and the type's own Step config. The small **?** or ⓘ next to a step type explains the fields and gives a working example of the config. See [Step types](step-types.md).
 

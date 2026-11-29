@@ -274,7 +274,7 @@ public class MockServerWindowTests
         var window = Open(dir);
         Assert.Contains("--serve", MockServerHelp.Text);
         Assert.Contains("{{path.id}}", MockServerHelp.Text);
-        ButtonWith(window, "Help").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        window.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Tag, "manual-help")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
     }
 }
 

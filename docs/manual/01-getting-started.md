@@ -28,4 +28,4 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 
 * Everything you change is kept in the editor until you press **Save**. **Undo** and **Redo** (the buttons, or Ctrl+Z / Ctrl+Y) go back and forward through your changes.
 * A run reads the **saved** workbook. If something is unsaved the run says so and does not start.
-* Open this manual with **User manual…** in the editor's left panel. The Help buttons of the Mock server and the Template editor open their own page. Use the search box on the left to find any word; click a result to jump to its section.
+* Open this manual with the round blue **?** icon at the top right of any window (it opens the page of that window). Example: in the Mock server window press **?** and the Mock server page opens. Use the search box on the left to find any word; click a result to jump to its section.
