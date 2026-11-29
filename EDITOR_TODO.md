@@ -1303,3 +1303,10 @@ Wizard icon (like the cell wizard) on text fields — decided as wanted, order n
 
 ## One Step config area (idea from the user, 2026-11-29, not built)
 Replace the three places that edit the same StepConfig (inline type settings, the plain Step config box of For/ForEach/While, the Raw StepConfig expander) and the Configure… window with one "Step config" area with a **Guided | Text** toggle: Guided = the fields of the step type (loop panel for the loops), Text = the raw StepConfig box. Both edit the same cell and follow each other. If the text is not valid JSON (older key=value form on a non-loop step), open in Text view with a short note, as today.
+
+## Templates only for script / query / command (idea from the user, 2026-11-29, not built)
+- Script, GraphQL/CaseQL and SQL take their code only from the step's Template (Template tab). The form drops Inline script, inline query, query file (Source), script file (Source) and SQL command text/command file; the Scripts and Queries folders are no longer needed for new instances.
+- The runner keeps reading the old keys (Source, Inline, CommandText) so existing workbooks keep working; the form shows a short note when a step still uses them, and offers to move the text into a template.
+- ActionManual message becomes a request-sheet column (`Step.message`), one per data row, edited in the grid with the cell wizard (value from a step, `_column_`); the runner reads the column first and falls back to the StepConfig `Message`.
+- Open question: SQL stored procedures (CommandType/Procedure) and Parameters/Outputs stay in the step config? Needs the user's answer.
+- Work list when built: new-instance templates (Simple/Complex sample instance and its files), manual pages 04/05 and the mock-ups, tests that use Source/Inline, ActionManual sample.
