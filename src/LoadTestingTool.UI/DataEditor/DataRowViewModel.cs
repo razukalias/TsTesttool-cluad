@@ -430,10 +430,18 @@ public sealed partial class DataRowViewModel : ObservableObject, IFormattedRow, 
     public string CurrentDataId { get; internal set; }
 
     /// <summary>Puts a value in a cell without treating it as a user edit.</summary>
+    /// <summary>True while the edit handler runs inside the cells' change notice; the cells cannot be changed again until it ends.</summary>
+    private bool _inEdit;
+
+    /// <summary>
+    /// Shows a value in a cell without reporting it as an edit. During an edit of this row the cells may still be sending their change
+    /// notice; when another listener (the step form, the grid) makes .NET refuse the change there, the value is put in right after it.
+    /// </summary>
     internal void SetCellSilently(int index, string value)
     {
         _suppress = true;
         try { Cells[index] = value; }
+        catch (InvalidOperationException) when (_inEdit) { Avalonia.Threading.Dispatcher.UIThread.Post(() => SetCellSilently(index, value)); }
         finally { _suppress = false; }
     }
 
@@ -442,6 +450,8 @@ public sealed partial class DataRowViewModel : ObservableObject, IFormattedRow, 
         if (_suppress || e.Action != NotifyCollectionChangedAction.Replace) return;
         OnPropertyChanged(nameof(BugTagText));   // a typed or pasted bug tag counts at once
         var index = e.NewStartingIndex;
-        _edited(this, index, Cells[index] ?? string.Empty);
+        _inEdit = true;
+        try { _edited(this, index, Cells[index] ?? string.Empty); }
+        finally { _inEdit = false; }
     }
 }
