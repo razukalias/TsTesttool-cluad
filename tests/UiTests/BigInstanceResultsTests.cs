@@ -207,6 +207,7 @@ public class BigInstanceResultsTests
     }
 }
 
+[Collection("Theme")]   // compares brush colours, so it must not run while a theme test changes the theme
 public class BigInstanceRecordTests
 {
     [AvaloniaFact]

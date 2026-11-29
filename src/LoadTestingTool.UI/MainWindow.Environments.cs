@@ -25,18 +25,15 @@ public sealed partial class MainWindow
             if (_lastRunLoaded.Add(instanceName)) window.LoadLastRun(item);
             var running = false;
             try { running = item.Process is { HasExited: false }; } catch (InvalidOperationException) { }
-            var outcomes = new List<DataEditor.StepOutcome>();
-            foreach (var request in item.Requests.ToList())
-            {
-                if (DataEditor.RunClassifier.Classify(request.Result, request.FailureCategory, request.Error) is not { } state) continue;
-                outcomes.Add(new DataEditor.StepOutcome(request.Testcase, request.StepName, request.DataId, request.Environment, state, request.Error ?? string.Empty, DataEditor.StepOutcome.NoteOf(request.StepType, request.ControlOutput, request.ControlIndex)));
-            }
+            var outcomes = OutcomesOf(item.Requests.ToList());
             // Issues the runner raised for a step that has no failed request of its own (for example a validation problem before anything was sent).
             foreach (var issue in item.Issues.ToList().Where(i => i.Severity.Equals("Error", StringComparison.OrdinalIgnoreCase)))
             {
                 if (issue.StepName.Length > 0 && outcomes.Any(o => o.State != DataEditor.RunState.Passed && o.Testcase.Equals(issue.Testcase, StringComparison.OrdinalIgnoreCase) && o.Step.Equals(issue.StepName, StringComparison.OrdinalIgnoreCase) && o.DataId.Equals(issue.DataId, StringComparison.OrdinalIgnoreCase))) continue;
                 outcomes.Add(new DataEditor.StepOutcome(issue.Testcase, issue.StepName, issue.DataId, issue.Environment, DataEditor.RunClassifier.FromCategory(issue.Category, issue.Message), issue.Message));
             }
+            // A rerun of some rows or one environment holds only what it ran: what it did not run keeps its result from the earlier runs, like in the table.
+            outcomes.AddRange(window.OutcomesOfEarlierRuns(item, outcomes));
             return new DataEditor.RunStatusSnapshot(running, outcomes);
         }
 
@@ -76,6 +73,63 @@ public sealed partial class MainWindow
     }
 
     // With no run in this session, replays the newest saved run so the views show its last results.
+    /// <summary>For tests: the status the tree reads for an instance that is registered here.</summary>
+    internal DataEditor.RunStatusSnapshot StatusForTests(InstanceInfo item)
+    {
+        if (!_instances.Contains(item)) _instances.Add(item);
+        return new EditorRunDetails(this).GetStatus(item.Name);
+    }
+
+    private static List<DataEditor.StepOutcome> OutcomesOf(IEnumerable<DashboardRequest> requests)
+    {
+        var outcomes = new List<DataEditor.StepOutcome>();
+        foreach (var request in requests)
+        {
+            if (DataEditor.RunClassifier.Classify(request.Result, request.FailureCategory, request.Error) is not { } state) continue;
+            outcomes.Add(new DataEditor.StepOutcome(request.Testcase, request.StepName, request.DataId, request.Environment, state, request.Error ?? string.Empty, DataEditor.StepOutcome.NoteOf(request.StepType, request.ControlOutput, request.ControlIndex)));
+        }
+        return outcomes;
+    }
+
+    /// <summary>A data row in one environment of one testcase: the unit a rerun replaces.</summary>
+    private static (string Testcase, string DataId, string Environment) RowKey(DataEditor.StepOutcome o)
+        => (o.Testcase.ToUpperInvariant(), o.DataId.Trim().ToUpperInvariant(), string.IsNullOrWhiteSpace(o.Environment) || o.Environment.Equals("default", StringComparison.OrdinalIgnoreCase) ? string.Empty : o.Environment.ToUpperInvariant());
+
+    private sealed class EarlierOutcomes { public string Key = string.Empty; public List<DataEditor.StepOutcome> Outcomes = []; public IReadOnlyList<SavedRun> Runs = []; public DateTime RunsScanned; }
+    private readonly Dictionary<string, EarlierOutcomes> _earlierOutcomes = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxEarlierRunsForStatus = 20;
+
+    /// <summary>
+    /// The step results of rows and environments that the shown run did not run, taken from the runs before it (newest first, the newest result of a row wins),
+    /// until a run that covered everything the newer ones had. The same rule as the table's, so the tree and the table agree after a partial rerun.
+    /// </summary>
+    private List<DataEditor.StepOutcome> OutcomesOfEarlierRuns(InstanceInfo item, IReadOnlyList<DataEditor.StepOutcome> shown)
+    {
+        if (string.IsNullOrWhiteSpace(item.CurrentRunId) || shown.Count == 0) return [];
+        var key = $"{item.CurrentRunId}|{shown.Count}";
+        if (!_earlierOutcomes.TryGetValue(item.Name, out var cache)) _earlierOutcomes[item.Name] = cache = new EarlierOutcomes();
+        if (cache.Key == key) return cache.Outcomes;
+        if (DateTime.UtcNow - cache.RunsScanned > TimeSpan.FromSeconds(10) || cache.Runs.Count == 0) { cache.Runs = SavedRuns(item); cache.RunsScanned = DateTime.UtcNow; }
+        var found = new List<DataEditor.StepOutcome>();
+        var at = cache.Runs.ToList().FindIndex(r => r.RunId.Equals(item.CurrentRunId, StringComparison.OrdinalIgnoreCase));
+        if (at >= 0)
+        {
+            var covered = shown.Select(RowKey).ToHashSet();
+            foreach (var run in cache.Runs.Skip(at + 1).Take(MaxEarlierRunsForStatus))
+            {
+                if (LoadOtherRun(item, run) is not { } other) continue;
+                var before = OutcomesOf(other.Requests);
+                var keys = before.Select(RowKey).ToHashSet();
+                found.AddRange(before.Where(o => !covered.Contains(RowKey(o))));
+                var complete = covered.All(keys.Contains);   // this run had every row the newer ones had: nothing older is needed
+                covered.UnionWith(keys);
+                if (complete) break;
+            }
+        }
+        cache.Key = key; cache.Outcomes = found;
+        return found;
+    }
+
     private void LoadLastRun(InstanceInfo item)
     {
         if (item.Process is { HasExited: false } || !string.IsNullOrWhiteSpace(item.CurrentRunFolder) || item.Requests.Count > 0 || item.EventLinePositions.Count > 0) return;

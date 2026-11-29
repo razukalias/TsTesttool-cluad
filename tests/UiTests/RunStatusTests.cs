@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using LoadTestingTool.UI;
 using LoadTestingTool.UI.DataEditor;
 using Xunit;
 
@@ -216,5 +217,54 @@ public class RunStatusTests
         Assert.Equal(("Sample", new RunScope(testcase.Name, testcase.Index, null)), details.Selected[^1]);
         shell.SelectedNode = instance;
         Assert.Equal(("Sample", (RunScope?)null), details.Selected[^1]);
+    }
+}
+
+public class EarlierRunsInTheTreeTests
+{
+    private static object Req(string runId, string dataId, string env, string result = "PASS")
+        => new { eventType = "request-completed", runId, testcaseIndex = 1, dataId, stepName = "CreateCustomer", result, httpStatus = result == "PASS" ? 201 : 500, durationMs = 5, errorMessage = result == "PASS" ? "" : "boom", failureCategory = result == "PASS" ? "" : "HttpStatus", environment = env };
+
+    [AvaloniaFact]
+    public void A_partial_rerun_keeps_the_results_of_the_rows_and_environments_it_did_not_run()
+    {
+        using var dir = new TempDir();
+        var workbook = Path.Combine(dir.Path, "w.xlsx");
+        Directory.CreateDirectory(dir.Path);
+        const string first = "20261113_201500_abcdef123", second = "20261114_090000_abcdef124";
+        // first run: three rows in two environments, all passed
+        var oldFolder = FakeRun.Folder(workbook, "passed", "Run_1");
+        foreach (var env in new[] { "qa", "staging" })
+            FakeRun.Write(oldFolder, $"events_{first}_{env}.ndjson", new[] { "D1", "D2", "D3" }.Select(id => Req(first, id, env)).ToArray());
+        File.SetLastWriteTimeUtc(Path.Combine(oldFolder, $"events_{first}_qa.ndjson"), new DateTime(2026, 11, 13, 20, 20, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(Path.Combine(oldFolder, $"events_{first}_staging.ndjson"), new DateTime(2026, 11, 13, 20, 20, 0, DateTimeKind.Utc));
+        // second run: only row D2 in qa, and it failed
+        var newFolder = FakeRun.Folder(workbook, "failed", "Run_2");
+        FakeRun.Write(newFolder, $"events_{second}_qa.ndjson", Req(second, "D2", "qa", "FAIL"));
+
+        var window = new MainWindow();
+        var item = new InstanceInfo { Name = "x", FolderPath = dir.Path, WorkbookPath = workbook };
+        Assert.True(window.LoadSavedRun(item, MainWindow.SavedRuns(item).First()));
+        var snapshot = window.StatusForTests(item);
+        Assert.Equal(6, snapshot.Outcomes.Count);   // 1 from the rerun + 5 rows/environments kept from the first run
+        var badge = new RunBadge();
+        badge.Apply(snapshot.Outcomes, false);
+        Assert.Equal("✗", badge.Icon);
+        Assert.Equal("5✓ 1✗", badge.Counts);
+        // the failed row is the rerun's, the others are the earlier results
+        Assert.Single(snapshot.Outcomes, o => o.State == RunState.AssertionFailed || o.State == RunState.UnexpectedError || o.Message == "boom");
+    }
+
+    [AvaloniaFact]
+    public void A_full_run_alone_shows_only_its_own_results()
+    {
+        using var dir = new TempDir();
+        var workbook = Path.Combine(dir.Path, "w.xlsx");
+        const string only = "20261114_090000_abcdef124";
+        FakeRun.Write(FakeRun.Folder(workbook, "passed", "Run_1"), $"events_{only}_qa.ndjson", new[] { "D1", "D2" }.Select(id => Req(only, id, "qa")).ToArray());
+        var window = new MainWindow();
+        var item = new InstanceInfo { Name = "y", FolderPath = dir.Path, WorkbookPath = workbook };
+        Assert.True(window.LoadSavedRun(item, MainWindow.SavedRuns(item).First()));
+        Assert.Equal(2, window.StatusForTests(item).Outcomes.Count);
     }
 }

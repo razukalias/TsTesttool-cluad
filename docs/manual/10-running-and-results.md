@@ -16,9 +16,9 @@ title: Data editor — a run in progress
 left:
 ▾ Shop   ⚠ running
   ▾ 9 Loops
-    ▸ Count   ✓ (3)
+    ▸ Count   ✓ 3✓ (3)
     ▸ Check   T
-    ▸ Each   ✓ (2)
+    ▸ Each   ✓ 2✓ (2)
 right:
 [x] Failed cells only  Run: (Showing run from 11:02, not the latest.)  [Show the latest run]
 | dataid | Result | Count | Check |
@@ -26,6 +26,8 @@ right:
 | L2 | ✗ FAIL | ✗ (2) | ✗ F |
 ```
 
+* **The marks next to a step in the tree:** first the icon of the worst result (✓ passed, ✗ assertion failed, ⚠ validation error, ◆ variable error, ‼ unexpected error), then the counts, then for a loop the round. `5✓ 1✗` means 5 passed and 1 failed. A count is one executed request, so it is rows × environments × loop rounds, not the number of data rows. With one result only the icon shows.
+* **After a rerun the old results stay.** A run of only some rows, or of one environment, shows its own results and keeps the earlier results of everything it did not run, in the tree and in the table. Example: run `qa` and `staging` for rows D1 to D3 (`CreateOrder` shows `✓ 6✓`), then rerun only D2 in `qa` and it fails: the step now shows `✗ 5✓ 1✗`, the five others are the first run's results. Pick the earlier run in the **Run** drop-down to see exactly what it showed.
 * The **Result** column, the cell colours and the status icons next to steps in the tree follow the run while it goes on. Loop steps show **(n)**, the round; If steps show **T** or **F**.
 * **Tools ▾ › Refresh results** (in the editor's left panel) re-reads the latest run of every instance (the editor does this by itself every few seconds while a run writes, except for very large runs).
 * The **Run** drop-down above the grid shows an earlier run instead of the latest. The dashboard follows the same choice.

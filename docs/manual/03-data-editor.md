@@ -9,10 +9,10 @@ title: Data editor — Shop
 left:
 ▾ Shop   ✓
   ▾ 1 Http
-    ▸ GetOrder   ✓ (2)
-    ▸ CreateOrder   ✓
+    ▸ GetOrder   ✓ 2✓
+    ▸ CreateOrder   ✗ 1✓ 1✗
   ▾ 9 Loops
-    ▸ Count   ✓ (2)
+    ▸ Count   ✓ 2✓ (2)
     ▸ Check   T
     ▸ Else   F
 [Tools ▾]  opens: History & logs… · Compare runs… · Mock server… · Storage & cleanup… · Re-run center… · Refresh results · Theme: Dark / Light / Light grey
