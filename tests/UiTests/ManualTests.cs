@@ -56,6 +56,15 @@ public class ManualTests
         Assert.True(missing.Count == 0, "No manual heading for: " + string.Join(", ", missing));
     }
 
+    [Theory]
+    [InlineData("http")] [InlineData("wcf")] [InlineData("graphql")] [InlineData("caseql")] [InlineData("sql")] [InlineData("file")] [InlineData("script")] [InlineData("actionmanual")]
+    public void Every_step_type_setting_help_points_to_a_heading_that_exists(string type)
+    {
+        var target = LoadTestingTool.UI.DataEditor.StepTypeSection.ManualTarget(type);
+        var page = Library.Find(target.Split('#')[0])!;
+        Assert.Contains(page.Sections, s => s.Anchor == target.Split('#')[1]);
+    }
+
     [Fact]
     public void Search_finds_the_section_that_explains_a_word_and_ranks_a_heading_first()
     {

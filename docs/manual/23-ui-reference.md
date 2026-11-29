@@ -81,5 +81,6 @@ All the fields of [Config sheet columns](config-columns.md) plus the step type's
 | Authentication | Authentication… | [Authentication](authentication.md) |
 | Re-run from history | Re-run… | [Re-run](rerun.md) |
 | Re-run center | the dashboard | [Re-run](rerun.md) |
+| Import, Template and response, Condition builder, Authentication (drawn) | grid and step menus | [Dialogs](dialogs.md) |
 | History Explorer, Comparison | Compare runs… | [Reports, history and storage](history-reports-and-storage.md) |
 | History & logs, Storage & cleanup, Backups | the left panel | [Reports, history and storage](history-reports-and-storage.md) |

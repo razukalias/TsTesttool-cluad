@@ -61,6 +61,12 @@ public sealed class StepTypeSection : UserControl
         _ => string.Empty
     };
 
+    /// <summary>The heading in the step types page that explains this step type's settings, e.g. <c>step-types#sql</c>.</summary>
+    public static string ManualTarget(string type) => "step-types#" + type switch
+    {
+        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "actionmanual" => "actionmanual", _ => "http",
+    };
+
     private string Type => _step.Value("steptype").Trim().ToLowerInvariant();
 
     private void Rebuild()
@@ -246,7 +252,9 @@ public sealed class StepTypeSection : UserControl
                 break;
         }
         var stack = new StackPanel { Spacing = 4 };
-        stack.Children.Add(new TextBlock { Text = spec.Label, FontSize = 12, Foreground = Muted });
+        var label = new TextBlock { Text = spec.Label, FontSize = 12, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        var help = (spec.Hint is { Length: > 0 } hint ? hint + " " : string.Empty) + $"The \"{spec.Key}\" key of the step config.";
+        stack.Children.Add(StepFieldHelp.Labelled(label, help, ManualTarget(Type)));
         stack.Children.Add(input);
         stack.Children.Add(error);
         return stack;

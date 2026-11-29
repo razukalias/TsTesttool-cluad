@@ -53,6 +53,7 @@ public static class StepFieldHelp
     /// <summary>Where the manual explains a config column (page and heading), e.g. <c>config-columns#stoponfailure</c>.</summary>
     public static string ManualTarget(string header)
     {
+        if (header.Contains('#')) return header;
         var key = header.Trim().ToLowerInvariant();
         if (key.StartsWith("header_", StringComparison.Ordinal)) key = "header";
         else if (key == "assert") key = "assert-assertenabled";
