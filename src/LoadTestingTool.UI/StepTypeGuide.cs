@@ -92,7 +92,7 @@ public static class StepTypeGuide
         [
             "Repeats the steps inside it with a counter. From and To (or Count) say how many rounds; Step may be negative to count down; Variable name is the counter (default i, used as _i_).",
             "Examples: From 1, To 5 -> 1 2 3 4 5.   From 10, To 1, Step -3 -> 10 7 4 1.   Count 3 -> three rounds.   To = _rounds_ -> the column Loop.rounds of each data row decides.",
-            "Stop when / Skip a round when: conditions such as _i_ gte 3 (like break / continue). Most rounds is capped by Max (default 10,000).",
+            "Stop when / Skip a round when: conditions such as i gte 3 (the variable name, or _i_) (like break / continue). Most rounds is capped by Max (default 10,000).",
             "Using the previous round: a step inside the loop may read a step further down in the same loop, e.g. Check reads <From_response_Save.id_r> where Save comes after it. Round 1 sees an empty value, from round 2 it is what Save returned the round before (no warning is given for this inside one loop).",
             "Output: <From_response_Loop.output_r> is the counter value and <From_response_Loop.index_r> the round counted from 0; the columns {eq}Loop.output / {eq}Loop.index check them every round (button Add output and index columns). Result rows can be switched off with Result rows = no.",
         ], "from=1;to=3;var=i"),

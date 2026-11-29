@@ -388,7 +388,8 @@ public sealed class TestRunner
                             var position = 0;
                             var skipWhen = config.GetValueOrDefault("skipwhen");
                             var stopWhen = config.GetValueOrDefault("stopwhen");
-                            async Task<bool> MetAsync(string? text) => !string.IsNullOrWhiteSpace(text) && await ConditionTextAsync(text);
+                            async Task<bool> MetAsync(string? text) => !string.IsNullOrWhiteSpace(text)
+                                && await ConditionTextAsync(LoopConditionText.WithPlainNames(text, new[] { variable }.Concat(fieldNames).Concat(indexName is null ? [] : new[] { indexName })));
                             foreach (var value in values)
                             {
                                 S().LoopVars[variable] = value;

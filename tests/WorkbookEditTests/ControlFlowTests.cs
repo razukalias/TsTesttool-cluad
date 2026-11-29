@@ -335,6 +335,33 @@ public class ControlFlowTests
         Assert.Equal(["/k/10", "/k/5", "/k/0"], counted.Paths);
     }
 
+    [Theory]
+    [InlineData("i gte 3", "_i_ gte 3")]
+    [InlineData("_i_ gte 3", "_i_ gte 3")]
+    [InlineData("i gte 3 and not i eq 9", "_i_ gte 3 and not _i_ eq 9")]
+    [InlineData("\"i\" eq i", "\"i\" eq _i_")]
+    [InlineData("item.email empty", "_item.email_ empty")]
+    [InlineData("index gt 0 and item eq STOP", "_index_ gt 0 and _item_ eq STOP")]
+    [InlineData("<From_response_Item.ok_r> eq true", "<From_response_Item.ok_r> eq true")]
+    [InlineData("cs: int.Parse(_i_) > 2 || i == 1", "cs: int.Parse(_i_) > 2 || i == 1")]
+    [InlineData("id eq 5", "id eq 5")]
+    public void A_loop_condition_may_name_the_loop_variable_without_underscores(string written, string expected)
+        => Assert.Equal(expected, LoadTestingTool.Execution.LoopConditionText.WithPlainNames(written, new[] { "i", "item", "item.email", "index" }));
+
+    [Fact]
+    public async Task Loop_conditions_work_with_plain_variable_names()
+    {
+        var stop = await RunAsync(Build(new TempDir(),
+            new Step("Loop", "For", Config: "from=1;to=10;stopwhen=i eq 3"),
+            new Step("Each", Parent: "Loop", Url: "/n/_i_")), Ok);
+        Assert.Equal(["/n/1", "/n/2", "/n/3"], stop.Paths);
+
+        var skip = await RunAsync(Build(new TempDir(),
+            new Step("Each", "ForEach", Config: "items=a,b,c,d;skipwhen=item eq b or index eq 3"),
+            new Step("Call", Parent: "Each", Url: "/n/_item_")), Ok);
+        Assert.Equal(["/n/a", "/n/c"], skip.Paths);
+    }
+
     [Fact]
     public async Task For_can_stop_when_a_condition_holds_after_a_round_and_skip_rounds_before_they_start()
     {

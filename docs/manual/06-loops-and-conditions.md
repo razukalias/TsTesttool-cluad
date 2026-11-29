@@ -24,7 +24,9 @@ The tree shows **T** or **F** next to the If step after a run. Its output is `<F
 
 Repeats with a counter. `from=1;to=5` runs 1 to 5, `step=-3` counts down, `var=i` names the counter (`_i_`). `stopwhen=_i_ eq 3` stops like a break; `skipwhen` skips a round like a continue. The default maximum is 10,000 rounds.
 
-> **Example:** `from=1;to=5;stopwhen=_i_ eq 3` with a child call to `/echo/count-_i_` sends two calls: `count-1` and `count-2`.
+> **Tip:** in **Stop when** and **Skip a round when** write the loop's variable by its plain name (`i gte 3`, `item eq STOP`, `item.email empty`, `index gt 0`); `_i_` works too. In URLs, bodies and headers keep the underscores (`/orders/_i_`). Put a word in quotes (`"i"`) when you mean the letter itself.
+
+> **Example:** `from=1;to=5;stopwhen=i eq 3` with a child call to `/echo/count-_i_` sends two calls: `count-1` and `count-2`.
 
 ### For: use cases
 
