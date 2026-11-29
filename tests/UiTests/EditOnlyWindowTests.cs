@@ -53,7 +53,7 @@ public class EditOnlyWindowTests
             themeBox.SelectedIndex = 1; Dispatcher.UIThread.RunJobs();
             Assert.Equal(UiTheme.Light, Palette.Current);
         }
-        finally { Palette.Apply(UiTheme.Dark, remember: false); }
+        finally { Palette.Apply(UiTheme.Dark); }   // remembered too: every test window starts with the saved theme, so the saved one must be Dark again
         Assert.Null(window.FindControl<Button>("ManualButton"));   // the ? icon replaces the User manual… button
         window.Close();
     }
