@@ -1,0 +1,154 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using LoadTestingTool.Execution;
+
+namespace LoadTestingTool.UI.DataEditor;
+
+/// <summary>
+/// Records a Browser step: opens a browser, lists every click, typing, tick and choice as an action you can edit (a typed value can come from a request column), add checks to,
+/// reorder or delete, and writes the Playwright C# for the step. Nothing is run here except the browser you click in.
+/// </summary>
+public sealed class BrowserRecorderWindow : Window
+{
+    private readonly List<RecordedAction> _actions = [];
+    private readonly StackPanel _list = new() { Spacing = 4, Tag = "rec-list" };
+    private readonly TextBox _code = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, MinHeight = 120, FontFamily = new FontFamily("Cascadia Mono,Consolas,monospace"), FontSize = 12, Tag = "rec-code" };
+    private readonly TextBox _url = new() { Watermark = "https://…  the page to start from", MinHeight = 32, Tag = "rec-url" };
+    private readonly ComboBox _browser = new() { ItemsSource = BrowserInstaller.Browsers, SelectedIndex = 0, MinWidth = 120, MinHeight = 32, Tag = "rec-browser" };
+    private readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#8EA4BC"), Tag = "rec-status" };
+    private readonly Button _start = new() { Content = "● Start recording", Classes = { "primary" }, MinHeight = 34, Tag = "rec-start" };
+    private readonly Button _stop = new() { Content = "■ Stop", MinHeight = 34, IsEnabled = false, Tag = "rec-stop" };
+    private BrowserRecorder? _recorder;
+
+    /// <summary>The script as it stands.</summary>
+    public string Code => BrowserCode.Generate(_actions);
+    public IReadOnlyList<RecordedAction> Actions => _actions;
+    public string? Result { get; private set; }
+
+    public BrowserRecorderWindow(string? startUrl = null, string browser = "chromium")
+    {
+        Title = "Record a Browser step"; Width = 940; Height = 720; MinWidth = 700; MinHeight = 520;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Palette.Brush("#0B1626");
+        _url.Text = startUrl ?? string.Empty;
+        _browser.SelectedItem = BrowserInstaller.Browsers.FirstOrDefault(b => b.Equals(browser, StringComparison.OrdinalIgnoreCase)) ?? "chromium";
+
+        _start.Click += async (_, _) => await StartAsync();
+        _stop.Click += async (_, _) => await StopAsync();
+        var install = new Button { Content = "Install browser…", MinHeight = 34, Tag = "rec-install" };
+        ToolTip.SetTip(install, "Download the chosen browser for Playwright (once per computer, about 150 MB)");
+        install.Click += async (_, _) => await InstallAsync(install);
+
+        var checkKind = new ComboBox { ItemsSource = new[] { "Page shows text", "Address contains", "Title contains" }, SelectedIndex = 0, MinHeight = 30, MinWidth = 160, Tag = "rec-check-kind" };
+        var checkValue = new TextBox { Watermark = "text to look for", MinHeight = 30, MinWidth = 260, Tag = "rec-check-value" };
+        var addCheck = new Button { Content = "＋ Add check", MinHeight = 30, Tag = "rec-add-check" };
+        addCheck.Click += (_, _) =>
+        {
+            var value = (checkValue.Text ?? string.Empty).Trim();
+            if (value.Length == 0) return;
+            AddAction(new RecordedAction(checkKind.SelectedIndex switch { 1 => "seeurl", 2 => "seetitle", _ => "seetext" }, null, value));
+            checkValue.Text = string.Empty;
+        };
+        var use = new Button { Content = "Use this script", Classes = { "primary" }, MinHeight = 34, MinWidth = 130, Tag = "rec-use" };
+        var cancel = new Button { Content = "Cancel", MinHeight = 34, Tag = "rec-cancel", IsCancel = true };
+        use.Click += async (_, _) => { await StopAsync(); if (_actions.Count == 0) { _status.Text = "Nothing is recorded yet."; return; } Result = Code; Close(Result); };
+        cancel.Click += async (_, _) => { await StopAsync(); Close((string?)null); };
+        Closing += (_, _) => { _ = StopAsync(); };
+
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto") };
+        _url.Margin = new Thickness(0, 0, 8, 0); _browser.Margin = new Thickness(0, 0, 8, 0); _start.Margin = new Thickness(0, 0, 8, 0);
+        top.Children.Add(_url); Grid.SetColumn(_browser, 1); top.Children.Add(_browser); Grid.SetColumn(_start, 2); top.Children.Add(_start); Grid.SetColumn(_stop, 3); top.Children.Add(_stop);
+
+        var panel = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock { Text = "Record a Browser step", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#E3EDF9") });
+        panel.Children.Add(Note("Enter the address, press Start recording and use the page that opens: every click, typed text, tick and choice appears below as an action. A password is never written into the script: it is read from a request column named password. Put a column name next to a typed value to make the step data-driven. Press Stop (or close the browser) when you are done."));
+        panel.Children.Add(top);
+        panel.Children.Add(_status);
+        panel.Children.Add(Label("Actions"));
+        panel.Children.Add(new Border { BorderBrush = Palette.Brush("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8), MinHeight = 120, Child = _list });
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkKind, checkValue, addCheck } });
+        panel.Children.Add(Label("The script"));
+        panel.Children.Add(_code);
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { install, cancel, use } });
+        Content = new ScrollViewer { Content = panel };
+        Render();
+    }
+
+    private static TextBlock Label(string text) => new() { Text = text, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") };
+    private static TextBlock Note(string text) => new() { Text = text, FontSize = 12, Foreground = Palette.Brush("#8EA4BC"), TextWrapping = TextWrapping.Wrap };
+
+    /// <summary>Adds an action to the end (used by the recorder and by tests).</summary>
+    public void AddAction(RecordedAction action) { _actions.Add(action); Render(); }
+
+    private async Task StartAsync()
+    {
+        var url = (_url.Text ?? string.Empty).Trim();
+        if (url.Length > 0 && !Uri.TryCreate(url, UriKind.Absolute, out _)) { _status.Text = "The address must start with http:// or https://"; return; }
+        _start.IsEnabled = false;
+        _status.Text = "Opening the browser…";
+        try
+        {
+            _recorder = new BrowserRecorder();
+            _recorder.Recorded += action => Dispatcher.UIThread.Post(() => AddAction(action));
+            _recorder.Closed += () => Dispatcher.UIThread.Post(() => { _status.Text = "The browser was closed. Press Use this script, or Start recording to add more."; _start.IsEnabled = true; _stop.IsEnabled = false; });
+            await _recorder.StartAsync(url, _browser.SelectedItem as string ?? "chromium");
+            _stop.IsEnabled = true;
+            _status.Text = "Recording… use the browser window.";
+        }
+        catch (Exception ex)
+        {
+            _status.Text = BrowserInstaller.Explain(ex.Message);
+            _start.IsEnabled = true;
+            await StopAsync();
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        var recorder = _recorder; _recorder = null;
+        if (recorder is not null) await recorder.DisposeAsync();
+        _start.IsEnabled = true; _stop.IsEnabled = false;
+        if (recorder is not null && _status.Text?.StartsWith("Recording") == true) _status.Text = "Stopped. Edit the actions if needed, then press Use this script.";
+    }
+
+    private async Task InstallAsync(Button button)
+    {
+        var name = _browser.SelectedItem as string ?? "chromium";
+        button.IsEnabled = false;
+        _status.Text = $"Installing {name}… this downloads the browser and can take a few minutes.";
+        var code = await Task.Run(() => { try { return BrowserInstaller.Install(name); } catch (Exception ex) { Dispatcher.UIThread.Post(() => _status.Text = "Install failed: " + ex.Message); return -1; } });
+        if (code >= 0) _status.Text = code == 0 ? $"{name} is installed." : $"The install ended with code {code}. Run  playwright install {name}  in a terminal to see why.";
+        button.IsEnabled = true;
+    }
+
+    private void Render()
+    {
+        _list.Children.Clear();
+        if (_actions.Count == 0) _list.Children.Add(Note("Nothing recorded yet."));
+        for (var i = 0; i < _actions.Count; i++)
+        {
+            var index = i; var action = _actions[i];
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto") };
+            row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
+            var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
+            Grid.SetColumn(text, 1); row.Children.Add(text);
+            if (action.Kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle")
+            {
+                var column = new TextBox { Text = action.Column, Watermark = "request column", MinHeight = 28, Tag = "rec-column", Margin = new Thickness(6, 0) };
+                ToolTip.SetTip(column, "Take this value from a request column of the data row (e.g. customer) instead of the recorded text");
+                column.LostFocus += (_, _) => { var value = (column.Text ?? string.Empty).Trim(); if (value != action.Column) { _actions[index] = action with { Column = value }; Render(); } };
+                Grid.SetColumn(column, 2); row.Children.Add(column);
+            }
+            Button Tool(string content, string tag, Action act) { var b = new Button { Content = content, MinHeight = 26, MinWidth = 28, Padding = new Thickness(6, 0), Margin = new Thickness(4, 0, 0, 0), Tag = tag }; b.Click += (_, _) => act(); return b; }
+            var up = Tool("↑", "rec-up", () => { if (index > 0) { (_actions[index - 1], _actions[index]) = (_actions[index], _actions[index - 1]); Render(); } });
+            var down = Tool("↓", "rec-down", () => { if (index < _actions.Count - 1) { (_actions[index + 1], _actions[index]) = (_actions[index], _actions[index + 1]); Render(); } });
+            var del = Tool("✕", "rec-delete", () => { _actions.RemoveAt(index); Render(); });
+            Grid.SetColumn(up, 3); row.Children.Add(up); Grid.SetColumn(down, 4); row.Children.Add(down); Grid.SetColumn(del, 5); row.Children.Add(del);
+            _list.Children.Add(row);
+        }
+        _code.Text = Code;
+    }
+}

@@ -1366,3 +1366,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - If wizard (＋ menu › If… then… else…, **Edit if…** on the chip) and a **Variable ›** menu (environment, shared and step request values, loop variables, `${NAME}`) in the ＋ menu and in every wizard value box.
 - Follow-up DONE: Variable menu lists the `${NAME}` secrets the workbook already uses (+ Another name…); the If wizard has **Try it** (sample values → the value the cell would get); step-form value fields have an 𝑥 Variable button next to ƒx; the condition wizard offers `${NAME}` and shared request columns.
 - NOT DONE: an `<if(` in the Record view's example preview is shown unevaluated; `${NAME}` names are read only from the Config, Request and Response sheets (not appsettings.json).
+
+## Browser step (Playwright) — done
+- New step type Browser: one C# Playwright script (the Template), settings for browser, window, channel, timeout, screenshot, viewport; Record… window (own recorder: live editable action list, request columns for typed values, checks, Install browser…).
+- Limits: not tested against real browsers in CI (generator, parser, model and window are); frames/iframes and shadow DOM are not recorded; recorded selectors can need touch-ups; browsers must be installed per machine; one browser per step.

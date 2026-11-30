@@ -22,6 +22,7 @@ public static class TreeIcons
     private const string Database = "M12 5c4 0 7 1 7 2.5S16 10 12 10 5 9 5 7.5 8 5 12 5z M5 7.5v9C5 18 8 19 12 19s7-1 7-2.5v-9 M5 12c0 1.5 3 2.5 7 2.5s7-1 7-2.5";
     private const string File = "M7 3h7l4 4v14H7z M14 3v4h4";
     private const string Script = "M9 8l-4 4 4 4 M15 8l4 4-4 4 M13 6l-2 12";
+    private const string Browser = "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18";
     private const string Hand = "M12 8m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M6 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1";
     private const string Branch = "M7 4v10 M7 17m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M17 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M17 9.5a6 6 0 0 1-6 6H9.5";
     private const string Repeat = "M4 12v-3a3 3 0 0 1 3-3h12 M16 3l3 3-3 3 M20 12v3a3 3 0 0 1-3 3H5 M8 21l-3-3 3-3";
@@ -35,6 +36,7 @@ public static class TreeIcons
         "SQL" => Database,
         "File" => File,
         "Script" => Script,
+        "Browser" => Browser,
         "ActionManual" => Hand,
         "If" => Branch,
         "While" or "For" or "ForEach" => Repeat,

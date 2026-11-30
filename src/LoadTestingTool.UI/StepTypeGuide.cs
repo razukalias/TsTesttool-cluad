@@ -70,6 +70,14 @@ public static class StepTypeGuide
             "In any request cell you can also write <from_filepath>name (text), <from_filepath_base64>name, <from_filepath_binary>name (streams) or <from_filepath_json>data.json|$.user.id (one value of a JSON file) without a File step; the wizard's File menu inserts them.",
         ], "{\n  \"Action\": \"ReadBinary\",\n  \"Path\": \"invoice.pdf\"\n}", "Then use <From_response_<StepName>.output_r> in later steps. The older OutputVariable setting still works."),
 
+        ["browser"] = new("Browser step",
+        [
+            "Drives a real browser (Chromium, Firefox or WebKit) with a Playwright C# script, for tests that need a page to click through.",
+            "Record…: opens a browser; every click, typed text, tick and choice is listed as an action you can edit, reorder or give a request column, and the script is written for you. Passwords are never written into the script: they come from a request column named password.",
+            "The script is the Template. page, context, browser and Runtime are ready to use; _column_ reads a request column; return a value to get <Step>.output. Screenshots of failures are saved in the Screenshots folder.",
+            "Browsers must be installed on each computer that runs the step (Install browsers…, or  playwright install chromium  on a build machine).",
+        ], "{\n  \"Browser\": \"chromium\",\n  \"Window\": \"headless\"\n}"),
+
         ["script"] = new("Script step",
         [
             "Runs a C# script. Trusted scripts must be enabled in the instance settings, otherwise the step fails.",

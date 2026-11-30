@@ -159,7 +159,7 @@ public sealed class CSharpScriptStepExecutor : IStepExecutor
         return result;
     }
 
-    private static string ExpandRuntimePlaceholders(string code)
+    internal static string ExpandRuntimePlaceholders(string code)
     {
         var output = new System.Text.StringBuilder(code.Length + 32);
         var i = 0;

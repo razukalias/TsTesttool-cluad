@@ -144,6 +144,14 @@ internal static class GlobalValidationService
                     if (string.IsNullOrWhiteSpace(script.Source) && string.IsNullOrWhiteSpace(script.Inline))
                         issues.Add(Issue("ERROR", location, "Script step has no inline code or source file.", "Provide Inline or Source in StepConfig."));
                     break;
+                case StepType.Browser:
+                    var browser = StepConfig.Read<BrowserStepOptions>(step);
+                    ValidateSource(issues, item, location, browser.Source, "Browser script source");
+                    if (string.IsNullOrWhiteSpace(browser.Source) && string.IsNullOrWhiteSpace(browser.Inline) && string.IsNullOrWhiteSpace(step.TemplateSource))
+                        issues.Add(Issue("ERROR", location, "Browser step has no script.", "Record or write the script as the step's Template (Record… in the step's settings)."));
+                    if (browser.Browser.Trim().ToLowerInvariant() is not ("chromium" or "firefox" or "webkit"))
+                        issues.Add(Issue("ERROR", location, $"Unknown browser '{browser.Browser}'.", "Use chromium, firefox or webkit."));
+                    break;
                 case StepType.File:
                     var file = StepConfig.Read<FileStepOptions>(step);
                     if (string.IsNullOrWhiteSpace(file.Path)) issues.Add(Issue("ERROR", location, "File step has no Path.", "Provide a Path in StepConfig."));

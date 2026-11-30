@@ -47,7 +47,7 @@ public sealed class StepTypeSection : UserControl
         DetachedFromVisualTree += (_, _) => _step.Cells.CollectionChanged -= follow;
     }
 
-    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "actionmanual";
+    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "actionmanual";
 
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
@@ -55,6 +55,7 @@ public sealed class StepTypeSection : UserControl
         "sql" => "The command comes from the Template. The connection is the Connection string of this step, with the saved password put in at {password}.",
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
         "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the instance settings.",
+        "browser" => "Drives a real browser with a Playwright C# script (the Template). Record… writes the script for you from what you do in a browser.",
         "wcf" => "A SOAP call to a WCF (or any SOAP) service over HTTP. The Template is the request body (one element such as <GetOrder xmlns=\"…\">…</GetOrder>) or a whole <Envelope>; it is put in an envelope for you. Faults fail the step.",
         "http" => "Sends the Template as the request body. For multipart/form-data, define the form parts here.",
         "actionmanual" => "Pauses the run until someone confirms the manual action; the wait limit is in the step settings.",
@@ -64,7 +65,7 @@ public sealed class StepTypeSection : UserControl
     /// <summary>The heading in the step types page that explains this step type's settings, e.g. <c>step-types#sql</c>.</summary>
     public static string ManualTarget(string type) => "step-types#" + type switch
     {
-        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "actionmanual" => "actionmanual", _ => "http",
+        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "actionmanual" => "actionmanual", _ => "http",
     };
 
     private string Type => _step.Value("steptype").Trim().ToLowerInvariant();
@@ -143,6 +144,15 @@ public sealed class StepTypeSection : UserControl
                 _body.Children.Add(ScriptTemplateButton());
                 AddAll(new Spec("Source", "Script file (older workbooks)", Kind.Path, Folder: "Scripts", Visible: c => c.ContainsKey("Source")),
                     new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set. Ctrl+Space or a dot suggests C#.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
+                break;
+            case "browser":
+                _body.Children.Add(Note("The Playwright C# script is the Template. Record… opens a browser and writes it from your clicks; Edit script… changes it. In the script, page, context, browser and Runtime are ready; _column_ reads a request column."));
+                _body.Children.Add(BrowserButtons());
+                AddAll(new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit"]),
+                    new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
+                    new Spec("Channel", "Channel", Kind.Text, Hint: "Optional: chrome or msedge to use the installed browser instead of Playwright's"),
+                    new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number), new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]),
+                    new Spec("ViewportWidth", "Viewport width", Kind.Number), new Spec("ViewportHeight", "Viewport height", Kind.Number));
                 break;
             case "http" when string.Equals(_step.Value("contenttype").Trim(), "multipart/form-data", StringComparison.OrdinalIgnoreCase):
                 _body.Children.Add(BuildParts());
@@ -485,6 +495,30 @@ public sealed class StepTypeSection : UserControl
             if (saved is not null) _step.Write("templetsource", saved.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? saved : saved + ".csx");
         };
         return button;
+    }
+
+    private Control BrowserButtons()
+    {
+        var record = new Button { Content = "● Record…", Tag = "browser-record" };
+        ToolTip.SetTip(record, "Open a browser, do the steps by hand and get the script written for you; typed values can come from request columns");
+        record.Click += async (_, _) =>
+        {
+            if (_step.Editor is not { } editor || TopLevel.GetTopLevel(this) is not Window owner) return;
+            var window = new BrowserRecorderWindow(null, _step.Value("browser") is { Length: > 0 } b ? b : "chromium");
+            var code = await window.ShowDialog<string?>(owner);
+            if (string.IsNullOrWhiteSpace(code)) return;
+            var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
+            var folder = System.IO.Path.Combine(root, "Templates");
+            System.IO.Directory.CreateDirectory(folder);
+            var name = $"{(_step.Value("stepname") is { Length: > 0 } n ? n : "browser")}-recorded.csx";
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, name), code);
+            _step.Write("templetsource", name);
+        };
+        var edit = ScriptTemplateButton();
+        var install = new Button { Content = "Install browsers…", Tag = "browser-install" };
+        ToolTip.SetTip(install, "Download Chromium for Playwright (once per computer, about 150 MB); other browsers: use the recorder's Install button");
+        install.Click += async (_, _) => { install.IsEnabled = false; await Task.Run(() => { try { LoadTestingTool.Execution.BrowserInstaller.Install("chromium"); } catch { } }); install.IsEnabled = true; };
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { record, edit, install } };
     }
 
     private Control WsdlButton()

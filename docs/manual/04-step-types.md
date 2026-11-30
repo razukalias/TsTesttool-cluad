@@ -135,6 +135,30 @@ Runs a C# script (trusted scripts must be enabled in the instance settings). The
 * **Prepare a value** (`DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")`) that no token gives.
 * **Compare two responses** in code and return `{ equal = true }`; assert `{eq}Compare.equal` = `True`.
 
+## Browser
+
+Drives a real browser (Chromium, Firefox or WebKit) with a Playwright C# script, for flows that need a page: log in, fill a form, check what the page shows. The script is the **Template** of the step.
+
+**Record…** opens a browser. Do the flow by hand: every click, typed text, tick and choice is listed as an action you can reorder, delete or give a **request column** (the typed value then comes from the data row). **Add check** adds a check that the page shows some text or the address or title contains it. **Use this script** writes the script as the step's template. A password is never written into the script: it is read from a request column named `password`.
+
+| Setting | Meaning |
+|---|---|
+| Browser | chromium (default), firefox or webkit |
+| Window | headless (default) or visible |
+| Channel | Optional: `chrome` or `msedge` to use an installed browser |
+| Timeout (seconds) | Limit for each page action, default 60 |
+| Screenshot | onfailure (default), always or never; saved in the Screenshots folder |
+| Viewport width / height | Page size, default 1280 x 720 |
+
+In the script `page`, `context`, `browser` and `Runtime` are ready; `_column_` reads a request column. A returned value is `<Step>.output`; the page address and title are also outputs.
+
+Browsers must be installed on each computer that runs the step: **Install browsers…** in the step, **Install browser…** in the recorder, or `playwright install chromium` on a build machine. Pages inside frames are not recorded, and recorded selectors can need a touch-up when the page changes.
+
+### Use cases
+
+* **Log in through the page** and assert `{contains}Login.url` = `/home`.
+* **Data-driven form fill:** record once, give each typed value a request column, and run it for every data row.
+
 ## If, For, ForEach, While
 
 Control steps that run the steps inside them under a condition or repeatedly. See [Loops and conditions](loops-and-conditions.md).

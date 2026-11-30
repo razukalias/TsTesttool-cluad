@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -181,6 +181,24 @@ public sealed class SqlStepOptions
     public Dictionary<string, string> Outputs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
+/// <summary>The Browser step: a Playwright C# script (the template, or Inline) run in a browser of its own. The script sees <c>page</c>, <c>context</c>, <c>browser</c> and <c>Runtime</c>.</summary>
+public sealed class BrowserStepOptions
+{
+    /// <summary>chromium, firefox or webkit.</summary>
+    public string Browser { get; set; } = "chromium";
+    /// <summary>headless (default, no window) or visible (the browser window shows while the step runs).</summary>
+    public string Window { get; set; } = "headless";
+    /// <summary>A browser channel such as chrome or msedge (an installed browser); empty uses the one Playwright installs.</summary>
+    public string? Channel { get; set; }
+    public int TimeoutSeconds { get; set; } = 60;
+    /// <summary>onfailure (default), always or never.</summary>
+    public string Screenshot { get; set; } = "onfailure";
+    public int ViewportWidth { get; set; } = 1280;
+    public int ViewportHeight { get; set; } = 720;
+    public string? Source { get; set; }
+    public string? Inline { get; set; }
+}
+
 public sealed class ScriptStepOptions
 {
     public string? Source { get; set; }
@@ -213,6 +231,7 @@ public static class StepTypeParser
         "sql" or "sqlserver" or "sql-server" => StepType.Sql,
         "file" or "fileio" or "file-io" => StepType.File,
         "script" or "csharp" or "c#" => StepType.Script,
+        "browser" or "playwright" or "web" => StepType.Browser,
         "actionmanual" or "manual" or "manualhandling" or "manual-action" => StepType.ActionManual,
         "if" => StepType.If,
         "while" => StepType.While,
@@ -389,6 +408,8 @@ public sealed class ScriptRuntime
         return value;
     }
     public void Set(string name, object? value) => _context.Set(name, value, VariableScope.Iteration);
+    /// <summary>The variable as text (empty when it does not exist), ready for <c>FillAsync(Runtime.Text("customer"))</c>.</summary>
+    public string Text(string name) => Get(name)?.ToString() ?? string.Empty;
     public void Assert(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     public Action<string>? Logger { get; set; }
     public void Log(string message) => Logger?.Invoke(message);
@@ -424,6 +445,7 @@ public static class StepTypeExtensions
         StepType.Sql => "SQL",
         StepType.File => "File",
         StepType.Script => "Script",
+        StepType.Browser => "Browser",
         StepType.ActionManual => "ActionManual",
         StepType.If => "If",
         StepType.While => "While",
