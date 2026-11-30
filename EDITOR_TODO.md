@@ -1349,3 +1349,8 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 ## Tree step marks keep the results of earlier runs (DONE 2026-11-29)
 - The tree's step/testcase/instance icons and counts (`5✓ 1✗`) read only the newest run, so after a partial rerun (some rows or one environment) they showed only that run while the table kept the older marks. Now `OutcomesOfEarlierRuns` adds the results of rows/environments the shown run did not run from the runs before it (newest wins, stops at a run that had everything; at most 20 earlier runs; the older runs are read once and cached). The counts are executed requests (rows × environments × rounds).
 - NOT DONE: the earlier runs are read on the UI thread the first time (a very large earlier run could pause the editor for a moment); the table uses up to 100 earlier runs, the tree 20.
+
+## Re-run rules and per-row steps in Re-run… (DONE 2026-11-30)
+- **Tools ▾ › Re-run rules…**: defaults for the failed step (old/fresh), steps after (fresh/old/do not run), steps before (do not run/old/fresh), unknown failed step (fresh/old). Saved per user in `rerun-rules.json` (LocalApplicationData/DataEngine); the Re-run center cards start from them.
+- **Re-run…** window: every failed row has its own step chips (click cycles not run → old → fresh), preset by the same rules from that row's failed step; buttons **Steps by the rules** and **Re-run rules…**. Rows with different steps start as several runs one after another (`StartRerunsAsync`).
+- NOT DONE: rules are per user only (no per-instance override); the Re-run center has no button to open the rules (only Tools ▾); the queued groups are lost if the editor closes mid-way; command line `--rerun-steps` unchanged by design.

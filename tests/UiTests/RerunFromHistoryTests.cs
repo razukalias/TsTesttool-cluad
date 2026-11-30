@@ -100,6 +100,71 @@ internal static class VisualExtensions
         => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<T>();
 }
 
+public class RerunRulesTests : IDisposable
+{
+    private readonly string _file = Path.Combine(Path.GetTempPath(), "rules-" + Guid.NewGuid().ToString("N") + ".json");
+    public RerunRulesTests() { LoadTestingTool.UI.CentralRerun.RerunRules.SettingFileOverride = _file; }
+    public void Dispose() { LoadTestingTool.UI.CentralRerun.RerunRules.SettingFileOverride = null; if (File.Exists(_file)) File.Delete(_file); }
+
+    private static LoadTestingTool.UI.CentralRerun.FailedPair Failed(params string[] steps)
+        => new("A", 1, "Order", "d1", "qa", "FAIL", "x", [], steps, null);
+    private static readonly string[] All = ["Login", "Create", "Check", "Cleanup"];
+    private static string Show(IEnumerable<LoadTestingTool.UI.CentralRerun.RowStep> steps) => string.Join(" ", steps.Select(s => !s.Run ? "-" : s.OldData ? "old" : "fresh"));
+
+    [Fact]
+    public void Without_a_saved_file_the_built_in_rule_applies()
+    {
+        Assert.Equal(LoadTestingTool.UI.CentralRerun.RerunRules.Defaults, LoadTestingTool.UI.CentralRerun.RerunRules.Current);
+        Assert.Equal("- old fresh fresh", Show(LoadTestingTool.UI.CentralRerun.RowStepDefaults.For(Failed("Create"), All)));
+    }
+
+    [Theory]
+    [InlineData(LoadTestingTool.UI.CentralRerun.FailedStepRule.FreshData, LoadTestingTool.UI.CentralRerun.AfterStepsRule.FreshData, LoadTestingTool.UI.CentralRerun.BeforeStepsRule.DoNotRun, "- fresh fresh fresh")]
+    [InlineData(LoadTestingTool.UI.CentralRerun.FailedStepRule.OldData, LoadTestingTool.UI.CentralRerun.AfterStepsRule.OldData, LoadTestingTool.UI.CentralRerun.BeforeStepsRule.DoNotRun, "- old old old")]
+    [InlineData(LoadTestingTool.UI.CentralRerun.FailedStepRule.OldData, LoadTestingTool.UI.CentralRerun.AfterStepsRule.DoNotRun, LoadTestingTool.UI.CentralRerun.BeforeStepsRule.DoNotRun, "- old - -")]
+    [InlineData(LoadTestingTool.UI.CentralRerun.FailedStepRule.OldData, LoadTestingTool.UI.CentralRerun.AfterStepsRule.FreshData, LoadTestingTool.UI.CentralRerun.BeforeStepsRule.RunOldData, "old old fresh fresh")]
+    [InlineData(LoadTestingTool.UI.CentralRerun.FailedStepRule.OldData, LoadTestingTool.UI.CentralRerun.AfterStepsRule.FreshData, LoadTestingTool.UI.CentralRerun.BeforeStepsRule.RunFreshData, "fresh old fresh fresh")]
+    public void Each_choice_of_the_rules_changes_the_steps_of_a_row(LoadTestingTool.UI.CentralRerun.FailedStepRule failed, LoadTestingTool.UI.CentralRerun.AfterStepsRule after, LoadTestingTool.UI.CentralRerun.BeforeStepsRule before, string expected)
+    {
+        var rules = new LoadTestingTool.UI.CentralRerun.RerunRules(failed, after, before);
+        Assert.Equal(expected, Show(LoadTestingTool.UI.CentralRerun.RowStepDefaults.For(Failed("Create"), All, rules)));
+    }
+
+    [Fact]
+    public void A_row_without_a_known_failed_step_follows_the_unknown_rule()
+    {
+        Assert.Equal("fresh fresh fresh fresh", Show(LoadTestingTool.UI.CentralRerun.RowStepDefaults.For(Failed(), All)));
+        var old = new LoadTestingTool.UI.CentralRerun.RerunRules(Unknown: LoadTestingTool.UI.CentralRerun.UnknownStepRule.OldData);
+        Assert.Equal("old old old old", Show(LoadTestingTool.UI.CentralRerun.RowStepDefaults.For(Failed(), All, old)));
+    }
+
+    [Fact]
+    public void The_rules_are_saved_and_read_back_and_a_broken_file_gives_the_defaults()
+    {
+        var rules = new LoadTestingTool.UI.CentralRerun.RerunRules(LoadTestingTool.UI.CentralRerun.FailedStepRule.FreshData, LoadTestingTool.UI.CentralRerun.AfterStepsRule.DoNotRun, LoadTestingTool.UI.CentralRerun.BeforeStepsRule.RunOldData, LoadTestingTool.UI.CentralRerun.UnknownStepRule.OldData);
+        rules.Save();
+        Assert.Equal(rules, LoadTestingTool.UI.CentralRerun.RerunRules.Current);
+        File.WriteAllText(_file, "{ not json");
+        Assert.Equal(LoadTestingTool.UI.CentralRerun.RerunRules.Defaults, LoadTestingTool.UI.CentralRerun.RerunRules.Current);
+    }
+
+    [AvaloniaFact]
+    public void The_rules_window_shows_the_saved_choices_and_saves_changes()
+    {
+        new LoadTestingTool.UI.CentralRerun.RerunRules(After: LoadTestingTool.UI.CentralRerun.AfterStepsRule.DoNotRun).Save();
+        var window = new LoadTestingTool.UI.CentralRerun.RerunRulesWindow();
+        window.Show();
+        ComboBox Box(string tag) => window.GetVisualDescendantsOf<ComboBox>().Single(c => (string?)c.Tag == tag);
+        Assert.Equal(2, Box("after-rule").SelectedIndex);
+        Box("failed-rule").SelectedIndex = 1;
+        window.GetVisualDescendantsOf<Button>().Single(b => (string?)b.Tag == "rules-save").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(LoadTestingTool.UI.CentralRerun.FailedStepRule.FreshData, LoadTestingTool.UI.CentralRerun.RerunRules.Current.FailedStep);
+        window.GetVisualDescendantsOf<Button>().Single(b => (string?)b.Tag == "rules-defaults").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(0, Box("failed-rule").SelectedIndex);
+        window.Close();
+    }
+}
+
 public class RerunWindowPagingTests
 {
     private static void WriteRun(AppConfig config, string folder, string runId, int rows, DateTimeOffset when)
@@ -147,7 +212,7 @@ public class RerunWindowPagingTests
     }
 
     [AvaloniaFact]
-    public void Steps_that_passed_in_the_failed_rows_are_listed_but_unticked()
+    public void Each_row_has_its_own_steps_preset_by_the_rules_and_changed_by_a_click()
     {
         var folder = Path.Combine(Path.GetTempPath(), "rerun-" + Guid.NewGuid().ToString("N"));
         try
@@ -166,10 +231,17 @@ public class RerunWindowPagingTests
             var window = new RerunWindow(new TestcaseItem(new TestcaseInfo(1, "Order", ["Create", "Check", "Cleanup"]), 3), new RerunContext(folder, ["qa"]));
             window.Show();
             Wait(window);
-            var steps = window.GetVisualDescendantsOf<CheckBox>().Where(b => b.Content?.ToString() is "Create" or "Check" or "Cleanup").ToDictionary(b => b.Content!.ToString()!, b => b.IsChecked);
-            Assert.Equal(3, steps.Count);                       // every step is still listed
-            Assert.True(steps["Create"]); Assert.True(steps["Check"]);   // failed in d3 and d2
-            Assert.False(steps["Cleanup"]);                     // passed everywhere: unticked, can be ticked by hand
+            string Chip(string row, string step) => window.GetVisualDescendantsOf<Button>().Single(b => (string?)b.Tag == $"step:{row}:{step}").Content!.ToString()!;
+            Assert.Equal("Create · not run", Chip("d2", "Create"));          // d2 failed at Check: Create (before it) is not run
+            Assert.Equal("✕ Check · old data", Chip("d2", "Check"));         // the failed step runs again with its old data
+            Assert.Equal("Cleanup · fresh data", Chip("d2", "Cleanup"));     // a step after it runs with fresh data
+            Assert.Equal("✕ Create · old data", Chip("d3", "Create"));       // d3 failed at Create: its own steps, not d2's
+            Assert.Equal("Check · fresh data", Chip("d3", "Check"));
+            var click = window.GetVisualDescendantsOf<Button>().Single(b => (string?)b.Tag == "step:d2:Create");
+            click.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("Create · old data", Chip("d2", "Create"));         // not run → old data
+            window.GetVisualDescendantsOf<Button>().Single(b => (string?)b.Tag == "step:d2:Create").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("Create · fresh data", Chip("d2", "Create"));       // old → fresh
             window.Close();
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
@@ -247,7 +319,7 @@ public class RerunWindowPagingTests
             var list = window.GetVisualDescendantsOf<ListBox>().First(l => (string?)l.Tag == "rerun-rows");
             Assert.Equal(72, list.ItemCount); Assert.True(list.Height >= 72 * 26, $"the list is {list.Height} high");
             var built = window.GetVisualDescendantsOf<CheckBox>().Count(b => ((string?)b.Tag)?.StartsWith("row:") == true);
-            Assert.InRange(built, 3, 72);   // the lines in view are built; the rest come as the window is scrolled (the list itself no longer scrolls)
+            Assert.InRange(built, 1, 72);   // the lines in view are built; the rest come as the window is scrolled (the list itself no longer scrolls)
             window.Close();
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }

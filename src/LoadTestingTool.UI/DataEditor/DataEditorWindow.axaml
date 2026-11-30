@@ -277,6 +277,8 @@
                 ToolTip.Tip="Preview and permanently delete old workbook backups, logs, history and results." />
                 <Button x:Name="RerunCenterButton" Content="Re-run center…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12" Margin="0,0,0,6"
                         ToolTip.Tip="Collect the failed rows of all instances and run them again, with the same generated values if you want." />
+                <Button x:Name="RerunRulesButton" Content="Re-run rules…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12" Margin="0,0,0,6"
+                        ToolTip.Tip="Choose which steps a failed row runs again and with which data (old or fresh). Used by the Re-run center and the Re-run… window." />
                 <Button x:Name="RefreshResultsButton" Content="Refresh results" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12"
                         ToolTip.Tip="Read the results of the shown run again. The table also does this by itself every few seconds while a run writes; use this for very large runs, which are not re-read by themselves." />
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">

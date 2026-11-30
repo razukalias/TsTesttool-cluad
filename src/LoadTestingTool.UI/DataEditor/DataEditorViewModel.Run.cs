@@ -264,6 +264,29 @@ public sealed partial class DataEditorViewModel
     /// <summary>Starts a run built by the "Re-run from history" dialog; its own old/fresh choices are used as they are.</summary>
     public Task StartRerunAsync(RunRequest request, string label) => StartRunAsync(request, label, applyReuseChoices: false);
 
+    private readonly Queue<(RunRequest Request, string Label)> _queuedReruns = new();
+    private bool _rerunQueueHooked, _lastStartStarted;
+
+    /// <summary>Starts the first run now and the others one after another as each finishes (rows with different steps cannot share one run).</summary>
+    public async Task StartRerunsAsync(IReadOnlyList<(RunRequest Request, string Label)> runs)
+    {
+        if (runs.Count == 0) return;
+        _queuedReruns.Clear();
+        _lastStartStarted = false;
+        await StartRunAsync(runs[0].Request, runs[0].Label, applyReuseChoices: false);
+        if (!_lastStartStarted) return;
+        foreach (var next in runs.Skip(1)) _queuedReruns.Enqueue(next);
+        if (_queuedReruns.Count == 0 || _rerunQueueHooked) return;
+        _rerunQueueHooked = true;
+        PropertyChanged += async (_, e) =>
+        {
+            if (e.PropertyName != nameof(IsRunning) || IsRunning || _queuedReruns.Count == 0) return;
+            var (request, label) = _queuedReruns.Dequeue();
+            await StartRunAsync(request, $"{label} — group {runs.Count - _queuedReruns.Count} of {runs.Count}", applyReuseChoices: false);
+            if (!_lastStartStarted) _queuedReruns.Clear();
+        };
+    }
+
     [RelayCommand]
     private Task RunTestcaseAsync() => StartRunAsync(new RunRequest([SelectedTestcase?.Index ?? 0], []), $"testcase {SelectedTestcase?.Name}");
 
@@ -305,6 +328,7 @@ public sealed partial class DataEditorViewModel
             RunOptionsVisible = problem is not null && RunOptionsVisible;
             if (problem is not null) Refuse(problem);
             else ShowStatus($"Started {label}. Results appear in the Result column as it runs.", isError: false);
+            _lastStartStarted = problem is null;
             if (problem is null) RunStarted?.Invoke(this, EventArgs.Empty);
         }
         finally { IsStartingRun = false; }

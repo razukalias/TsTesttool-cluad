@@ -17,16 +17,23 @@ public sealed record FailedPair(string Instance, int TestcaseIndex, string Testc
 /// <summary>One step of a failed row in the re-run: whether it runs and, when it does, whether it uses the old data of the run it follows (false = fresh data).</summary>
 public sealed record RowStep(string Name, bool Run, bool OldData);
 
-/// <summary>The default step choice of a failed row: the steps before the failure do not run (their old values are put back for the later steps), the step
-/// that failed runs again with its old data, every step after it runs with fresh data. A row without a known failed step runs every step with fresh data.</summary>
+/// <summary>The default step choice of a failed row, by the <see cref="RerunRules"/> (without rules: the built-in ones). Built in: the steps before the failure do not run
+/// (their old values are put back for the later steps), the step that failed runs again with its old data, every step after it runs with fresh data.
+/// A row without a known failed step runs every step with fresh data.</summary>
 public static class RowStepDefaults
 {
-    public static List<RowStep> For(FailedPair pair, IReadOnlyList<string> allSteps)
+    public static List<RowStep> For(FailedPair pair, IReadOnlyList<string> allSteps, RerunRules? rules = null)
     {
+        rules ??= RerunRules.Defaults;
         var failed = pair.FailedSteps.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var first = allSteps.ToList().FindIndex(failed.Contains);
-        if (first < 0) return [.. allSteps.Select(name => new RowStep(name, true, false))];
-        return [.. allSteps.Select((name, i) => new RowStep(name, i >= first, failed.Contains(name)))];
+        if (first < 0) return [.. allSteps.Select(name => new RowStep(name, true, rules.Unknown == UnknownStepRule.OldData))];
+        return [.. allSteps.Select((name, i) =>
+        {
+            if (failed.Contains(name)) return new RowStep(name, true, rules.FailedStep == FailedStepRule.OldData);
+            if (i < first) return rules.Before switch { BeforeStepsRule.RunOldData => new RowStep(name, true, true), BeforeStepsRule.RunFreshData => new RowStep(name, true, false), _ => new RowStep(name, false, false) };
+            return rules.After switch { AfterStepsRule.OldData => new RowStep(name, true, true), AfterStepsRule.DoNotRun => new RowStep(name, false, false), _ => new RowStep(name, true, false) };
+        })];
     }
 }
 

@@ -26,8 +26,23 @@ A window for one testcase (it does not block the editor):
 
 1. Pick an **earlier run** by date and time (**Load older runs** reads further back).
 2. The **failed rows** of that run are listed and ticked; change the ticks (**Tick all**, **Tick none**). Rows of environments you untick at the top are not listed.
-3. For every row choose which **steps** run and whether each uses the **old data** of that run or **fresh data**.
-4. Press **Re-run**. The new run records which run it repeats.
+3. **Each row has its own steps**, set by your [Re-run rules](#re-run-rules) from the step that failed in *that* row. Click a step chip to cycle it: **not run → old data → fresh data**. A ✕ marks the step that failed. **Steps by the rules** sets every row again from the rules.
+4. Press **Re-run**. The new run records which run it repeats. Rows whose steps differ cannot share one run, so they run **one group after another** on the instance (the status line says *group 1 of 2*, …).
+
+```mock
+title: Re-run from history — Order
+Earlier run: [2026-11-29 14:02:11  40 rows, 3 failed ▾]
+[Tick all] [Tick none] [Steps by the rules] [Re-run rules…]   2 of 3 ticked
+---
+[x] FAILED  D2  iteration 1  qa
+  Create · not run    ✕ Check · old data    Cleanup · fresh data
+[x] FAILED  D3  iteration 1  qa
+  ✕ Create · old data    Check · fresh data    Cleanup · fresh data
+---
+[Re-run] [Cancel]
+```
+
+> **Example:** `D2` failed at `Check`, `D3` failed at `Create`. With the built-in rules `D2` runs `Check` (old data) and `Cleanup` (fresh); `D3` runs all three steps. Click `Create` on `D2` once to run it too with its old data. Because the two rows have different steps, the window starts two runs, one after the other.
 
 ## Why the steps before are included
 
@@ -56,6 +71,31 @@ title: Re-run center — failed rows of all instances
 ---
 [Re-run ticked rows]
 ```
+
+## Re-run rules
+
+**Tools ▾ › Re-run rules…** sets the **starting choice** for every failed row, in the Re-run center and in the **Re-run…** window. They are saved **per user** (on this computer) and you can still change every step of every row by hand.
+
+| Rule | Choices | Built-in |
+|---|---|---|
+| The step that failed | Old data · Fresh data | **Old data** |
+| Steps after the failed step | Fresh data · Old data · Do not run | **Fresh data** |
+| Steps before the failed step | Do not run (old values put back) · Run with old data · Run with fresh data | **Do not run** |
+| A row where the failed step is unknown | Run every step with fresh data · with old data | **Fresh data** |
+
+```mock
+title: Re-run rules
+The step that failed: [Old data (same values as the failed run) ▾]
+Steps after the failed step: [Fresh data ▾]
+Steps before the failed step: [Do not run — old values are put back ▾]
+A row where the failed step is unknown: [Run every step with fresh data ▾]
+---
+[Save] [Use the defaults] [Close]
+```
+
+> **Example:** Your service creates an order in `Create` and `Verify` fails because of a bug. You want to re-run `Verify` against a brand-new order, so set **The step that failed** to *Fresh data* and **Steps before** to *Run with fresh data*. Now every row re-runs from `Login` with new values. Press **Save**; the next time you open the center its cards use it. **Use the defaults** shows the built-in choices again (press **Save** to keep them).
+
+The command line is not affected: `--rerun-steps` still means exactly what you list.
 
 ## From the command line
 

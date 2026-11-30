@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using LoadTestingTool.Reporting;
+using LoadTestingTool.UI.CentralRerun;
 
 namespace LoadTestingTool.UI.DataEditor;
 
@@ -36,24 +37,23 @@ public sealed class RerunWindow : Window
 
     private sealed class RowChoice : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
     {
-        public RowChoice(RunHistoryRow row) { Row = row; Text = $"{row.DataId}   iteration {row.Iteration}{(row.Environment.Length > 0 ? "   " + row.Environment : string.Empty)}   {row.Result}"; }
+        public RowChoice(RunHistoryRow row, List<RowStep> steps) { Row = row; Steps = steps; Text = $"{row.DataId}   iteration {row.Iteration}{(row.Environment.Length > 0 ? "   " + row.Environment : string.Empty)}   {row.Result}"; }
         public RunHistoryRow Row { get; }
         public string Text { get; }
+        private List<RowStep> _steps = [];
+        /// <summary>Which steps this row runs and with which data; set from the re-run rules and changeable by hand.</summary>
+        public List<RowStep> Steps { get => _steps; set => SetProperty(ref _steps, value); }
         private bool _isChecked;
         public bool IsChecked { get => _isChecked; set => SetProperty(ref _isChecked, value); }
     }
-    private readonly WrapPanel _steps = new();
-    private readonly Dictionary<string, (Border Chip, TextBlock Mark)> _chips = new(StringComparer.OrdinalIgnoreCase);
-    private HashSet<string> _failedStepNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly StackPanel _environments = new() { Spacing = 2 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.85 };
     private readonly Button _run = new() { Content = "Re-run", Classes = { "primary" }, MinHeight = 34, MinWidth = 96 };
     private IReadOnlyList<RunHistoryRow> _history = [];
-    private readonly List<(CheckBox Use, ComboBox Data, string Step)> _stepBoxes = [];
     private readonly List<CheckBox> _environmentBoxes = [];
 
     /// <summary>What the dialog chose, or null when it was cancelled.</summary>
-    public (RunRequest Request, string Label)? Result { get; private set; }
+    public IReadOnlyList<(RunRequest Request, string Label)>? Results { get; private set; }
 
     public RerunWindow(TestcaseItem testcase, RerunContext context)
     {
@@ -83,8 +83,13 @@ public sealed class RerunWindow : Window
         SizeChanged += (_, _) => FitRows();
         FitRows();
         _rows.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<RowChoice>((choice, _) => choice is null ? new Border() : Card(choice));
-        Section("Failed rows", out var rowsPanel, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { all, none, _count } }, _rows);
-        Section("Steps and data", out var stepsPanel, Note("Old data = the values (random numbers, GUIDs, dates, extracted responses) that run used. Fresh = made new. A ✕ marks a step that failed in the rows below."), _steps);
+        var byRules = new Button { Content = "Steps by the rules", MinHeight = 28, Tag = "rerun-by-rules" };
+        var rules = new Button { Content = "Re-run rules…", MinHeight = 28, Tag = "rerun-rules" };
+        byRules.Click += (_, _) => { var current = RerunRules.Current; foreach (var c in _choices) c.Steps = DefaultSteps(c.Row, current); };
+        rules.Click += (_, _) => new RerunRulesWindow().Show(this);
+        ToolTip.SetTip(byRules, "Set every row's steps again from the Re-run rules.");
+        Section("Failed rows", out var rowsPanel, Note("Each row has its own steps. A step cycles when clicked: not run → old data → fresh data. ✕ marks the step that failed. Old data = the values (random numbers, GUIDs, dates, extracted responses) that run used; fresh = made new."),
+            new WrapPanel { Children = { all, none, byRules, rules, _count } }, _rows);
         Section("Environments (untick to hide their failed rows and leave them out)", out var envPanel, _environments);
         _environmentSection = envPanel;
         var tiles = new WrapPanel
@@ -101,12 +106,11 @@ public sealed class RerunWindow : Window
             Children =
             {
                 Place(new StackPanel { Spacing = 6, Children = { DashboardStyle.Text($"Re-run {testcase.Name}", 20, true), Note("Pick an earlier run of this testcase. The new run is saved in history as a re-run of it; nothing is overwritten."), tiles } }, 0),
-                Place(new ScrollViewer { Content = new StackPanel { Spacing = 14, Children = { runsPanel, envPanel, rowsPanel, stepsPanel } } }, 1),
+                Place(new ScrollViewer { Content = new StackPanel { Spacing = 14, Children = { runsPanel, envPanel, rowsPanel } } }, 1),
                 Place(_status, 2),
                 Place(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _run, cancel } }, 3)
             }
         };
-        BuildSteps();
         Load();
     }
 
@@ -149,11 +153,35 @@ public sealed class RerunWindow : Window
         } };
         if (row.Environment.Length > 0)
             line.Children.Add(new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2), Background = DashboardStyle.Brush("#17283B"), VerticalAlignment = VerticalAlignment.Center, Child = DashboardStyle.Text(row.Environment, 11, false, DashboardStyle.Muted) });
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        var chips = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        void PaintChips()
+        {
+            chips.Children.Clear();
+            foreach (var step in choice.Steps)
+            {
+                var failed = row.FailedSteps?.Contains(step.Name) == true;
+                var text = step.Run ? (step.OldData ? "old data" : "fresh data") : "not run";
+                var chip = new Button
+                {
+                    Content = (failed ? "✕ " : string.Empty) + step.Name + " · " + text, FontSize = 11, MinHeight = 24, Padding = new Thickness(8, 1), Margin = new Thickness(0, 0, 6, 4),
+                    CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Tag = $"step:{row.DataId}:{step.Name}",
+                    Background = step.Run ? DashboardStyle.Brush(step.OldData ? "#193B61" : "#1B4A3A") : DashboardStyle.Brush("#142235"),
+                    BorderBrush = failed ? DashboardStyle.Brush("#8A3B4B") : step.Run ? DashboardStyle.Brush("#3A6EA8") : DashboardStyle.Line,
+                    Opacity = step.Run ? 1 : 0.65
+                };
+                var name = step.Name;
+                chip.Click += (_, _) => choice.Steps = [.. choice.Steps.Select(x => !x.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ? x : !x.Run ? x with { Run = true, OldData = true } : x.OldData ? x with { OldData = false } : x with { Run = false, OldData = false })];
+                ToolTip.SetTip(chip, "Click to change: not run → old data → fresh data.");
+                chips.Children.Add(chip);
+            }
+        }
+        PaintChips();
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowDefinitions = new RowDefinitions("Auto,Auto") };
         grid.Children.Add(tick); Grid.SetColumn(line, 1); grid.Children.Add(line);
+        Grid.SetRow(chips, 1); Grid.SetColumn(chips, 1); grid.Children.Add(chips);
         var card = DashboardStyle.Card(grid, new Thickness(12, 6));
         void Paint() { card.Opacity = choice.IsChecked ? 1 : 0.55; card.BorderBrush = choice.IsChecked ? DashboardStyle.Brush("#3A5F8A") : DashboardStyle.Line; if (tick.IsChecked != choice.IsChecked) tick.IsChecked = choice.IsChecked; }
-        System.ComponentModel.PropertyChangedEventHandler follow = (_, e) => { if (e.PropertyName == nameof(RowChoice.IsChecked)) Paint(); };
+        System.ComponentModel.PropertyChangedEventHandler follow = (_, e) => { if (e.PropertyName == nameof(RowChoice.IsChecked)) Paint(); else if (e.PropertyName == nameof(RowChoice.Steps)) PaintChips(); };
         card.AttachedToVisualTree += (_, _) => { choice.PropertyChanged -= follow; choice.PropertyChanged += follow; Paint(); };
         card.DetachedFromVisualTree += (_, _) => choice.PropertyChanged -= follow;
         Paint();
@@ -203,38 +231,10 @@ public sealed class RerunWindow : Window
         if (_more.IsVisible) _status.Text = $"Showing runs from the {_filesScanned} newest history files; \"Load older runs\" reads {PageSize} more.";
     }
 
-    private void BuildSteps()
+    private List<RowStep> DefaultSteps(RunHistoryRow row, RerunRules rules)
     {
-        foreach (var step in _testcase.StepNodes.Select(n => n.Name))
-        {
-            var use = new CheckBox { Content = step, IsChecked = true, FontSize = 12, MinHeight = 26 };
-            var data = new ComboBox { ItemsSource = new[] { "Old data", "Fresh data" }, SelectedIndex = 0, FontSize = 11, MinHeight = 26, MinWidth = 108, Padding = new Thickness(8, 2) };
-            var mark = new TextBlock { Text = "✕", Foreground = DashboardStyle.Red, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
-            var inner = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { mark, use, data } };
-            var chip = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 2, 6, 2), Margin = new Thickness(0, 0, 8, 6), BorderThickness = new Thickness(1), Child = inner };
-            _stepBoxes.Add((use, data, step));
-            _chips[step] = (chip, mark);
-            use.IsCheckedChanged += (_, _) => { PaintChips(); UpdateCount(); };
-            data.IsVisible = true;
-            _steps.Children.Add(chip);
-        }
-        PaintChips();
-    }
-
-    /// <summary>Colours every step chip by whether it runs and whether it failed in the rows below; the data choice shows only for a step that runs.</summary>
-    private void PaintChips()
-    {
-        foreach (var (use, data, step) in _stepBoxes)
-        {
-            var (chip, mark) = _chips[step];
-            var failed = _failedStepNames.Contains(step);
-            var run = use.IsChecked == true;
-            chip.Background = run ? DashboardStyle.Brush("#193B61") : DashboardStyle.Brush("#142235");
-            chip.BorderBrush = failed ? DashboardStyle.Brush("#8A3B4B") : run ? DashboardStyle.Brush("#3A6EA8") : DashboardStyle.Line;
-            mark.IsVisible = failed;
-            data.IsVisible = run;
-            ToolTip.SetTip(chip, failed ? "This step failed in the rows below." : null);
-        }
+        var pair = new FailedPair(string.Empty, row.TestcaseIndex, row.Testcase, row.DataId, row.Environment ?? string.Empty, "FAIL", string.Empty, [], row.FailedSteps?.ToList() ?? [], row.RunId);
+        return RowStepDefaults.For(pair, _testcase.StepNodes.Select(n => n.Name).ToList(), rules);
     }
 
     private string? SelectedRunId => (_runs.SelectedItem as ComboBoxItem)?.Tag as string;
@@ -255,15 +255,6 @@ public sealed class RerunWindow : Window
             _environments.Children.Add(box);
         }
         _environmentSection.IsVisible = names.Count > 0;
-        // Steps that failed in these rows are ticked; steps that passed everywhere are listed but unticked (tick them to run them again too). Without step results in the history, all stay ticked.
-        if (_failedOfRun.Count > 0 && _failedOfRun.All(r => r.FailedSteps is not null))
-        {
-            var failed = _failedOfRun.SelectMany(r => r.FailedSteps!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            _failedStepNames = failed;
-            if (failed.Count > 0) foreach (var (use, _, step) in _stepBoxes) use.IsChecked = failed.Contains(step);
-        }
-        else _failedStepNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        PaintChips();
         ApplyEnvironmentFilter();
     }
 
@@ -272,9 +263,10 @@ public sealed class RerunWindow : Window
     {
         var hidden = _environmentBoxes.Where(b => b.IsChecked != true).Select(b => b.Content?.ToString() ?? string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _choices = [];
+        var rules = RerunRules.Current;
         foreach (var row in _failedOfRun.Where(r => !hidden.Contains(r.Environment)))
         {
-            var choice = new RowChoice(row) { IsChecked = true };
+            var choice = new RowChoice(row, DefaultSteps(row, rules)) { IsChecked = true };
             choice.PropertyChanged += (_, _) => UpdateCount();
             _choices.Add(choice);
         }
@@ -286,7 +278,7 @@ public sealed class RerunWindow : Window
         UpdateCount();
     }
 
-    private const double LineHeight = 52;   // a card (about 46) and the gap between cards
+    private double LineHeight => 56 + 28 * Math.Max(1, Math.Ceiling(_testcase.StepNodes.Sum(n => n.Name.Length + 18) * 6.5 / 560));   // a card, its wrapped step chips and the gap between cards
     /// <summary>Up to 400 rows are all shown at once (the window scrolls, not the list); a run with more keeps a list that scrolls and builds only the lines in view.</summary>
     private void FitRows() => _rows.Height = _choices.Count is > 0 and <= 400 ? _choices.Count * LineHeight + 4 : Math.Max(220, Height - 400);
 
@@ -297,7 +289,7 @@ public sealed class RerunWindow : Window
         var ticked = _choices.Count(c => c.IsChecked);
         _count.Text = $"{ticked} of {_choices.Count} ticked";
         _failedTile.Text = _failedOfRun.Count.ToString(); _tickedTile.Text = ticked.ToString();
-        _stepsTile.Text = _stepBoxes.Count(s => s.Use.IsChecked == true).ToString();
+        _stepsTile.Text = _choices.Where(c => c.IsChecked).SelectMany(c => c.Steps.Where(x => x.Run).Select(x => x.Name)).Distinct(StringComparer.OrdinalIgnoreCase).Count().ToString();
         _environmentsTile.Text = _environmentBoxes.Count(b => b.IsChecked == true).ToString();
     }
 
@@ -306,11 +298,15 @@ public sealed class RerunWindow : Window
         if (SelectedRunId is not { } runId) return;
         var rows = _choices.Where(c => c.IsChecked).Select(c => c.Row).ToList();
         if (rows.Count == 0) { _status.Text = "Tick at least one row to re-run."; return; }
-        var steps = _stepBoxes.Where(s => s.Use.IsChecked == true).ToDictionary(s => s.Step, s => s.Data.SelectedIndex == 0);
-        if (steps.Count == 0) { _status.Text = "Tick at least one step to run."; return; }
-        var request = RerunPlanner.Build(_testcase.Index, runId, rows, _testcase.StepNodes.Select(n => n.Name).ToList(), steps);
+        if (!rows.Any()) return;
+        var ticked = _choices.Where(c => c.IsChecked).ToList();
+        if (ticked.All(c => !c.Steps.Any(x => x.Run))) { _status.Text = "Every ticked row has all its steps set to not run — click a step to run it."; return; }
+        var catalog = new List<TestcaseOption> { new(_testcase.Index, _testcase.Name, _testcase.StepNodes.Select(n => new TestStepOption(n.Name, string.Empty, true, [])).ToList()) };
+        var pairs = ticked.Select(c => (new FailedPair(string.Empty, c.Row.TestcaseIndex, c.Row.Testcase, c.Row.DataId, c.Row.Environment ?? string.Empty, "FAIL", string.Empty, [], c.Row.FailedSteps?.ToList() ?? [], runId), (IReadOnlyList<RowStep>)c.Steps)).ToList();
+        var requests = CentralRerunPlanner.PlanRows(pairs, catalog).Select(r => r with { RerunOf = runId }).ToList();
         var dataIds = rows.Select(r => r.DataId).Distinct().Count();
-        Result = (request, $"a re-run of {_testcase.Name} ({dataIds} data row{(dataIds == 1 ? "" : "s")})");
+        var label = $"a re-run of {_testcase.Name} ({dataIds} data row{(dataIds == 1 ? "" : "s")})";
+        Results = [.. requests.Select((r, i) => (r, requests.Count > 1 ? $"{label}, group 1 of {requests.Count}" : label))];
         Close();
     }
 }

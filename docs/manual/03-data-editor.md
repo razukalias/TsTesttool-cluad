@@ -15,7 +15,7 @@ left:
     ▸ Count   ✓ 2✓ (2)
     ▸ Check   T
     ▸ Else   F
-[Tools ▾]  opens: History & logs… · Compare runs… · Mock server… · Storage & cleanup… · Re-run center… · Refresh results · Theme: Dark / Light / Light grey
+[Tools ▾]  opens: History & logs… · Compare runs… · Mock server… · Storage & cleanup… · Re-run center… · Re-run rules… · Refresh results · Theme: Dark / Light / Light grey
 right:
 tabs: *Table | Steps | Preview
 [x] Show every column  [ ] Failed rows only  (Cell values: H1 & H2)

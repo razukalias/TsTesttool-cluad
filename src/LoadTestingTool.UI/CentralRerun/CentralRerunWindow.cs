@@ -227,7 +227,7 @@ public sealed class CentralRerunWindow : Window
         foreach (var pair in pairs)
         {
             var every = instances.FirstOrDefault(i => i.Name.Equals(pair.Instance, StringComparison.OrdinalIgnoreCase))?.Catalog.FirstOrDefault(c => c.Index == pair.TestcaseIndex)?.Steps.Where(s => s.Enabled).Select(s => s.Name).ToList() ?? [];
-            var steps = RowStepDefaults.For(pair, every);
+            var steps = RowStepDefaults.For(pair, every, RerunRules.Current);
             // a change made by hand survives a re-read as long as the testcase has the same steps
             if (_remembered.TryGetValue(pair.Key, out var kept) && kept.Select(s => s.Name).SequenceEqual(every, StringComparer.OrdinalIgnoreCase)) steps = kept;
             var choice = new RowChoice(pair, steps, pair.FailedSteps.ToHashSet(StringComparer.OrdinalIgnoreCase)) { IsChecked = ticked.Contains(pair.Key) };

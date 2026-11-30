@@ -99,6 +99,7 @@ public partial class DataEditorWindow : Window
             foreach (var item in toolList.Children.OfType<Button>()) item.Click += (_, _) => toolsFlyout.Hide();   // the menu closes after a choice
         }
         if (this.FindControl<Button>("RerunCenterButton") is { } rerunCenter && rerunCenter.Tag is null) { rerunCenter.Tag = "wired"; rerunCenter.Click += (_, _) => _shell.RunDetails?.OpenRerunCenter(); }
+        if (this.FindControl<Button>("RerunRulesButton") is { } rulesButton && rulesButton.Tag is null) { rulesButton.Tag = "wired"; rulesButton.Click += (_, _) => new LoadTestingTool.UI.CentralRerun.RerunRulesWindow().Show(this); }
         if (this.FindControl<Button>("RefreshResultsButton") is { } refreshNow && refreshNow.Tag is null) { refreshNow.Tag = "wired"; refreshNow.Click += async (_, _) => await _shell.RefreshResultsAsync(); }
         if (this.FindControl<Button>("StorageCleanupButton") is { } cleanup && !_cleanupWired) { _cleanupWired = true; cleanup.Click += (_, _) => _shell.RunDetails?.OpenStorageCleanup(); }
         if (this.FindControl<Button>("MockServerButton") is { } mock && !_mockWired) { _mockWired = true; mock.Click += (_, _) => _shell.RunDetails?.OpenMockServer(); }
@@ -472,7 +473,7 @@ public partial class DataEditorWindow : Window
         dialog.Closed += async (_, _) =>
         {
             _rerunWindow = null;
-            if (dialog.Result is { } chosen) await editor.StartRerunAsync(chosen.Request, chosen.Label);
+            if (dialog.Results is { Count: > 0 } chosen) await editor.StartRerunsAsync(chosen);
         };
         dialog.Show(this);   // not modal: the main window can be used (and the results looked at) while this is open
     }

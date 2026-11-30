@@ -44,7 +44,7 @@ public class EditOnlyWindowTests
         Assert.True(tools.IsVisible);
         var list = (Panel)((Flyout)tools.Flyout!).Content!;
         var names = list.Children.OfType<Button>().Select(b => b.Name).ToArray();
-        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "StorageCleanupButton", "RerunCenterButton", "RefreshResultsButton" }, names);
+        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "StorageCleanupButton", "RerunCenterButton", "RerunRulesButton", "RefreshResultsButton" }, names);
         // the theme is chosen in the same menu and applies at once
         var themeBox = window.FindControl<ComboBox>("ThemeBox")!;
         try
