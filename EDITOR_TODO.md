@@ -1370,3 +1370,13 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 ## Browser step (Playwright) — done
 - New step type Browser: one C# Playwright script (the Template), settings for browser, window, channel, timeout, screenshot, viewport; Record… window (own recorder: live editable action list, request columns for typed values, checks, Install browser…).
 - Limits: not tested against real browsers in CI (generator, parser, model and window are); iframes (by name/address) and open shadow DOM are recorded but untested on real pages; recorded selectors can need touch-ups; browsers must be installed per machine; one browser per step.
+
+### Browser step — to test on a real machine (waiting for the user)
+- [ ] Record a flow on a real site with `msedge` as the browser: clicks, typing, ticking, choosing, Enter all appear in the action list.
+- [ ] Links that appear twice on a page get `.Nth(n)`, and the recorded script plays back without the page reopening.
+- [ ] Select text in the recorded browser and press Alt+A: a "page shows" check appears.
+- [ ] Run the step: assertion `{contains}…` on the response works against the page text; url/title/text outputs usable in later steps.
+- [ ] Recorded password field becomes the request column `password`; a typed value bound to a column reads it from the data row.
+- [ ] Iframes and open shadow DOM are recorded (untested on real pages).
+- [ ] Sites with bot protection: check whether the installed Chrome/Edge channel gets through; decide if more is needed.
+- [ ] If playback still reopens the page: get the step's error text (likely cause was a link name matching several elements).
