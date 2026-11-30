@@ -152,7 +152,7 @@ Drives a real browser (Chromium, Firefox or WebKit) with a Playwright C# script,
 
 In the script `page`, `context`, `browser` and `Runtime` are ready; `_column_` reads a request column. A returned value is `<Step>.output`; the page address and title are also outputs.
 
-Browsers must be installed on each computer that runs the step: **Install browsers…** in the step, **Install browser…** in the recorder, or `playwright install chromium` on a build machine. Pages inside frames are not recorded, and recorded selectors can need a touch-up when the page changes.
+Browsers must be installed on each computer that runs the step: **Install browsers…** in the step, **Install browser…** in the recorder, or `playwright install chromium` on a build machine. Elements inside iframes are recorded through the frame (found by its name or address) and open shadow DOM works; recorded selectors can still need a touch-up when the page changes.
 
 ### Use cases
 

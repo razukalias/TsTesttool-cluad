@@ -5,17 +5,20 @@ using Microsoft.Playwright;
 namespace LoadTestingTool.Execution;
 
 /// <summary>How an element is found: the strategy and the text that goes with it (role + name, label, placeholder, test id, text or a CSS selector).</summary>
-public sealed record RecordedLocator(string Strategy, string Value, string? Role = null)
+public sealed record RecordedLocator(string Strategy, string Value, string? Role = null, IReadOnlyList<string>? Frames = null)
 {
+    /// <summary>What the locator methods are called on: the page, or <c>page.FrameLocator("iframe[name=\"pay\"]")…</c> for an element inside frames.</summary>
+    public string Root => Frames is { Count: > 0 } ? "page" + string.Concat(Frames.Select(f => $".FrameLocator({BrowserCode.Literal(f)})")) : "page";
+
     /// <summary>The Playwright C# that finds the element, e.g. <c>page.GetByRole(AriaRole.Button, new() { Name = "Login" })</c>.</summary>
     public string Code => Strategy switch
     {
-        "role" => $"page.GetByRole(AriaRole.{RoleName(Role)}{(Value.Length == 0 ? string.Empty : $", new() {{ Name = {BrowserCode.Literal(Value)} }}")})",
-        "label" => $"page.GetByLabel({BrowserCode.Literal(Value)})",
-        "placeholder" => $"page.GetByPlaceholder({BrowserCode.Literal(Value)})",
-        "testid" => $"page.GetByTestId({BrowserCode.Literal(Value)})",
-        "text" => $"page.GetByText({BrowserCode.Literal(Value)})",
-        _ => $"page.Locator({BrowserCode.Literal(Value)})",
+        "role" => $"{Root}.GetByRole(AriaRole.{RoleName(Role)}{(Value.Length == 0 ? string.Empty : $", new() {{ Name = {BrowserCode.Literal(Value)} }}")})",
+        "label" => $"{Root}.GetByLabel({BrowserCode.Literal(Value)})",
+        "placeholder" => $"{Root}.GetByPlaceholder({BrowserCode.Literal(Value)})",
+        "testid" => $"{Root}.GetByTestId({BrowserCode.Literal(Value)})",
+        "text" => $"{Root}.GetByText({BrowserCode.Literal(Value)})",
+        _ => $"{Root}.Locator({BrowserCode.Literal(Value)})",
     };
 
     private static string RoleName(string? role)
@@ -50,6 +53,14 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
 /// <summary>Turns recorded actions into the Playwright C# a Browser step runs. A value taken from a request column becomes <c>Runtime.Text("column")</c>.</summary>
 public static class BrowserCode
 {
+    /// <summary>A CSS selector for the iframe element that holds a frame: by its name, else by the start of its address.</summary>
+    public static string FrameSelector(string name, string url)
+    {
+        if (name.Trim().Length > 0) return $"iframe[name=\"{name.Replace("\"", "\\\"")}\"]";
+        var clean = url.Split('?', '#')[0];
+        return clean.Length == 0 || clean.StartsWith("about:", StringComparison.OrdinalIgnoreCase) ? "iframe" : $"iframe[src*=\"{clean[(clean.IndexOf("//", StringComparison.Ordinal) is var i and >= 0 ? i + 2 : 0)..].Replace("\"", "")}\"]";
+    }
+
     public static string Literal(string value)
     {
         var text = new StringBuilder("\"");
@@ -125,9 +136,12 @@ public sealed class BrowserRecorder : IAsyncDisposable
         var type = browserName.Trim().ToLowerInvariant() switch { "firefox" => _playwright.Firefox, "webkit" => _playwright.Webkit, _ => _playwright.Chromium };
         _browser = await type.LaunchAsync(new BrowserTypeLaunchOptions { Headless = false, Channel = string.IsNullOrWhiteSpace(channel) ? null : channel });
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
-        await _context.ExposeBindingAsync("__tstRecord", (BindingSource _, string json) =>
+        await _context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) =>
         {
-            if (BrowserCode.Parse(json) is not { } action) return;
+            if (BrowserCode.Parse(json) is not { } parsed) return;
+            var frames = new List<string>();
+            for (var frame = source.Frame; frame is { ParentFrame: not null }; frame = frame.ParentFrame) frames.Insert(0, BrowserCode.FrameSelector(frame.Name, frame.Url));
+            var action = frames.Count > 0 && parsed.Locator is { } found ? parsed with { Locator = found with { Frames = frames } } : parsed;
             // typing then Enter reports the same fill twice (the Enter and the later change): keep one
             var key = action.Kind == "fill" ? BrowserCode.Line(action) : null;
             if (key is not null && key == _lastFill) return;
@@ -203,14 +217,14 @@ public sealed class BrowserRecorder : IAsyncDisposable
           const clickable = el => el.closest('a[href], button, input[type=button], input[type=submit], input[type=reset], [role=button], [role=link], [role=menuitem], [role=tab], summary') || el;
           const isField = el => ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
           document.addEventListener('click', e => {
-            const el = e.target; if (!(el instanceof Element)) return;
+            const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
             const target = clickable(el);
             if (target.tagName === 'SELECT' || target.tagName === 'OPTION' || (target.tagName === 'TEXTAREA')) return;
             if (target.tagName === 'INPUT' && !['button','submit','reset','image'].includes((target.type || '').toLowerCase())) return;   // fields are recorded by what is typed or ticked
             send({ kind: 'click', ...locate(target) });
           }, true);
           document.addEventListener('change', e => {
-            const el = e.target; if (!(el instanceof Element) || !isField(el)) return;
+            const el = e.composedPath()[0]; if (!(el instanceof Element) || !isField(el)) return;
             const type = (el.type || '').toLowerCase();
             if (el.tagName === 'SELECT') send({ kind: 'select', ...locate(el), text: el.selectedOptions[0] ? (el.selectedOptions[0].label || el.value) : el.value });
             else if (type === 'checkbox') send({ kind: el.checked ? 'check' : 'uncheck', ...locate(el) });
@@ -218,7 +232,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             else if (type !== 'file') send({ kind: 'fill', ...locate(el), text: type === 'password' ? '' : el.value, secret: type === 'password' ? 'true' : '' });
           }, true);
           document.addEventListener('keydown', e => {
-            const el = e.target; if (!(el instanceof Element)) return;
+            const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
             if (e.key === 'Enter' && isField(el) && el.tagName !== 'TEXTAREA' && ['text','password','email','search','tel','url','number'].includes((el.type || 'text').toLowerCase())) {
               const secret = (el.type || '').toLowerCase() === 'password';
               send({ kind: 'fill', ...locate(el), text: secret ? '' : el.value, secret: secret ? 'true' : '' });

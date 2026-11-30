@@ -59,3 +59,19 @@ public class BrowserStepTests
     public void A_missing_browser_gets_a_friendly_message()
         => Assert.Contains("install", BrowserInstaller.Explain("Executable doesn't exist at /x/chromium. Looks like Playwright was just installed or updated. Please run playwright install"), StringComparison.OrdinalIgnoreCase);
 }
+
+public class BrowserFrameTests
+{
+    [Fact]
+    public void An_element_in_a_frame_is_found_through_the_frame_chain()
+    {
+        var locator = new RecordedLocator("role", "Pay", "button", ["iframe[name=\"pay\"]", "iframe"]);
+        Assert.Equal("await page.FrameLocator(\"iframe[name=\\\"pay\\\"]\").FrameLocator(\"iframe\").GetByRole(AriaRole.Button, new() { Name = \"Pay\" }).ClickAsync();", BrowserCode.Line(new RecordedAction("click", locator)));
+    }
+
+    [Theory]
+    [InlineData("pay", "https://x.test/a", "iframe[name=\"pay\"]")]
+    [InlineData("", "https://x.test/pay/form?id=1", "iframe[src*=\"x.test/pay/form\"]")]
+    [InlineData("", "about:blank", "iframe")]
+    public void A_frame_is_picked_by_name_or_address(string name, string url, string expected) => Assert.Equal(expected, BrowserCode.FrameSelector(name, url));
+}

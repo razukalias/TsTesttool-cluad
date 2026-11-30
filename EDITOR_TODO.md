@@ -1369,4 +1369,4 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 ## Browser step (Playwright) — done
 - New step type Browser: one C# Playwright script (the Template), settings for browser, window, channel, timeout, screenshot, viewport; Record… window (own recorder: live editable action list, request columns for typed values, checks, Install browser…).
-- Limits: not tested against real browsers in CI (generator, parser, model and window are); frames/iframes and shadow DOM are not recorded; recorded selectors can need touch-ups; browsers must be installed per machine; one browser per step.
+- Limits: not tested against real browsers in CI (generator, parser, model and window are); iframes (by name/address) and open shadow DOM are recorded but untested on real pages; recorded selectors can need touch-ups; browsers must be installed per machine; one browser per step.
