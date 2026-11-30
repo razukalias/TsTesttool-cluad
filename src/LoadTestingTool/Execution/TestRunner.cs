@@ -959,6 +959,8 @@ public sealed class TestRunner
     }
     private async Task<string> ResolveDynamicValueAsync(string value, IReadOnlyDictionary<string, string> correlation, IReadOnlyDictionary<string, string>? requestReferences, LoadTestingTool.Domain.ExecutionContext context, CancellationToken cancellationToken)
     {
+        // <if(condition; then; else)> first: only the chosen value is used, so references in the others are never read.
+        if (InlineIf.Contains(value)) value = InlineIf.Expand(value, condition => context.Resolve(GeneratedTokens.Resolve(ResolveRuntimeReferences(condition, correlation, requestReferences, context))));
         var resolved = ResolveRuntimeReferences(value, correlation, requestReferences, context);
         resolved = GeneratedTokens.Resolve(resolved);
         // Inline scripts and random/time tokens can give a different answer every time; when a few steps are re-run, they give the last run's answer.

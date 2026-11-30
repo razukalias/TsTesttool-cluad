@@ -1359,3 +1359,9 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - A **Notes** tab on every step: any number of notes (kind Info/Bug/To do/Question, title, text, done, date and author), colour and A+ / A− marks on selected text, files and images attached and opened from the note. A step with notes shows 📝 in the tree.
 - Stored beside the workbook in `StepNotes/` (`notes.json`, `files/<note>/…`); the workbook and the runner are untouched; a renamed step keeps its notes (notes belong to a step by name).
 - NOT DONE: the text is edited as marked text with a live preview (a true what-you-see editor needs a rich-text control Avalonia does not have); no paste of an image from the clipboard (add the file instead); deleting a step leaves its notes in the folder; no search across notes; notes are not shown in the History/Compare windows.
+
+## Or/And inline, If function, If wizard, Variable menu (DONE 2026-11-30)
+- The cell wizard now writes `{or}` / `{and}` (e.g. `200 {or} 201`); `<or: …>` cells still work and show as before. A value that contains `{or}`/`{and}` is still written as a tag.
+- `<if(cond; then; cond; then; else)>` in any cell (runner: `InlineIf`, applied before references are read, so unchosen values are never resolved); conditions are the If-step conditions, with references, `_name_` and `_env_`.
+- If wizard (＋ menu › If… then… else…, **Edit if…** on the chip) and a **Variable ›** menu (environment, shared and step request values, loop variables, `${NAME}`) in the ＋ menu and in every wizard value box.
+- NOT DONE: the Variable menu lists no `${NAME}` that already exist (secrets are typed); the If wizard does not preview the chosen value for a sample row; the ƒx picker of the step form and the ConditionBuilder still offer their own source lists (not the new Variable menu); an `<if(` in the Record view example preview is shown unevaluated.

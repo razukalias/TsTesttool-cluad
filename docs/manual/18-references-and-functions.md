@@ -11,6 +11,7 @@ Cells, URLs, templates and conditions can hold small expressions that the runner
 | `<From_sheet_header_5>` | Row 5 of the column `header` of a sheet | when the workbook is read |
 | `<guid>`, `<randomnumber>`, `<datum>` … | Generated values | when the step runs |
 | `<from_filepath>name` … | The content of a file | when the step runs |
+| `<if(cond; then; else)>` | A value chosen by a condition | when the step runs |
 | `<runscript(template:x)>` | The result of a C# script | when the step runs |
 | `${NAME}` | A secret or setting from `--set` or the environment | when the workbook or settings are read |
 | `<bug: dev; text>` | Marks a known bug in an expected-value cell | when the response is checked |
@@ -53,6 +54,48 @@ The path is the same you would write as an expected-value column: `statusCode`, 
 
 * `<From_response_@prev.path_r>` is the response of the step right before this one that sent a request.
 * `<From_response_@lastround.Step.path_r>` is the value `Step` had at the end of the **previous round** of the loop this step is in. In round 1 it is empty and gives an error message that says so.
+
+## `<if(condition; then; else)>`: a value chosen by a condition
+
+Any cell, URL, header, template or expected value can pick its text with an **if**. Write the condition, then the value for *true*, and more conditions with their values for *else if*; a last value without a condition is the *else*.
+
+```text
+<if(condition; value)>
+<if(condition; value; else value)>
+<if(condition1; value1; condition2; value2; else value)>
+```
+
+* The **condition** is the one of the If step: `left verb right` with the verbs of [Expected values](expected-values.md) (`eq`, `ne`, `gt`, `lt`, `gte`, `lte`, `contains`, `empty`, `notempty`…), combined with `and`, `or`, `not` and brackets. References, `_name_` variables and `_env_` can be used in it: `<From_response_Login.role_r> eq admin`, `_env_ eq prod`, `<From_request_qty_r> gt 5 and _env_ ne prod`.
+* The **first true** condition gives its value. With no true condition the else value is used; with no else value the result is empty.
+* **Only the chosen value is used.** A reference in a value that is not chosen is never read, so it may point at a step that did not run.
+* A value that contains a `;` must be written in double quotes (`"a;b"`; the quotes are not part of the value). Brackets must be balanced. Ifs can be nested: `<if(a eq 1; <if(b eq 2; X; Y)>; Z)>`.
+* A broken if (unknown verb, missing `)>`) stops the step and says which if.
+
+| Cell | Gives |
+|---|---|
+| `<if(_env_ eq prod; https://live.example.com; https://test.example.com)>` | the live host in `prod`, the test host elsewhere |
+| `<if(<From_response_Login.role_r> eq admin; /admin/orders; <From_response_Login.role_r> eq user; /orders; /denied)>` | one of three paths |
+| `<if(<From_request_qty_r> gt 100; "bulk;priority"; standard)>` | `bulk;priority` or `standard` |
+
+> **Example:** In the request sheet, `CreateOrder.priority` = `<if(<From_response_Customer.tier_r> eq gold; HIGH; <From_response_Customer.tier_r> eq silver; MEDIUM; LOW)>`. A gold customer's order is sent with `HIGH`, silver with `MEDIUM`, everyone else `LOW`.
+
+### The If wizard and the Variable menu
+
+In the **cell wizard** (the ✦ button of a cell, or the Record view) the **＋** menu has **If… then… else…**. The wizard shows *If / Else if* rows with a condition (type it or press **Build…** for the condition wizard), the value to use, and an *Else* value. It writes the `<if(…)>` text for you and shows it, and **Edit if…** on its chip opens it again.
+
+Every value box of the wizard, and the cell wizard itself, has a **＋** menu with everything a cell can read:
+
+| Menu | Gives |
+|---|---|
+| From | a cell of the request, response or config sheet |
+| Variable › Environment name | `_env_` |
+| Variable › Shared request values | `_name_` of a request column without a step prefix (shared by every step of the row) |
+| Variable › Request values of a step | `_name_` of a `Step.name` column |
+| Variable › Loop variables | `_i_`, `_item_`, `_index_`, `_round_` or the names you chose with `var=` |
+| Variable › Secret or setting | `${NAME}` (you type the name) |
+| Random number, GUID, Date and time, File, Script | generated values, files and scripts |
+
+> **Example:** Open the wizard of a URL cell, press **＋ If… then… else…**. In the first row press **Build…** and choose `_env_` `eq` `prod`; for the value press **＋ › From › response** and pick a step's result, or type `https://live.example.com`. Put the test host in **Else**. The cell now reads `<if(_env_ eq prod; https://live.example.com; https://test.example.com)>`.
 
 ## Generated values
 

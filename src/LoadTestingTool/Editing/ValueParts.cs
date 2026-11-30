@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Editing;
 
-public enum ValuePartKind { Text, RandomNumber, Guid, DateTime, Reference, File, Script }
+public enum ValuePartKind { Text, RandomNumber, Guid, DateTime, Reference, File, Script, If }
 
 /// <summary>
 /// One piece of a cell value. <see cref="Raw"/> is the exact text the workbook holds for the piece, so the parts of a
@@ -35,6 +35,7 @@ public sealed record ValuePart(ValuePartKind Kind, string Raw)
     {
         ValuePartKind.Text => Raw,
         ValuePartKind.Script => ScriptLabel(Raw),
+        ValuePartKind.If => "if " + (LoadTestingTool.Execution.InlineIf.Split(Raw.Length > 5 ? Raw[4..^2] : string.Empty).FirstOrDefault() ?? string.Empty),
         ValuePartKind.File => FileLabel(Raw),
         _ => Raw.Trim('<', '>'),
     };
@@ -63,7 +64,7 @@ public static class ValueParts
         var parts = new List<ValuePart>();
         if (text.Length == 0) return parts;
         if (FileCell.IsMatch(text)) { parts.Add(new ValuePart(ValuePartKind.File, text)); return parts; }
-        if (text.Contains("<runscript", StringComparison.OrdinalIgnoreCase)) return ParseWithScripts(text);
+        if (text.Contains("<runscript", StringComparison.OrdinalIgnoreCase) || LoadTestingTool.Execution.InlineIf.Contains(text)) return ParseWithScripts(text);
         var at = 0;
         foreach (Match m in Token.Matches(text))
         {
@@ -85,10 +86,13 @@ public static class ValueParts
         while (at < text.Length)
         {
             var start = ScriptStart.Match(text, at);
-            var end = start.Success ? TokenEnd(text, start.Index + start.Length) : -1;
-            if (!start.Success || end < 0) { parts.AddRange(Parse(text[at..])); break; }
-            if (start.Index > at) parts.AddRange(Parse(text[at..start.Index]));
-            parts.Add(new ValuePart(ValuePartKind.Script, text[start.Index..(end + 2)]));
+            var ifAt = text.IndexOf("<if(", at, StringComparison.OrdinalIgnoreCase);
+            var isIf = ifAt >= 0 && (!start.Success || ifAt < start.Index);
+            var index = isIf ? ifAt : start.Success ? start.Index : -1;
+            var end = index < 0 ? -1 : isIf ? LoadTestingTool.Execution.InlineIf.EndOf(text, ifAt + 4) : TokenEnd(text, start.Index + start.Length);
+            if (index < 0 || end < 0) { parts.AddRange(Parse(text[at..])); break; }
+            if (index > at) parts.AddRange(Parse(text[at..index]));
+            parts.Add(new ValuePart(isIf ? ValuePartKind.If : ValuePartKind.Script, text[index..(end + 2)]));
             at = end + 2;
         }
         return parts;

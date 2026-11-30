@@ -145,7 +145,7 @@ public sealed class RecordLineView : Border
     private static readonly IReadOnlyDictionary<ValuePartKind, (string Back, string Fore)> Colors = new Dictionary<ValuePartKind, (string, string)>
     {
         [ValuePartKind.Text] = ("#1C2E47", "#D6E2F2"), [ValuePartKind.RandomNumber] = ("#3A2A55", "#D9C4FF"), [ValuePartKind.Guid] = ("#4A3A1F", "#FFD58A"),
-        [ValuePartKind.DateTime] = ("#1F4A47", "#8FE8DD"), [ValuePartKind.Reference] = ("#16335A", "#8CC1FF"), [ValuePartKind.File] = ("#46283A", "#FFA6D0"), [ValuePartKind.Script] = ("#2A3F1F", "#B9E58A"),
+        [ValuePartKind.DateTime] = ("#1F4A47", "#8FE8DD"), [ValuePartKind.Reference] = ("#16335A", "#8CC1FF"), [ValuePartKind.File] = ("#46283A", "#FFA6D0"), [ValuePartKind.Script] = ("#2A3F1F", "#B9E58A"), [ValuePartKind.If] = ("#3F2F1F", "#FFC48A"),
     };
 
     private readonly RecordLineViewModel _line;
@@ -283,6 +283,8 @@ public sealed class RecordLineView : Border
         var right = new Button { Content = "▶", Tag = "chip-right", IsEnabled = index < _line.Parts.Count - 1 };
         var remove = new Button { Content = "✕ Remove", Tag = "chip-remove" };
         var ok = new Button { Content = "OK", Classes = { "primary" }, Tag = "chip-ok" };
+        var editIf = new Button { Content = "Edit if…", Tag = "chip-edit-if", IsVisible = part.Kind == ValuePartKind.If };
+        editIf.Click += (_, _) => { flyout.Hide(); _ = AddIfAsync(changed => { var i = index; _line.Remove(i); InsertAt(i, changed); }, part.Raw); };
         var editScript = new Button { Content = "⚙ Edit script…", Tag = "chip-edit-script", IsVisible = part.Kind == ValuePartKind.Script };
         editScript.Click += (_, _) =>
         {
@@ -293,7 +295,7 @@ public sealed class RecordLineView : Border
         right.Click += (_, _) => { flyout.Hide(); _line.Move(index, 1); };
         remove.Click += (_, _) => { flyout.Hide(); _line.Remove(index); };
         ok.Click += (_, _) => Apply();
-        flyout.Content = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = part.Kind == ValuePartKind.Text ? "Text" : "As stored in the workbook", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11 }, box, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { left, right, editScript, remove, ok } } } };
+        flyout.Content = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = part.Kind == ValuePartKind.Text ? "Text" : "As stored in the workbook", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11 }, box, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { left, right, editIf, editScript, remove, ok } } } };
         flyout.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
         return flyout;
     }
@@ -364,6 +366,13 @@ public sealed class RecordLineView : Border
         if (await ScriptPartWindow.AskAsync(owner, _editor, existingToken) is { } part) add(part);
     }
 
+    /// <summary>The If wizard: conditions with their values and an else; the part is added to the line (or replaces the one being edited).</summary>
+    private async Task AddIfAsync(Action<ValuePart> add, string? existingToken)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (await IfWizardWindow.AskAsync(owner, _editor, existingToken) is { } part) add(part);
+    }
+
     /// <summary>Writes a new template first, then opens the Script dialog with it selected.</summary>
     private async Task NewTemplateThenAddAsync(Action<ValuePart> add)
     {
@@ -405,7 +414,8 @@ public sealed class RecordLineView : Border
             add => { flyout.Hide(); _ = AddScriptAsync(add, null); },
             add => { flyout.Hide(); _ = NewTemplateThenAddAsync(add); });
         var fileHooks = new RecordMenu.FileHooks((mode, add) => { flyout.Hide(); _ = PickFileAsync(mode, add); });
-        var menu = new DrillDownMenu(RecordMenu.Root(_editor.MenuSources(), hooks, fileHooks), part => { flyout.Hide(); _line.Add(part); });
+        var ifHook = new RecordMenu.IfHook(add => { flyout.Hide(); _ = AddIfAsync(add, null); });
+        var menu = new DrillDownMenu(RecordMenu.Root(_editor.MenuSources(), hooks, fileHooks, ifHook), part => { flyout.Hide(); _line.Add(part); });
         flyout.Content = menu;
         flyout.Opened += (_, _) => menu.Reset();
         plus.Flyout = flyout;

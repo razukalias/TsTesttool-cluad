@@ -69,7 +69,7 @@ public sealed partial class RecordLineViewModel : ObservableObject
     public bool IsDontRun => !IsExpected && Title.Equals("dontrun", StringComparison.OrdinalIgnoreCase);
 
     public const string ConditionHelp = "+ OR / + AND add another check of the same field: the cell passes when this value OR the new one passes (AND: both must pass; AND binds tighter than OR). "
-        + "Stored after the value as <or: 201> or <and: {gte}500>. You can also type it inline in the cell: 200 {or} 201, {gt}10 {and} {lt}20, or <From_response_A.x_r> {or} <From_response_B.y_r> (use this form when a value is a reference, because a <…> inside <or: …> cannot be nested). A > inside a value is stored as &gt; and & as &amp; (the editor does this for you). "
+        + "Written after the value as 200 {or} 201 or {gt}10 {and} {lt}20 (cells written earlier as <or: 201> still work). You can also type it in the cell, or <From_response_A.x_r> {or} <From_response_B.y_r> (use this form when a value is a reference, because a <…> inside <or: …> cannot be nested). A > inside a value is stored as &gt; and & as &amp; (the editor does this for you). "
         + "OR also fits is empty / exists (\"empty OR equals 5\"); AND with them is rarely useful. To accept several verbs for the whole column use the column's verb button, \"…or also accept\" (stored as {eq|contains}).";
 
     public const string DontRunHelp = "Steps that are skipped for this row only. Write step names separated by commas (or |), for example CreatePost1, Step3. "
@@ -135,7 +135,7 @@ public sealed partial class RecordLineViewModel : ObservableObject
     {
         var value = ValueParts.Format(Parts);
         if (HasCondition && ShowsValue && CanCombine && Alternatives.Count > 0)
-            value = (value + " " + string.Join(" ", Alternatives.Select(a => AssertionAlternatives.Tag(a.IsOr, a.Verb, a.Value, Verb)))).Trim();
+            value = (value + " " + string.Join(" ", Alternatives.Select(a => AssertionAlternatives.InlineText(a.IsOr, a.Verb, a.Value, Verb)))).Trim();
         var text = HasCondition ? ValueParts.JoinCell(Verb, _headerVerb, ShowsValue ? value : string.Empty) : value;
         _writing = true;
         try { if ((_row.Cells[_cell] ?? string.Empty) != text) _row.Cells[_cell] = text; }
@@ -190,7 +190,17 @@ public sealed class MenuNode
 /// <summary>Builds the [+] menu: one list at a time, Text / From / Random number / GUID / Date and time / File.</summary>
 public static class RecordMenu
 {
-    public sealed record Sources(IReadOnlyList<string> RequestHeaders, IReadOnlyList<string> ResponseFields, IReadOnlyList<string> ConfigHeaders, IReadOnlyList<string> Steps);
+    public sealed record Sources(IReadOnlyList<string> RequestHeaders, IReadOnlyList<string> ResponseFields, IReadOnlyList<string> ConfigHeaders, IReadOnlyList<string> Steps,
+        IReadOnlyList<string>? LoopVariables = null)
+    {
+        /// <summary>Request columns without a step prefix: shared by every step of the row, written <c>_name_</c>.</summary>
+        public IReadOnlyList<string> SharedVariables => RequestHeaders.Where(h => !h.Contains('.')).ToList();
+        /// <summary>Request columns of one step (<c>Step.name</c>), written <c>_name_</c> inside that step.</summary>
+        public IReadOnlyList<string> StepVariables => RequestHeaders.Where(h => h.Contains('.')).ToList();
+    }
+
+    /// <summary>Opens the If wizard and hands over the <c>&lt;if(…)&gt;</c> part it writes.</summary>
+    public sealed record IfHook(Action<Action<ValuePart>> Open);
 
     /// <summary>What the Script entries do: use an existing template, or write a new one. Both end by handing over a part.</summary>
     public sealed record ScriptHooks(Action<Action<ValuePart>> UseTemplate, Action<Action<ValuePart>> NewTemplate);
@@ -198,10 +208,12 @@ public static class RecordMenu
     /// <summary>Picks a file (text or Base64) and hands over a part whose path keeps working when the application folder is moved.</summary>
     public sealed record FileHooks(Action<LoadTestingTool.Execution.FileTokens.Mode, Action<ValuePart>> Pick);
 
-    public static IReadOnlyList<MenuNode> Root(Sources sources, ScriptHooks? scripts = null, FileHooks? files = null) =>
+    public static IReadOnlyList<MenuNode> Root(Sources sources, ScriptHooks? scripts = null, FileHooks? files = null, IfHook? ifWizard = null) =>
     [
         new() { Title = "Text", Prompt = "Text", FromInput = t => t.Length == 0 ? null : ValuePart.Text(t) },
         new() { Title = "From", Children = () => FromSheets(sources) },
+        new() { Title = "Variable", Children = () => Variables(sources) },
+        .. (ifWizard is null ? Array.Empty<MenuNode>() : [new MenuNode { Title = "If… then… else…", Open = ifWizard.Open }]),
         new() { Title = "Random number", Children = RandomFormats },
         new() { Title = "GUID", Children = GuidFormats },
         new() { Title = "Date and time", Children = DateFormats },
@@ -217,6 +229,16 @@ public static class RecordMenu
         .. (scripts is null ? Array.Empty<MenuNode>() : [new MenuNode { Title = "Script", Children = () => [
             new MenuNode { Title = "Use an existing script…", Open = scripts.UseTemplate },
             new MenuNode { Title = "Write a new script template…", Open = scripts.NewTemplate } ] }]),
+    ];
+
+    /// <summary>Every kind of variable a cell can read: the environment, request values shared by all steps or of one step, loop variables and secrets or settings.</summary>
+    public static IReadOnlyList<MenuNode> Variables(Sources s) =>
+    [
+        new() { Title = "Environment name  (_env_)", Result = ValuePart.Text("_env_") },
+        new() { Title = "Shared request values (every step)", Children = () => s.SharedVariables.Select(v => (MenuNode)new() { Title = v, Result = ValuePart.Text($"_{v}_") }).ToList() },
+        new() { Title = "Request values of a step", Children = () => s.StepVariables.Select(v => (MenuNode)new() { Title = v, Result = ValuePart.Text($"_{v[(v.LastIndexOf('.') + 1)..]}_") }).ToList() },
+        new() { Title = "Loop variables", Children = () => (s.LoopVariables is { Count: > 0 } ? s.LoopVariables : ["i", "item", "index", "round"]).Select(v => (MenuNode)new() { Title = v, Result = ValuePart.Text($"_{v}_") }).ToList() },
+        new() { Title = "Secret or setting  ${NAME}…", Prompt = "Name of the secret or setting, e.g. API_TOKEN (add :-default after it for a default)", FromInput = n => n.Trim().Length == 0 ? null : ValuePart.Text("${" + n.Trim() + "}") },
     ];
 
     private static IReadOnlyList<MenuNode> FromSheets(Sources s) =>

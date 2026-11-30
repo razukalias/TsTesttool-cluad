@@ -23,7 +23,7 @@ public class AssertionAlternativeLineTests
         line.ChangeAlternative(0, line.Alternatives[0] with { Value = "201" });
         line.AddAlternative(isOr: false);
         line.ChangeAlternative(1, line.Alternatives[1] with { Verb = "contains", Value = "1" });
-        Assert.Equal("200 <or: 201> <and: {contains}1>", row.Cells[1]);
+        Assert.Equal("200 {or} 201 {and} {contains}1", row.Cells[1]);
 
         var again = new RecordLineViewModel(row, 1, "{eq}GetOrder.status", expected: true);
         Assert.Equal("200", LoadTestingTool.Editing.ValueParts.Format(again.Parts));
@@ -31,7 +31,7 @@ public class AssertionAlternativeLineTests
         Assert.False(again.Alternatives[1].IsOr);
 
         again.RemoveAlternative(0);
-        Assert.Equal("200 <and: {contains}1>", row.Cells[1]);
+        Assert.Equal("200 {and} {contains}1", row.Cells[1]);
     }
 
     [Fact]

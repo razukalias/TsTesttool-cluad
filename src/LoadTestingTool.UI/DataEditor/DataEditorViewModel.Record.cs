@@ -42,6 +42,11 @@ public sealed partial class DataEditorViewModel
     public RecordMenu.Sources MenuSources()
     {
         static List<string> Names(LoadTestingTool.Editing.SheetTable t) => t.Headers.Where(h => h.Length > 0 && !ReservedColumns.Contains(h)).ToList();
-        return new(Names(_document.Request), ResponseFieldNames(), Names(_document.Config), ResponseSteps());
+        return new(Names(_document.Request), ResponseFieldNames(), Names(_document.Config), ResponseSteps(), AllLoopVariables());
     }
+
+    /// <summary>The loop variables of every loop step of the selected testcase (i, item, index, round or the names given with <c>var=</c>).</summary>
+    public IReadOnlyList<string> AllLoopVariables()
+        => _document.Config.Rows.Where(r => !r.IsBlank && (SelectedTestcase is not { } t || LoadTestingTool.Editing.WorkbookDocument.EffectiveIndex(r) == t.Index))
+            .SelectMany(r => LoopVariablesFor(r.Get("stepname").Trim())).Where(n => n != "env").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 }

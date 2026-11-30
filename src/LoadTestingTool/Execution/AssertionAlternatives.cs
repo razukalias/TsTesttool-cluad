@@ -77,6 +77,12 @@ public static class AssertionAlternatives
     public static string Tag(bool isOr, string verb, string value, string cellVerb)
         => $"<{(isOr ? "or" : "and")}: " + (verb.Equals(cellVerb, StringComparison.OrdinalIgnoreCase) ? string.Empty : $"{{{verb.ToLowerInvariant()}}}") + Escape(value) + ">";
 
+    /// <summary>Writes a check inline: <c>{or} 201</c> or <c>{and} {gte}500</c>. A value that itself contains <c>{or}</c> / <c>{and}</c> can only be written as a tag, so that is what it gets.</summary>
+    public static string InlineText(bool isOr, string verb, string value, string cellVerb)
+        => System.Text.RegularExpressions.Regex.IsMatch(value, @"\{(or|and)\}", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            ? Tag(isOr, verb, value, cellVerb)
+            : (isOr ? "{or}" : "{and}") + " " + (verb.Equals(cellVerb, StringComparison.OrdinalIgnoreCase) ? string.Empty : $"{{{verb.ToLowerInvariant()}}}") + value;
+
     /// <summary>Evaluates the cell's check and the extra ones. AND binds tighter than OR.</summary>
     public static bool Evaluate(string verb, string primary, IReadOnlyList<Alternative> alternatives, Func<string, string, bool> test)
     {

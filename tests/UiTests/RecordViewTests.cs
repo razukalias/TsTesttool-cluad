@@ -108,7 +108,7 @@ public class DrillDownMenuTests
         var window = new Window { Content = menu };
         window.Show();
 
-        Assert.Equal(["Text", "From  ›", "Random number  ›", "GUID  ›", "Date and time  ›", "File  ›"], menu.Shown.Select(n => n.Display));
+        Assert.Equal(["Text", "From  ›", "Variable  ›", "Random number  ›", "GUID  ›", "Date and time  ›", "File  ›"], menu.Shown.Select(n => n.Display));
 
         var filter = (TextBox)FindTagged(menu, "menu-filter");
         filter.Text = "ran";

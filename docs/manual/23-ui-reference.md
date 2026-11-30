@@ -85,6 +85,7 @@ All the fields of [Config sheet columns](config-columns.md) plus the step type's
 | Re-run from history | Re-run… | [Re-run](rerun.md) |
 | Re-run center | Tools ▾ › Re-run center… | [Re-run](rerun.md) |
 | Re-run rules | Tools ▾ › Re-run rules… | [Re-run](rerun.md#re-run-rules) |
+| If wizard | ＋ menu of a cell's wizard › **If… then… else…** | [References](references-and-functions.md#if-condition-then-else-a-value-chosen-by-a-condition) |
 | Step notes | A step's **Notes** tab (📝 in the tree) | [Data editor](data-editor.md#step-notes) |
 | Import, Template and response, Condition builder, Authentication (drawn) | grid and step menus | [Dialogs](dialogs.md) |
 | History Explorer, Comparison | Compare runs… | [Reports, history and storage](history-reports-and-storage.md) |

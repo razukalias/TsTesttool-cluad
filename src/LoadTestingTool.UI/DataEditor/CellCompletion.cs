@@ -27,6 +27,7 @@ public sealed class CellCompletion
         ("currenttimestamp", "currenttimestamp>", "Unix time in milliseconds"),
         ("randomnumber", "randomnumber>", "random number (or <randomnumber:6>, <randomnumber:1-100>)"),
         ("guid", "guid>", "new GUID (or <guid:N>)"),
+        ("if", "if(", "choose a value by a condition: <if(cond; then; else)>"),
         ("runscript", "runscript(", "run an inline script"),
     ];
 

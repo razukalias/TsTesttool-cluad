@@ -3,6 +3,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using LoadTestingTool.UI;
 using LoadTestingTool.UI.DataEditor;
 using Xunit;
 
@@ -144,6 +145,60 @@ public class StepNotesUiTests
         Assert.Equal(editor.Notes.PathOf(note, "proof.txt"), opened);
         Click(view.GetVisualDescendants().OfType<Button>().First(b => (string?)b.Tag == "note-remove:proof.txt"));
         Assert.Empty(note.Files); Assert.False(File.Exists(editor.Notes.PathOf(note, "proof.txt")));
+        window.Close();
+    }
+}
+
+public class IfWizardTests
+{
+    private static (DataEditorWindow Window, DataEditorViewModel Editor) Open(TempDir dir)
+    {
+        var window = DataEditorWindow.Open(Samples.CreateLarge(dir, rows: 3), null);
+        window.Width = 1300; window.Height = 900; window.Show();
+        window.Shell.Current!.ShowSteps = true;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        return (window, window.Shell.Current!);
+    }
+
+    [AvaloniaFact]
+    public void The_wizard_writes_an_if_with_else_if_and_else_and_reads_one_back()
+    {
+        using var dir = new TempDir();
+        var (window, editor) = Open(dir);
+        var wizard = new IfWizardWindow(editor, null);
+        wizard.Show();
+        TextBox Box(string tag, int n = 0) => wizard.GetVisualDescendants().OfType<TextBox>().Where(t => (string?)t.Tag == tag).ElementAt(n);
+        Box("if-condition").Text = "<From_request_kind_r> eq A";
+        Box("if-value").Text = "first";
+        wizard.GetVisualDescendants().OfType<Button>().First(b => (string?)b.Tag == "if-add").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Box("if-condition", 1).Text = "1 gt 0"; Box("if-value", 1).Text = "a;b";   // a ; in a value is quoted
+        Box("if-else").Text = "last";
+        Assert.Equal("<if(<From_request_kind_r> eq A; first; 1 gt 0; \"a;b\"; last)>", wizard.CurrentText);
+        wizard.Close();
+
+        var again = new IfWizardWindow(editor, wizard.CurrentText);
+        again.Show();
+        Assert.Equal(2, again.GetVisualDescendants().OfType<TextBox>().Count(t => (string?)t.Tag == "if-condition"));
+        Assert.Equal(wizard.CurrentText, again.CurrentText);
+        again.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_plus_menu_offers_if_and_every_kind_of_variable()
+    {
+        using var dir = new TempDir();
+        var (window, editor) = Open(dir);
+        var roots = RecordMenu.Root(editor.MenuSources(), ifWizard: new RecordMenu.IfHook(_ => { }));
+        Assert.Contains(roots, n => n.Title.StartsWith("If"));
+        var variables = Assert.Single(roots, n => n.Title == "Variable").Children!();
+        Assert.Equal("_env_", variables.First(n => n.Title.StartsWith("Environment")).Result!.Raw);
+        Assert.Contains(variables, n => n.Title.StartsWith("Shared request values"));
+        Assert.Contains(variables, n => n.Title.StartsWith("Request values of a step"));
+        Assert.Contains(variables, n => n.Title == "Loop variables");
+        var secret = variables.First(n => n.Title.StartsWith("Secret"));
+        Assert.Equal("${API_TOKEN}", secret.FromInput!("API_TOKEN")!.Raw);
+        Assert.Equal(["i", "item", "index", "round"], variables.First(n => n.Title == "Loop variables").Children!().Select(n => n.Title).ToArray());
         window.Close();
     }
 }

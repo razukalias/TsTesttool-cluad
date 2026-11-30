@@ -12,7 +12,7 @@ Write the checks one after another in the cell, separated by `{or}` / `{and}`. E
 | `<From_response_A.id_r> {or} <From_response_B.id_r>` | equals the id of A or the id of B |
 | `{empty} {or} {eq}5` | empty or equals 5 |
 
-A value that itself contains the text `{or}` or `{and}` has to use the tag form below. Both forms can be mixed in one cell and the editor keeps showing the tag form it writes.
+The **cell wizard** (+ OR / + AND) writes this inline form. A value that itself contains the text `{or}` or `{and}` has to use the tag form below, and the wizard then writes that one for it. Both forms can be mixed in one cell, and cells written earlier with tags keep working and are shown as before (the wizard rewrites a cell in the inline form the next time you change it).
 
 ## In one cell, as tags: `<or: …>` and `<and: …>`
 After the value, add `<or: …>` or `<and: …>`. Each can start with its own `{verb}`; without one it uses the cell's verb.
@@ -26,7 +26,7 @@ After the value, add `<or: …>` or `<and: …>`. Each can start with its own `{
 
 * AND binds tighter than OR.
 * All verbs can be combined except `size`. `exists`, `notexists`, `empty`, `notempty` fit OR best; with AND they are rarely useful.
-* A `>` in a value is stored as `&gt;` and `&` as `&amp;`. The editor writes this for you (cell wizard: + OR / + AND).
+* A `>` in a value is stored as `&gt;` and `&` as `&amp;`. The editor does this for you when it has to write a tag.
 * Failure text: `Assertion failed: status eq '200' or eq '201', actual '500'.`
 
 ## For the whole column (header)
