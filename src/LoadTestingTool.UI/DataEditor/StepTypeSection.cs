@@ -152,7 +152,7 @@ public sealed class StepTypeSection : UserControl
                 _body.Children.Add(BrowserButtons());
                 AddAll(new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit"]),
                     new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
-                    new Spec("Channel", "Channel", Kind.Text, Hint: "Optional: chrome or msedge to use the installed browser instead of Playwright's"),
+                    new Spec("Channel", "Channel", Kind.Text, Hint: "Optional: chrome or msedge to use the browser installed on this computer instead of Playwright's (sites trust it more)"),
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number), new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]),
                     new Spec("ViewportWidth", "Viewport width", Kind.Number), new Spec("ViewportHeight", "Viewport height", Kind.Number));
                 break;
@@ -506,9 +506,14 @@ public sealed class StepTypeSection : UserControl
         record.Click += async (_, _) =>
         {
             if (_step.Editor is not { } editor || TopLevel.GetTopLevel(this) is not Window owner) return;
-            var window = new BrowserRecorderWindow(null, _step.Value("browser") is { Length: > 0 } b ? b : "chromium");
+            var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "chromium", _config["Channel"]?.ToString());
             var code = await window.ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;
+            // the step runs in the same browser the script was recorded in
+            var (recordedBrowser, recordedChannel) = LoadTestingTool.Execution.BrowserRecorder.Resolve(window.Choice);
+            _config["Browser"] = recordedBrowser;
+            if (recordedChannel is null) _config.Remove("Channel"); else _config["Channel"] = recordedChannel;
+            Save();
             var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
             var folder = System.IO.Path.Combine(root, "Templates");
             System.IO.Directory.CreateDirectory(folder);

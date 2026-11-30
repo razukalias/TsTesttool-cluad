@@ -58,7 +58,7 @@ public sealed class StepFormView : UserControl
         "sql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "file" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "script" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait"],
-        "browser" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait"],
+        "browser" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "actionmanual" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "manualtimeoutminutes"],
         "if" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
         "while" => ["steptype", "parent", "stage", "enabled", "async", "condition"],

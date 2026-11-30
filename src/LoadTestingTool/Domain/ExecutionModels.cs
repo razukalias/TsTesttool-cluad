@@ -190,6 +190,8 @@ public sealed class BrowserStepOptions
     public string Window { get; set; } = "headless";
     /// <summary>A browser channel such as chrome or msedge (an installed browser); empty uses the one Playwright installs.</summary>
     public string? Channel { get; set; }
+    /// <summary>Start the browser without the flags that announce "automated browser" to sites (default on).</summary>
+    public bool NaturalBrowser { get; set; } = true;
     public int TimeoutSeconds { get; set; } = 60;
     /// <summary>onfailure (default), always or never.</summary>
     public string Screenshot { get; set; } = "onfailure";

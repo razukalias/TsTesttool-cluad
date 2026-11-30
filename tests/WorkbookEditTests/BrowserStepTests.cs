@@ -30,12 +30,12 @@ public class BrowserStepTests
         };
         var lines = BrowserCode.Generate(actions).Split(Environment.NewLine);
         Assert.Equal("await page.GotoAsync(\"https://shop.test/login\");", lines[0]);
-        Assert.Equal("await page.GetByLabel(\"User\").FillAsync(Runtime.Text(\"user\"));", lines[1]);
-        Assert.Equal("await page.GetByLabel(\"Password\").FillAsync(Runtime.Text(\"password\"));", lines[2]);
-        Assert.Equal("await page.GetByRole(AriaRole.Button, new() { Name = \"Log in\" }).ClickAsync();", lines[3]);
+        Assert.Equal("await page.GetByLabel(\"User\", new() { Exact = true }).FillAsync(Runtime.Text(\"user\"));", lines[1]);
+        Assert.Equal("await page.GetByLabel(\"Password\", new() { Exact = true }).FillAsync(Runtime.Text(\"password\"));", lines[2]);
+        Assert.Equal("await page.GetByRole(AriaRole.Button, new() { Name = \"Log in\", Exact = true }).ClickAsync();", lines[3]);
         Assert.Equal("await page.GetByTestId(\"terms\").CheckAsync();", lines[4]);
         Assert.Equal("await page.Locator(\"#country\").SelectOptionAsync(\"SE\");", lines[5]);
-        Assert.Equal("await page.GetByPlaceholder(\"Search\").PressAsync(\"Enter\");", lines[6]);
+        Assert.Equal("await page.GetByPlaceholder(\"Search\", new() { Exact = true }).PressAsync(\"Enter\");", lines[6]);
         Assert.Contains("ToBeVisibleAsync", lines[7]);
         Assert.Contains("ToHaveURLAsync", lines[8]);
     }
@@ -66,7 +66,7 @@ public class BrowserFrameTests
     public void An_element_in_a_frame_is_found_through_the_frame_chain()
     {
         var locator = new RecordedLocator("role", "Pay", "button", ["iframe[name=\"pay\"]", "iframe"]);
-        Assert.Equal("await page.FrameLocator(\"iframe[name=\\\"pay\\\"]\").FrameLocator(\"iframe\").GetByRole(AriaRole.Button, new() { Name = \"Pay\" }).ClickAsync();", BrowserCode.Line(new RecordedAction("click", locator)));
+        Assert.Equal("await page.FrameLocator(\"iframe[name=\\\"pay\\\"]\").FrameLocator(\"iframe\").GetByRole(AriaRole.Button, new() { Name = \"Pay\", Exact = true }).ClickAsync();", BrowserCode.Line(new RecordedAction("click", locator)));
     }
 
     [Theory]
@@ -92,4 +92,38 @@ public class BrowserValidatorTests
 
     [Fact] public void A_browser_step_with_a_template_needs_no_step_config() => Assert.DoesNotContain(Problems("login.csx", ""), m => m.Contains("StepConfig") || m.Contains("Browser steps need"));
     [Fact] public void A_browser_step_with_neither_script_nor_config_says_what_is_missing() => Assert.Contains(Problems("", ""), m => m.Contains("Browser steps need a script"));
+}
+
+public class BrowserLocatorTests
+{
+    [Fact]
+    public void An_element_that_is_not_unique_gets_its_position()
+    {
+        Assert.EndsWith(".Nth(2).ClickAsync();", BrowserCode.Line(new RecordedAction("click", new RecordedLocator("role", "Read more", "link", null, 2))));
+        Assert.EndsWith(".First.ClickAsync();", BrowserCode.Line(new RecordedAction("click", new RecordedLocator("role", "Read more", "link", null, 0))));
+    }
+
+    [Fact]
+    public void The_position_comes_from_the_page_event()
+        => Assert.Equal(3, BrowserCode.Parse("{\"kind\":\"click\",\"strategy\":\"role\",\"role\":\"link\",\"value\":\"A\",\"index\":3}")!.Locator!.Index);
+
+    [Theory]
+    [InlineData("chrome", "chromium", "chrome")] [InlineData("msedge", "chromium", "msedge")] [InlineData("firefox", "firefox", null)] [InlineData("", "chromium", null)]
+    public void Installed_browsers_are_chromium_with_a_channel(string choice, string browser, string? channel) => Assert.Equal((browser, channel), BrowserRecorder.Resolve(choice));
+
+    [Fact]
+    public void Automation_flags_are_dropped_for_chromium_only()
+    {
+        Assert.Contains("--enable-automation", BrowserLaunch.Options("chromium", true, null, true).IgnoreDefaultArgs!);
+        Assert.Null(BrowserLaunch.Options("firefox", true, null, true).IgnoreDefaultArgs);
+        Assert.Null(BrowserLaunch.Options("chromium", true, null, false).IgnoreDefaultArgs);
+        Assert.Equal("msedge", BrowserLaunch.Options("chromium", false, "msedge", true).Channel);
+    }
+
+    [Fact]
+    public void The_recorder_script_checks_that_a_locator_finds_one_element_and_offers_alt_A()
+    {
+        Assert.Contains("list.length === 1", BrowserRecorder.RecorderScript);
+        Assert.Contains("e.altKey", BrowserRecorder.RecorderScript);
+    }
 }

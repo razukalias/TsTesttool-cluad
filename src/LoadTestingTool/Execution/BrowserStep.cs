@@ -58,8 +58,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var scriptCode = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
 
             using var playwright = await Playwright.CreateAsync();
-            var type = options.Browser.Trim().ToLowerInvariant() switch { "firefox" => playwright.Firefox, "webkit" => playwright.Webkit, _ => playwright.Chromium };
-            await using var browser = await type.LaunchAsync(new BrowserTypeLaunchOptions { Headless = !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), Channel = string.IsNullOrWhiteSpace(options.Channel) ? null : options.Channel });
+            var browserType = BrowserLaunch.TypeFor(playwright, options.Browser);
+            await using var browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), options.Channel, options.NaturalBrowser));
             await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } });
             var seconds = Math.Max(1, options.TimeoutSeconds);
             context.SetDefaultTimeout(seconds * 1000);
@@ -74,7 +74,12 @@ public sealed class BrowserStepExecutor : IStepExecutor
             {
                 var value = await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
                 result.Outputs["result"] = value;
-                result.ResponseText = value is null ? string.Empty : JsonSerializer.Serialize(value);
+                var pageText = string.Empty;
+                try { pageText = (await page.InnerTextAsync("body")) ?? string.Empty; } catch (PlaywrightException) { }
+                if (pageText.Length > 20000) pageText = pageText[..20000];
+                result.Outputs["text"] = pageText;
+                // an assertion on the response checks what the script returned, else what the page shows
+                result.ResponseText = value is null ? pageText : JsonSerializer.Serialize(value);
                 result.Outputs["url"] = page.Url;
                 result.Outputs["title"] = await page.TitleAsync();
                 result.Succeeded = true;

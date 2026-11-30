@@ -145,12 +145,15 @@ Drives a real browser (Chromium, Firefox or WebKit) with a Playwright C# script,
 |---|---|
 | Browser | chromium (default), firefox or webkit |
 | Window | headless (default) or visible |
-| Channel | Optional: `chrome` or `msedge` to use an installed browser |
+| Channel | Optional: `chrome` or `msedge` to use the browser installed on this computer; sites trust it more than Playwright's own Chromium. The recorder offers the same choice and the step uses it |
+| NaturalBrowser (StepConfig) | `true` by default: the browser starts without the flags that announce "automated browser" |
 | Timeout (seconds) | Limit for each page action, default 60 |
 | Screenshot | onfailure (default), always or never; saved in the Screenshots folder |
 | Viewport width / height | Page size, default 1280 x 720 |
 
-In the script `page`, `context`, `browser` and `Runtime` are ready; `_column_` reads a request column. A returned value is `<Step>.output`; the page address and title are also outputs.
+In the script `page`, `context`, `browser` and `Runtime` are ready; `_column_` reads a request column. A returned value is `<Step>.output`; the page address, title and visible text (`url`, `title`, `text`) are also outputs. Assertions on the step's response check the returned value, or the page text when the script returns nothing, so `{contains}Welcome` works.
+
+In the recorder, **Add check** adds a check by hand; in the browser, select some text and press **Alt+A** to add a check that the page shows it. A link or button is found by its whole name, and when the page has several identical ones the recorder adds its position (`.Nth(2)`). Sites with strong bot protection (CAPTCHAs, Cloudflare) can still block an automated browser: use the installed Chrome or Edge as the channel, or ask for the test computer to be allowed in the site's settings.
 
 Browsers must be installed on each computer that runs the step: **Install browsers…** in the step, **Install browser…** in the recorder, or `playwright install chromium` on a build machine. Elements inside iframes are recorded through the frame (found by its name or address) and open shadow DOM works; recorded selectors can still need a touch-up when the page changes.
 

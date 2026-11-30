@@ -5,21 +5,23 @@ using Microsoft.Playwright;
 namespace LoadTestingTool.Execution;
 
 /// <summary>How an element is found: the strategy and the text that goes with it (role + name, label, placeholder, test id, text or a CSS selector).</summary>
-public sealed record RecordedLocator(string Strategy, string Value, string? Role = null, IReadOnlyList<string>? Frames = null)
+public sealed record RecordedLocator(string Strategy, string Value, string? Role = null, IReadOnlyList<string>? Frames = null, int? Index = null)
 {
     /// <summary>What the locator methods are called on: the page, or <c>page.FrameLocator("iframe[name=\"pay\"]")…</c> for an element inside frames.</summary>
     public string Root => Frames is { Count: > 0 } ? "page" + string.Concat(Frames.Select(f => $".FrameLocator({BrowserCode.Literal(f)})")) : "page";
 
-    /// <summary>The Playwright C# that finds the element, e.g. <c>page.GetByRole(AriaRole.Button, new() { Name = "Login" })</c>.</summary>
+    private const string Exact = "new() { Exact = true }";
+
+    /// <summary>The Playwright C# that finds the element, e.g. <c>page.GetByRole(AriaRole.Button, new() { Name = "Login", Exact = true })</c>. The name must match whole (a link "Poltava" does not also find "Slaget vid Poltava"), and a position is added when the page has several identical elements.</summary>
     public string Code => Strategy switch
     {
-        "role" => $"{Root}.GetByRole(AriaRole.{RoleName(Role)}{(Value.Length == 0 ? string.Empty : $", new() {{ Name = {BrowserCode.Literal(Value)} }}")})",
-        "label" => $"{Root}.GetByLabel({BrowserCode.Literal(Value)})",
-        "placeholder" => $"{Root}.GetByPlaceholder({BrowserCode.Literal(Value)})",
+        "role" => $"{Root}.GetByRole(AriaRole.{RoleName(Role)}{(Value.Length == 0 ? string.Empty : $", new() {{ Name = {BrowserCode.Literal(Value)}, Exact = true }}")})",
+        "label" => $"{Root}.GetByLabel({BrowserCode.Literal(Value)}, {Exact})",
+        "placeholder" => $"{Root}.GetByPlaceholder({BrowserCode.Literal(Value)}, {Exact})",
         "testid" => $"{Root}.GetByTestId({BrowserCode.Literal(Value)})",
-        "text" => $"{Root}.GetByText({BrowserCode.Literal(Value)})",
+        "text" => $"{Root}.GetByText({BrowserCode.Literal(Value)}, {Exact})",
         _ => $"{Root}.Locator({BrowserCode.Literal(Value)})",
-    };
+    } + (Index is { } at && at > 0 ? $".Nth({at})" : Index == 0 ? ".First" : string.Empty);
 
     private static string RoleName(string? role)
     {
@@ -47,6 +49,23 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
         };
+    }
+}
+
+/// <summary>How the browser is started, shared by the recorder and the step: a visible or headless browser, the installed Chrome or Edge when a channel is set, and without the flags that announce "automated browser" to sites.</summary>
+public static class BrowserLaunch
+{
+    public static IBrowserType TypeFor(IPlaywright playwright, string browser) => browser.Trim().ToLowerInvariant() switch { "firefox" => playwright.Firefox, "webkit" => playwright.Webkit, _ => playwright.Chromium };
+
+    public static BrowserTypeLaunchOptions Options(string browser, bool headless, string? channel, bool natural)
+    {
+        var options = new BrowserTypeLaunchOptions { Headless = headless, Channel = string.IsNullOrWhiteSpace(channel) ? null : channel.Trim() };
+        if (natural && browser.Trim().ToLowerInvariant() is not ("firefox" or "webkit"))
+        {
+            options.Args = ["--disable-blink-features=AutomationControlled"];
+            options.IgnoreDefaultArgs = ["--enable-automation"];
+        }
+        return options;
     }
 }
 
@@ -106,7 +125,8 @@ public static class BrowserCode
             string Get(string name) => root.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? string.Empty : string.Empty;
             var kind = Get("kind");
             if (kind.Length == 0) return null;
-            var locator = Get("strategy").Length == 0 ? null : new RecordedLocator(Get("strategy"), Get("value"), Get("role").Length == 0 ? null : Get("role"));
+            int? index = root.TryGetProperty("index", out var at) && at.ValueKind == JsonValueKind.Number && at.TryGetInt32(out var n) ? n : null;
+            var locator = Get("strategy").Length == 0 ? null : new RecordedLocator(Get("strategy"), Get("value"), Get("role").Length == 0 ? null : Get("role"), null, index);
             // a password is never written into the script: its value is read from a request column (named password) when the step runs
             return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty);
         }
@@ -131,11 +151,13 @@ public sealed class BrowserRecorder : IAsyncDisposable
     /// <summary>Raised when the person closes the browser window.</summary>
     public event Action? Closed;
 
+    /// <summary>"chrome" and "msedge" mean the installed browser (Chromium with that channel); anything else is a Playwright browser.</summary>
+    public static (string Browser, string? Channel) Resolve(string choice) => choice.Trim().ToLowerInvariant() switch { "chrome" => ("chromium", "chrome"), "msedge" => ("chromium", "msedge"), var other => (other.Length == 0 ? "chromium" : other, null) };
+
     public async Task StartAsync(string url, string browserName = "chromium", string? channel = null)
     {
         _playwright = await Playwright.CreateAsync();
-        var type = browserName.Trim().ToLowerInvariant() switch { "firefox" => _playwright.Firefox, "webkit" => _playwright.Webkit, _ => _playwright.Chromium };
-        _browser = await type.LaunchAsync(new BrowserTypeLaunchOptions { Headless = false, Channel = string.IsNullOrWhiteSpace(channel) ? null : channel });
+        _browser = await BrowserLaunch.TypeFor(_playwright, browserName).LaunchAsync(BrowserLaunch.Options(browserName, false, channel, true));
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
         await _context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) =>
         {
@@ -201,20 +223,39 @@ public sealed class BrowserRecorder : IAsyncDisposable
             }
             return parts.join(' > ');
           };
+          const nameOf = el => clean(el.getAttribute('aria-label') || labelOf(el) || el.innerText || el.value || el.title);
+          const testAttr = el => { for (const attr of ['data-testid','data-test','data-qa','data-cy']) { const v = el.getAttribute(attr); if (v) return { attr, v }; } return null; };
+          const all = sel => [...document.querySelectorAll(sel)];
+          // every element the candidate would find, so a name that appears twice gets a position
+          const found = c => {
+            try {
+              if (c.strategy === 'testid') return all('[data-testid],[data-test],[data-qa],[data-cy]').filter(e => (testAttr(e) || {}).v === c.value);
+              if (c.strategy === 'role') return all('a,button,input,select,textarea,h1,h2,h3,h4,h5,h6,[role]').filter(e => roleOf(e) === c.role && nameOf(e) === c.value);
+              if (c.strategy === 'label') return all('input,select,textarea').filter(e => labelOf(e) === c.value);
+              if (c.strategy === 'placeholder') return all('[placeholder]').filter(e => e.placeholder === c.value);
+              if (c.strategy === 'text') return all('body *').filter(e => e.children.length === 0 && clean(e.innerText) === c.value);
+              return all(c.value);
+            } catch (e) { return []; }
+          };
           const locate = el => {
-            for (const attr of ['data-testid','data-test','data-qa','data-cy']) { const v = el.getAttribute(attr); if (v) return { strategy: 'testid', value: v }; }
-            const role = roleOf(el), tag = el.tagName.toLowerCase();
-            if (['button','link','heading','checkbox','radio'].includes(role)) {
-              const name = clean(el.getAttribute('aria-label') || labelOf(el) || el.innerText || el.value || el.title);
-              if (name && name.length <= 60) return { strategy: 'role', role, value: name };
-            }
+            const role = roleOf(el);
+            const candidates = [];
+            const t = testAttr(el); if (t) candidates.push({ strategy: 'testid', value: t.v });
+            if (['button','link','heading','checkbox','radio'].includes(role)) { const name = nameOf(el); if (name && name.length <= 80) candidates.push({ strategy: 'role', role, value: name }); }
             if (['textbox','combobox','checkbox','radio'].includes(role)) {
-              const label = labelOf(el); if (label) return { strategy: 'label', value: label };
-              if (el.placeholder) return { strategy: 'placeholder', value: el.placeholder };
+              const label = labelOf(el); if (label) candidates.push({ strategy: 'label', value: label });
+              if (el.placeholder) candidates.push({ strategy: 'placeholder', value: el.placeholder });
             }
-            if (el.id && !/\d{3,}/.test(el.id)) return { strategy: 'css', value: '#' + CSS.escape(el.id) };
-            if (!role) { const text = clean(el.innerText); if (text && text.length <= 40 && el.children.length === 0) return { strategy: 'text', value: text }; }
-            return { strategy: 'css', value: cssPath(el) };
+            if (el.id && !/\d{3,}/.test(el.id)) candidates.push({ strategy: 'css', value: '#' + CSS.escape(el.id) });
+            if (!role) { const text = clean(el.innerText); if (text && text.length <= 60 && el.children.length === 0) candidates.push({ strategy: 'text', value: text }); }
+            candidates.push({ strategy: 'css', value: cssPath(el) });
+            let fallback = null;
+            for (const c of candidates) {
+              const list = found(c);
+              if (list.length === 1 && list[0] === el) return c;
+              if (!fallback && list.length > 1 && list.includes(el)) fallback = { ...c, index: list.indexOf(el) };
+            }
+            return fallback || candidates[candidates.length - 1];
           };
           const clickable = el => el.closest('a[href], button, input[type=button], input[type=submit], input[type=reset], [role=button], [role=link], [role=menuitem], [role=tab], summary') || el;
           const isField = el => ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
@@ -232,6 +273,12 @@ public sealed class BrowserRecorder : IAsyncDisposable
             else if (type === 'checkbox') send({ kind: el.checked ? 'check' : 'uncheck', ...locate(el) });
             else if (type === 'radio') send({ kind: 'check', ...locate(el) });
             else if (type !== 'file') send({ kind: 'fill', ...locate(el), text: type === 'password' ? '' : el.value, secret: type === 'password' ? 'true' : '' });
+          }, true);
+          // Alt+A: add a check that the page shows the text selected on it
+          document.addEventListener('keydown', e => {
+            if (e.altKey && (e.key === 'a' || e.key === 'A')) {
+              const picked = clean(String(window.getSelection())); if (picked) { send({ kind: 'seetext', text: picked }); e.preventDefault(); }
+            }
           }, true);
           document.addEventListener('keydown', e => {
             const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
