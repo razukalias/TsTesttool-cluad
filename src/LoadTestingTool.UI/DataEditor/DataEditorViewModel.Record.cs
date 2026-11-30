@@ -42,11 +42,24 @@ public sealed partial class DataEditorViewModel
     public RecordMenu.Sources MenuSources()
     {
         static List<string> Names(LoadTestingTool.Editing.SheetTable t) => t.Headers.Where(h => h.Length > 0 && !ReservedColumns.Contains(h)).ToList();
-        return new(Names(_document.Request), ResponseFieldNames(), Names(_document.Config), ResponseSteps(), AllLoopVariables());
+        return new(Names(_document.Request), ResponseFieldNames(), Names(_document.Config), ResponseSteps(), AllLoopVariables(), KnownSecrets());
     }
 
     /// <summary>The loop variables of every loop step of the selected testcase (i, item, index, round or the names given with <c>var=</c>).</summary>
     public IReadOnlyList<string> AllLoopVariables()
         => _document.Config.Rows.Where(r => !r.IsBlank && (SelectedTestcase is not { } t || LoadTestingTool.Editing.WorkbookDocument.EffectiveIndex(r) == t.Index))
             .SelectMany(r => LoopVariablesFor(r.Get("stepname").Trim())).Where(n => n != "env").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>The names of the <c>${NAME}</c> secrets and settings the workbook's cells already use.</summary>
+    public IReadOnlyList<string> KnownSecrets()
+    {
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var table in new[] { _document.Config, _document.Request, _document.Response })
+            foreach (var row in table.Rows)
+                foreach (var header in table.Headers.Where(h => h.Length > 0))
+                    if (row.Get(header) is { Length: > 3 } cell && cell.Contains("${", StringComparison.Ordinal))
+                        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(cell, @"\$\{([A-Za-z_][A-Za-z0-9_.\-]*)"))
+                            names.Add(m.Groups[1].Value);
+        return [.. names];
+    }
 }

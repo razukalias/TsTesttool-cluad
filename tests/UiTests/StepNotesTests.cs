@@ -156,6 +156,7 @@ public class IfWizardTests
         var window = DataEditorWindow.Open(Samples.CreateLarge(dir, rows: 3), null);
         window.Width = 1300; window.Height = 900; window.Show();
         window.Shell.Current!.ShowSteps = true;
+        window.Shell.SelectedNode = window.Shell.Instances[0].Testcases[0].StepNodes[0];
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return (window, window.Shell.Current!);
     }
@@ -196,9 +197,49 @@ public class IfWizardTests
         Assert.Contains(variables, n => n.Title.StartsWith("Shared request values"));
         Assert.Contains(variables, n => n.Title.StartsWith("Request values of a step"));
         Assert.Contains(variables, n => n.Title == "Loop variables");
-        var secret = variables.First(n => n.Title.StartsWith("Secret"));
-        Assert.Equal("${API_TOKEN}", secret.FromInput!("API_TOKEN")!.Raw);
+        var other = variables.First(n => n.Title.StartsWith("Secret")).Children!().Single(n => n.FromInput is not null);
+        Assert.Equal("${API_TOKEN}", other.FromInput!("API_TOKEN")!.Raw);
         Assert.Equal(["i", "item", "index", "round"], variables.First(n => n.Title == "Loop variables").Children!().Select(n => n.Title).ToArray());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Try_it_shows_the_value_a_sample_row_would_give()
+    {
+        using var dir = new TempDir();
+        var (window, editor) = Open(dir);
+        var wizard = new IfWizardWindow(editor, "<if(<From_response_Customer.tier_r> eq gold; HIGH; _env_ eq prod; <From_request_x_r>; LOW)>");
+        wizard.Show();
+        Assert.Equal(["<From_response_Customer.tier_r>", "<From_request_x_r>", "_env_"], wizard.SampleNames().Order().Reverse().Order(StringComparer.Ordinal).Reverse().OrderBy(n => n.StartsWith('<') ? 0 : 1).ThenBy(n => n == "<From_request_x_r>" ? 1 : 0).ToArray());
+        Assert.Equal(3, wizard.GetVisualDescendants().OfType<TextBox>().Count(t => ((string?)t.Tag)?.StartsWith("if-sample:") == true));
+        wizard.SetSample("<From_response_Customer.tier_r>", "gold");
+        Assert.Equal("HIGH", wizard.TryIt());
+        wizard.SetSample("<From_response_Customer.tier_r>", "silver");
+        wizard.SetSample("_env_", "qa");
+        Assert.Equal("LOW", wizard.TryIt());
+        wizard.SetSample("_env_", "prod"); wizard.SetSample("<From_request_x_r>", "R7");
+        Assert.Equal("R7", wizard.TryIt());                               // the chosen value's own references are filled in too
+        Assert.StartsWith("→ R7", wizard.GetVisualDescendants().OfType<TextBlock>().First(t => (string?)t.Tag == "if-outcome").Text);
+        wizard.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_variable_menu_lists_the_secrets_the_workbook_already_uses_and_the_step_form_has_a_variable_button()
+    {
+        using var dir = new TempDir();
+        var (window, editor) = Open(dir);
+        var header = editor.Document.Request.Headers.First(h => h.Length > 0 && !h.Equals("testcase", StringComparison.OrdinalIgnoreCase));
+        editor.Document.Request.Rows.First(r => !r.IsBlank).Set(header, "Bearer ${API_TOKEN} and ${REGION:-eu}");
+        Assert.Equal(["API_TOKEN", "REGION"], editor.KnownSecrets());
+        var variables = RecordMenu.Variables(editor.MenuSources());
+        var secrets = variables.First(n => n.Title.StartsWith("Secret")).Children!();
+        Assert.Equal(["API_TOKEN", "REGION", "Another name…"], secrets.Select(n => n.Title).ToArray());
+        Assert.Equal("${REGION}", secrets[1].Result!.Raw);
+        editor.FocusedStep!.Write("steptype", "HTTP");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var form = window.GetVisualDescendants().OfType<StepFormView>().Single();
+        Assert.Contains(form.GetVisualDescendants().OfType<Button>(), b => (string?)b.Tag == "insert-variable");   // next to every ƒx
         window.Close();
     }
 }

@@ -509,6 +509,23 @@ public sealed class StepFormView : UserControl
                 commit();
             };
             tools.Children.Add(pick);
+            var variable = new Button { Content = "𝑥", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 2), Tag = "insert-variable" };
+            ToolTip.SetTip(variable, "Insert a variable: the environment, a shared or step request value, a loop variable, a secret or setting");
+            var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+            var menu = new DrillDownMenu(RecordMenu.Variables(source.MenuSources()), part =>
+            {
+                flyout.Hide();
+                var text = box.Text ?? string.Empty;
+                var start = Math.Clamp(Math.Min(box.SelectionStart, box.SelectionEnd), 0, text.Length);
+                var end = Math.Clamp(Math.Max(box.SelectionStart, box.SelectionEnd), start, text.Length);
+                box.Text = text[..start] + part.Raw + text[end..];
+                box.CaretIndex = start + part.Raw.Length;
+                commit();
+            });
+            flyout.Content = menu;
+            flyout.Opened += (_, _) => menu.Reset();
+            variable.Flyout = flyout;
+            tools.Children.Add(variable);
         }
         if (presets is not null)
         {

@@ -191,7 +191,7 @@ public sealed class MenuNode
 public static class RecordMenu
 {
     public sealed record Sources(IReadOnlyList<string> RequestHeaders, IReadOnlyList<string> ResponseFields, IReadOnlyList<string> ConfigHeaders, IReadOnlyList<string> Steps,
-        IReadOnlyList<string>? LoopVariables = null)
+        IReadOnlyList<string>? LoopVariables = null, IReadOnlyList<string>? Secrets = null)
     {
         /// <summary>Request columns without a step prefix: shared by every step of the row, written <c>_name_</c>.</summary>
         public IReadOnlyList<string> SharedVariables => RequestHeaders.Where(h => !h.Contains('.')).ToList();
@@ -238,7 +238,11 @@ public static class RecordMenu
         new() { Title = "Shared request values (every step)", Children = () => s.SharedVariables.Select(v => (MenuNode)new() { Title = v, Result = ValuePart.Text($"_{v}_") }).ToList() },
         new() { Title = "Request values of a step", Children = () => s.StepVariables.Select(v => (MenuNode)new() { Title = v, Result = ValuePart.Text($"_{v[(v.LastIndexOf('.') + 1)..]}_") }).ToList() },
         new() { Title = "Loop variables", Children = () => (s.LoopVariables is { Count: > 0 } ? s.LoopVariables : ["i", "item", "index", "round"]).Select(v => (MenuNode)new() { Title = v, Result = ValuePart.Text($"_{v}_") }).ToList() },
-        new() { Title = "Secret or setting  ${NAME}…", Prompt = "Name of the secret or setting, e.g. API_TOKEN (add :-default after it for a default)", FromInput = n => n.Trim().Length == 0 ? null : ValuePart.Text("${" + n.Trim() + "}") },
+        new() { Title = "Secret or setting  ${NAME}", Children = () =>
+        [
+            .. (s.Secrets ?? []).Select(n => (MenuNode)new() { Title = n, Result = ValuePart.Text("${" + n + "}") }),
+            new MenuNode { Title = "Another name…", Prompt = "Name of the secret or setting, e.g. API_TOKEN (add :-default after it for a default)", FromInput = n => n.Trim().Length == 0 ? null : ValuePart.Text("${" + n.Trim() + "}") },
+        ] },
     ];
 
     private static IReadOnlyList<MenuNode> FromSheets(Sources s) =>

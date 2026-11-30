@@ -92,8 +92,12 @@ Every value box of the wizard, and the cell wizard itself, has a **＋** menu wi
 | Variable › Shared request values | `_name_` of a request column without a step prefix (shared by every step of the row) |
 | Variable › Request values of a step | `_name_` of a `Step.name` column |
 | Variable › Loop variables | `_i_`, `_item_`, `_index_`, `_round_` or the names you chose with `var=` |
-| Variable › Secret or setting | `${NAME}` (you type the name) |
+| Variable › Secret or setting | `${NAME}`: pick one the workbook already uses, or **Another name…** |
 | Random number, GUID, Date and time, File, Script | generated values, files and scripts |
+
+**Try it.** Under the rows the wizard lists every reference and variable the conditions and values read (`<From_response_…>`, `_env_`…). Type a sample value for each and the wizard shows the value the cell would get (`→ HIGH`), so you can test each branch before closing it.
+
+**In the step form** every value field with an **ƒx** button also has an **𝑥** button next to it: the same Variable menu, inserted at the cursor. The condition wizard's **Insert** menu has **Secret or setting ${NAME}…**, and its variable list includes the shared request columns.
 
 > **Example:** Open the wizard of a URL cell, press **＋ If… then… else…**. In the first row press **Build…** and choose `_env_` `eq` `prod`; for the value press **＋ › From › response** and pick a step's result, or type `https://live.example.com`. Put the test host in **Else**. The cell now reads `<if(_env_ eq prod; https://live.example.com; https://test.example.com)>`.
 

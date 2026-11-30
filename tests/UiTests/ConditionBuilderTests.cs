@@ -97,12 +97,12 @@ public class ConditionBuilderTests
     }
 
     [AvaloniaFact]
-    public void Each_value_box_has_a_menu_with_the_seven_sources()
+    public void Each_value_box_has_a_menu_with_the_eight_sources()
     {
         var window = Show("a eq b");
         var more = Named<Button>(window, "cond-more-left");
         var flyout = Assert.IsType<MenuFlyout>(more.Flyout);
-        Assert.Equal(["cond-source-response", "cond-source-status", "cond-source-header", "cond-source-prev", "cond-source-lastround", "cond-source-data", "cond-source-loop"], flyout.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray());
+        Assert.Equal(["cond-source-response", "cond-source-status", "cond-source-header", "cond-source-prev", "cond-source-lastround", "cond-source-data", "cond-source-loop", "cond-source-secret"], flyout.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray());
         Assert.NotNull(Named<Button>(window, "cond-more-right").Flyout);
         window.Close();
     }

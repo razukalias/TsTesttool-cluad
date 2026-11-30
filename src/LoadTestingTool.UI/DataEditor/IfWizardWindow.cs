@@ -20,6 +20,10 @@ public sealed class IfWizardWindow : Window
     private readonly TextBlock _preview = new() { FontFamily = new FontFamily("Cascadia Mono,Consolas,monospace"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Tag = "if-preview" };
     private readonly TextBlock _problem = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#FF9AA8"), Tag = "if-problem" };
     private readonly List<(TextBox Condition, TextBox Value, Control Row)> _branches = [];
+    private readonly StackPanel _samples = new() { Spacing = 4, Tag = "if-samples" };
+    private readonly TextBlock _outcome = new() { FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Tag = "if-outcome" };
+    private readonly Dictionary<string, string> _sampleValues = new(StringComparer.OrdinalIgnoreCase);
+    private string _sampleKey = string.Empty;
 
     public ValuePart? Result { get; private set; }
     /// <summary>The text the wizard would write now.</summary>
@@ -61,6 +65,9 @@ public sealed class IfWizardWindow : Window
         panel.Children.Add(Label("Written in the cell as"));
         panel.Children.Add(new Border { Padding = new Thickness(10, 8), BorderBrush = Palette.Brush("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = _preview });
         panel.Children.Add(_problem);
+        panel.Children.Add(Label("Try it — type sample values for what the cell reads"));
+        panel.Children.Add(_samples);
+        panel.Children.Add(_outcome);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } });
         Content = new ScrollViewer { Content = panel };
         Refresh();
@@ -166,5 +173,53 @@ public sealed class IfWizardWindow : Window
     {
         _preview.Text = Build();
         _problem.Text = Problem() is { } p && _branches.Any(b => (b.Condition.Text ?? string.Empty).Trim().Length > 0) ? p : string.Empty;
+        RefreshTry();
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex FromToken = new(@"<From_[^<>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex VariableToken = new(@"(?<![\w$])_([A-Za-z][A-Za-z0-9.\-]*)_(?![\w])");
+
+    /// <summary>What the cell reads: the references (&lt;From_…&gt;) and variables (_name_) used by the conditions and values, in the order written.</summary>
+    public IReadOnlyList<string> SampleNames()
+    {
+        var text = Build();
+        var names = FromToken.Matches(text).Select(m => m.Value).ToList();
+        names.AddRange(VariableToken.Matches(FromToken.Replace(text, " ")).Select(m => m.Value));
+        return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Gives a sample value to a reference or variable for "Try it" (tests and the sample boxes use this).</summary>
+    public void SetSample(string name, string value) { _sampleValues[name] = value; RefreshTry(false); }
+
+    /// <summary>The value the cell would get with the sample values, or why not.</summary>
+    public string TryIt()
+    {
+        string Fill(string text) => _sampleValues.Aggregate(text, (t, pair) => t.Replace(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase));
+        try { return Fill(InlineIf.Expand(Build(), Fill)); }
+        catch (InvalidDataException ex) { return "(" + ex.Message + ")"; }
+    }
+
+    private void RefreshTry(bool rebuild = true)
+    {
+        var names = SampleNames();
+        var key = string.Join("\n", names);
+        if (rebuild && key != _sampleKey)
+        {
+            _sampleKey = key;
+            _samples.Children.Clear();
+            foreach (var name in names)
+            {
+                var box = new TextBox { Text = _sampleValues.GetValueOrDefault(name, string.Empty), Watermark = "sample value", MinHeight = 28, Tag = "if-sample:" + name };
+                var captured = name;
+                box.TextChanged += (_, _) => { _sampleValues[captured] = box.Text ?? string.Empty; RefreshTry(false); };
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("360,*") };
+                row.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono,Consolas,monospace"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0) });
+                Grid.SetColumn(box, 1); row.Children.Add(box);
+                _samples.Children.Add(row);
+            }
+        }
+        var ready = _branches.Any(b => (b.Condition.Text ?? string.Empty).Trim().Length > 0) && Problem() is null;
+        var result = ready ? TryIt() : string.Empty;
+        _outcome.Text = !ready ? string.Empty : result.StartsWith('(') ? result : result.Length == 0 ? "→ (empty)" : "→ " + result;
     }
 }
