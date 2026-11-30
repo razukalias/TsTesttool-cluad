@@ -364,6 +364,7 @@
                 <TextBlock Grid.Column="1" Text="{Binding Title}" IsVisible="{Binding IsNotEditing}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <TextBox Grid.Column="1" Classes="treeedit" Text="{Binding EditText, Mode=TwoWay}" IsVisible="{Binding IsEditing}" FontSize="12" MinHeight="24" Padding="4,2" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="0" IsVisible="{Binding IsNotEditing}">
+                  <TextBlock Tag="note-mark" Text="📝" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center" IsVisible="{Binding HasNotes}" ToolTip.Tip="This step has notes (open its Notes tab)" />
                   <Button Classes="status" Tag="status" IsVisible="{Binding Run.HasStatus}" ToolTip.Tip="{Binding Run.Tooltip}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock Text="{Binding Run.Icon}" Foreground="{Binding Run.Tint}" FontWeight="Bold" FontSize="13" />

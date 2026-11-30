@@ -156,6 +156,7 @@ public sealed partial class DataEditorViewModel
             }
             step.Row.Set("stepname", name);
             step.CurrentName = name;
+            Notes.Rename(old, name);
             if (name != value) step.SetCellSilently(0, name);
             var parentColumn = StepColumns.ToList().FindIndex(c => c.Title.Equals("parent", StringComparison.OrdinalIgnoreCase));
             if (parentColumn >= 0)   // steps inside a renamed control step now name it differently
@@ -249,6 +250,7 @@ public sealed partial class DataEditorViewModel
     /// <summary>Keeps the testcase's step list current and flags the data columns for a rebuild.</summary>
     private void StepsChanged()
     {
+        foreach (var item in Testcases) item.RefreshNoteMarks();
         if (SelectedTestcase is { } testcase)
         {
             var info = _document.GetTestcases().FirstOrDefault(t => t.Index == testcase.Index);

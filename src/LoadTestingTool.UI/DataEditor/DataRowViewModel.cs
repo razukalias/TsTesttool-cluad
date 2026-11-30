@@ -31,6 +31,9 @@ public sealed partial class StepNode(TestcaseItem owner, string name, int positi
     /// <summary>Ticked to give this step the last run's generated values in the next run (a re-run); clears when that run starts.</summary>
     [ObservableProperty] private bool _reuseValues;
 
+    /// <summary>The step has notes (the 📝 mark in the tree).</summary>
+    [ObservableProperty] private bool _hasNotes;
+
     /// <summary>Steps have no children; present so the tree's expand binding is uniform.</summary>
     [ObservableProperty] private bool _isExpanded = true;
 
@@ -119,8 +122,15 @@ public sealed partial class TestcaseItem : ObservableObject
         }
         finally { _syncingChosen = false; }
         ApplyNesting();
+        RefreshNoteMarks();
         OnPropertyChanged(nameof(ChosenState));
     }
+
+    /// <summary>Asks whether a step has notes; set by the editor that owns this testcase.</summary>
+    internal Func<string, bool>? NoteLookup { get; set; }
+
+    /// <summary>Sets the 📝 mark of every step from the notes.</summary>
+    public void RefreshNoteMarks() { foreach (var node in StepNodes) node.HasNotes = NoteLookup?.Invoke(node.Name) ?? false; }
 
     /// <summary>The testcase's tick box: ticked when every step is, unticked when none is, "some" in between. Setting it ticks or unticks all steps.</summary>
     public bool? ChosenState

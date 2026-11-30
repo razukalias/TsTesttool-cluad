@@ -81,7 +81,9 @@ public sealed class StepFormView : UserControl
     private Control? _templatePanel;
     private readonly ToggleButton _configTab = new();
     private readonly ToggleButton _templateTab = new();
-    private bool _onTemplateTab;
+    private bool _onTemplateTab, _onNotesTab;
+    private readonly ToggleButton _notesTab = new();
+    private Control? _notesPanel;
 
     /// <summary>The template tab is showing (false: the config fields).</summary>
     public bool ShowingTemplate => _onTemplateTab && _templateTab.IsVisible;
@@ -89,7 +91,17 @@ public sealed class StepFormView : UserControl
     /// <summary>Switches between the config fields and the template.</summary>
     public void ShowTab(bool template)
     {
-        _onTemplateTab = template;
+        _onTemplateTab = template; _onNotesTab = false;
+        ApplyTab();
+    }
+
+    /// <summary>The Notes tab is showing.</summary>
+    public bool ShowingNotes => _onNotesTab && _notesPanel is not null;
+
+    /// <summary>Shows the step's notes.</summary>
+    public void ShowNotes()
+    {
+        _onNotesTab = true; _onTemplateTab = false;
         ApplyTab();
     }
 
@@ -97,11 +109,14 @@ public sealed class StepFormView : UserControl
     {
         var usesTemplate = UsesTemplate(_step.TypeText);
         _templateTab.IsVisible = _templatePanel is not null && usesTemplate;
-        var onTemplate = _onTemplateTab && _templateTab.IsVisible;
-        _configTab.IsChecked = !onTemplate;
+        var onNotes = _onNotesTab && _notesPanel is not null;
+        var onTemplate = _onTemplateTab && _templateTab.IsVisible && !onNotes;
+        _configTab.IsChecked = !onTemplate && !onNotes;
         _templateTab.IsChecked = onTemplate;
+        _notesTab.IsChecked = onNotes;
         if (_templatePanel is not null) _templatePanel.IsVisible = onTemplate;
-        LeftSide.IsVisible = !onTemplate;
+        if (_notesPanel is not null) { if (onNotes && !_notesPanel.IsVisible && _notesPanel is StepNotesView entering) entering.Refresh(); _notesPanel.IsVisible = onNotes; if (!onNotes && _notesPanel is StepNotesView leaving) leaving.Flush(); }
+        LeftSide.IsVisible = !onTemplate && !onNotes;
     }
 
     private Control LeftSide { get; set; } = new Border();
@@ -136,9 +151,13 @@ public sealed class StepFormView : UserControl
             host.Children.Add(_templatePanel);
             _configTab.Content = "Config"; _configTab.Tag = "step-tab-config"; _configTab.Padding = new Thickness(14, 5);
             _templateTab.Content = "Template"; _templateTab.Tag = "step-tab-template"; _templateTab.Padding = new Thickness(14, 5);
+            _notesPanel = new StepNotesView(step, editor.Notes) { IsVisible = false };
+            host.Children.Add(_notesPanel);
+            _notesTab.Content = "Notes"; _notesTab.Tag = "step-tab-notes"; _notesTab.Padding = new Thickness(14, 5);
+            _notesTab.Click += (_, _) => ShowNotes();
             _configTab.Click += (_, _) => ShowTab(false);
             _templateTab.Click += (_, _) => ShowTab(true);
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 10), Children = { _configTab, _templateTab, LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => ShowingTemplate ? "template-editor" : StepTypeSection.ManualTarget(_step.TypeText.Trim().ToLowerInvariant()), "Open the manual at this step type: its settings, examples and use cases") } };
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 10), Children = { _configTab, _templateTab, _notesTab, LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => ShowingTemplate ? "template-editor" : StepTypeSection.ManualTarget(_step.TypeText.Trim().ToLowerInvariant()), "Open the manual at this step type: its settings, examples and use cases") } };
             DockPanel.SetDock(bar, Dock.Top);
             Content = new DockPanel { Children = { bar, host } };
         }

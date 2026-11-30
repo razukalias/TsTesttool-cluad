@@ -65,6 +65,8 @@ public sealed partial class DataEditorViewModel
     {
         item.ChosenChanged += (_, _) => { OnPropertyChanged(nameof(RunSummary)); TickedChanged?.Invoke(this, EventArgs.Empty); };
         item.SelectionChanged += (_, _) => OnSelectionChanged();
+        item.NoteLookup = step => Notes.HasNotes(step);
+        item.RefreshNoteMarks();
         return item;
     }
 

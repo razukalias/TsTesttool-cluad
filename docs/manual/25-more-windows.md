@@ -65,7 +65,7 @@ At the bottom of the step form. **Guided** shows the settings of the step type f
 
 ```mock
 title: Step form · Create (HTTP)
-tabs: *Config | Template
+tabs: *Config | Template | Notes
 ~ STEP SETTINGS   Name: Create      Type: HTTP ⓘ      Inside (parent): Top level
 ~ Verb: POST      Target URL: https://api.test/orders [ƒx]      Content type: application/json
 ~ Template: create.json [Browse…] [New…]      Expected status: 201 ▾

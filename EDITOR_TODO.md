@@ -1354,3 +1354,8 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - **Tools ▾ › Re-run rules…**: defaults for the failed step (old/fresh), steps after (fresh/old/do not run), steps before (do not run/old/fresh), unknown failed step (fresh/old). Saved per user in `rerun-rules.json` (LocalApplicationData/DataEngine); the Re-run center cards start from them.
 - **Re-run…** window: every failed row has its own step chips (click cycles not run → old → fresh), preset by the same rules from that row's failed step; buttons **Steps by the rules** and **Re-run rules…**. Rows with different steps start as several runs one after another (`StartRerunsAsync`).
 - NOT DONE: rules are per user only (no per-instance override); the Re-run center has no button to open the rules (only Tools ▾); the queued groups are lost if the editor closes mid-way; command line `--rerun-steps` unchanged by design.
+
+## Step notes (DONE 2026-11-30)
+- A **Notes** tab on every step: any number of notes (kind Info/Bug/To do/Question, title, text, done, date and author), colour and A+ / A− marks on selected text, files and images attached and opened from the note. A step with notes shows 📝 in the tree.
+- Stored beside the workbook in `StepNotes/` (`notes.json`, `files/<note>/…`); the workbook and the runner are untouched; a renamed step keeps its notes (notes belong to a step by name).
+- NOT DONE: the text is edited as marked text with a live preview (a true what-you-see editor needs a rich-text control Avalonia does not have); no paste of an image from the clipboard (add the file instead); deleting a step leaves its notes in the folder; no search across notes; notes are not shown in the History/Compare windows.

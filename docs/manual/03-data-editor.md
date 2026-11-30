@@ -32,6 +32,7 @@ Instances › testcases › steps. Click a testcase to see its data rows in the 
 * A **status icon** and counts appear next to each step after a run (passed, failed, skipped).
 * Loop steps show **(n)**, the round they are in or ended on; an If step shows **T** or **F**: the condition was true or false.
 * A step that runs in the background shows `⇉ async`.
+* A step with [notes](data-editor.md#step-notes) shows 📝.
 * Right-click for the menu of the item: rename, duplicate, delete, copy to instance, run only this.
 * **＋** next to a testcase adds a step; the **▲ ▼** buttons move it.
 
@@ -52,7 +53,7 @@ One row per data ID. The first columns are the request values (what each step se
 
 ```mock
 title: Step form · OrderRow (SQL)
-tabs: *Config | Template
+tabs: *Config | Template | Notes
 ~ STEP SETTINGS
 ~ Name: OrderRow        Type: SQL ⓘ      Inside (parent): Top level
 ~ Stage: Test    [x] Enabled    [ ] Run asynchronously    [x] Stop on failure
@@ -70,6 +71,29 @@ Selecting a step shows the settings of its type: URL, verb, template, expected s
 
 * **Edit template…** opens the request body in the [template editor](template-editor.md).
 * **Stop on failure** is ticked by default. A failed step then stops the row; for an ActionManual step this also holds when the person presses Fail or the time runs out. Untick it to carry on.
+
+## Step notes
+
+Every step has a **Notes** tab next to Config and Template. Use it for what you know about the step: a bug you found, why a value is what it is, something still to do, a question for the developers. A step that has notes shows 📝 in the tree.
+
+```mock
+title: Step form · Verify — Notes
+tabs: Config | Template | *Notes
+~ NOTES   [＋ New note]   2 notes, 1 open
+~ [Bug ▾]  Status is PAID, should be CREATED   [ ] Done   [Delete]
+~ [A] [A] [A] [A] [A] [A+] [A−] [Clear format]
+~ Seen on qa only. The service sets PAID too early - [red]ticket SHOP-142[/red]
+~ [Add file or image…]
+~ log-qa.txt   [Open] [Remove]
+~ Written 2026-11-30 18:40 by anna
+```
+
+* **＋ New note** adds a note. Each note has a **kind** (Info, Bug, To do, Question; its frame colour follows it), a **title**, a **Done** tick (a done note is dimmed and no longer counted as open) and its text. It also records the date and the Windows user name that wrote it.
+* **Colour and size:** select part of the text and press a coloured **A** to colour it, **A+** to make it larger (press again for larger still) or **A−** to make it smaller; **Clear format** removes the marks from the selection (or from everything when nothing is selected). The text is written with small marks such as `[c=#E5484D]…[/c]`, `[big]…[/big]` and `[small]…[/small]`; the **preview** under the text shows the result, so you never have to read the marks.
+* **Add file or image…** copies the chosen files into the note. Images also show a small picture. **Open** opens a file with the program your computer uses for it; **Remove** deletes the note's copy.
+* Notes are saved as you type, **beside the workbook** in a `StepNotes` folder (`notes.json` and the attached files). The workbook and the runner never see them; copy or zip the instance folder and the notes come along. A step that is renamed keeps its notes.
+
+> **Example:** `Verify` fails on `qa` only. Open its Notes tab, press **＋ New note**, choose **Bug**, write the title *Status is PAID, should be CREATED*, select `ticket SHOP-142` in the text and press the red **A**, then **Add file or image…** and pick the log. Tomorrow the 📝 beside `Verify` in the tree tells you (and a colleague who got the folder) that there is something to read before changing the step.
 
 ## Undo, redo, save
 
