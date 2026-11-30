@@ -18,6 +18,8 @@ namespace LoadTestingTool.UI.DataEditor;
 /// </summary>
 public sealed class StepTypeSection : UserControl
 {
+    /// <summary>What an empty choice box shows for settings that have a default (nothing is written until the person picks).</summary>
+    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "chromium", ["Window"] = "headless", ["Screenshot"] = "onfailure" };
     private enum Kind { Text, Multi, Combo, Json, Number, Path, Pairs }
     private sealed record Spec(string Key, string Label, Kind Kind, string[]? Options = null, string? Hint = null, Func<JsonObject, bool>? Visible = null, string Folder = "Files", bool CSharp = false);
 
@@ -220,7 +222,7 @@ public sealed class StepTypeSection : UserControl
             case Kind.Combo:
                 var options = spec.Options!.ToList();
                 if (text.Length > 0 && !options.Contains(text, StringComparer.OrdinalIgnoreCase)) options.Add(text);
-                var combo = new ComboBox { ItemsSource = options, HorizontalAlignment = HorizontalAlignment.Stretch, SelectedItem = options.FirstOrDefault(o => string.Equals(o, text, StringComparison.OrdinalIgnoreCase)) };
+                var combo = new ComboBox { ItemsSource = options, HorizontalAlignment = HorizontalAlignment.Stretch, SelectedItem = options.FirstOrDefault(o => string.Equals(o, text.Length == 0 && ComboDefaults.TryGetValue(spec.Key, out var shown) ? shown : text, StringComparison.OrdinalIgnoreCase)) };
                 combo.SelectionChanged += (_, _) =>
                 {
                     if (combo.SelectedItem is not string chosen) return;
@@ -510,7 +512,7 @@ public sealed class StepTypeSection : UserControl
             var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
             var folder = System.IO.Path.Combine(root, "Templates");
             System.IO.Directory.CreateDirectory(folder);
-            var name = $"{(_step.Value("stepname") is { Length: > 0 } n ? n : "browser")}-recorded.csx";
+            var name = $"{(_step.CurrentName is { Length: > 0 } n ? n : "browser")}-recorded.csx";
             System.IO.File.WriteAllText(System.IO.Path.Combine(folder, name), code);
             _step.Write("templetsource", name);
         };

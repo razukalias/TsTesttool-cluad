@@ -75,3 +75,21 @@ public class BrowserFrameTests
     [InlineData("", "about:blank", "iframe")]
     public void A_frame_is_picked_by_name_or_address(string name, string url, string expected) => Assert.Equal(expected, BrowserCode.FrameSelector(name, url));
 }
+
+public class BrowserValidatorTests
+{
+    private static List<string> Problems(string template, string stepConfig)
+    {
+        using var dir = new TempDir();
+        var path = Workbooks.CreateSmall(dir, (config, request, response) =>
+        {
+            config.Cell(1, 9).Value = "stepconfig";
+            config.Cell(3, 1).Value = 1; config.Cell(3, 2).Value = "Web"; config.Cell(3, 3).Value = "Login"; config.Cell(3, 4).Value = "Browser";
+            config.Cell(3, 5).Value = template; config.Cell(3, 8).Value = true; config.Cell(3, 9).Value = stepConfig;
+        });
+        return LoadTestingTool.Editing.WorkbookValidator.Validate(LoadTestingTool.Editing.WorkbookDocument.Load(path)).Select(p => p.Message).ToList();
+    }
+
+    [Fact] public void A_browser_step_with_a_template_needs_no_step_config() => Assert.DoesNotContain(Problems("login.csx", ""), m => m.Contains("StepConfig") || m.Contains("Browser steps need"));
+    [Fact] public void A_browser_step_with_neither_script_nor_config_says_what_is_missing() => Assert.Contains(Problems("", ""), m => m.Contains("Browser steps need a script"));
+}

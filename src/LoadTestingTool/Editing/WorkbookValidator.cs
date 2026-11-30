@@ -53,7 +53,9 @@ public static class WorkbookValidator
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a targetUrl.");
             if (type.IsHttpLike() && Text(row, "templetsource").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a template (templetsource).");
-            if (!type.IsHttpLike() && type is not StepType.ActionManual && !type.IsControl() && Text(row, "stepconfig").Length == 0)
+            if (type == StepType.Browser && Text(row, "templetsource").Length == 0 && Text(row, "stepconfig").Length == 0)
+                Add(problems, ProblemSeverity.Error, table, row, "Browser steps need a script: record or write it as the template (Record… in the step settings).");
+            else if (!type.IsHttpLike() && type is not StepType.ActionManual and not StepType.Browser && !type.IsControl() && Text(row, "stepconfig").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a StepConfig.");
             if (type == StepType.Wcf && Text(row, "verb") is { Length: > 0 } verb && !verb.Equals("POST", StringComparison.OrdinalIgnoreCase))
                 Add(problems, ProblemSeverity.Warning, table, row, $"wcf steps always send POST (SOAP); the verb '{verb}' is ignored.");

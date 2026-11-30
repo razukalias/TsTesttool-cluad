@@ -124,6 +124,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
     private IBrowser? _browser;
     private IBrowserContext? _context;
     private string? _lastFill;
+    private bool _stopping;
 
     /// <summary>Raised for each action, on a background thread.</summary>
     public event Action<RecordedAction>? Recorded;
@@ -149,7 +150,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             Recorded?.Invoke(action);
         });
         await _context.AddInitScriptAsync(RecorderScript);
-        _browser.Disconnected += (_, _) => Closed?.Invoke();
+        _browser.Disconnected += (_, _) => { if (!_stopping) Closed?.Invoke(); };
         var page = await _context.NewPageAsync();
         if (url.Trim().Length > 0)
         {
@@ -160,6 +161,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _stopping = true;
         try { if (_browser is not null) await _browser.CloseAsync(); } catch (PlaywrightException) { }
         _playwright?.Dispose();
     }
