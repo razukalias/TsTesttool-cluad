@@ -113,6 +113,36 @@ public class RunStatusTests
     }
 
     [Fact]
+    public async Task A_step_run_marks_only_that_step_busy_and_other_runs_get_a_warning_that_names_it()
+    {
+        using var dir = new TempDir();
+        var (shell, details, instance, testcase, step) = Open(dir);
+        var editor = instance.Editor!;
+        editor.RunHandler = _ => Task.FromResult<string?>(null);
+        await shell.RunNodeAsync(step);
+        details.Snapshot = new RunStatusSnapshot(true, []);
+        shell.RefreshRunStatus();
+        Assert.True(step.Run.IsRunning);
+        Assert.False(step.Run.NotRunning);
+        Assert.All(testcase.StepNodes.Where(s => s != step), other => Assert.False(other.Run.IsRunning));
+        Assert.False(testcase.Run.IsRunning);
+        Assert.False(instance.Run.IsRunning);        // the instance itself is not shown as busy
+        Assert.True(instance.IsBusy);                // but it is still locked against edits and a second run
+        Assert.True(shell.AnyRunning);
+        var refused = new List<string>();
+        editor.RunRefused += (_, reason) => refused.Add(reason);
+        if (testcase.StepNodes.Count > 1) await shell.RunNodeAsync(testcase.StepNodes.First(s => s != step));
+        else await shell.RunNodeAsync(testcase);
+        Assert.Single(refused);
+        Assert.Contains("is running", refused[0]);
+        Assert.Contains(step.Name, refused[0]);
+        details.Snapshot = new RunStatusSnapshot(false, []);
+        shell.RefreshRunStatus();
+        Assert.False(step.Run.IsRunning);
+        Assert.False(instance.IsBusy);
+    }
+
+    [Fact]
     public void Run_buttons_are_disabled_while_the_instance_runs_and_come_back_afterwards()
     {
         using var dir = new TempDir();

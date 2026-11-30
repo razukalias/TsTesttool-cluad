@@ -55,7 +55,7 @@ public sealed partial class EditorShellViewModel
     {
         if (_environmentSettings is not { } settings) return null;
         newName = newName.Trim();
-        if (node.Run.IsRunning) { Current?.Notify($"{node.Name} is running. Rename it when the run is done.", true); return null; }
+        if (node.IsBusy) { Current?.Notify($"{node.Name} is running. Rename it when the run is done.", true); return null; }
         if (node.Editor?.IsDirty == true) { node.Editor.Notify($"{node.Name} has unsaved changes. Save it first, then rename it.", true); return null; }
         if (InstanceOperations.CheckName(settings.InstancesRoot, newName) is { } problem) { Current?.Notify(problem, true); return null; }
         var oldFolder = System.IO.Path.GetDirectoryName(node.Path)!;
@@ -76,7 +76,7 @@ public sealed partial class EditorShellViewModel
     public bool DeleteInstance(InstanceNode node)
     {
         if (_environmentSettings is not { } settings) return false;
-        if (node.Run.IsRunning) { Current?.Notify($"{node.Name} is running. Stop it before deleting.", true); return false; }
+        if (node.IsBusy) { Current?.Notify($"{node.Name} is running. Stop it before deleting.", true); return false; }
         var folder = System.IO.Path.GetDirectoryName(node.Path)!;
         var root = System.IO.Path.GetFullPath(settings.InstancesRoot).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         if (!System.IO.Path.GetFullPath(folder).StartsWith(root + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))

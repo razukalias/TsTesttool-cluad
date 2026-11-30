@@ -30,7 +30,7 @@ public partial class DataEditorWindow
             if (e.Source is not Button { Tag: string way, DataContext: { } node }) return;
             if (way == "toggle") { if (node is InstanceNode instance) instance.ToggleAll(); }
             else if (way == "run") _ = _shell.RunNodeAsync(node);
-            else if (way == "stop") { if (node is InstanceNode running) _shell.StopInstance(running); }
+            else if (way == "stop") _shell.StopFor(node);
             else if (way == "status") ShowStatusDetails(node);
             else if (way == "add") _ = AddChildAsync(tree, node);
             else if (way == "config") { if (node is StepNode configStep) _shell.OpenStepConfig(configStep); }

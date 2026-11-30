@@ -33,6 +33,21 @@ public sealed partial class DataEditorViewModel
     /// <summary>True while a run of this instance is in progress; the run buttons stay disabled until it finishes.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanRun))] private bool _isRunning;
 
+    /// <summary>What the run that this editor started is about (null when it ended, or when the run was started somewhere else, which then counts as the whole instance).</summary>
+    public RunRequest? ActiveRun { get; private set; }
+    public string ActiveRunLabel { get; private set; } = string.Empty;
+
+    partial void OnIsRunningChanged(bool value) { if (!value) { ActiveRun = null; ActiveRunLabel = string.Empty; } }
+
+    /// <summary>True when only some testcases or steps run, so the tree marks just those as busy.</summary>
+    public bool ActiveRunIsPartial => ActiveRun is { } run && (run.Testcases.Count > 0 || run.Steps is not null);
+
+    /// <summary>Whether the running request covers this testcase as a whole (a testcase or row run, not a step run).</summary>
+    public bool ActiveRunCoversTestcase(int index) => ActiveRun is { Steps: null } run && run.Testcases.Contains(index);
+
+    /// <summary>Whether the running request covers this step (an empty list for a testcase means all its steps).</summary>
+    public bool ActiveRunCoversStep(int index, string step) => ActiveRun is { Steps: { } steps } && steps.TryGetValue(index, out var names) && (names.Count == 0 || names.Contains(step, StringComparer.OrdinalIgnoreCase));
+
     [ObservableProperty] private bool _isStartingRun;
     [ObservableProperty] private bool _runOptionsVisible;
 
@@ -313,7 +328,7 @@ public sealed partial class DataEditorViewModel
     {
         if (RunHandler is not { } handler) { Refuse("Running is only available when the editor is opened from the dashboard."); return; }
         CommitPendingEdits?.Invoke();
-        if (IsRunning) { Refuse("This instance is already running. Wait for it to finish or stop it first."); return; }
+        if (IsRunning) { Refuse(ActiveRunLabel.Length > 0 ? $"{char.ToUpperInvariant(ActiveRunLabel[0])}{ActiveRunLabel[1..]} is running. Wait for it to finish or stop it first, then run this." : "This instance is already running. Wait for it to finish or stop it first."); return; }
         if (IsDirty) { Refuse("Save your changes first — a run reads the saved workbook."); return; }
         IsStartingRun = true;
         try
@@ -331,6 +346,7 @@ public sealed partial class DataEditorViewModel
             if (problem is not null) Refuse(problem);
             else ShowStatus($"Started {label}. Results appear in the Result column as it runs.", isError: false);
             _lastStartStarted = problem is null;
+            if (problem is null) { ActiveRun = request; ActiveRunLabel = label; }
             if (problem is null) RunStarted?.Invoke(this, EventArgs.Empty);
         }
         finally { IsStartingRun = false; }

@@ -3,6 +3,7 @@
 ## Running
 
 * The ▶ button on an instance, testcase or step runs that part. Running a loop also runs the steps inside it.
+* While a testcase or step runs, only that one shows as running, with its own ⏹ to stop the run. The rest of the tree looks as usual. Pressing ▶ on anything else shows a warning that names what is running, because one instance runs one thing at a time and the workbook is locked for edits until it finishes.
 * **Run ticked** runs the data rows you ticked; **Run shown** runs the rows the filters show.
 * Rows can run **sequentially** or in **parallel**; environments can run in parallel too (the tree's Environments tab).
 * **Reuse last values** takes the values a step saw in the last run instead of calling it again, so you can test a later step alone.

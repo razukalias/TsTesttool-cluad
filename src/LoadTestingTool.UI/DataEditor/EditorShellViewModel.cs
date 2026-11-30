@@ -8,6 +8,9 @@ namespace LoadTestingTool.UI.DataEditor;
 /// <summary>One instance (workbook) in the editor's tree; its testcases are the children. It may not be loaded yet (lazy loading).</summary>
 public sealed partial class InstanceNode : ObservableObject
 {
+    /// <summary>True while a run of this instance is going, whether it is the whole instance or only a testcase or step.</summary>
+    public bool IsBusy => Run.IsRunning || Editor is { IsRunning: true };
+
     private static readonly ObservableCollection<TestcaseItem> NoTestcases = [];
 
     public InstanceNode(string name, string path)
@@ -234,7 +237,7 @@ public sealed partial class EditorShellViewModel : ObservableObject
     public string RunShownBadge => $"({VisibleInstances.Count})";
 
     /// <summary>Run shown is available when the filter leaves something and none of the shown instances is running.</summary>
-    public bool CanRunShown => VisibleInstances.Count > 0 && !VisibleInstances.Any(i => i.Run.IsRunning);
+    public bool CanRunShown => VisibleInstances.Count > 0 && !VisibleInstances.Any(i => i.IsBusy);
 
     /// <summary>Runs every shown instance completely (all testcases, all rows), whatever is ticked.</summary>
     public async Task RunShownAsync()

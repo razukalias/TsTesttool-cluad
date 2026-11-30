@@ -1380,3 +1380,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Iframes and open shadow DOM are recorded (untested on real pages).
 - [ ] Sites with bot protection: check whether the installed Chrome/Edge channel gets through; decide if more is needed.
 - [ ] If playback still reopens the page: get the step's error text (likely cause was a link name matching several elements).
+
+## Step run shows only that step busy — done
+- Running one step or testcase marks only it as busy (own ⏹); the instance is not shown as running. ▶ on anything else gives a warning naming what is running.
+- Still locked while it runs: editing, saving, rename, delete (the run writes results into the workbook). Letting people edit other steps during a run needs the results written to a separate file first; running several things at once is not done.

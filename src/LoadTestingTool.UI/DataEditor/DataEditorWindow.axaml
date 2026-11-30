@@ -349,7 +349,7 @@
                       <TextBlock Text="{Binding Run.Counts}" IsVisible="{Binding Run.HasCounts}" Foreground="{Binding Run.Tint}" FontSize="10.5" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
-                  <Button Classes="treerun" Tag="run" IsEnabled="{Binding Run.NotRunning}" IsVisible="{Binding Run.NotRunning}" ToolTip.Tip="Run the whole instance (only the ticked rows of this instance, if any are ticked)">
+                  <Button Classes="treerun" Tag="run" IsVisible="{Binding Run.NotRunning}" ToolTip.Tip="Run the whole instance (only the ticked rows of this instance, if any are ticked)">
                     <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="▶" /><TextBlock Text="{Binding TickedRowsText}" IsVisible="{Binding HasTickedRows}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
                   </Button>
                   <Button Classes="treerun" Tag="stop" Content="⏹" Foreground="{local:Pal #FF6B6B}" IsVisible="{Binding Run.IsRunning}" ToolTip.Tip="Stop this run (finishes the current requests, then stops)" />
@@ -372,7 +372,8 @@
                       <TextBlock Tag="run-note" Text="{Binding Run.Note}" IsVisible="{Binding Run.HasNote}" Foreground="{Binding Run.Tint}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip.Tip="Loops: the round they are in (or ended on). If: T = the condition was true, F = false." />
                     </StackPanel>
                   </Button>
-                  <Button Classes="treerun" Tag="run" IsEnabled="{Binding Owner.InstanceRun.NotRunning}" ToolTip.Tip="Run this step (on the ticked rows of its testcase, if any are ticked)">
+                  <Button Classes="treerun" Tag="stop" Content="⏹" Foreground="{local:Pal #FF6B6B}" IsVisible="{Binding Run.IsRunning}" ToolTip.Tip="This step is running: stop the run (finishes the current requests, then stops)" />
+                  <Button Classes="treerun" Tag="run" IsVisible="{Binding Run.NotRunning}" ToolTip.Tip="Run this step (on the ticked rows of its testcase, if any are ticked)">
                     <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="▶" /><TextBlock Text="{Binding Owner.TickedRowsText}" IsVisible="{Binding Owner.HasTickedRows}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
                   </Button>
                   <StackPanel Spacing="-3" VerticalAlignment="Center">
@@ -400,7 +401,8 @@
                       <TextBlock Text="{Binding Run.Counts}" IsVisible="{Binding Run.HasCounts}" Foreground="{Binding Run.Tint}" FontSize="10.5" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
-                  <Button Classes="treerun" Tag="run" IsEnabled="{Binding InstanceRun.NotRunning}" ToolTip.Tip="Run this testcase (only its ticked rows, if any are ticked)">
+                  <Button Classes="treerun" Tag="stop" Content="⏹" Foreground="{local:Pal #FF6B6B}" IsVisible="{Binding Run.IsRunning}" ToolTip.Tip="This testcase is running: stop the run (finishes the current requests, then stops)" />
+                  <Button Classes="treerun" Tag="run" IsVisible="{Binding Run.NotRunning}" ToolTip.Tip="Run this testcase (only its ticked rows, if any are ticked)">
                     <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="▶" /><TextBlock Text="{Binding TickedRowsText}" IsVisible="{Binding HasTickedRows}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
                   </Button>
                   <Button Classes="treemove" Tag="up" Content="▲" ToolTip.Tip="Run earlier" />

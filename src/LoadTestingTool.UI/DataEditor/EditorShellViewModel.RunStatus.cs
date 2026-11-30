@@ -6,7 +6,7 @@ public sealed partial class EditorShellViewModel
     private readonly HashSet<InstanceNode> _statusWired = [];
 
     /// <summary>True while any instance is running.</summary>
-    public bool AnyRunning => Instances.Any(i => i.Run.IsRunning);
+    public bool AnyRunning => Instances.Any(i => i.IsBusy);
 
     /// <summary>Reads the hosts's latest run state into the tree. Cheap enough to call every second.</summary>
     public void RefreshRunStatus()
@@ -16,16 +16,18 @@ public sealed partial class EditorShellViewModel
         {
             WireStale(instance);
             var snapshot = details.GetStatus(instance.Name);
-            instance.Run.Apply(snapshot.Outcomes, snapshot.Running);
             if (instance.Editor is { } editor && editor.IsRunning != snapshot.Running) editor.IsRunning = snapshot.Running;
+            // a run of some testcases or steps marks only those busy; the instance stays free to look at and to start a warning from
+            var partial = snapshot.Running && instance.Editor is { ActiveRunIsPartial: true };
+            instance.Run.Apply(snapshot.Outcomes, snapshot.Running && !partial);
             var byTestcase = snapshot.Outcomes.ToLookup(o => o.Testcase, StringComparer.OrdinalIgnoreCase);
             foreach (var testcase in instance.Testcases)
             {
                 testcase.InstanceRun = instance.Run;
                 var own = byTestcase[testcase.Name].ToList();
-                testcase.Run.Apply(own, false);
+                testcase.Run.Apply(own, partial && instance.Editor!.ActiveRunCoversTestcase(testcase.Index));
                 var bySteps = own.ToLookup(o => o.Step, StringComparer.OrdinalIgnoreCase);
-                foreach (var step in testcase.StepNodes) step.Run.Apply(bySteps[step.Name].ToList(), false);
+                foreach (var step in testcase.StepNodes) step.Run.Apply(bySteps[step.Name].ToList(), partial && instance.Editor!.ActiveRunCoversStep(testcase.Index, step.Name));
             }
         }
         OnPropertyChanged(nameof(AnyRunning));
@@ -34,7 +36,7 @@ public sealed partial class EditorShellViewModel
     }
 
     /// <summary>Run ticked is available when something is ticked and none of the ticked instances is already running.</summary>
-    public bool CanRunTicked => HasTicked && !Instances.Any(i => i.Run.IsRunning && i.Editor is { } e && e.TickedTestcaseCount + e.TickedRowCount > 0);
+    public bool CanRunTicked => HasTicked && !Instances.Any(i => i.IsBusy && i.Editor is { } e && e.TickedTestcaseCount + e.TickedRowCount > 0);
 
     private void WireStale(InstanceNode instance)
     {
@@ -87,4 +89,7 @@ public sealed partial class EditorShellViewModel
 
     /// <summary>The stop button beside a running instance.</summary>
     public void StopInstance(InstanceNode instance) => _runDetails?.Stop(instance.Name);
+
+    /// <summary>The stop button of a testcase or step that is running: stops the run of its instance.</summary>
+    public void StopFor(object node) { if (InstanceFor(node) is { } instance) StopInstance(instance); }
 }
