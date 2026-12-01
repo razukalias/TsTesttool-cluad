@@ -35,7 +35,7 @@ public sealed class ConditionBuilderWindow : Window
     private readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Tag = "cond-status" };
     private readonly Button _ok = new() { Content = "Use this condition", Classes = { "accent" }, Tag = "cond-ok" };
     private bool _loading;
-    private readonly TextEditor _script = new() { ShowLineNumbers = true, FontFamily = new FontFamily("Consolas"), FontSize = 14, Foreground = Palette.Brush("#E3EDF9"), MinHeight = 200, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+    private readonly TextEditor _script = new() { ShowLineNumbers = true, FontFamily = new FontFamily("Consolas"), FontSize = 14, Foreground = Palette.Brush("#E3EDF9"), Background = Palette.Brush("#0B1626"), Padding = new Thickness(6, 4), MinHeight = 200, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
     private readonly Control _wizardPane;
     private readonly Control _scriptPane;
     private readonly TextBlock _signature = new() { FontSize = 11, Foreground = Palette.Brush("#8EA4BC"), FontFamily = new FontFamily("Consolas,Menlo,monospace"), TextWrapping = TextWrapping.Wrap, IsVisible = false, Tag = "condition-signature" };
@@ -81,6 +81,16 @@ public sealed class ConditionBuilderWindow : Window
         MinWidth = 760;
         MinHeight = 380;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        // wider than the window it is centred on (the If wizard): pull it back on screen
+        Opened += (_, _) =>
+        {
+            var area = Screens.ScreenFromWindow(this)?.WorkingArea;
+            if (area is null) return;
+            var p = Position;
+            var x = Math.Max(area.Value.X, Math.Min(p.X, area.Value.Right - (int)(Width * (RenderScaling))));
+            var y = Math.Max(area.Value.Y, p.Y);
+            if (x != p.X || y != p.Y) Position = new PixelPoint(x, y);
+        };
 
         var startsAsScript = ConditionScript.IsScript(initial);
         var parts = startsAsScript ? [] : ConditionParts.Parse(initial);
