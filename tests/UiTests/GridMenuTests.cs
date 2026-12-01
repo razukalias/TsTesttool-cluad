@@ -46,6 +46,32 @@ public class GridMenuTests
     }
 
     [Fact]
+    public void A_row_moves_up_and_down_with_undo_and_the_saved_file_follows()
+    {
+        using var dir = new TempDir();
+        var editor = Open(dir);
+        editor.SelectedRow = editor.VisibleRows[2];                  // CUST003
+        Assert.True(editor.CanMoveRow);
+        Assert.True(editor.MoveSelectedRows(-1));
+        Assert.Equal(["CUST001", "CUST003", "CUST002"], Ids(editor));
+        Assert.Equal("CUST003", editor.SelectedRow!.Cells[0]);       // the selection follows the row
+        Assert.True(editor.IsDirty);
+        Assert.True(editor.MoveSelectedRows(-1, [editor.SelectedRow!]));   // a second move up goes to the top
+        Assert.Equal(["CUST003", "CUST001", "CUST002"], Ids(editor));
+        Assert.False(editor.MoveSelectedRows(-1));                   // already first: nothing happens
+        editor.UndoCommand.Execute(null);
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(["CUST001", "CUST002", "CUST003"], Ids(editor));
+        Assert.False(editor.IsDirty);
+
+        editor.SelectedRow = editor.VisibleRows[0];
+        Assert.True(editor.MoveSelectedRows(1));
+        Assert.Equal(["CUST002", "CUST001", "CUST003"], Ids(editor));
+        editor.SaveCommand.Execute(null);
+        Assert.Equal(["CUST002", "CUST001", "CUST003"], Ids(editor));   // the file was read again in the same order
+    }
+
+    [Fact]
     public void Duplicating_a_row_several_times_copies_its_values()
     {
         using var dir = new TempDir();

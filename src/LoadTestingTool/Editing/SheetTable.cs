@@ -49,7 +49,7 @@ public sealed class SheetTable
     public int ColumnCount => _columns.Count;
     public IReadOnlyList<string> Headers => _columns.Select(c => c.Header).ToList();
 
-    public bool IsDirty => _removedSourceRows.Count > 0 || _removedSourceColumns.Count > 0 || _columns.Any(c => c.IsModified) || _rows.Any(r => r.IsModified) || ChangedFormats().Count > 0;
+    public bool IsDirty => _removedSourceRows.Count > 0 || _removedSourceColumns.Count > 0 || _columns.Any(c => c.IsModified) || _rows.Any(r => r.IsModified) || ChangedFormats().Count > 0 || RowsReordered;
 
     // ---- Cell formats (highlight and wrap) -------------------------------------------------
 
@@ -191,6 +191,46 @@ public sealed class SheetTable
         var index = _rows.IndexOf(neighbor);
         _rows.Insert(index, row);
         row.InsertBeforeRow = neighbor.SourceRow ?? neighbor.InsertBeforeRow;
+    }
+
+    /// <summary>Moves a row next to another one, before or after it, in the order the editor shows. The sheet itself is rearranged when saving.</summary>
+    internal void MoveRowNextTo(TableRow row, TableRow neighbor, bool after)
+    {
+        if (row == neighbor || !_rows.Contains(row) || !_rows.Contains(neighbor)) return;
+        _rows.Remove(row);
+        var index = _rows.IndexOf(neighbor);
+        _rows.Insert(after ? index + 1 : index, row);
+    }
+
+    /// <summary>True when the rows are shown in another order than they have in the sheet (a row was moved up or down).</summary>
+    public bool RowsReordered
+    {
+        get
+        {
+            // where the sheet will put each row: its own row, just above the row a new one was inserted before, or the end for an appended one
+            var previous = 0.0;
+            foreach (var row in _rows.Where(r => !r.IsBlank))
+            {
+                var at = row.SourceRow is { } source ? source : row.InsertBeforeRow is { } before ? before - 0.5 : double.MaxValue;
+                if (at < previous) return true;
+                previous = at;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>Where each data row sits in this table's order, by testcase index and data id; used when saving to put the rows of a testcase in the order they are shown.</summary>
+    internal Dictionary<(int Testcase, string DataId), int> DataOrder()
+    {
+        var order = new Dictionary<(int, string), int>();
+        var position = 0;
+        foreach (var row in _rows.Where(r => !r.IsBlank))
+        {
+            position++;
+            if (int.TryParse(row.Get("testcaseindex").Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var testcase))
+                order[(testcase, row.Get("dataid").Trim().ToLowerInvariant())] = position;
+        }
+        return order;
     }
 
     internal List<(int Before, TableRow Row)> PendingInserts()

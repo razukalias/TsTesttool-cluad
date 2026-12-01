@@ -1384,3 +1384,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 ## Step run shows only that step busy — done
 - Running one step or testcase marks only it as busy (own ⏹); the instance is not shown as running. ▶ on anything else gives a warning naming what is running.
 - Still locked while it runs: editing, saving, rename, delete (the run writes results into the workbook). Letting people edit other steps during a run needs the results written to a separate file first; running several things at once is not done.
+
+## Move data rows up and down — done
+- ▲ ▼ buttons beside the table filters, Move up / Move down in the row menu, Alt+Up / Alt+Down; several selected rows move together; undo works; the saved file puts the rows of the testcase in the shown order in both sheets and renumbers `<From_…_N>` references (verified by the existing reorder checks).
+- Moves stay inside the row's testcase. A sheet that cannot be reordered safely (rich text, comment or link in a cell, non-numeric testcase index) keeps its old order on save; the editor then reloads the file in that order.

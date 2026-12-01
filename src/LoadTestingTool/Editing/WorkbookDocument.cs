@@ -141,6 +141,26 @@ public sealed partial class WorkbookDocument
                     throw new InvalidOperationException($"Cannot insert rows: {table.SheetName} row {row.SourceRow?.ToString() ?? "(new)"} has no numeric testcaseindex, so the runner would use its row number as the index. Give it one first.");
     }
 
+    /// <summary>
+    /// Moves a data row one place up (<paramref name="direction"/> -1) or down (+1) among the rows of its testcase, in both the request and the response sheet.
+    /// Saving puts the sheet rows in that order and renumbers every <c>&lt;From_…_N&gt;</c> reference. Returns false when the row is already first or last.
+    /// </summary>
+    public bool MoveDataRow(int testcaseIndex, string dataId, int direction)
+    {
+        var moved = false;
+        foreach (var table in new[] { Request, Response })
+        {
+            if (FindRow(table, testcaseIndex, dataId) is not { } row) continue;
+            var same = table.Rows.Where(r => RowIndex(r) == testcaseIndex && !r.IsBlank).ToList();
+            var at = same.IndexOf(row);
+            var neighbor = at + direction >= 0 && at + direction < same.Count ? same[at + direction] : null;
+            if (neighbor is null) continue;
+            table.MoveRowNextTo(row, neighbor, after: direction > 0);
+            moved = true;
+        }
+        return moved;
+    }
+
     /// <summary>Removes a data row from both the request and response sheets. Returns false when neither had it.</summary>
     public bool RemoveDataRow(int testcaseIndex, string dataId)
     {
@@ -273,7 +293,9 @@ public sealed partial class WorkbookDocument
         Request.ApplyFormats(workbook.Worksheet(Request.SheetName));
         Response.ApplyFormats(workbook.Worksheet(Response.SheetName));
         foreach (var other in _others) other.ApplyFormats(workbook.Worksheet(other.SheetName));
-        reordered = RowReorder.Apply(workbook, out var reorderedReferences);   // rows of one testcase together, in testcase order
+        var shown = new Dictionary<string, Dictionary<(int Testcase, string DataId), int>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var table in new[] { Request, Response }) if (table.RowsReordered) shown[table.SheetName] = table.DataOrder();
+        reordered = RowReorder.Apply(workbook, out var reorderedReferences, shown);   // rows of one testcase together, in testcase order
         renumbered += reorderedReferences;
 
         return workbook;

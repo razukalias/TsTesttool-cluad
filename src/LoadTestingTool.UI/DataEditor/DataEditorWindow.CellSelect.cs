@@ -102,6 +102,12 @@ public sealed partial class DataEditorWindow
     {
         if (_shell?.Current is not { } editor || sender is not DataGrid grid || editor.ShowSteps) return;
         if (FocusManager?.GetFocusedElement() is TextBox) return;   // typing in a cell: the keys belong to the text box
+        if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Up or Key.Down && editor.CanMoveRow)
+        {
+            editor.MoveSelectedRows(e.Key == Key.Up ? -1 : 1, grid.SelectedItems.OfType<DataRowViewModel>().ToList());
+            e.Handled = true;
+            return;
+        }
         var selection = editor.CellSelection;
         var control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);

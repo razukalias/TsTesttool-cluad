@@ -42,6 +42,8 @@ public partial class DataEditorWindow
         menu.Items.Add(CountItem("Add rows at the end", n => editor.AddRows(n), editor.SelectedTestcase is not null));
         menu.Items.Add(CountItem("Insert above", n => editor.InsertRows(n, above: true), haveRow));
         menu.Items.Add(CountItem("Insert below", n => editor.InsertRows(n, above: false), haveRow));
+        menu.Items.Add(Item("Move up", () => editor.MoveSelectedRows(-1, selected()), haveRow && editor.CanMoveRow));
+        menu.Items.Add(Item("Move down", () => editor.MoveSelectedRows(1, selected()), haveRow && editor.CanMoveRow));
         if (selected().Count > 1) menu.Items.Add(Item($"Duplicate {selected().Count} selected rows (copies at the end)", () => editor.DuplicateRows(selected()), haveRow));
         else menu.Items.Add(CountItem("Duplicate (copies at the end)", n => editor.DuplicateRows(n), haveRow));
         menu.Items.Add(new Separator());

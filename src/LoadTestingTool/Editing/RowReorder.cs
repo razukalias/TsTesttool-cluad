@@ -13,10 +13,10 @@ internal static class RowReorder
     private sealed record SheetRows(IXLWorksheet Sheet, List<int> Rows, List<int> Order);
 
     /// <summary>Reorders the sheets in place. Returns how many rows changed place, and sets <paramref name="references"/> to how many references were rewritten.</summary>
-    public static int Apply(XLWorkbook workbook, out int references)
+    public static int Apply(XLWorkbook workbook, out int references, IReadOnlyDictionary<string, Dictionary<(int Testcase, string DataId), int>>? shownOrder = null)
     {
         references = 0;
-        var plans = workbook.Worksheets.Select(Plan).Where(p => p is not null).Select(p => p!).ToList();
+        var plans = workbook.Worksheets.Select(sheet => Plan(sheet, shownOrder is not null && shownOrder.TryGetValue(sheet.Name, out var shown) ? shown : null)).Where(p => p is not null).Select(p => p!).ToList();
         if (plans.Count == 0) return 0;
 
         // old sheet row -> new sheet row, per sheet
@@ -59,7 +59,7 @@ internal static class RowReorder
     }
 
     /// <summary>The rows of a sheet in testcase order, or null when the sheet is already in order or cannot be reordered safely.</summary>
-    private static SheetRows? Plan(IXLWorksheet sheet)
+    private static SheetRows? Plan(IXLWorksheet sheet, Dictionary<(int Testcase, string DataId), int>? shown = null)
     {
         var header = sheet.FirstRowUsed();
         var last = sheet.LastRowUsed();
@@ -68,8 +68,10 @@ internal static class RowReorder
         var column = header.CellsUsed().FirstOrDefault(c => c.GetString().Trim().Equals("testcaseindex", StringComparison.OrdinalIgnoreCase))?.Address.ColumnNumber;
         if (column is null) return null;
 
+        var dataIdColumn = header.CellsUsed().FirstOrDefault(c => c.GetString().Trim().Equals("dataid", StringComparison.OrdinalIgnoreCase))?.Address.ColumnNumber;
         var rows = new List<int>();
         var keys = new Dictionary<int, int>();
+        var shownAt = new Dictionary<int, int>();
         for (var r = header.RowNumber() + 1; r <= last.RowNumber(); r++)
         {
             var row = sheet.Row(r);
@@ -84,8 +86,10 @@ internal static class RowReorder
             }
             rows.Add(r);
             keys[r] = key;
+            // a row the person moved up or down is placed by the order the editor shows, inside its testcase
+            if (shown is not null && dataIdColumn is not null && shown.TryGetValue((key, sheet.Cell(r, dataIdColumn.Value).GetString().Trim().ToLowerInvariant()), out var at)) shownAt[r] = at;
         }
-        var order = rows.OrderBy(r => keys[r]).ThenBy(r => r).ToList();   // stable: the order inside a testcase stays
+        var order = rows.OrderBy(r => keys[r]).ThenBy(r => shownAt.TryGetValue(r, out var at) ? at : int.MaxValue).ThenBy(r => r).ToList();   // stable: the order inside a testcase stays unless rows were moved
         return order.SequenceEqual(rows) ? null : new SheetRows(sheet, rows, order);
     }
 

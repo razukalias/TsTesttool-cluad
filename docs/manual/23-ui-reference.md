@@ -48,6 +48,7 @@ A list of what the editor offers and where. Use the search box to find a word; e
 | ▶ Run this row | Run only this data row |
 | Copy row(s), Paste row(s) below, Duplicate (copies at the end) | Copy rows |
 | Insert above / below, Add rows at the end, Remove row | Change rows |
+| Move up / Move down (also the ▲ ▼ buttons and Alt+Up / Alt+Down) | Move the selected row, or all selected rows together, one place inside its testcase. The request and response sheets are rearranged when you save, and every `<From_…_N>` reference is renumbered so it still points at the same data. Undo works |
 | Fix duplicate Data IDs | Give duplicates new IDs |
 | Highlight row, Clear highlight | Colour a row |
 | Clear request values, Clear expected values | Empty the cells of the row |

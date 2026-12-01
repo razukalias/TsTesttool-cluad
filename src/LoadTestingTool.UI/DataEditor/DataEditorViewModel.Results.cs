@@ -217,7 +217,7 @@ public sealed partial class DataEditorViewModel
 
     private bool RowPassed(DataRowViewModel row) => row.Outcome is { Requests: > 0 } && !RowFailed(row);
 
-    partial void OnSelectedRowChanged(DataRowViewModel? value) { RefreshRowFailures(); RefreshPreview(); if (ShowRecord) BuildRecord(); if (FindVisible && FindScope == ScopeCurrentRow) UpdateMatches(); }
+    partial void OnSelectedRowChanged(DataRowViewModel? value) { OnPropertyChanged(nameof(CanMoveRow)); RefreshRowFailures(); RefreshPreview(); if (ShowRecord) BuildRecord(); if (FindVisible && FindScope == ScopeCurrentRow) UpdateMatches(); }
 
     partial void OnSelectedFailureChanged(FailureViewModel? value)
     {
