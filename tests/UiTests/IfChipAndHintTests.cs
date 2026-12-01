@@ -60,3 +60,37 @@ public class IfChipAndHintTests
         window.Close();
     }
 }
+
+public class WizardPopupOwnerTests
+{
+    [AvaloniaFact]
+    public void The_if_wizard_opens_from_the_plus_menu_inside_the_cell_wizard_popup()
+    {
+        using var dir = new TempDir();
+        var window = DataEditorWindow.Open(Samples.CreateLarge(dir, rows: 3), "Customers");
+        window.Width = 1440; window.Height = 700; window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var grid = window.FindControl<DataGrid>("Grid")!;
+        var column = grid.Columns.OfType<FormattedTextColumn>().First(c => c.Tag is int t && t > 0);
+        var cell = (int)column.Tag!;
+        var row = window.ViewModel.VisibleRows[1];
+        grid.SelectedItem = row; grid.CurrentColumn = column; grid.ScrollIntoView(row, column);
+        Dispatcher.UIThread.RunJobs(); Dispatcher.UIThread.RunJobs();
+        var anchor = grid.GetVisualDescendants().OfType<Button>().First(b => b.Tag as string == "cell-wizard" && b.IsVisible);
+        column.OpenWizard!(anchor.FindAncestorOfType<DataGridCell>()!, anchor);
+        Dispatcher.UIThread.RunJobs();
+        var overlay = Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(window)!;
+        var plus = overlay.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Tag, "add-part"));
+        plus.Flyout!.ShowAt(plus); Dispatcher.UIThread.RunJobs();
+        var menu = (plus.Flyout as Flyout)!.Content as DrillDownMenu;
+        Assert.NotNull(menu);
+        var list = menu!.GetVisualDescendants().OfType<ListBox>().First();
+        list.SelectedItem = list.Items.OfType<MenuNode>().First(n => n.Title.StartsWith("If"));
+        menu.Choose();
+        Dispatcher.UIThread.RunJobs(); Dispatcher.UIThread.RunJobs();
+        var seen = string.Join(",", window.OwnedWindows.Select(w => w.GetType().Name)) + " top=" + TopLevel.GetTopLevel(plus)?.GetType().Name + " sel=" + list.SelectedItem;
+        Assert.True(window.OwnedWindows.Any(w => w is IfWizardWindow), seen);
+        foreach (var w in window.OwnedWindows.ToList()) w.Close();
+        window.Close();
+    }
+}

@@ -371,21 +371,32 @@ public sealed class RecordLineView : Border
     /// <summary>The Script dialog: pick a template and its parameters; the part is added to the line (or replaces the one being edited).</summary>
     private async Task AddScriptAsync(Action<ValuePart> add, string? existingToken)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (OwnerWindow() is not { } owner) return;
         if (await ScriptPartWindow.AskAsync(owner, _editor, existingToken) is { } part) add(part);
+    }
+
+    /// <summary>The window to own a dialog. The cell wizard sits in a popup, whose top level is the popup root and not a Window, so fall back to the active application window.</summary>
+    private Window? OwnerWindow()
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top is Window w) return w;
+        if (top is Avalonia.Controls.Primitives.PopupRoot { ParentTopLevel: Window parent }) return parent;
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+            return desktop.Windows.FirstOrDefault(x => x.IsActive) ?? desktop.MainWindow;
+        return null;
     }
 
     /// <summary>The If wizard: conditions with their values and an else; the part is added to the line (or replaces the one being edited).</summary>
     private async Task AddIfAsync(Action<ValuePart> add, string? existingToken)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (OwnerWindow() is not { } owner) return;
         if (await IfWizardWindow.AskAsync(owner, _editor, existingToken) is { } part) add(part);
     }
 
     /// <summary>Writes a new template first, then opens the Script dialog with it selected.</summary>
     private async Task NewTemplateThenAddAsync(Action<ValuePart> add)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (OwnerWindow() is not { } owner) return;
         var root = Path.GetDirectoryName(Path.GetFullPath(_editor.WorkbookPath)) ?? ".";
         var saved = await ScriptTemplateWindow.OpenAsync(owner, root, "Templates", null, _editor.MenuSources().RequestHeaders);
         if (saved is null) return;
