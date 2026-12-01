@@ -81,6 +81,8 @@ Any cell, URL, header, template or expected value can pick its text with an **if
 
 ### The If wizard and the Variable menu
 
+Clicking an **If** chip in a wizard line opens the If wizard on that part straight away. A check that needs no value (such as *is empty* or *exists*) shows a note instead of the ＋ button; pick another condition to add a value.
+
 In the **cell wizard** (the ✦ button of a cell, or the Record view) the **＋** menu has **If… then… else…**. The wizard shows *If / Else if* rows with a condition (type it or press **Build…** for the condition wizard), the value to use, and an *Else* value. It writes the `<if(…)>` text for you and shows it, and **Edit if…** on its chip opens it again.
 
 Every value box of the wizard, and the cell wizard itself, has a **＋** menu with everything a cell can read:

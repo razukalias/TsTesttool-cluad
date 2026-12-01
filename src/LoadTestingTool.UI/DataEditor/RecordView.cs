@@ -193,6 +193,8 @@ public sealed class RecordLineView : Border
             _chips.Children.Add(box);
             if (_line.ExtraVerbWords.Length > 0) _chips.Children.Add(new TextBlock { Text = _line.ExtraVerbWords + " (set in the column header)", Foreground = Palette.Brush("#8EA4BC"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), Tag = "header-or-note" });
         }
+        if (!_line.ShowsValue)
+            _chips.Children.Add(new TextBlock { Text = "This condition needs no value, so there is nothing to add. Choose another condition (for example equals or contains) to compare with a value.", Tag = "no-value-hint", FontSize = 11, TextWrapping = TextWrapping.Wrap, MaxWidth = 460, Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
         if (_line.ShowsValue)
         {
             for (var i = 0; i < _line.Parts.Count; i++) _chips.Children.Add(Chip(i));
@@ -259,6 +261,13 @@ public sealed class RecordLineView : Border
             Content = new TextBlock { Text = part.Kind == ValuePartKind.Text ? "“" + part.Label + "”" : part.Label, Foreground = Palette.Brush(fore), MaxWidth = 360, TextTrimming = TextTrimming.CharacterEllipsis },
             Background = Palette.Brush(back), Padding = new Thickness(10, 3), Margin = new Thickness(0, 0, 6, 4), MinHeight = 28, CornerRadius = new CornerRadius(14), Tag = "chip",
         };
+        if (part.Kind == ValuePartKind.If)
+        {
+            // an if opens its wizard straight away (conditions, values and else); the raw text is still shown below the line
+            ToolTip.SetTip(button, "If: click to open the If wizard");
+            button.Click += (_, _) => _ = AddIfAsync(changed => { var i = index; _line.Remove(i); InsertAt(i, changed); }, part.Raw);
+            return button;
+        }
         ToolTip.SetTip(button, part.Kind + ": click to change");
         button.Flyout = ChipFlyout(index, part);
         return button;
