@@ -71,7 +71,7 @@ public sealed class BrowserRecorderWindow : Window
 
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
         panel.Children.Add(new TextBlock { Text = "Record a Browser step", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#E3EDF9") });
-        panel.Children.Add(Note("Enter the address, press Start recording and use the page that opens: every click, typed text, tick and choice appears below as an action. A password is never written into the script: it is read from a request column named password. Put a column name next to a typed value to make the step data-driven. To check something on the page, select its text in the browser and press Alt+A. Press Stop (or close the browser) when you are done."));
+        panel.Children.Add(Note("Enter the address, press Start recording and use the page that opens: every click, typed text, tick and choice appears below as an action. The bar at the top of the recorded page adds checks: Assert (click an element and choose a check such as its value, text, ticked or enabled), Pick locator (copies the locator here) and Page (address and title). A password is never written into the script: it is read from a request column named password. Put a column name next to a typed value to make the step data-driven. To check something on the page, select its text in the browser and press Alt+A. Press Stop (or close the browser) when you are done."));
         panel.Children.Add(top);
         panel.Children.Add(_status);
         panel.Children.Add(Label("Actions"));
@@ -90,6 +90,16 @@ public sealed class BrowserRecorderWindow : Window
     /// <summary>Adds an action to the end (used by the recorder and by tests).</summary>
     public void AddAction(RecordedAction action) { _actions.Add(action); Render(); }
 
+    /// <summary>What the recorder reports. A picked locator is not a step: its code goes to the clipboard.</summary>
+    internal async void OnRecorded(RecordedAction action)
+    {
+        if (action.Kind != "pick") { AddAction(action); return; }
+        var code = action.Locator?.Code ?? string.Empty;
+        _status.Text = code.Length == 0 ? "Nothing to copy." : "Locator copied: " + code;
+        try { if (GetTopLevel(this)?.Clipboard is { } clipboard && code.Length > 0) await clipboard.SetTextAsync(code); }
+        catch (Exception) { }
+    }
+
     private async Task StartAsync()
     {
         var url = (_url.Text ?? string.Empty).Trim();
@@ -99,7 +109,7 @@ public sealed class BrowserRecorderWindow : Window
         try
         {
             _recorder = new BrowserRecorder();
-            _recorder.Recorded += action => Dispatcher.UIThread.Post(() => AddAction(action));
+            _recorder.Recorded += action => Dispatcher.UIThread.Post(() => OnRecorded(action));
             _recorder.Closed += () => Dispatcher.UIThread.Post(() => { _status.Text = "The browser was closed. Press Use this script, or Start recording to add more."; _start.IsEnabled = true; _stop.IsEnabled = false; });
             var (name, channel) = BrowserRecorder.Resolve(Choice);
             await _recorder.StartAsync(url, name, channel);
@@ -143,7 +153,7 @@ public sealed class BrowserRecorderWindow : Window
             row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
             var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
             Grid.SetColumn(text, 1); row.Children.Add(text);
-            if (action.Kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle")
+            if (RecordedAction.TakesValue(action.Kind))
             {
                 var column = new TextBox { Text = action.Column, Watermark = "request column", MinHeight = 28, Tag = "rec-column", Margin = new Thickness(6, 0) };
                 ToolTip.SetTip(column, "Take this value from a request column of the data row (e.g. customer) instead of the recorded text");

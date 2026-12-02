@@ -31,8 +31,14 @@ public sealed record RecordedLocator(string Strategy, string Value, string? Role
 }
 
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "")
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "")
 {
+    /// <summary>The checks the toolbar in the recorded page adds (<c>expectvisible</c>, <c>expectvalue</c>, …): they take an element, and some a value.</summary>
+    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expecturlis", "expecttitleis"];
+
+    /// <summary>True for a check whose expected value can come from a request column.</summary>
+    public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expecturlis" or "expecttitleis";
+
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
     public string Describe()
     {
@@ -46,6 +52,10 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
         {
             "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
             "select" => $"Choose {shown} in {target}", "press" => $"Press {Value} in {target}",
+            "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
+            "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
+            "expectempty" => $"Check {target} is empty", "expectvalue" => $"Check {target} has the value {shown}", "expecttext" => $"Check {target} has the text {shown}", "expectcontains" => $"Check {target} contains {shown}",
+            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
         };
@@ -102,6 +112,22 @@ public static class BrowserCode
             "uncheck" => $"await {loc}.UncheckAsync();",
             "select" => $"await {loc}.SelectOptionAsync({ValueOf(a)});",
             "press" => $"await {loc}.PressAsync({Literal(a.Value)});",
+            "expectvisible" => $"await Assertions.Expect({loc}).ToBeVisibleAsync();",
+            "expecthidden" => $"await Assertions.Expect({loc}).ToBeHiddenAsync();",
+            "expectenabled" => $"await Assertions.Expect({loc}).ToBeEnabledAsync();",
+            "expectdisabled" => $"await Assertions.Expect({loc}).ToBeDisabledAsync();",
+            "expecteditable" => $"await Assertions.Expect({loc}).ToBeEditableAsync();",
+            "expectreadonly" => $"await Assertions.Expect({loc}).ToBeEditableAsync(new() {{ Editable = false }});",
+            "expectchecked" => $"await Assertions.Expect({loc}).ToBeCheckedAsync();",
+            "expectunchecked" => $"await Assertions.Expect({loc}).ToBeCheckedAsync(new() {{ Checked = false }});",
+            "expectempty" => $"await Assertions.Expect({loc}).ToBeEmptyAsync();",
+            "expectvalue" => $"await Assertions.Expect({loc}).ToHaveValueAsync({ValueOf(a)});",
+            "expecttext" => $"await Assertions.Expect({loc}).ToHaveTextAsync({ValueOf(a)});",
+            "expectcontains" => $"await Assertions.Expect({loc}).ToContainTextAsync({ValueOf(a)});",
+            "expectattr" => $"await Assertions.Expect({loc}).ToHaveAttributeAsync({Literal(a.Extra)}, {ValueOf(a)});",
+            "expectcount" => $"await Assertions.Expect({(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}).ToHaveCountAsync({(int.TryParse(a.Value, out var count) ? count : 0)});",
+            "expecturlis" => $"await Assertions.Expect(page).ToHaveURLAsync({ValueOf(a)});",
+            "expecttitleis" => $"await Assertions.Expect(page).ToHaveTitleAsync({ValueOf(a)});",
             "seetext" => $"await Assertions.Expect(page.GetByText({ValueOf(a)})).ToBeVisibleAsync();",
             "seeurl" => $"await Assertions.Expect(page).ToHaveURLAsync(new Regex(Regex.Escape({ValueOf(a)})));",
             "seetitle" => $"await Assertions.Expect(page).ToHaveTitleAsync(new Regex(Regex.Escape({ValueOf(a)})));",
@@ -128,7 +154,7 @@ public static class BrowserCode
             int? index = root.TryGetProperty("index", out var at) && at.ValueKind == JsonValueKind.Number && at.TryGetInt32(out var n) ? n : null;
             var locator = Get("strategy").Length == 0 ? null : new RecordedLocator(Get("strategy"), Get("value"), Get("role").Length == 0 ? null : Get("role"), null, index);
             // a password is never written into the script: its value is read from a request column (named password) when the step runs
-            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty);
+            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"));
         }
         catch (JsonException) { return null; }
     }
@@ -257,9 +283,157 @@ public sealed class BrowserRecorder : IAsyncDisposable
             }
             return fallback || candidates[candidates.length - 1];
           };
+          // ---- assert toolbar: Record / Assert / Pick locator / Page, shown in the top page; the frames follow its mode through messages
+          const IS_TOP = window.top === window;
+          let mode = 'record', ui = null, hotEl = null, popOpen = false;
+          const mk = (tag, css, text) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; };
+          const kids = () => [...document.querySelectorAll('iframe,frame')].map(f => f.contentWindow).filter(Boolean);
+          const hideBox = () => { if (ui) { ui.box.style.display = 'none'; ui.tag.style.display = 'none'; } hotEl = null; };
+          const closePop = () => { if (ui) ui.pop.style.display = 'none'; popOpen = false; };
+          const syncBar = () => { if (ui && ui.buttons) for (const [m, b] of Object.entries(ui.buttons)) { b.style.background = m === mode ? '#8ab4f8' : 'transparent'; b.style.color = m === mode ? '#202124' : '#e8eaed'; } };
+          const setMode = m => { mode = m; closePop(); hideBox(); syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
+          const finish = () => { if (IS_TOP) setMode('record'); else { try { window.top.postMessage({ __tst: 'done' }, '*'); } catch (e) {} } };
+          window.addEventListener('message', e => {
+            const d = e.data; if (!d || typeof d !== 'object' || !d.__tst) return;
+            if (d.__tst === 'mode' && e.source === window.parent) setMode(d.mode);
+            else if (d.__tst === 'done' && IS_TOP) setMode('record');
+            else if (d.__tst === 'hello') { try { e.source.postMessage({ __tst: 'mode', mode }, '*'); } catch (x) {} }
+          }, true);
+          if (!IS_TOP) { try { window.parent.postMessage({ __tst: 'hello' }, '*'); } catch (e) {} }
+          const ensureUi = () => {
+            if (ui) { if (!ui.host.isConnected && document.documentElement) document.documentElement.appendChild(ui.host); return ui; }
+            if (!document.documentElement) return null;
+            const host = mk('div', 'all:initial;position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647');
+            const root = host.attachShadow({ mode: 'closed' });
+            const font = 'font:12px/1.4 system-ui,Segoe UI,sans-serif;';
+            const box = mk('div', 'position:fixed;display:none;pointer-events:none;border:2px solid #2a6df4;background:rgba(42,109,244,.10);border-radius:3px;box-sizing:border-box');
+            const tag = mk('div', 'position:fixed;display:none;pointer-events:none;background:#2a6df4;color:#fff;padding:1px 6px;border-radius:3px;white-space:nowrap;' + font);
+            const pop = mk('div', 'position:fixed;display:none;background:#fff;color:#1a1a1a;border:1px solid #c9c9c9;border-radius:8px;padding:8px;min-width:260px;max-width:420px;box-shadow:0 4px 16px rgba(0,0,0,.25);' + font);
+            root.append(box, tag, pop);
+            ui = { host, box, tag, pop, buttons: null, bar: null };
+            if (IS_TOP) {
+              const bar = mk('div', 'position:fixed;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:2px;align-items:center;background:#202124;border-radius:20px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.35);' + font);
+              ui.buttons = {};
+              const item = (m, label) => { const b = mk('div', 'cursor:pointer;color:#e8eaed;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', label); b.onclick = () => { if (m === 'page') { setMode('record'); showPagePop(); } else setMode(m); }; if (m !== 'page') ui.buttons[m] = b; bar.append(b); return b; };
+              item('record', '● Record'); item('assert', '✓ Assert'); item('pick', '⌖ Pick locator'); item('page', '🌐 Page');
+              const flip = mk('div', 'cursor:pointer;color:#9aa0a6;padding:5px 8px;border-radius:16px;user-select:none', '⇅'); flip.title = 'Move the toolbar to the other edge';
+              flip.onclick = () => { if (bar.style.top) { bar.style.top = ''; bar.style.bottom = '8px'; } else { bar.style.bottom = ''; bar.style.top = '8px'; } };
+              bar.append(flip); root.append(bar); ui.bar = bar;
+              syncBar();
+            }
+            document.documentElement.appendChild(host);
+            return ui;
+          };
+          window.__tstHook = { setMode: m => setMode(m), ui: () => ui, mode: () => mode };
+          const boot = () => { if (!IS_TOP) return; if (!ensureUi()) setTimeout(boot, 25); };
+          boot();
+          const showBox = el => {
+            if (!ensureUi()) return;
+            const r = el.getBoundingClientRect();
+            Object.assign(ui.box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+            const role = roleOf(el), name = nameOf(el).slice(0, 40);
+            ui.tag.textContent = (role || el.tagName.toLowerCase()) + (name ? ' "' + name + '"' : '');
+            Object.assign(ui.tag.style, { display: 'block', left: Math.max(0, r.left) + 'px', top: Math.max(0, r.top - 20) + 'px' });
+          };
+          const placePop = rect => {
+            const p = ui.pop; p.style.display = 'block'; popOpen = true;
+            const w = p.offsetWidth, h = p.offsetHeight;
+            let left = rect ? rect.left : (innerWidth - w) / 2, top = rect ? rect.bottom + 8 : 56;
+            if (top + h > innerHeight - 6) top = Math.max(6, (rect ? rect.top : innerHeight) - h - 8);
+            p.style.left = Math.max(6, Math.min(left, innerWidth - w - 6)) + 'px'; p.style.top = Math.max(6, top) + 'px';
+          };
+          // one option: a button, or a row with an editable expected value and an Add button
+          const optionRow = (o, done) => {
+            if (o.val === undefined) { const b = mk('div', 'cursor:pointer;padding:5px 6px;border-radius:5px', o.label); b.onmouseenter = () => b.style.background = '#eef3fe'; b.onmouseleave = () => b.style.background = ''; b.onclick = () => done(o, ''); return b; }
+            const row = mk('div', 'padding:3px 6px'); row.append(mk('div', 'color:#555;font-size:11px', o.label));
+            const line = mk('div', 'display:flex;gap:6px;margin-top:2px');
+            const input = mk('input', 'flex:1;height:26px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:5px;padding:0 6px;font:12px system-ui;background:#fff;color:#1a1a1a'); input.value = o.val;
+            const add = mk('div', 'cursor:pointer;background:#2a6df4;color:#fff;padding:4px 10px;border-radius:5px;line-height:18px', 'Add');
+            add.onclick = () => done(o, input.value); input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(o, input.value); if (e.key === 'Escape') finish(); };
+            line.append(input, add); row.append(line); return row;
+          };
+          const showPop = (title, options, rect, done) => {
+            if (!ensureUi()) return;
+            ui.pop.textContent = ''; ui.pop.append(mk('div', 'color:#666;font-size:11px;margin-bottom:4px', title));
+            options.forEach(o => ui.pop.append(optionRow(o, done)));
+            placePop(rect);
+          };
+          const optionsFor = el => {
+            const role = roleOf(el), tag = el.tagName.toLowerCase(), type = (el.getAttribute('type') || '').toLowerCase();
+            const out = [], add = (label, kind, val, extra) => out.push({ label, kind, val, extra: extra || '' });
+            const text = clean(el.innerText), picked = clean(String(window.getSelection()));
+            add('Is visible', 'expectvisible');
+            if ((tag === 'input' && !['checkbox','radio','button','submit','reset','image','file'].includes(type)) || tag === 'textarea') {
+              add('Value equals', 'expectvalue', el.value);
+              if (el.value === '') add('Is empty', 'expectempty');
+              add(el.readOnly ? 'Is read-only' : 'Is editable', el.readOnly ? 'expectreadonly' : 'expecteditable');
+              if (el.placeholder) add('Placeholder equals', 'expectattr', el.placeholder, 'placeholder');
+            } else if (tag === 'select') {
+              add('Selected value equals', 'expectvalue', el.value);
+              add('Number of options', 'expectcount', String(el.options.length), 'option');
+            } else if (role === 'checkbox' || role === 'radio') {
+              add(el.checked ? 'Is ticked' : 'Is not ticked', el.checked ? 'expectchecked' : 'expectunchecked');
+            } else if (tag === 'img') {
+              if (el.getAttribute('alt')) add('Alt text equals', 'expectattr', el.getAttribute('alt'), 'alt');
+              add('Source equals', 'expectattr', el.getAttribute('src') || '', 'src');
+            } else if (tag === 'input') {
+              if (el.value) add('Button text equals', 'expectvalue', el.value);
+            } else {
+              if (text) { add('Text equals', 'expecttext', text.slice(0, 300)); add('Text contains', 'expectcontains', picked || text.slice(0, 60)); }
+              if (tag === 'a' && el.getAttribute('href') !== null) add('Link target equals', 'expectattr', el.getAttribute('href'), 'href');
+              if (tag === 'ul' || tag === 'ol') add('Number of items', 'expectcount', String(el.children.length), ':scope > li');
+              if (tag === 'table') add('Number of rows', 'expectcount', String(el.rows.length), 'tr');
+            }
+            if (['input','textarea','select','button'].includes(tag) || role === 'button') add(el.disabled ? 'Is disabled' : 'Is enabled', el.disabled ? 'expectdisabled' : 'expectenabled');
+            return out;
+          };
+          const showPagePop = () => {
+            const options = [
+              { label: 'Address contains', kind: 'seeurl', val: location.pathname + location.search },
+              { label: 'Address equals', kind: 'expecturlis', val: location.href },
+              { label: 'Title contains', kind: 'seetitle', val: document.title },
+              { label: 'Title equals', kind: 'expecttitleis', val: document.title },
+            ];
+            showPop('Check the page', options, null, (o, v) => { send({ kind: o.kind, text: v }); closePop(); });
+          };
+          const target = el => { try { return el.closest('a[href], button, input, select, textarea, label, [role=button], [role=link], [role=checkbox], [role=tab], summary') || el; } catch (e) { return el; } };
+          // the checks offered for an element, with a way up to the element around it (an item was clicked, the list is wanted)
+          const openFor = el => {
+            showBox(el);
+            const options = optionsFor(el);
+            const parent = el.parentElement;
+            if (parent && !['BODY', 'HTML'].includes(parent.tagName)) options.push({ label: 'Select the parent element (' + (roleOf(parent) || parent.tagName.toLowerCase()) + ')', up: parent });
+            showPop('Check ' + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
+              if (o.up) { openFor(o.up); return; }
+              send({ kind: o.kind, ...locate(el), text: v, extra: o.extra }); closePop(); hideBox(); finish();
+            });
+          };
+          const fromUi = e => ui && e.target === ui.host;
+          ['mousedown','mouseup','pointerdown','pointerup','click','dblclick','contextmenu','auxclick','touchstart'].forEach(t => document.addEventListener(t, e => {
+            if (mode === 'record' || fromUi(e)) return;
+            e.preventDefault(); e.stopImmediatePropagation();
+            if (t !== 'click') return;
+            const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
+            const el = target(raw);
+            if (mode === 'pick') {
+              const l = locate(el); send({ kind: 'pick', ...l });
+              showPop('Locator copied to the recorder window', [], el.getBoundingClientRect(), () => {}); ui.pop.append(mk('div', 'font-family:monospace;font-size:11px;word-break:break-all', l.strategy + ': ' + (l.role ? l.role + ' ' : '') + l.value + (l.index !== undefined ? ' [' + l.index + ']' : '')));
+              setTimeout(() => { closePop(); finish(); }, 2200);
+              return;
+            }
+            // after the click has finished: during it the browser has already flipped a checkbox it is about to put back
+            setTimeout(() => openFor(el), 0);
+          }, true));
+          document.addEventListener('mousemove', e => {
+            if ((mode !== 'assert' && mode !== 'pick') || popOpen || fromUi(e)) return;
+            const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
+            const el = target(raw); if (el !== hotEl) { hotEl = el; showBox(el); }
+          }, true);
+          document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'record') { e.preventDefault(); closePop(); hideBox(); finish(); } }, true);
           const clickable = el => el.closest('a[href], button, input[type=button], input[type=submit], input[type=reset], [role=button], [role=link], [role=menuitem], [role=tab], summary') || el;
           const isField = el => ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
           document.addEventListener('click', e => {
+            if (mode !== 'record' || fromUi(e)) return;
             const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
             const target = clickable(el);
             if (target.tagName === 'SELECT' || target.tagName === 'OPTION' || (target.tagName === 'TEXTAREA')) return;
@@ -267,6 +441,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             send({ kind: 'click', ...locate(target) });
           }, true);
           document.addEventListener('change', e => {
+            if (fromUi(e)) return;
             const el = e.composedPath()[0]; if (!(el instanceof Element) || !isField(el)) return;
             const type = (el.type || '').toLowerCase();
             if (el.tagName === 'SELECT') send({ kind: 'select', ...locate(el), text: el.selectedOptions[0] ? (el.selectedOptions[0].label || el.value) : el.value });
@@ -281,6 +456,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             }
           }, true);
           document.addEventListener('keydown', e => {
+            if (mode !== 'record' || fromUi(e)) return;
             const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
             if (e.key === 'Enter' && isField(el) && el.tagName !== 'TEXTAREA' && ['text','password','email','search','tel','url','number'].includes((el.type || 'text').toLowerCase())) {
               const secret = (el.type || '').toLowerCase() === 'password';

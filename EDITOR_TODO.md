@@ -1375,6 +1375,12 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Record a flow on a real site with `msedge` as the browser: clicks, typing, ticking, choosing, Enter all appear in the action list.
 - [ ] Links that appear twice on a page get `.Nth(n)`, and the recorded script plays back without the page reopening.
 - [ ] Select text in the recorded browser and press Alt+A: a "page shows" check appears.
+- [ ] The bar at the top of the recorded page (Record / Assert / Pick locator / Page): in Assert mode hover shows an outline and a label, a click opens the check popup and does not click the page; the chosen check appears in the action list and the bar returns to Record.
+- [ ] Checks per element: text field (value, empty, editable, placeholder), dropdown (selected value, number of options), checkbox/radio (ticked), button (enabled/disabled, text), link (target), image (alt, source), list (number of items via "Select the parent element"), Page (address, title).
+- [ ] Edit the expected value in the popup before adding; put a column name next to a check value in the action list (compares with the data row).
+- [ ] Pick locator copies the C# locator to the clipboard (status line shows it); Esc leaves Assert/Pick mode; the bar's ⇅ moves it to the bottom.
+- [ ] The bar and popup also work inside an iframe, on pages with a strict content security policy and on single-page apps (untested on real sites).
+- [ ] Play back a recording with checks: a failing check stops the step with expected and actual in the error text.
 - [ ] Run the step: assertion `{contains}…` on the response works against the page text; url/title/text outputs usable in later steps.
 - [ ] Recorded password field becomes the request column `password`; a typed value bound to a column reads it from the data row.
 - [ ] Iframes and open shadow DOM are recorded (untested on real pages).

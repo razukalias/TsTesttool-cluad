@@ -155,6 +155,15 @@ In the script `page`, `context`, `browser` and `Runtime` are ready; `_column_` r
 
 In the recorder, **Add check** adds a check by hand; in the browser, select some text and press **Alt+A** to add a check that the page shows it. A link or button is found by its whole name, and when the page has several identical ones the recorder adds its position (`.Nth(2)`). Sites with strong bot protection (CAPTCHAs, Cloudflare) can still block an automated browser: use the installed Chrome or Edge as the channel, or ask for the test computer to be allowed in the site's settings.
 
+**The bar in the recorded page.** A small bar at the top of the recorded page (⇅ moves it to the bottom) has four modes:
+
+- **Record** is the normal mode: clicks and typing become actions.
+- **Assert**: hover shows an outline and a label; click an element (it is not clicked on the page) and a popup offers the checks that fit it, with the current value filled in and editable before you press **Add**: a text field (value, empty, editable or read-only, placeholder), a dropdown (selected value, number of options), a checkbox or radio (ticked or not), a button (enabled or disabled, text), a link (text, target), an image (alt text, source) and any other element (exact text, contains text, visible). When an item was clicked but you want the list, choose **Select the parent element** in the popup (then *Number of items* is offered for a list or *Number of rows* for a table). A check is added to the action list and the bar returns to Record. **Esc** leaves the mode.
+- **Pick locator**: click an element to copy the C# that finds it to the clipboard (shown in the recorder's status line). Nothing is added to the script.
+- **Page**: address contains or equals, title contains or equals.
+
+Every check is an `Assertions.Expect(...)` line. When it fails, the step fails and the message says what was expected and what was found. Put a request column name next to a check value in the action list to compare with the data row instead of the recorded text. The bar returns to Record when a new page loads.
+
 Browsers must be installed on each computer that runs the step: **Install browsers…** in the step, **Install browser…** in the recorder, or `playwright install chromium` on a build machine. Elements inside iframes are recorded through the frame (found by its name or address) and open shadow DOM works; recorded selectors can still need a touch-up when the page changes.
 
 ### Use cases

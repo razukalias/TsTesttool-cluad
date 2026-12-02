@@ -1,0 +1,285 @@
+using LoadTestingTool.Execution;
+using Microsoft.Playwright;
+using LoadTestingTool.Domain;
+using Xunit;
+
+namespace WorkbookEditTests;
+
+public class BrowserAssertCodeTests
+{
+    private static RecordedLocator Label(string v) => new("label", v);
+
+    [Theory]
+    [InlineData("expectvisible", "", "", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToBeVisibleAsync();")]
+    [InlineData("expectenabled", "", "", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToBeEnabledAsync();")]
+    [InlineData("expectreadonly", "", "", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToBeEditableAsync(new() { Editable = false });")]
+    [InlineData("expectunchecked", "", "", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToBeCheckedAsync(new() { Checked = false });")]
+    [InlineData("expectvalue", "Anna \"A\"", "", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToHaveValueAsync(\"Anna \\\"A\\\"\");")]
+    [InlineData("expecttext", "Hello", "", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToHaveTextAsync(\"Hello\");")]
+    [InlineData("expectcontains", "ell", "", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToContainTextAsync(\"ell\");")]
+    [InlineData("expectattr", "/terms", "href", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToHaveAttributeAsync(\"href\", \"/terms\");")]
+    [InlineData("expectcount", "3", "li", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true }).Locator(\"li\")).ToHaveCountAsync(3);")]
+    [InlineData("expectcount", "2", "", "await Assertions.Expect(page.GetByLabel(\"Email\", new() { Exact = true })).ToHaveCountAsync(2);")]
+    [InlineData("expecttitleis", "Home", "", "await Assertions.Expect(page).ToHaveTitleAsync(\"Home\");")]
+    public void Each_check_becomes_one_expect_line(string kind, string value, string extra, string expected)
+        => Assert.Equal(expected, BrowserCode.Line(new RecordedAction(kind, Label("Email"), value, string.Empty, extra)));
+
+    [Fact]
+    public void A_check_value_can_come_from_a_request_column()
+    {
+        var line = BrowserCode.Line(new RecordedAction("expectvalue", Label("Email"), "x", "email"));
+        Assert.Contains("ToHaveValueAsync(Runtime.Text(\"email\"))", line);
+        Assert.True(RecordedAction.TakesValue("expectvalue"));
+        Assert.False(RecordedAction.TakesValue("expectvisible"));
+    }
+
+    [Fact]
+    public void The_page_reports_the_extra_text_with_the_check()
+    {
+        var action = BrowserCode.Parse("{\"kind\":\"expectcount\",\"strategy\":\"role\",\"role\":\"list\",\"value\":\"\",\"text\":\"3\",\"extra\":\":scope > li\"}");
+        Assert.NotNull(action);
+        Assert.Equal(":scope > li", action!.Extra);
+        Assert.Equal("3", action.Value);
+    }
+
+    [Fact]
+    public void Every_check_reads_in_plain_words()
+    {
+        foreach (var kind in RecordedAction.ExpectKinds)
+            Assert.NotEqual(kind, new RecordedAction(kind, Label("Email"), "1").Describe());
+    }
+}
+
+/// <summary>Runs the real page script in a headless Chrome (when one is installed) and drives the toolbar through its test hook.</summary>
+public class BrowserAssertToolbarTests : IAsyncLifetime
+{
+    private IPlaywright? _pw;
+    private IBrowser? _browser;
+    private IPage? _page;
+    private readonly List<RecordedAction> _seen = [];
+    private readonly List<string> _errors = [];
+
+    private static string? ChromePath() => new[] { "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser" }.FirstOrDefault(File.Exists);
+
+    public async Task InitializeAsync()
+    {
+        if (ChromePath() is not { } chrome) return;
+        _pw = await Playwright.CreateAsync();
+        _browser = await _pw.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true, ExecutablePath = chrome, Args = ["--no-sandbox"] });
+        var context = await _browser.NewContextAsync();
+        await context.ExposeBindingAsync("__tstRecord", (BindingSource _, string json) => { if (BrowserCode.Parse(json) is { } a) lock (_seen) _seen.Add(a); });
+        await context.AddInitScriptAsync(BrowserRecorder.RecorderScript);
+        _page = await context.NewPageAsync();
+        _page.PageError += (_, e) => { lock (_errors) { _errors.Add(e); } };
+        await _page.GotoAsync("data:text/html;charset=utf-8," + Uri.EscapeDataString("""
+            <title>Sign up</title><h1>Create account</h1>
+            <label for=n>Full name</label><input id=n type=text value="Anna Berg">
+            <label for=c>Country</label><select id=c><option value=se>Sweden</option><option value=no>Norway</option></select>
+            <label><input type=checkbox id=k checked> Subscribe</label>
+            <button id=b>Create</button><ul id=l><li>a</li><li>b</li><li>c</li></ul>
+            """));
+    }
+
+    public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
+
+    private async Task Choose(string elementSelector, string option, string? newValue = null, bool viaParent = false)
+    {
+        await _page!.EvaluateAsync("m => window.__tstHook.setMode(m)", "assert");
+        var box = await _page.Locator(elementSelector).BoundingBoxAsync();
+        await _page.Mouse.ClickAsync(box!.X + box.Width / 2, box.Y + box.Height / 2);
+        await _page.WaitForFunctionAsync("() => window.__tstHook.ui().pop.style.display === 'block'");
+        if (viaParent) await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Select the parent')).click()");
+        int before; lock (_seen) before = _seen.Count;
+        await _page.EvaluateAsync("""
+            ([label, value]) => {
+              const rows = [...window.__tstHook.ui().pop.children].slice(1);
+              const row = rows.find(r => r.textContent.startsWith(label));
+              if (!row) throw new Error('no option ' + label + ' in ' + rows.map(r => r.textContent).join('|'));
+              const input = row.querySelector('input'); if (input && value !== null) input.value = value;
+              const add = input ? [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop() : row; add.click();
+            }
+            """, new object?[] { option, newValue });
+        await WaitForNew(before);
+    }
+
+    private async Task WaitForNew(int before)
+    {
+        for (var i = 0; i < 100; i++) { lock (_seen) { if (_seen.Count > before) return; } await Task.Delay(50); }
+    }
+
+    private RecordedAction Last() { lock (_seen) return _seen.Count > 0 ? _seen[^1] : throw new Xunit.Sdk.XunitException("nothing was reported; page errors: " + string.Join(" | ", _errors)); }
+
+    [Fact]
+    public async Task Choosing_value_equals_on_a_text_field_records_the_value_and_goes_back_to_record_mode()
+    {
+        if (_page is null) return;
+        await Choose("#n", "Value equals");
+        var a = Last();
+        Assert.Equal("expectvalue", a.Kind);
+        Assert.Equal("Anna Berg", a.Value);
+        Assert.Equal("label", a.Locator!.Strategy);
+        Assert.Equal("Full name", a.Locator.Value);
+        Assert.Equal("record", await _page.EvaluateAsync<string>("window.__tstHook.mode()"));
+        Assert.Contains("ToHaveValueAsync(\"Anna Berg\")", BrowserCode.Line(a));
+    }
+
+    [Fact]
+    public async Task The_expected_value_can_be_edited_before_it_is_added()
+    {
+        if (_page is null) return;
+        await Choose("#n", "Value equals", "Anna");
+        Assert.Equal("Anna", Last().Value);
+    }
+
+    [Fact]
+    public async Task A_dropdown_offers_selected_value_and_number_of_options()
+    {
+        if (_page is null) return;
+        await Choose("#c", "Number of options");
+        var a = Last();
+        Assert.Equal("expectcount", a.Kind); Assert.Equal("2", a.Value); Assert.Equal("option", a.Extra);
+        await Choose("#c", "Selected value equals");
+        Assert.Equal("se", Last().Value);
+    }
+
+    [Fact]
+    public async Task A_ticked_checkbox_offers_is_ticked_and_a_list_offers_its_item_count()
+    {
+        if (_page is null) return;
+        await Choose("#k", "Is ticked");
+        Assert.Equal("expectchecked", Last().Kind);
+        await Choose("#l li:nth-child(2)", "Number of items", null, viaParent: true);
+        var a = Last();
+        Assert.Equal("expectcount", a.Kind); Assert.Equal("3", a.Value); Assert.Equal(":scope > li", a.Extra);
+    }
+
+    [Fact]
+    public async Task Assert_mode_does_not_click_the_page_and_records_no_click()
+    {
+        if (_page is null) return;
+        int before; lock (_seen) before = _seen.Count;
+        await _page.EvaluateAsync("window.__tstHook.setMode('assert')");
+        await _page.EvaluateAsync("window.__clicked = false; document.getElementById('b').addEventListener('click', () => window.__clicked = true);");
+        var box = await _page.Locator("#b").BoundingBoxAsync();
+        await _page.Mouse.ClickAsync(box!.X + 5, box.Y + 5);
+        Assert.False(await _page.EvaluateAsync<bool>("window.__clicked"));
+        lock (_seen) Assert.Equal(before, _seen.Count);
+    }
+
+    [Fact]
+    public async Task Pick_locator_reports_a_pick_that_is_not_a_step()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("window.__tstHook.setMode('pick')");
+        var box = await _page.Locator("#b").BoundingBoxAsync();
+        int before; lock (_seen) before = _seen.Count;
+        await _page.Mouse.ClickAsync(box!.X + 5, box.Y + 5);
+        await WaitForNew(before);
+        var a = Last();
+        Assert.Equal("pick", a.Kind);
+        Assert.Contains("Create", a.Locator!.Code);
+    }
+
+    [Fact]
+    public async Task Record_mode_still_records_clicks_and_the_toolbar_itself_is_not_recorded()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("window.__tstHook.setMode('record')");
+        int before; lock (_seen) before = _seen.Count;
+        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[1].click()");   // the Assert button: no click action
+        await _page.EvaluateAsync("window.__tstHook.setMode('record')");
+        lock (_seen) Assert.Equal(before, _seen.Count);
+        await _page.Locator("#b").ClickAsync();
+        Assert.Equal("click", Last().Kind);
+    }
+
+    [Fact]
+    public async Task The_page_checks_offer_address_and_title()
+    {
+        if (_page is null) return;
+        int before; lock (_seen) before = _seen.Count;
+        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[3].click()");
+        await _page.EvaluateAsync("""
+            () => { const rows = [...window.__tstHook.ui().pop.children].slice(1); const row = rows.find(r => r.textContent.startsWith('Title equals')); [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop().click(); }
+            """);
+        await WaitForNew(before);
+        var a = Last();
+        Assert.Equal("expecttitleis", a.Kind); Assert.Equal("Sign up", a.Value);
+    }
+}
+
+/// <summary>The generated check lines are compiled the way a Browser step compiles its script and run against a real page.</summary>
+public class BrowserAssertScriptRunTests : IAsyncLifetime
+{
+    private IPlaywright? _pw;
+    private IBrowser? _browser;
+    private IPage? _page;
+    private static string? ChromePath() => new[] { "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser" }.FirstOrDefault(File.Exists);
+
+    public async Task InitializeAsync()
+    {
+        if (ChromePath() is not { } chrome) return;
+        _pw = await Playwright.CreateAsync();
+        _browser = await _pw.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true, ExecutablePath = chrome, Args = ["--no-sandbox"] });
+        _page = await (await _browser.NewContextAsync()).NewPageAsync();
+        await _page.GotoAsync("data:text/html;charset=utf-8," + Uri.EscapeDataString("""
+            <title>Sign up</title>
+            <label for=n>Full name</label><input id=n value="Anna Berg" placeholder="Your name">
+            <label for=c>Country</label><select id=c><option value=se>Sweden</option><option value=no>Norway</option></select>
+            <label><input type=checkbox id=k checked> Subscribe</label><label><input type=checkbox id=u> Newsletter</label>
+            <button id=b disabled>Create</button><a href="/terms">Terms</a><ul id=l><li>a</li><li>b</li><li>b2</li></ul>
+            """));
+        Assertions.SetDefaultExpectTimeout(1500);
+    }
+
+    public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
+
+    private Task RunAsync(params RecordedAction[] actions)
+    {
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
+            .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page!, context = _page!.Context, browser = _browser! };
+        return Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync<object?>(BrowserCode.Generate(actions), options, globals, typeof(BrowserGlobals));
+    }
+
+    private static RecordedLocator L(string label) => new("label", label);
+
+    [Fact]
+    public async Task Checks_that_match_the_page_pass()
+    {
+        if (_page is null) return;
+        await RunAsync(
+            new RecordedAction("expectvisible", L("Full name")),
+            new RecordedAction("expectvalue", L("Full name"), "Anna Berg"),
+            new RecordedAction("expecteditable", L("Full name")),
+            new RecordedAction("expectattr", L("Full name"), "Your name", string.Empty, "placeholder"),
+            new RecordedAction("expectvalue", L("Country"), "se"),
+            new RecordedAction("expectcount", L("Country"), "2", string.Empty, "option"),
+            new RecordedAction("expectchecked", L("Subscribe")),
+            new RecordedAction("expectunchecked", L("Newsletter")),
+            new RecordedAction("expectdisabled", new RecordedLocator("role", "Create", "button")),
+            new RecordedAction("expectattr", new RecordedLocator("role", "Terms", "link"), "/terms", string.Empty, "href"),
+            new RecordedAction("expectcount", new RecordedLocator("css", "#l"), "3", string.Empty, ":scope > li"),
+            new RecordedAction("expecttext", new RecordedLocator("css", "#l li >> nth=0"), "a"),
+            new RecordedAction("expecttitleis", null, "Sign up"));
+    }
+
+    [Fact]
+    public async Task A_check_that_does_not_match_fails_the_script_and_says_what_it_found()
+    {
+        if (_page is null) return;
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => RunAsync(new RecordedAction("expectvalue", L("Full name"), "Anna Svensson")));
+        Assert.Contains("Anna Berg", ex.Message);
+        Assert.Contains("Anna Svensson", ex.Message);
+    }
+
+    [Fact]
+    public async Task A_check_value_can_be_a_request_column()
+    {
+        if (_page is null) return;
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly);
+        Assert.Contains("Runtime.Text(\"name\")", BrowserCode.Generate([new RecordedAction("expectvalue", L("Full name"), string.Empty, "name")]));
+        await Task.CompletedTask;
+    }
+}
