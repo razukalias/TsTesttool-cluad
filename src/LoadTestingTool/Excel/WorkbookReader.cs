@@ -304,7 +304,7 @@ public sealed class WorkbookReader
         var column = sheet.FirstRowUsed()?.CellsUsed().FirstOrDefault(c => c.GetString().Trim().Equals(header, StringComparison.OrdinalIgnoreCase))?.Address.ColumnNumber ?? throw new InvalidDataException($"Referenced header '{header}' was not found in sheet '{sheetName}'.");
         var key = $"{sheet.Name}!{header}!{rowNumber}";
         if (compiledCellCache.TryGetValue(key, out var cachedValue)) return cachedValue;
-        if (!resolving.Add(key)) throw new InvalidDataException($"Circular workbook reference detected at '{key}'.");
+        if (!resolving.Add(key)) throw new InvalidDataException($"Circular workbook reference: the cell '{header}' in sheet '{sheet.Name}' (row {rowNumber}) ends up referring to itself through other cells. Remove one of the references (<From_...>) in the cells involved.");
         try
         {
             var compiledValue = Compile(LoadTestingTool.Execution.Secrets.Expand(sheet.Cell(rowNumber, column).GetString(), $"sheet {sheet.Name}, row {rowNumber}"), workbook, sheet, compiledCellCache, resolving, rowNumber);

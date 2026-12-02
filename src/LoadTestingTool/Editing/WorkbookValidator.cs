@@ -23,6 +23,7 @@ public static class WorkbookValidator
         var responseKeys = ValidateDataSheet(document.Response, problems, duplicateSeverity: ProblemSeverity.Warning);
         ValidateResponseColumns(document.Response, stepsByTestcase, problems);
         ValidateFileTokens(document, problems);
+        ValidateCircularReferences(document, problems);
         ValidateReferencedSteps(document, problems);
         foreach (var table in new[] { document.Config, document.Request, document.Response }) ValidateCellLength(table, problems);
         ValidateCrossSheet(document, stepsByTestcase, requestKeys, responseKeys, problems);
@@ -383,6 +384,64 @@ public static class WorkbookValidator
             if (!int.TryParse(Text(row, "testcaseindex"), out var testcase)) continue;
             foreach (var column in new[] { "condition", "stepconfig" }) Check(document.Config, row, column, Text(row, column), testcase, Text(row, "stepname"));
         }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex FromLong = new(@"<From_([^_>]+)_([^_>]+)_(\d+|r)>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex FromShort = new(@"<From_([^_>]+)_(\d+)>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Cells of the data sheets that refer to each other in a circle (A uses B and B uses A): the run cannot read such a workbook.</summary>
+    private static void ValidateCircularReferences(WorkbookDocument document, List<WorkbookProblem> problems)
+    {
+        var tables = new[] { document.Request, document.Response };
+        SheetTable? TableNamed(string name) => tables.FirstOrDefault(t => t.SheetName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        TableRow? Corresponding(SheetTable from, TableRow row, SheetTable to)
+        {
+            var index = Text(row, "testcaseindex"); var id = Text(row, "dataid");
+            return to.Rows.FirstOrDefault(r => !r.IsBlank && Text(r, "testcaseindex").Equals(index, StringComparison.OrdinalIgnoreCase) && Text(r, "dataid").Equals(id, StringComparison.OrdinalIgnoreCase));
+        }
+        TableRow? ByNumber(SheetTable table, int number) => table.Rows.FirstOrDefault(r => r.SourceRow == number);
+
+        IEnumerable<(SheetTable Table, TableRow Row, string Header)> Targets(SheetTable table, TableRow row, string text)
+        {
+            foreach (System.Text.RegularExpressions.Match m in FromLong.Matches(text))
+            {
+                if (TableNamed(m.Groups[1].Value) is not { } target) continue;
+                if (m.Groups[1].Value.Equals("response", StringComparison.OrdinalIgnoreCase) && m.Groups[2].Value.Contains('.')) continue;
+                var found = m.Groups[3].Value.Equals("r", StringComparison.OrdinalIgnoreCase) ? Corresponding(table, row, target) : ByNumber(target, int.Parse(m.Groups[3].Value));
+                if (found is not null) yield return (target, found, m.Groups[2].Value);
+            }
+            foreach (System.Text.RegularExpressions.Match m in FromShort.Matches(text))
+                if (!m.Groups[1].Value.StartsWith("response", StringComparison.OrdinalIgnoreCase) && ByNumber(table, int.Parse(m.Groups[2].Value)) is { } found) yield return (table, found, m.Groups[1].Value);
+        }
+
+        var state = new Dictionary<(TableRow, string), int>();   // 1 = being followed, 2 = done
+        var reported = new HashSet<(TableRow, string)>();
+        void Visit(SheetTable table, TableRow row, string header, List<(SheetTable Table, TableRow Row, string Header)> path)
+        {
+            var key = (row, header.ToLowerInvariant());
+            if (state.TryGetValue(key, out var s)) 
+            {
+                if (s != 1) return;
+                var start = path.FindIndex(n => n.Row == row && n.Header.Equals(header, StringComparison.OrdinalIgnoreCase));
+                var loop = path.Skip(start).ToList();
+                if (loop.Any(n => reported.Contains((n.Row, n.Header.ToLowerInvariant())))) return;
+                foreach (var n in loop) reported.Add((n.Row, n.Header.ToLowerInvariant()));
+                var names = string.Join(" → ", loop.Select(n => $"{n.Table.SheetName}.{n.Header} (row {n.Row.SourceRow})").Append($"{table.SheetName}.{header} (row {row.SourceRow})"));
+                Add(problems, ProblemSeverity.Error, loop[0].Table, loop[0].Row, $"These cells refer to each other in a circle, so the workbook cannot be read: {names}. Remove one of the references.");
+                return;
+            }
+            state[key] = 1;
+            path.Add((table, row, header));
+            var text = table.Headers.Any(h => h.Equals(header, StringComparison.OrdinalIgnoreCase)) ? row.Get(header) : string.Empty;
+            foreach (var (t, r, h) in Targets(table, row, text)) Visit(t, r, h, path);
+            path.RemoveAt(path.Count - 1);
+            state[key] = 2;
+        }
+
+        foreach (var table in tables)
+            foreach (var row in table.Rows.Where(r => !r.IsBlank))
+                foreach (var header in table.Headers.Where(h => h.Length > 0))
+                    Visit(table, row, header, []);
     }
 
     private static void Add(List<WorkbookProblem> problems, ProblemSeverity severity, SheetTable table, TableRow row, string message)

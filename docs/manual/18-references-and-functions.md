@@ -157,3 +157,7 @@ A condition is `left verb right` using the verbs of [Expected values](expected-v
 ## Loop variables
 
 Inside loops: `_i_`, `_item_`, `_index_`, `_round_` (or the names you chose with `var=`) exist only inside the loop.
+
+### Cells that refer to each other
+
+If two cells of a data sheet use each other (or a cell uses itself) through `<From_…>`, the workbook cannot be read. The editor lists it under Problems as an error naming the cells in the circle; remove one of the references.
