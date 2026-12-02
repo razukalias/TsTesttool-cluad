@@ -283,3 +283,106 @@ public class BrowserAssertScriptRunTests : IAsyncLifetime
         await Task.CompletedTask;
     }
 }
+
+/// <summary>A page with an iframe inside an iframe inside the page, each from another site.</summary>
+public class BrowserNestedFrameTests : IAsyncLifetime
+{
+    private IPlaywright? _pw;
+    private IBrowser? _browser;
+    private IPage? _page;
+    private readonly List<RecordedAction> _seen = [];
+    private static string? ChromePath() => new[] { "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser" }.FirstOrDefault(File.Exists);
+
+    public async Task InitializeAsync()
+    {
+        if (ChromePath() is not { } chrome) return;
+        _pw = await Playwright.CreateAsync();
+        _browser = await _pw.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true, ExecutablePath = chrome, Args = ["--no-sandbox"] });
+        var context = await _browser.NewContextAsync();
+        await context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) => { if (BrowserRecorder.ActionFromFrame(source.Frame, json) is { } a) lock (_seen) _seen.Add(a); });
+        await context.AddInitScriptAsync(BrowserRecorder.RecorderScript);
+        await context.RouteAsync("**/*", route =>
+        {
+            var url = route.Request.Url;
+            var body = url.Contains("a.test") ? "<title>Shop</title><h1>Shop</h1><iframe name=pay src='https://b.test/pay' style='width:600px;height:300px'></iframe>"
+                     : url.Contains("b.test") ? "<h2>Payment</h2><label>Card holder <input id=h></label><iframe src='https://c.test/three-d' style='width:400px;height:150px'></iframe>"
+                     : "<h3>Confirm</h3><button id=ok>Confirm payment</button><label><input type=checkbox id=t> I agree</label>";
+            return route.FulfillAsync(new RouteFulfillOptions { ContentType = "text/html", Body = body });
+        });
+        _page = await context.NewPageAsync();
+        await _page.GotoAsync("https://a.test/");
+        await _page.FrameLocator("iframe[name=pay]").Locator("iframe").ContentFrame.Locator("#ok").WaitForAsync();
+    }
+
+    public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
+
+    private async Task TypeAsync(string text)
+    {
+        var field = _page!.FrameLocator("iframe[name=pay]").GetByLabel("Card holder");
+        await field.FillAsync(text);
+        await field.PressAsync("Tab");   // a typed value is recorded when the field loses focus
+    }
+
+    private async Task<RecordedAction> Next(Func<Task> act)
+    {
+        int before; lock (_seen) before = _seen.Count;
+        await act();
+        for (var i = 0; i < 100; i++) { lock (_seen) { if (_seen.Count > before) return _seen[^1]; } await Task.Delay(50); }
+        throw new Xunit.Sdk.XunitException("nothing was recorded");
+    }
+
+    [Fact]
+    public async Task Clicks_and_typing_in_a_frame_inside_a_frame_are_recorded_with_the_whole_frame_chain()
+    {
+        if (_page is null) return;
+        var inner = _page.FrameLocator("iframe[name=pay]").FrameLocator("iframe");
+        var click = await Next(() => inner.Locator("#ok").ClickAsync());
+        Assert.Equal("click", click.Kind);
+        Assert.Equal(2, click.Locator!.Frames!.Count);
+        Assert.Equal("iframe[name=\"pay\"]", click.Locator.Frames[0]);
+        Assert.Contains("FrameLocator(\"iframe[name=\\\"pay\\\"]\").FrameLocator(", BrowserCode.Line(click));
+
+        var typed = await Next(() => TypeAsync("Anna"));
+        Assert.Equal("fill", typed.Kind);
+        Assert.Single(typed.Locator!.Frames!);
+
+        var tick = await Next(() => inner.GetByLabel("I agree").CheckAsync());
+        Assert.Equal(2, tick.Locator!.Frames!.Count);
+    }
+
+    [Fact]
+    public async Task The_recorded_script_plays_back_in_the_nested_frames_and_checks_work_there_too()
+    {
+        if (_page is null) return;
+        var inner = _page.FrameLocator("iframe[name=pay]").FrameLocator("iframe");
+        var actions = new List<RecordedAction>
+        {
+            await Next(() => TypeAsync("Anna")),
+            await Next(() => inner.GetByLabel("I agree").CheckAsync()),
+        };
+        // a check chosen with the bar's Assert mode on an element two frames down
+        await _page.EvaluateAsync("window.__tstHook.setMode('assert')");
+        var innerFrame = _page.Frames.First(f => f.Url.Contains("c.test"));
+        await innerFrame.WaitForFunctionAsync("() => window.__tstHook && window.__tstHook.mode() === 'assert'");   // the mode reaches the nested frame
+        var box = await inner.Locator("#ok").BoundingBoxAsync();
+        actions.Add(await Next(async () =>
+        {
+            await _page.Mouse.ClickAsync(box!.X + 5, box.Y + 5);
+            await innerFrame.WaitForFunctionAsync("() => window.__tstHook.ui() && window.__tstHook.ui().pop.style.display === 'block'");
+            await innerFrame.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Is enabled')).click()");
+        }));
+        Assert.Equal("expectenabled", actions[^1].Kind);
+        Assert.Equal(2, actions[^1].Locator!.Frames!.Count);
+
+        // play it all back on a fresh load of the page
+        await _page.GotoAsync("https://a.test/");
+        await _page.FrameLocator("iframe[name=pay]").FrameLocator("iframe").Locator("#ok").WaitForAsync();
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
+            .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page, context = _page.Context, browser = _browser! };
+        await Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync<object?>(BrowserCode.Generate(actions), options, globals, typeof(BrowserGlobals));
+        Assert.Equal("Anna", await _page.FrameLocator("iframe[name=pay]").GetByLabel("Card holder").InputValueAsync());
+        Assert.True(await inner.GetByLabel("I agree").IsCheckedAsync());
+    }
+}

@@ -1379,7 +1379,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Checks per element: text field (value, empty, editable, placeholder), dropdown (selected value, number of options), checkbox/radio (ticked), button (enabled/disabled, text), link (target), image (alt, source), list (number of items via "Select the parent element"), Page (address, title).
 - [ ] Edit the expected value in the popup before adding; put a column name next to a check value in the action list (compares with the data row).
 - [ ] Pick locator copies the C# locator to the clipboard (status line shows it); Esc leaves Assert/Pick mode; the bar's ⇅ moves it to the bottom.
-- [ ] The bar and popup also work inside an iframe, on pages with a strict content security policy and on single-page apps (untested on real sites).
+- [ ] Nested iframes work in a headless test (3 levels, 3 sites, record + checks + playback); try real pages with iframes, a strict content security policy and single-page apps. Known limit: an iframe without a name and without a src (srcdoc/blank) is found as plain `iframe`, which fails if the page has several of those.
 - [ ] Play back a recording with checks: a failing check stops the step with expected and actual in the error text.
 - [ ] Run the step: assertion `{contains}…` on the response works against the page text; url/title/text outputs usable in later steps.
 - [ ] Recorded password field becomes the request column `password`; a typed value bound to a column reads it from the data row.

@@ -180,6 +180,15 @@ public sealed class BrowserRecorder : IAsyncDisposable
     /// <summary>"chrome" and "msedge" mean the installed browser (Chromium with that channel); anything else is a Playwright browser.</summary>
     public static (string Browser, string? Channel) Resolve(string choice) => choice.Trim().ToLowerInvariant() switch { "chrome" => ("chromium", "chrome"), "msedge" => ("chromium", "msedge"), var other => (other.Length == 0 ? "chromium" : other, null) };
 
+    /// <summary>The action the page script reported, with the chain of iframes (outermost first) it happened in.</summary>
+    public static RecordedAction? ActionFromFrame(IFrame? from, string json)
+    {
+        if (BrowserCode.Parse(json) is not { } parsed) return null;
+        var frames = new List<string>();
+        for (var frame = from; frame is { ParentFrame: not null }; frame = frame.ParentFrame) frames.Insert(0, BrowserCode.FrameSelector(frame.Name, frame.Url));
+        return frames.Count > 0 && parsed.Locator is { } found ? parsed with { Locator = found with { Frames = frames } } : parsed;
+    }
+
     public async Task StartAsync(string url, string browserName = "chromium", string? channel = null)
     {
         _playwright = await Playwright.CreateAsync();
@@ -187,10 +196,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
         await _context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) =>
         {
-            if (BrowserCode.Parse(json) is not { } parsed) return;
-            var frames = new List<string>();
-            for (var frame = source.Frame; frame is { ParentFrame: not null }; frame = frame.ParentFrame) frames.Insert(0, BrowserCode.FrameSelector(frame.Name, frame.Url));
-            var action = frames.Count > 0 && parsed.Locator is { } found ? parsed with { Locator = found with { Frames = frames } } : parsed;
+            if (ActionFromFrame(source.Frame, json) is not { } action) return;
             // typing then Enter reports the same fill twice (the Enter and the later change): keep one
             var key = action.Kind == "fill" ? BrowserCode.Line(action) : null;
             if (key is not null && key == _lastFill) return;
