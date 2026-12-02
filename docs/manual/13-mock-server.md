@@ -296,6 +296,7 @@ Keep the `Databases` folder with your server file (for example in version contro
 | **Answers in turn** | one route with a sequence and an "after the list" answer |
 | **A login flow** | login accepted / refused, a protected path (401 until login), logout – with the scenario `auth` |
 | **A REST API on a database table** | list (`GET /orders`, `?limit=`), get (`GET /orders/{id}`), create (`POST`, 201 + `Location`), update (`PUT`, only the fields sent change), delete (`DELETE`, 204) – 404 for a missing id |
+| **A slow website (to try Browser steps)** | a small shop served as real HTML pages that is slow like real sites: products that arrive late behind "Loading…", a button that works only after a moment, a sign-in that redirects after about a second, a total that changes after the page is shown, a random answer time (0.3–3 s) and a save that fails about 3 times in 10. Open `http://localhost:<port>/slowshop` or record a Browser step against it to see where a script needs a wait |
 
 The review page lists every route with its conditions, SQL and answers. By default the routes go to the **top** of the list so they
 answer first; untick that to add them at the end. Everything stays editable on the Routes tab.

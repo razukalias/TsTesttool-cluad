@@ -153,7 +153,10 @@ public sealed class StepTypeSection : UserControl
                 AddAll(new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit"]),
                     new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
                     new Spec("Channel", "Channel", Kind.Text, Hint: "Optional: chrome or msedge to use the browser installed on this computer instead of Playwright's (sites trust it more)"),
-                    new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number), new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]),
+                    new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
+                    new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
+                    new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
+                    new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]),
                     new Spec("ViewportWidth", "Viewport width", Kind.Number), new Spec("ViewportHeight", "Viewport height", Kind.Number));
                 break;
             case "http" when string.Equals(_step.Value("contenttype").Trim(), "multipart/form-data", StringComparison.OrdinalIgnoreCase):

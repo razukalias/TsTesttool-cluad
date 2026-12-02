@@ -49,14 +49,16 @@ public sealed class BrowserRecorderWindow : Window
         ToolTip.SetTip(install, "Download the chosen browser for Playwright (once per computer, about 150 MB)");
         install.Click += async (_, _) => await InstallAsync(install);
 
-        var checkKind = new ComboBox { ItemsSource = new[] { "Page shows text", "Address contains", "Title contains" }, SelectedIndex = 0, MinHeight = 30, MinWidth = 160, Tag = "rec-check-kind" };
+        var checkKind = new ComboBox { ItemsSource = new[] { "Page shows text", "Address contains", "Title contains", "Wait: address contains", "Wait: network quiet (seconds)", "Pause (milliseconds)" }, SelectedIndex = 0, MinHeight = 30, MinWidth = 160, Tag = "rec-check-kind" };
         var checkValue = new TextBox { Watermark = "text to look for", MinHeight = 30, MinWidth = 260, Tag = "rec-check-value" };
-        var addCheck = new Button { Content = "＋ Add check", MinHeight = 30, Tag = "rec-add-check" };
+        var addCheck = new Button { Content = "＋ Add", MinHeight = 30, Tag = "rec-add-check" };
+        checkKind.SelectionChanged += (_, _) => checkValue.Watermark = checkKind.SelectedIndex switch { 4 => "seconds, at most (default 5)", 5 => "milliseconds (default 1000)", 3 => "part of the address", _ => "text to look for" };
         addCheck.Click += (_, _) =>
         {
             var value = (checkValue.Text ?? string.Empty).Trim();
-            if (value.Length == 0) return;
-            AddAction(new RecordedAction(checkKind.SelectedIndex switch { 1 => "seeurl", 2 => "seetitle", _ => "seetext" }, null, value));
+            if (value.Length == 0 && checkKind.SelectedIndex < 4) return;
+            if (value.Length == 0) value = checkKind.SelectedIndex == 4 ? "5" : "1000";
+            AddAction(new RecordedAction(checkKind.SelectedIndex switch { 1 => "seeurl", 2 => "seetitle", 3 => "waiturl", 4 => "waitidle", 5 => "pause", _ => "seetext" }, null, value));
             checkValue.Text = string.Empty;
         };
         var use = new Button { Content = "Use this script", Classes = { "primary" }, MinHeight = 34, MinWidth = 130, Tag = "rec-use" };

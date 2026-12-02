@@ -164,6 +164,15 @@ In the recorder, **Add check** adds a check by hand; in the browser, select some
 
 Every check is an `Assertions.Expect(...)` line. When it fails, the step fails and the message says what was expected and what was found. Put a request column name next to a check value in the action list to compare with the data row instead of the recorded text. The bar returns to Record when a new page loads.
 
+**Waiting for slow pages.** Playwright already waits for an element to exist, be visible and stand still before it clicks or types, and a check (`Assertions.Expect`) retries until it is true or the timeout ends. What it cannot know is whether the page is *ready*: a button can be visible before its code is attached, a list can arrive after the page, a redirect can come a second after a click, and the page text that becomes the step's result is read right after the script. For those cases:
+
+- **Wait** on the bar in the recorded page: click an element and choose *Wait until it is visible* or *Wait until it is gone* (a "Loading…" text or a spinner). **Page** on the bar offers *Wait until the address contains…*, *Wait until the network is quiet* (up to N seconds, then the script carries on) and *Pause (milliseconds)*.
+- **＋ Add** in the recorder window adds the same waits by hand (*Wait: address contains*, *Wait: network quiet (seconds)*, *Pause (milliseconds)*). A pause can take its value from a request column, so one workbook can run slow and fast.
+- **Pause between actions (ms)** in the step settings waits that long between every action of the script: a first aid when you don't yet know where the page is slow. Better to insert a wait where it matters.
+- **Settle before reading the page (s)** waits up to that long for the network to go quiet before the page text is read for the step's result.
+
+The mock server's wizard has **A slow website** to try all of this against (see the Mock server chapter).
+
 **New tabs and popup windows.** A link with `target="_blank"` or a script that opens a window (also a popup without an address bar, as used by sign-in and payment pages) is recorded: the action list shows *A new tab opened*, the actions in it belong to that tab, and the script becomes `var page2 = await page.RunAndWaitForPopupAsync(async () => { …the click… });` followed by `page2.…` lines. Tabs are numbered in the order they open (`page`, `page2`, `page3`). A tab that opens without a click or key press is picked up by its position (`context.Pages[n]`). The bar is shown in every tab.
 
 **Frames and web components.** Actions and checks inside iframes (also nested ones) and inside *open* shadow roots are recorded and played back. A *closed* shadow root cannot be looked into by any tool, so only the component itself can be clicked there. An iframe with neither a name nor an address is found as plain `iframe`, which fails when the page has several of those.

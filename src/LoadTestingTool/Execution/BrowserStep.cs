@@ -59,7 +59,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
 
             using var playwright = await Playwright.CreateAsync();
             var browserType = BrowserLaunch.TypeFor(playwright, options.Browser);
-            await using var browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), options.Channel, options.NaturalBrowser));
+            await using var browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), options.Channel, options.NaturalBrowser, options.SlowMoMs));
             await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } });
             var seconds = Math.Max(1, options.TimeoutSeconds);
             context.SetDefaultTimeout(seconds * 1000);
@@ -74,6 +74,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             {
                 var value = await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
                 result.Outputs["result"] = value;
+                if (options.SettleSeconds > 0) { try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = options.SettleSeconds * 1000 }); } catch (Exception ex) when (ex is TimeoutException or PlaywrightException) { } }
                 var pageText = string.Empty;
                 try { pageText = (await page.InnerTextAsync("body")) ?? string.Empty; } catch (PlaywrightException) { }
                 if (pageText.Length > 20000) pageText = pageText[..20000];

@@ -193,6 +193,10 @@ public sealed class BrowserStepOptions
     /// <summary>Start the browser without the flags that announce "automated browser" to sites (default on).</summary>
     public bool NaturalBrowser { get; set; } = true;
     public int TimeoutSeconds { get; set; } = 60;
+    /// <summary>Pause this many milliseconds between the browser's actions (0 = none): a first aid for pages that are not ready when the script is.</summary>
+    public int SlowMoMs { get; set; }
+    /// <summary>When above 0, wait up to this many seconds for the network to go quiet before the page text is read for the step's result.</summary>
+    public int SettleSeconds { get; set; }
     /// <summary>onfailure (default), always or never.</summary>
     public string Screenshot { get; set; } = "onfailure";
     public int ViewportWidth { get; set; } = 1280;

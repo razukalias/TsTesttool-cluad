@@ -36,8 +36,11 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     /// <summary>The checks the toolbar in the recorded page adds (<c>expectvisible</c>, <c>expectvalue</c>, …): they take an element, and some a value.</summary>
     public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expecturlis", "expecttitleis"];
 
+    /// <summary>Waits: until an element shows or goes away, until the address has changed, until the network is quiet (value: at most this many seconds) and a plain pause (value: milliseconds).</summary>
+    public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause"];
+
     /// <summary>True for a check whose expected value can come from a request column.</summary>
-    public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expecturlis" or "expecttitleis";
+    public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expecturlis" or "expecttitleis" or "waiturl" or "pause";
 
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
     public string Describe()
@@ -55,7 +58,9 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
             "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
             "expectempty" => $"Check {target} is empty", "expectvalue" => $"Check {target} has the value {shown}", "expecttext" => $"Check {target} has the text {shown}", "expectcontains" => $"Check {target} contains {shown}",
-            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "popup" => $"A new tab opened (tab {Value})", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
+            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "popup" => $"A new tab opened (tab {Value})",
+            "waitvisible" => $"Wait until {target} is visible", "waithidden" => $"Wait until {target} is gone", "waiturl" => $"Wait until the address contains {shown}",
+            "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
         };
@@ -67,9 +72,12 @@ public static class BrowserLaunch
 {
     public static IBrowserType TypeFor(IPlaywright playwright, string browser) => browser.Trim().ToLowerInvariant() switch { "firefox" => playwright.Firefox, "webkit" => playwright.Webkit, _ => playwright.Chromium };
 
-    public static BrowserTypeLaunchOptions Options(string browser, bool headless, string? channel, bool natural)
+    public static BrowserTypeLaunchOptions Options(string browser, bool headless, string? channel, bool natural, int slowMoMs = 0)
     {
         var options = new BrowserTypeLaunchOptions { Headless = headless, Channel = string.IsNullOrWhiteSpace(channel) ? null : channel.Trim() };
+        if (slowMoMs > 0) options.SlowMo = slowMoMs;
+        // Chromium refuses to start its sandbox for root (containers, CI agents): run without it there
+        if (OperatingSystem.IsLinux() && Environment.UserName == "root") options.ChromiumSandbox = false;
         if (natural && browser.Trim().ToLowerInvariant() is not ("firefox" or "webkit"))
         {
             options.Args = ["--disable-blink-features=AutomationControlled"];
@@ -113,6 +121,11 @@ public static class BrowserCode
             "uncheck" => $"await {loc}.UncheckAsync();",
             "select" => $"await {loc}.SelectOptionAsync({ValueOf(a)});",
             "press" => $"await {loc}.PressAsync({Literal(a.Value)});",
+            "waitvisible" => $"await {loc}.WaitForAsync();",
+            "waithidden" => $"await {loc}.WaitForAsync(new() {{ State = WaitForSelectorState.Hidden }});",
+            "waiturl" => $"await {pv}.WaitForURLAsync(new Regex(Regex.Escape({ValueOf(a)})));",
+            "waitidle" => $"try {{ await {pv}.WaitForLoadStateAsync(LoadState.NetworkIdle, new() {{ Timeout = {(int.TryParse(a.Value, out var secs) && secs > 0 ? secs : 5) * 1000} }}); }} catch (TimeoutException) {{ }}",
+            "pause" => a.Column.Length > 0 ? $"await Task.Delay(int.Parse(Runtime.Text({Literal(a.Column)})));" : $"await Task.Delay({(int.TryParse(a.Value, out var ms) && ms > 0 ? ms : 1000)});",
             "expectvisible" => $"await Assertions.Expect({loc}).ToBeVisibleAsync();",
             "expecthidden" => $"await Assertions.Expect({loc}).ToBeHiddenAsync();",
             "expectenabled" => $"await Assertions.Expect({loc}).ToBeEnabledAsync();",
@@ -367,7 +380,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               const bar = mk('div', 'position:fixed;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:2px;align-items:center;background:#202124;border-radius:20px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.35);' + font);
               ui.buttons = {};
               const item = (m, label) => { const b = mk('div', 'cursor:pointer;color:#e8eaed;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', label); b.onclick = () => { if (m === 'page') { setMode('record'); showPagePop(); } else setMode(m); }; if (m !== 'page') ui.buttons[m] = b; bar.append(b); return b; };
-              item('record', '● Record'); item('assert', '✓ Assert'); item('pick', '⌖ Pick locator'); item('page', '🌐 Page');
+              item('record', '● Record'); item('assert', '✓ Assert'); item('wait', '⏱ Wait'); item('pick', '⌖ Pick locator'); item('page', '🌐 Page');
               const flip = mk('div', 'cursor:pointer;color:#9aa0a6;padding:5px 8px;border-radius:16px;user-select:none', '⇅'); flip.title = 'Move the toolbar to the other edge';
               flip.onclick = () => { if (bar.style.top) { bar.style.top = ''; bar.style.bottom = '8px'; } else { bar.style.bottom = ''; bar.style.top = '8px'; } };
               bar.append(flip); root.append(bar); ui.bar = bar;
@@ -439,12 +452,17 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (['input','textarea','select','button'].includes(tag) || role === 'button') add(el.disabled ? 'Is disabled' : 'Is enabled', el.disabled ? 'expectdisabled' : 'expectenabled');
             return out;
           };
+          // waits: an element that must show or go away (a spinner), and the page-level ones in the Page popup
+          const waitOptionsFor = el => [{ label: 'Wait until it is visible', kind: 'waitvisible' }, { label: 'Wait until it is gone', kind: 'waithidden' }];
           const showPagePop = () => {
             const options = [
               { label: 'Address contains', kind: 'seeurl', val: location.pathname + location.search },
               { label: 'Address equals', kind: 'expecturlis', val: location.href },
               { label: 'Title contains', kind: 'seetitle', val: document.title },
               { label: 'Title equals', kind: 'expecttitleis', val: document.title },
+              { label: 'Wait until the address contains', kind: 'waiturl', val: location.pathname },
+              { label: 'Wait until the network is quiet (seconds, at most)', kind: 'waitidle', val: '5' },
+              { label: 'Pause (milliseconds)', kind: 'pause', val: '1000' },
             ];
             showPop('Check the page', options, null, (o, v) => { send({ kind: o.kind, text: v }); closePop(); });
           };
@@ -452,10 +470,10 @@ public sealed class BrowserRecorder : IAsyncDisposable
           // the checks offered for an element, with a way up to the element around it (an item was clicked, the list is wanted)
           const openFor = el => {
             showBox(el);
-            const options = optionsFor(el);
+            const options = mode === 'wait' ? waitOptionsFor(el) : optionsFor(el);
             const parent = el.parentElement;
             if (parent && !['BODY', 'HTML'].includes(parent.tagName)) options.push({ label: 'Select the parent element (' + (roleOf(parent) || parent.tagName.toLowerCase()) + ')', up: parent });
-            showPop('Check ' + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
+            showPop((mode === 'wait' ? 'Wait for ' : 'Check ') + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
               if (o.up) { openFor(o.up); return; }
               send({ kind: o.kind, ...locate(el), text: v, extra: o.extra }); closePop(); hideBox(); finish();
             });
@@ -477,7 +495,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             setTimeout(() => openFor(el), 0);
           }, true));
           document.addEventListener('mousemove', e => {
-            if ((mode !== 'assert' && mode !== 'pick') || popOpen || fromUi(e)) return;
+            if ((mode !== 'assert' && mode !== 'pick' && mode !== 'wait') || popOpen || fromUi(e)) return;
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
             const el = target(raw); if (el !== hotEl) { hotEl = el; showBox(el); }
           }, true);

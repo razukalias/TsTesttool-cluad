@@ -24,6 +24,26 @@ public class BrowserAssertCodeTests
     public void Each_check_becomes_one_expect_line(string kind, string value, string extra, string expected)
         => Assert.Equal(expected, BrowserCode.Line(new RecordedAction(kind, Label("Email"), value, string.Empty, extra)));
 
+    [Theory]
+    [InlineData("waitvisible", "", "await page.GetByLabel(\"Email\", new() { Exact = true }).WaitForAsync();")]
+    [InlineData("waithidden", "", "await page.GetByLabel(\"Email\", new() { Exact = true }).WaitForAsync(new() { State = WaitForSelectorState.Hidden });")]
+    [InlineData("waiturl", "/account", "await page.WaitForURLAsync(new Regex(Regex.Escape(\"/account\")));")]
+    [InlineData("waitidle", "8", "try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = 8000 }); } catch (TimeoutException) { }")]
+    [InlineData("waitidle", "", "try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = 5000 }); } catch (TimeoutException) { }")]
+    [InlineData("pause", "1700", "await Task.Delay(1700);")]
+    [InlineData("pause", "", "await Task.Delay(1000);")]
+    public void Each_wait_becomes_one_line(string kind, string value, string expected)
+        => Assert.Equal(expected, BrowserCode.Line(new RecordedAction(kind, Label("Email"), value)));
+
+    [Fact]
+    public void A_pause_can_come_from_a_request_column_and_waits_read_in_plain_words()
+    {
+        Assert.Equal("await Task.Delay(int.Parse(Runtime.Text(\"wait\")));", BrowserCode.Line(new RecordedAction("pause", null, "1000", "wait")));
+        Assert.True(RecordedAction.TakesValue("pause"));
+        foreach (var kind in RecordedAction.WaitKinds) Assert.NotEqual(kind, new RecordedAction(kind, Label("Email"), "1").Describe());
+        Assert.Equal("Wait until the address contains '/a'", new RecordedAction("waiturl", null, "/a").Describe());
+    }
+
     [Fact]
     public void A_check_value_can_come_from_a_request_column()
     {
@@ -154,6 +174,32 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Wait_mode_offers_to_wait_until_an_element_shows_or_is_gone_and_the_page_popup_offers_pause_and_idle()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("window.__tstHook.setMode('wait')");
+        var box = await _page.Locator("#b").BoundingBoxAsync();
+        int before; lock (_seen) before = _seen.Count;
+        await _page.Mouse.ClickAsync(box!.X + 5, box.Y + 5);
+        await _page.WaitForFunctionAsync("() => window.__tstHook.ui().pop.style.display === 'block'");
+        var labels = await _page.EvaluateAsync<string[]>("() => [...window.__tstHook.ui().pop.children].slice(1).map(r => r.textContent)");
+        Assert.Contains("Wait until it is visible", labels);
+        Assert.Contains("Wait until it is gone", labels);
+        Assert.DoesNotContain(labels, l => l.StartsWith("Is visible"));      // no checks in this mode
+        await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Wait until it is gone')).click()");
+        await WaitForNew(before);
+        Assert.Equal("waithidden", Last().Kind);
+        Assert.Equal("button", Last().Locator!.Role);
+
+        before = _seen.Count;
+        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[4].click()");   // Page
+        await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Pause')).querySelector('input').value = '2500'");
+        await _page.EvaluateAsync("() => { const row = [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Pause')); [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop().click(); }");
+        await WaitForNew(before);
+        Assert.Equal("pause", Last().Kind); Assert.Equal("2500", Last().Value);
+    }
+
+    [Fact]
     public async Task Assert_mode_does_not_click_the_page_and_records_no_click()
     {
         if (_page is null) return;
@@ -198,7 +244,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     {
         if (_page is null) return;
         int before; lock (_seen) before = _seen.Count;
-        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[3].click()");
+        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[4].click()");
         await _page.EvaluateAsync("""
             () => { const rows = [...window.__tstHook.ui().pop.children].slice(1); const row = rows.find(r => r.textContent.startsWith('Title equals')); [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop().click(); }
             """);
@@ -232,7 +278,7 @@ public class BrowserAssertScriptRunTests : IAsyncLifetime
         Assertions.SetDefaultExpectTimeout(1500);
     }
 
-    public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
+    public async Task DisposeAsync() { Assertions.SetDefaultExpectTimeout(5000); if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
 
     private Task RunAsync(params RecordedAction[] actions)
     {

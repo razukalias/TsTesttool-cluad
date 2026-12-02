@@ -41,4 +41,22 @@ public class BrowserRecorderWindowTests
         Assert.Contains("ToHaveValueAsync(Runtime.Text(\"email\"))", window.Code);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Waits_and_pauses_are_added_by_hand_with_sensible_defaults()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        var kind = window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-check-kind");
+        var value = window.GetVisualDescendants().OfType<TextBox>().First(t => (t.Tag as string) == "rec-check-value");
+        var add = window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "rec-add-check");
+        kind.SelectedIndex = 5; add.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));      // pause, nothing typed: 1000 ms
+        kind.SelectedIndex = 4; add.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));      // network quiet: 5 s
+        kind.SelectedIndex = 3; add.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));      // an address is required: nothing added
+        value.Text = "/account"; add.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(["pause", "waitidle", "waiturl"], window.Actions.Select(a => a.Kind));
+        Assert.Equal(["1000", "5", "/account"], window.Actions.Select(a => a.Value));
+        Assert.Contains("Task.Delay(1000)", window.Code);
+        window.Close();
+    }
 }

@@ -36,6 +36,52 @@ public static class MockRouteTemplates
     ];
 
     /// <summary>
+    /// A small website that is slow in the ways real ones are, to try Browser steps and their waits against: a list that arrives late behind a "Loading…" text,
+    /// a button that is visible before it works, a sign-in that redirects after a moment, a total that changes after the page was shown, an answer that takes a random time
+    /// and a save that sometimes fails. Pages are under <paramref name="basePath"/> (default /slowshop); the delays are in milliseconds.
+    /// </summary>
+    public static List<MockRoute> SlowWebsite(string basePath = "/slowshop", int listDelayMs = 1800, int buttonReadyMs = 1500, int redirectMs = 1200, int totalMs = 1500)
+    {
+        var b = "/" + basePath.Trim('/');
+        MockRoute Page(string name, string path, string html) => new() { Name = name, Method = "GET", Path = b + path, Response = new MockResponse { ContentType = "text/html; charset=utf-8", Body = html } };
+        MockRoute Api(string name, string path, string body, int delay, int delayMax = 0, int failure = 0) =>
+            new() { Name = name, Method = "GET", Path = b + path, FailurePercent = failure, Response = new MockResponse { Body = body, DelayMs = delay, DelayMaxMs = delayMax } };
+
+        const string menu = "<p><a href='{B}'>Slow shop</a></p>";
+        string Html(string title, string body) => "<!doctype html><html><head><meta charset='utf-8'><title>" + title + "</title></head><body>" + menu.Replace("{B}", b) + body + "</body></html>";
+
+        return
+        [
+            Page("Slow shop: start", "", Html("Slow shop", "<h1>Slow shop</h1><ul>"
+                + "<li><a href='" + b + "/list'>Products (arrive late)</a></li>"
+                + "<li><a href='" + b + "/late-button'>Buy (button works late)</a></li>"
+                + "<li><a href='" + b + "/signin'>Sign in (redirects after a moment)</a></li>"
+                + "<li><a href='" + b + "/total'>Basket total (changes after the page is shown)</a></li>"
+                + "<li><a href='" + b + "/random'>Random answer time</a></li>"
+                + "<li><a href='" + b + "/save'>Save (sometimes fails)</a></li></ul>")),
+            Page("Slow shop: products", "/list", Html("Products", "<h1>Products</h1><p id='status'>Loading products…</p><ul id='items'></ul>"
+                + "<script>fetch('" + b + "/api/items').then(function (r) { return r.json(); }).then(function (items) {"
+                + " document.getElementById('status').textContent = items.length + ' products';"
+                + " items.forEach(function (name) { var li = document.createElement('li'); li.textContent = name; document.getElementById('items').appendChild(li); }); });</script>")),
+            Api("Slow shop: products data", "/api/items", "[\"Apple\",\"Pear\",\"Plum\"]", listDelayMs),
+            Page("Slow shop: buy", "/late-button", Html("Buy", "<h1>Buy</h1><button id='buy'>Buy now</button><p id='message'></p>"
+                + "<script>setTimeout(function () { document.getElementById('buy').addEventListener('click', function () { document.getElementById('message').textContent = 'Order placed'; }); }, " + buttonReadyMs + ");</script>")),
+            Page("Slow shop: sign in", "/signin", Html("Sign in", "<h1>Sign in</h1><label>User <input id='user'></label><button id='go'>Sign in</button><p id='message'></p>"
+                + "<script>document.getElementById('go').addEventListener('click', function () { document.getElementById('message').textContent = 'Signing in…'; setTimeout(function () { location.href = '" + b + "/account'; }, " + redirectMs + "); });</script>")),
+            Page("Slow shop: account", "/account", Html("Account", "<h1>Your account</h1><p>Welcome back.</p>")),
+            Page("Slow shop: total", "/total", Html("Basket", "<h1>Basket</h1><p id='total'>Total: …</p>"
+                + "<script>setTimeout(function () { document.getElementById('total').textContent = 'Total: 42'; }, " + totalMs + ");</script>")),
+            Page("Slow shop: random", "/random", Html("Random", "<h1>Random</h1><p id='answer'>Waiting for the answer…</p>"
+                + "<script>fetch('" + b + "/api/random').then(function (r) { return r.text(); }).then(function (t) { document.getElementById('answer').textContent = 'Answer: ' + t; });</script>")),
+            Api("Slow shop: random data", "/api/random", "42", 300, 3000),
+            Page("Slow shop: save", "/save", Html("Save", "<h1>Save</h1><button id='save'>Save</button><p id='result'></p>"
+                + "<script>document.getElementById('save').addEventListener('click', function () { document.getElementById('result').textContent = 'Saving…';"
+                + " fetch('" + b + "/api/save').then(function (r) { document.getElementById('result').textContent = r.ok ? 'Saved' : 'Failed, try again'; }).catch(function () { document.getElementById('result').textContent = 'Failed, try again'; }); });</script>")),
+            Api("Slow shop: save data", "/api/save", "{\"ok\":true}", 600, 0, 30),
+        ];
+    }
+
+    /// <summary>
     /// Log in, a protected resource and log out, with the scenario "auth": the resource answers 401 until a login with the right user
     /// (any password unless one is given), and again after log out.
     /// </summary>

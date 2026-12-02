@@ -179,3 +179,26 @@ public class MockServerDatabaseUiTests
         Assert.Contains(boxes, t => t.Contains("Database: Databases/shop.db: 0 row(s)"));
     }
 }
+
+public class SlowWebsiteWizardTests
+{
+    [AvaloniaFact]
+    public void The_wizard_offers_a_slow_website_for_browser_steps_and_builds_its_pages_and_data_routes()
+    {
+        using var dir = new TempDir();
+        var wizard = new MockRouteWizardWindow(dir.Combine("MockServers"));
+        wizard.Show();
+        wizard.Choose(MockRouteWizardWindow.Kind.SlowSite);
+        wizard.Go(1);
+        wizard.Go(2);
+        Assert.Equal("", wizard.ProblemText);
+        Assert.Contains("/slowshop/list", wizard.ReviewText);
+        var routes = wizard.Build();
+        Assert.Contains(routes, r => r.Path == "/slowshop" && r.Response.ContentType.StartsWith("text/html"));
+        Assert.Contains(routes, r => r.Path == "/slowshop/api/items" && r.Response.DelayMs == 1800);
+        Assert.Contains(routes, r => r.Path == "/slowshop/api/random" && r.Response.DelayMaxMs > r.Response.DelayMs);
+        Assert.Contains(routes, r => r.Path == "/slowshop/api/save" && r.FailurePercent > 0);
+        Assert.All(routes, r => Assert.False(string.IsNullOrWhiteSpace(r.Name)));
+        wizard.Close();
+    }
+}
