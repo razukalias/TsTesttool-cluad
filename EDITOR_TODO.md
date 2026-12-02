@@ -1397,3 +1397,13 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 ## Move data rows up and down — done
 - ▲ ▼ buttons beside the table filters, Move up / Move down in the row menu, Alt+Up / Alt+Down; several selected rows move together; undo works; the saved file puts the rows of the testcase in the shown order in both sheets and renumbers `<From_…_N>` references (verified by the existing reorder checks).
 - Moves stay inside the row's testcase. A sheet that cannot be reordered safely (rich text, comment or link in a cell, non-numeric testcase index) keeps its old order on save; the editor then reloads the file in that order.
+
+## Browser recorder: next ideas (2026-12-02, for discussion — nothing built yet)
+- [ ] Response-sheet rows from checks: when a check of the kind "Page shows text", "Address contains" or "Title contains" is added, offer to also write a matching assertion row in the step's response cells (on `text`, `url`, `title`). Element-level checks stay script lines.
+- [ ] Per action: choose whether it is saved in the same step or becomes a new step (a split point in the action list; each new step gets its own Template and response cells).
+- [ ] Wizard to assert a value against a `<from …>` reference or an `{or}` / `{eq}` / `{contains}` … expression (the same cell wizard as in the response cells), instead of only a typed value.
+- [ ] Unique identifier chooser: when the clicked item has no id, let the engine find the best unique identifier itself (name, attribute, label, text, position) and show the alternatives so the user can choose another one (name vs attribute vs css path).
+- [ ] Assert lists and containers (drop-down, listbox, radio group, menu, table column): choose to assert the item names, the ids/values, the count, the selected one, or all of them.
+- [ ] Snapshot assert: capture the whole page or a chosen section, including nested iframes, shadow DOM and scripts' output, and assert it in one click, with or without the values. Decide: what happens at run time when something in the snapshot is missing (a warning, a failure, or wait until it appears — and whether the engine waits for everything to be loaded by itself).
+- [ ] Pauses: a default pause between all actions plus an individual pause per action (today: one "Pause between actions (ms)" step setting and a Pause action).
+- [ ] Run view for checks: while a Browser step with checks runs, mark each check passed or failed next to its item; reflect every result in its column of the response; choose to continue to the next action automatically or manually with a Next button.
