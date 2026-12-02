@@ -164,6 +164,8 @@ In the recorder, **Add check** adds a check by hand; in the browser, select some
 
 Every check is an `Assertions.Expect(...)` line. When it fails, the step fails and the message says what was expected and what was found. Put a request column name next to a check value in the action list to compare with the data row instead of the recorded text. The bar returns to Record when a new page loads.
 
+**New tabs and popup windows.** A link with `target="_blank"` or a script that opens a window (also a popup without an address bar, as used by sign-in and payment pages) is recorded: the action list shows *A new tab opened*, the actions in it belong to that tab, and the script becomes `var page2 = await page.RunAndWaitForPopupAsync(async () => { …the click… });` followed by `page2.…` lines. Tabs are numbered in the order they open (`page`, `page2`, `page3`). A tab that opens without a click or key press is picked up by its position (`context.Pages[n]`). The bar is shown in every tab.
+
 **Frames and web components.** Actions and checks inside iframes (also nested ones) and inside *open* shadow roots are recorded and played back. A *closed* shadow root cannot be looked into by any tool, so only the component itself can be clicked there. An iframe with neither a name nor an address is found as plain `iframe`, which fails when the page has several of those.
 
 Browsers must be installed on each computer that runs the step: **Install browsers…** in the step, **Install browser…** in the recorder, or `playwright install chromium` on a build machine. Elements inside iframes are recorded through the frame (found by its name or address) and open shadow DOM works; recorded selectors can still need a touch-up when the page changes.

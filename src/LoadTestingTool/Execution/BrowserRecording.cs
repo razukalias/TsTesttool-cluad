@@ -5,10 +5,10 @@ using Microsoft.Playwright;
 namespace LoadTestingTool.Execution;
 
 /// <summary>How an element is found: the strategy and the text that goes with it (role + name, label, placeholder, test id, text or a CSS selector).</summary>
-public sealed record RecordedLocator(string Strategy, string Value, string? Role = null, IReadOnlyList<string>? Frames = null, int? Index = null)
+public sealed record RecordedLocator(string Strategy, string Value, string? Role = null, IReadOnlyList<string>? Frames = null, int? Index = null, int Tab = 0)
 {
     /// <summary>What the locator methods are called on: the page, or <c>page.FrameLocator("iframe[name=\"pay\"]")…</c> for an element inside frames.</summary>
-    public string Root => Frames is { Count: > 0 } ? "page" + string.Concat(Frames.Select(f => $".FrameLocator({BrowserCode.Literal(f)})")) : "page";
+    public string Root => BrowserCode.PageVar(Tab) + (Frames is { Count: > 0 } ? string.Concat(Frames.Select(f => $".FrameLocator({BrowserCode.Literal(f)})")) : string.Empty);
 
     private const string Exact = "new() { Exact = true }";
 
@@ -31,7 +31,7 @@ public sealed record RecordedLocator(string Strategy, string Value, string? Role
 }
 
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "")
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0)
 {
     /// <summary>The checks the toolbar in the recorded page adds (<c>expectvisible</c>, <c>expectvalue</c>, …): they take an element, and some a value.</summary>
     public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expecturlis", "expecttitleis"];
@@ -55,7 +55,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
             "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
             "expectempty" => $"Check {target} is empty", "expectvalue" => $"Check {target} has the value {shown}", "expecttext" => $"Check {target} has the text {shown}", "expectcontains" => $"Check {target} contains {shown}",
-            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
+            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "popup" => $"A new tab opened (tab {Value})", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
         };
@@ -102,10 +102,11 @@ public static class BrowserCode
 
     public static string Line(RecordedAction a)
     {
-        var loc = a.Locator?.Code ?? "page.Locator(\"body\")";
+        var pv = PageVar(a.Tab);
+        var loc = a.Locator?.Code ?? pv + ".Locator(\"body\")";
         return a.Kind switch
         {
-            "goto" => $"await page.GotoAsync({ValueOf(a)});",
+            "goto" => $"await {pv}.GotoAsync({ValueOf(a)});",
             "click" => $"await {loc}.ClickAsync();",
             "fill" => $"await {loc}.FillAsync({ValueOf(a)});",
             "check" => $"await {loc}.CheckAsync();",
@@ -126,18 +127,35 @@ public static class BrowserCode
             "expectcontains" => $"await Assertions.Expect({loc}).ToContainTextAsync({ValueOf(a)});",
             "expectattr" => $"await Assertions.Expect({loc}).ToHaveAttributeAsync({Literal(a.Extra)}, {ValueOf(a)});",
             "expectcount" => $"await Assertions.Expect({(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}).ToHaveCountAsync({(int.TryParse(a.Value, out var count) ? count : 0)});",
-            "expecturlis" => $"await Assertions.Expect(page).ToHaveURLAsync({ValueOf(a)});",
-            "expecttitleis" => $"await Assertions.Expect(page).ToHaveTitleAsync({ValueOf(a)});",
-            "seetext" => $"await Assertions.Expect(page.GetByText({ValueOf(a)})).ToBeVisibleAsync();",
-            "seeurl" => $"await Assertions.Expect(page).ToHaveURLAsync(new Regex(Regex.Escape({ValueOf(a)})));",
-            "seetitle" => $"await Assertions.Expect(page).ToHaveTitleAsync(new Regex(Regex.Escape({ValueOf(a)})));",
+            "expecturlis" => $"await Assertions.Expect({pv}).ToHaveURLAsync({ValueOf(a)});",
+            "expecttitleis" => $"await Assertions.Expect({pv}).ToHaveTitleAsync({ValueOf(a)});",
+            "seetext" => $"await Assertions.Expect({pv}.GetByText({ValueOf(a)})).ToBeVisibleAsync();",
+            "seeurl" => $"await Assertions.Expect({pv}).ToHaveURLAsync(new Regex(Regex.Escape({ValueOf(a)})));",
+            "seetitle" => $"await Assertions.Expect({pv}).ToHaveTitleAsync(new Regex(Regex.Escape({ValueOf(a)})));",
             _ => $"// {a.Kind}",
         };
     }
 
+    /// <summary>The variable of a tab in the generated script: <c>page</c> for the first, <c>page2</c>, <c>page3</c>… for tabs and popups that opened later.</summary>
+    public static string PageVar(int tab) => tab <= 0 ? "page" : "page" + (tab + 1);
+
     public static string Generate(IEnumerable<RecordedAction> actions)
     {
-        var lines = actions.Select(Line).ToList();
+        var lines = new List<string>();
+        RecordedAction? previous = null;
+        foreach (var a in actions)
+        {
+            if (a.Kind == "popup")
+            {
+                // the click (or key) that opened the tab waits for it; a tab that opened by itself is picked up by its position
+                var tab = PageVar(int.TryParse(a.Value, out var n) ? n : 1);
+                if (lines.Count > 0 && previous is { Kind: "click" or "press" } && previous.Tab == a.Tab)
+                    lines[^1] = $"var {tab} = await {PageVar(a.Tab)}.RunAndWaitForPopupAsync(async () => {{ {lines[^1]} }});";
+                else lines.Add($"var {tab} = context.Pages[{a.Value}];");
+            }
+            else lines.Add(Line(a));
+            previous = a;
+        }
         return lines.Count == 0 ? "// Nothing recorded yet." : string.Join(Environment.NewLine, lines);
     }
 
@@ -170,6 +188,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
     private IBrowser? _browser;
     private IBrowserContext? _context;
     private string? _lastFill;
+    private readonly List<IPage> _tabs = [];
+
+    private int TabOf(IPage page) { lock (_tabs) { var i = _tabs.IndexOf(page); return i < 0 ? 0 : i; } }
     private bool _stopping;
 
     /// <summary>Raised for each action, on a background thread.</summary>
@@ -181,12 +202,40 @@ public sealed class BrowserRecorder : IAsyncDisposable
     public static (string Browser, string? Channel) Resolve(string choice) => choice.Trim().ToLowerInvariant() switch { "chrome" => ("chromium", "chrome"), "msedge" => ("chromium", "msedge"), var other => (other.Length == 0 ? "chromium" : other, null) };
 
     /// <summary>The action the page script reported, with the chain of iframes (outermost first) it happened in.</summary>
-    public static RecordedAction? ActionFromFrame(IFrame? from, string json)
+    public static RecordedAction? ActionFromFrame(IFrame? from, string json, Func<IPage, int>? tabOf = null)
     {
         if (BrowserCode.Parse(json) is not { } parsed) return null;
+        var tab = from is not null && tabOf is not null ? tabOf(from.Page) : 0;
+        if (tab > 0) parsed = parsed with { Tab = tab, Locator = parsed.Locator is { } l ? l with { Tab = tab } : null };
         var frames = new List<string>();
         for (var frame = from; frame is { ParentFrame: not null }; frame = frame.ParentFrame) frames.Insert(0, BrowserCode.FrameSelector(frame.Name, frame.Url));
         return frames.Count > 0 && parsed.Locator is { } found ? parsed with { Locator = found with { Frames = frames } } : parsed;
+    }
+
+    /// <summary>Sets up a browser context for recording: the page script in every page and frame, the report channel, and tracking of new tabs and popup windows.</summary>
+    public async Task AttachAsync(IBrowserContext context)
+    {
+        await context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) =>
+        {
+            if (ActionFromFrame(source.Frame, json, TabOf) is not { } action) return;
+            // typing then Enter reports the same fill twice (the Enter and the later change): keep one
+            var key = action.Kind == "fill" ? BrowserCode.Line(action) : null;
+            if (key is not null && key == _lastFill) return;
+            if (action.Kind != "press") _lastFill = key;
+            Recorded?.Invoke(action);
+        });
+        await context.AddInitScriptAsync(RecorderScript);
+        // a link or script that opens a tab or a popup window (also one without an address bar): it is recorded in too, and the script waits for it
+        context.Page += async (_, opened) =>
+        {
+            int index;
+            lock (_tabs) { _tabs.Add(opened); index = _tabs.Count - 1; }
+            if (index == 0) return;   // the first page is the start, not a popup
+            IPage? opener = null;
+            try { opener = await opened.OpenerAsync(); } catch (PlaywrightException) { }
+            var from = opener is null ? 0 : TabOf(opener);
+            Recorded?.Invoke(new RecordedAction("popup", null, index.ToString(), Tab: from));
+        };
     }
 
     public async Task StartAsync(string url, string browserName = "chromium", string? channel = null)
@@ -194,18 +243,10 @@ public sealed class BrowserRecorder : IAsyncDisposable
         _playwright = await Playwright.CreateAsync();
         _browser = await BrowserLaunch.TypeFor(_playwright, browserName).LaunchAsync(BrowserLaunch.Options(browserName, false, channel, true));
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
-        await _context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) =>
-        {
-            if (ActionFromFrame(source.Frame, json) is not { } action) return;
-            // typing then Enter reports the same fill twice (the Enter and the later change): keep one
-            var key = action.Kind == "fill" ? BrowserCode.Line(action) : null;
-            if (key is not null && key == _lastFill) return;
-            if (action.Kind != "press") _lastFill = key;
-            Recorded?.Invoke(action);
-        });
-        await _context.AddInitScriptAsync(RecorderScript);
+        await AttachAsync(_context);
         _browser.Disconnected += (_, _) => { if (!_stopping) Closed?.Invoke(); };
         var page = await _context.NewPageAsync();
+        lock (_tabs) { if (!_tabs.Contains(page)) _tabs.Add(page); }
         if (url.Trim().Length > 0)
         {
             Recorded?.Invoke(new RecordedAction("goto", null, url.Trim()));

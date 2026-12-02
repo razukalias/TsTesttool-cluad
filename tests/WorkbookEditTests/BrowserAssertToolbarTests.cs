@@ -467,3 +467,98 @@ public class BrowserShadowDomTests : IAsyncLifetime
         Assert.DoesNotContain("Secret action", click.Locator?.Value ?? string.Empty);
     }
 }
+
+/// <summary>Links and scripts that open a new tab or a popup window (also one without an address bar).</summary>
+public class BrowserTabsTests : IAsyncLifetime
+{
+    private IPlaywright? _pw;
+    private IBrowser? _browser;
+    private IBrowserContext? _context;
+    private IPage? _page;
+    private readonly BrowserRecorder _recorder = new();
+    private readonly List<RecordedAction> _seen = [];
+    private static string? ChromePath() => new[] { "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser" }.FirstOrDefault(File.Exists);
+
+    public async Task InitializeAsync()
+    {
+        if (ChromePath() is not { } chrome) return;
+        _pw = await Playwright.CreateAsync();
+        _browser = await _pw.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true, ExecutablePath = chrome, Args = ["--no-sandbox"] });
+        _context = await _browser.NewContextAsync();
+        _recorder.Recorded += a => { lock (_seen) _seen.Add(a); };
+        await _recorder.AttachAsync(_context);
+        await _context.RouteAsync("**/*", route =>
+        {
+            var url = route.Request.Url;
+            var body = url.Contains("a.test") ? "<title>Home</title><a href='https://b.test/doc' target=_blank>Open the document</a><button onclick=\"window.open('https://b.test/pop','pop','width=300,height=200,location=no,toolbar=no')\">Open popup window</button>"
+                     : url.Contains("/pop") ? "<title>Popup</title><button onclick=\"document.title='Done'\">Accept</button>"
+                     : "<title>Document</title><button onclick=\"document.title='Saved'\">Save</button>";
+            return route.FulfillAsync(new RouteFulfillOptions { ContentType = "text/html", Body = body });
+        });
+        _page = await _context.NewPageAsync();
+        await _page.GotoAsync("https://a.test/");
+    }
+
+    public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
+
+    private async Task<List<RecordedAction>> WaitForCount(int count)
+    {
+        for (var i = 0; i < 100; i++) { lock (_seen) { if (_seen.Count >= count) return [.. _seen]; } await Task.Delay(50); }
+        lock (_seen) throw new Xunit.Sdk.XunitException("recorded only: " + string.Join(", ", _seen.Select(a => a.Kind + "@" + a.Tab)));
+    }
+
+    [Fact]
+    public async Task A_link_that_opens_a_new_tab_is_recorded_and_the_actions_in_that_tab_belong_to_it()
+    {
+        if (_page is null) return;
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Open the document" }).ClickAsync();
+        var first = await WaitForCount(2);
+        Assert.Equal(["click", "popup"], first.Select(a => a.Kind));
+        Assert.Equal("1", first[1].Value);
+        var tab = _context!.Pages.First(p => p.Url.Contains("/doc"));
+        await tab.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
+        var all = await WaitForCount(3);
+        Assert.Equal(1, all[2].Tab);
+        Assert.Equal(1, all[2].Locator!.Tab);
+
+        var code = BrowserCode.Generate(all);
+        Assert.Contains("var page2 = await page.RunAndWaitForPopupAsync(async () => { await page.GetByRole(AriaRole.Link", code);
+        Assert.Contains("await page2.GetByRole(AriaRole.Button", code);
+        Assert.DoesNotContain("page.GetByRole(AriaRole.Button, new() { Name = \"Save\"", code);
+    }
+
+    [Fact]
+    public async Task The_recorded_script_opens_the_tab_and_works_in_it_on_playback()
+    {
+        if (_page is null) return;
+        await _page.GetByRole(AriaRole.Link, new() { Name = "Open the document" }).ClickAsync();
+        await WaitForCount(2);
+        var tab = _context!.Pages.First(p => p.Url.Contains("/doc"));
+        await tab.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
+        var actions = await WaitForCount(3);
+        actions.Add(new RecordedAction("expecttitleis", null, "Saved", Tab: 1));
+
+        var fresh = await _context.NewPageAsync();
+        await fresh.GotoAsync("https://a.test/");
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
+            .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = fresh, context = _context, browser = _browser! };
+        await Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync<object?>(BrowserCode.Generate(actions), options, globals, typeof(BrowserGlobals));
+        Assert.Equal(2, _context.Pages.Count(p => p.Url.Contains("/doc")));   // the first recording's tab and the one the script opened
+    }
+
+    [Fact]
+    public async Task A_popup_window_without_an_address_bar_is_a_tab_to_the_recorder_too()
+    {
+        if (_page is null) return;
+        await _page.GetByRole(AriaRole.Button, new() { Name = "Open popup window" }).ClickAsync();
+        await WaitForCount(2);
+        var popup = _context!.Pages.First(p => p.Url.Contains("/pop"));
+        await popup.EvaluateAsync("document.querySelector('button').click()");   // a headless popup window has no drawn area, so the click is made from script
+        var all = await WaitForCount(3);
+        Assert.Equal(["click", "popup", "click"], all.Select(a => a.Kind));
+        Assert.Equal(1, all[2].Tab);
+        Assert.Contains("RunAndWaitForPopupAsync", BrowserCode.Generate(all));
+    }
+}

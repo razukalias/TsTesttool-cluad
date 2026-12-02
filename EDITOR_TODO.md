@@ -1380,6 +1380,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Edit the expected value in the popup before adding; put a column name next to a check value in the action list (compares with the data row).
 - [ ] Pick locator copies the C# locator to the clipboard (status line shows it); Esc leaves Assert/Pick mode; the bar's ⇅ moves it to the bottom.
 - [ ] Nested iframes work in a headless test (3 levels, 3 sites, record + checks + playback); try real pages with iframes, a strict content security policy and single-page apps. Known limit: an iframe without a name and without a src (srcdoc/blank) is found as plain `iframe`, which fails if the page has several of those.
+- [ ] A link with target=_blank, `window.open` and a popup window without an address bar (login/OAuth, payment): the action list shows "A new tab opened", later actions go to `page2`, `page3`…; play back the script. Not tested on real sites: popups that close themselves, several popups at once, a popup opened by a timer.
 - [ ] Play back a recording with checks: a failing check stops the step with expected and actual in the error text.
 - [ ] Run the step: assertion `{contains}…` on the response works against the page text; url/title/text outputs usable in later steps.
 - [ ] Recorded password field becomes the request column `password`; a typed value bound to a column reads it from the data row.
