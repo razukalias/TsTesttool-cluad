@@ -202,3 +202,23 @@ public class SlowWebsiteWizardTests
         wizard.Close();
     }
 }
+
+public class TestSiteWizardTests
+{
+    [AvaloniaFact]
+    public void The_wizard_offers_a_complete_test_website_and_builds_all_its_pages()
+    {
+        using var dir = new TempDir();
+        var wizard = new MockRouteWizardWindow(dir.Combine("MockServers"));
+        wizard.Show();
+        wizard.Choose(MockRouteWizardWindow.Kind.TestSite);
+        wizard.Go(1);
+        wizard.Go(2);
+        Assert.Equal("", wizard.ProblemText);
+        var routes = wizard.Build();
+        foreach (var page in new[] { "/elements", "/frames/level3", "/shadow", "/windows", "/popup/page", "/login", "/slow/list" })
+            Assert.Contains(routes, r => r.Path == "/testsite" + page && r.Response.ContentType.StartsWith("text/html"));
+        Assert.Contains(routes, r => r.Method == "POST" && r.Path == "/testsite/api/login" && r.Conditions.Count == 2);
+        wizard.Close();
+    }
+}

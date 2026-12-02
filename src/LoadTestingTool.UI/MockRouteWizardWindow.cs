@@ -12,7 +12,7 @@ namespace LoadTestingTool.UI;
 /// </summary>
 public sealed class MockRouteWizardWindow : Window
 {
-    internal enum Kind { Fixed, ByRequest, InTurn, Login, RestApi, SlowSite }
+    internal enum Kind { Fixed, ByRequest, InTurn, Login, RestApi, SlowSite, TestSite }
 
     private static readonly (Kind Kind, string Title, string Text)[] Kinds =
     [
@@ -21,7 +21,8 @@ public sealed class MockRouteWizardWindow : Window
         (Kind.InTurn, "Answers in turn", "The 1st request gets one answer, the 2nd another …: a service that fails twice then works (to test retries), or a job that is 'running' then 'done'."),
         (Kind.Login, "A login flow", "POST /login, a protected path that answers 401 until someone logs in, and POST /logout. Uses a scenario state, so it remembers the login."),
         (Kind.RestApi, "A REST API on a database table", "List, get, create, update and delete rows of a mock database table: data you POST is really stored and comes back on GET."),
-        (Kind.SlowSite, "A slow website (to try Browser steps)", "A small shop that is slow like real sites: products that arrive late, a button that works late, a sign-in that redirects after a moment, a total that changes after the page is shown, a random answer time and a save that sometimes fails. Record against it to see where a script needs waits.")
+        (Kind.SlowSite, "A slow website (to try Browser steps)", "A small shop that is slow like real sites: products that arrive late, a button that works late, a sign-in that redirects after a moment, a total that changes after the page is shown, a random answer time and a save that sometimes fails. Record against it to see where a script needs waits."),
+        (Kind.TestSite, "A complete test website (everything the Browser recorder meets)", "About 40 routes that make a whole site: every form control, content to check, hover menus, late elements, dialogs, iframes three levels deep (and from another origin), shadow DOM, new tabs and popup windows, a table, a sign-in (demo / demo), error pages, downloads and the slow shop."),
     ];
 
     private readonly string _serversFolder;
@@ -62,6 +63,7 @@ public sealed class MockRouteWizardWindow : Window
     private readonly TextBox _protectedBody = Code("{\"name\":\"Eva Lind\",\"tier\":\"gold\"}");
     // Slow website
     private readonly TextBox _sitePath = new() { Width = 200, Text = "/slowshop" };
+    private readonly TextBox _testSitePath = new() { Width = 200, Text = MockTestSite.DefaultPath };
     private readonly NumericUpDown _listDelay = new() { Minimum = 0, Maximum = 60000, Value = 1800, FormatString = "0", Width = 130 };
     private readonly NumericUpDown _buttonDelay = new() { Minimum = 0, Maximum = 60000, Value = 1500, FormatString = "0", Width = 130 };
     // REST API
@@ -185,6 +187,10 @@ public sealed class MockRouteWizardWindow : Window
                 panel.Children.Add(new WrapPanel { Children = { Field("Start page", _sitePath), Field("Products arrive after (ms)", _listDelay), Field("Button works after (ms)", _buttonDelay) } });
                 panel.Children.Add(Wrap(DashboardStyle.Text("Open http://localhost:<port><start page> in a browser (or record a Browser step against it). Pages: Products, Buy, Sign in, Basket total, Random answer time and Save (fails about 3 times in 10).", 12, false, DashboardStyle.Muted)));
                 break;
+            case Kind.TestSite:
+                panel.Children.Add(new WrapPanel { Children = { Field("Start page", _testSitePath) } });
+                panel.Children.Add(Wrap(DashboardStyle.Text("Open http://localhost:<port><start page> in a browser: the start page links to every part. The pages are ordinary routes, so you can read and change them on the Routes tab.", 12, false, DashboardStyle.Muted)));
+                break;
             case Kind.RestApi:
                 LoadDatabases();
                 panel.Children.Add(new WrapPanel { Children = { Field("Database", _database), Field("Table", _table), Field("Key column", _key), Field("Base path", _basePath) } });
@@ -227,6 +233,7 @@ public sealed class MockRouteWizardWindow : Window
                 : MockRouteTemplates.InTurn(name, method, path, _answers.Select(a => new MockAnswer((int)(a.Status.Value ?? 200), a.Body.Text ?? "")).ToList(), (int)(_afterStatus.Value ?? 200), _afterBody.Text ?? "", _loop.IsChecked == true),
             Kind.Login => MockRouteTemplates.LoginFlow((_loginPath.Text ?? "").Trim(), (_protectedPath.Text ?? "").Trim(), (_logoutPath.Text ?? "").Trim(), _user.Text ?? "", _password.Text ?? "", _protectedBody.Text ?? ""),
             Kind.SlowSite => MockRouteTemplates.SlowWebsite((_sitePath.Text ?? "/slowshop").Trim(), (int)(_listDelay.Value ?? 1800), (int)(_buttonDelay.Value ?? 1500)),
+            Kind.TestSite => MockTestSite.Routes((_testSitePath.Text ?? MockTestSite.DefaultPath).Trim()),
             _ => BuildRestApi()
         };
     }

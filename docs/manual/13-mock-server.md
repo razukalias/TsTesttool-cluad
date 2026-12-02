@@ -297,9 +297,16 @@ Keep the `Databases` folder with your server file (for example in version contro
 | **A login flow** | login accepted / refused, a protected path (401 until login), logout – with the scenario `auth` |
 | **A REST API on a database table** | list (`GET /orders`, `?limit=`), get (`GET /orders/{id}`), create (`POST`, 201 + `Location`), update (`PUT`, only the fields sent change), delete (`DELETE`, 204) – 404 for a missing id |
 | **A slow website (to try Browser steps)** | a small shop served as real HTML pages that is slow like real sites: products that arrive late behind "Loading…", a button that works only after a moment, a sign-in that redirects after about a second, a total that changes after the page is shown, a random answer time (0.3–3 s) and a save that fails about 3 times in 10. Open `http://localhost:<port>/slowshop` or record a Browser step against it to see where a script needs a wait |
+| **A complete test website (everything the Browser recorder meets)** | about 45 routes that make a whole site under `/testsite`: every form control (text, password, number, date, range, checkboxes, radios, selects, file, buttons of all kinds), content to check, a hover menu, late and disabled-then-enabled elements, double and right click, drag and drop, dialogs, iframes three levels deep and one from another origin, shadow DOM, new tabs and popups without an address bar, a table, a sign-in (user `demo`, password `demo`), error pages, a redirect, downloads and the slow shop under `/testsite/slow`. The start page links to everything. |
 
 The review page lists every route with its conditions, SQL and answers. By default the routes go to the **top** of the list so they
 answer first; untick that to add them at the end. Everything stays editable on the Routes tab.
+
+### The ready-made test website file
+
+The same site is also a ready server file: `samples/mock-servers/Browser test site.json` (port 8120). Copy it into the `MockServers` folder to see it in the
+Mock server window, or run it straight away with `LoadTestingTool --serve "samples/mock-servers/Browser test site.json"` and open
+`http://localhost:8120/testsite`. Every page is an ordinary route with an HTML body, so you can change a page, add a case you are missing, or delete what you don't need.
 
 ---
 
