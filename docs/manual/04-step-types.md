@@ -164,6 +164,8 @@ In the recorder, **Add check** adds a check by hand; in the browser, select some
 
 Every check is an `Assertions.Expect(...)` line. When it fails, the step fails and the message says what was expected and what was found. Put a request column name next to a check value in the action list to compare with the data row instead of the recorded text. The bar returns to Record when a new page loads.
 
+**Frames and web components.** Actions and checks inside iframes (also nested ones) and inside *open* shadow roots are recorded and played back. A *closed* shadow root cannot be looked into by any tool, so only the component itself can be clicked there. An iframe with neither a name nor an address is found as plain `iframe`, which fails when the page has several of those.
+
 Browsers must be installed on each computer that runs the step: **Install browsers…** in the step, **Install browser…** in the recorder, or `playwright install chromium` on a build machine. Elements inside iframes are recorded through the frame (found by its name or address) and open shadow DOM works; recorded selectors can still need a touch-up when the page changes.
 
 ### Use cases

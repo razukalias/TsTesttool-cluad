@@ -1383,7 +1383,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Play back a recording with checks: a failing check stops the step with expected and actual in the error text.
 - [ ] Run the step: assertion `{contains}…` on the response works against the page text; url/title/text outputs usable in later steps.
 - [ ] Recorded password field becomes the request column `password`; a typed value bound to a column reads it from the data row.
-- [ ] Iframes and open shadow DOM are recorded (untested on real pages).
+- [ ] Iframes and open shadow DOM are recorded and played back in a headless test; try real pages. Closed shadow roots cannot be looked into (the component itself is recorded, Playwright cannot reach inside it either).
 - [ ] Sites with bot protection: check whether the installed Chrome/Edge channel gets through; decide if more is needed.
 - [ ] If playback still reopens the page: get the step's error text (likely cause was a link name matching several elements).
 

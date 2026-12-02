@@ -386,3 +386,84 @@ public class BrowserNestedFrameTests : IAsyncLifetime
         Assert.True(await inner.GetByLabel("I agree").IsCheckedAsync());
     }
 }
+
+/// <summary>Web components: an open shadow root is recorded and played back; a closed one cannot be looked into.</summary>
+public class BrowserShadowDomTests : IAsyncLifetime
+{
+    private IPlaywright? _pw;
+    private IBrowser? _browser;
+    private IPage? _page;
+    private readonly List<RecordedAction> _seen = [];
+    private static string? ChromePath() => new[] { "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser" }.FirstOrDefault(File.Exists);
+
+    public async Task InitializeAsync()
+    {
+        if (ChromePath() is not { } chrome) return;
+        _pw = await Playwright.CreateAsync();
+        _browser = await _pw.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true, ExecutablePath = chrome, Args = ["--no-sandbox"] });
+        var context = await _browser.NewContextAsync();
+        await context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) => { if (BrowserRecorder.ActionFromFrame(source.Frame, json) is { } a) lock (_seen) _seen.Add(a); });
+        await context.AddInitScriptAsync(BrowserRecorder.RecorderScript);
+        _page = await context.NewPageAsync();
+        await _page.GotoAsync("data:text/html;charset=utf-8," + Uri.EscapeDataString("""
+            <title>Components</title>
+            <my-open></my-open><my-closed></my-closed>
+            <script>
+              const open = document.querySelector('my-open').attachShadow({ mode: 'open' });
+              open.innerHTML = '<label>Coupon <input id=c></label><button>Apply coupon</button><p>Total: 10</p>';
+              const closed = document.querySelector('my-closed').attachShadow({ mode: 'closed' });
+              closed.innerHTML = '<button>Secret action</button>';
+            </script>
+            """));
+    }
+
+    public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
+
+    private async Task<RecordedAction> Next(Func<Task> act)
+    {
+        int before; lock (_seen) before = _seen.Count;
+        await act();
+        for (var i = 0; i < 100; i++) { lock (_seen) { if (_seen.Count > before) return _seen[^1]; } await Task.Delay(50); }
+        throw new Xunit.Sdk.XunitException("nothing was recorded");
+    }
+
+    [Fact]
+    public async Task Elements_inside_an_open_shadow_root_are_recorded_by_name_and_play_back()
+    {
+        if (_page is null) return;
+        var click = await Next(() => _page.GetByRole(AriaRole.Button, new() { Name = "Apply coupon" }).ClickAsync());
+        Assert.Equal("role", click.Locator!.Strategy);
+        Assert.Equal("Apply coupon", click.Locator.Value);
+        var typed = await Next(async () => { var f = _page.GetByLabel("Coupon"); await f.FillAsync("SAVE5"); await f.PressAsync("Tab"); });
+        Assert.Equal("fill", typed.Kind);
+        Assert.Equal("Coupon", typed.Locator!.Value);
+
+        await _page.EvaluateAsync("window.__tstHook.setMode('assert')");
+        var box = await _page.GetByText("Total: 10").BoundingBoxAsync();
+        var check = await Next(async () =>
+        {
+            await _page.Mouse.ClickAsync(box!.X + 3, box.Y + 3);
+            await _page.WaitForFunctionAsync("() => window.__tstHook.ui().pop.style.display === 'block'");
+            await _page.EvaluateAsync("() => { const row = [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Text equals')); [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop().click(); }");
+        });
+        Assert.Equal("expecttext", check.Kind);
+        Assert.Equal("Total: 10", check.Value);
+
+        var script = BrowserCode.Generate([click, typed, check]);
+        await _page.ReloadAsync();
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
+            .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page, context = _page.Context, browser = _browser! };
+        await Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync<object?>(script, options, globals, typeof(BrowserGlobals));
+        Assert.Equal("SAVE5", await _page.GetByLabel("Coupon").InputValueAsync());
+    }
+
+    [Fact]
+    public async Task A_closed_shadow_root_hides_what_is_inside_so_only_the_component_itself_is_seen()
+    {
+        if (_page is null) return;
+        var click = await Next(() => _page.Locator("my-closed").ClickAsync());
+        Assert.DoesNotContain("Secret action", click.Locator?.Value ?? string.Empty);
+    }
+}

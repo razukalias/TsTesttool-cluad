@@ -240,24 +240,29 @@ public sealed class BrowserRecorder : IAsyncDisposable
           };
           const labelOf = el => {
             if (el.getAttribute('aria-label')) return clean(el.getAttribute('aria-label'));
-            if (el.id) { const l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return clean(l.innerText); }
+            if (el.id) { const l = (el.getRootNode() || document).querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return clean(l.innerText); }
             const wrap = el.closest('label'); if (wrap) return clean(wrap.innerText);
             return '';
           };
+          // up to four levels; a path leaves a shadow root through its host (a space, because ">" does not cross it)
           const cssPath = el => {
-            const parts = [];
-            for (let n = el, depth = 0; n && n.nodeType === 1 && depth < 4; n = n.parentElement, depth++) {
-              if (n.id && !/\d{3,}/.test(n.id)) { parts.unshift('#' + CSS.escape(n.id)); break; }
-              let part = n.tagName.toLowerCase();
-              const same = n.parentElement ? [...n.parentElement.children].filter(c => c.tagName === n.tagName) : [];
-              if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(n) + 1) + ')';
-              parts.unshift(part);
+            let out = '', sep = '';
+            for (let n = el, depth = 0; n && n.nodeType === 1 && depth < 4; depth++) {
+              const stop = n.id && !/\d{3,}/.test(n.id);
+              let part = stop ? '#' + CSS.escape(n.id) : n.tagName.toLowerCase();
+              if (!stop) { const same = n.parentElement ? [...n.parentElement.children].filter(c => c.tagName === n.tagName) : []; if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(n) + 1) + ')'; }
+              out = part + sep + out;
+              if (stop) break;
+              if (n.parentElement) { n = n.parentElement; sep = ' > '; }
+              else { const r = n.getRootNode(); n = r instanceof ShadowRoot ? r.host : null; sep = ' '; }
             }
-            return parts.join(' > ');
+            return out;
           };
           const nameOf = el => clean(el.getAttribute('aria-label') || labelOf(el) || el.innerText || el.value || el.title);
           const testAttr = el => { for (const attr of ['data-testid','data-test','data-qa','data-cy']) { const v = el.getAttribute(attr); if (v) return { attr, v }; } return null; };
-          const all = sel => [...document.querySelectorAll(sel)];
+          // the page and every open shadow root in it: locators of the recorded script look through open shadow roots too
+          const roots = () => { const out = [document]; for (let i = 0; i < out.length; i++) for (const e of out[i].querySelectorAll('*')) if (e.shadowRoot) out.push(e.shadowRoot); return out; };
+          const all = sel => roots().flatMap(r => [...r.querySelectorAll(sel)]);
           // every element the candidate would find, so a name that appears twice gets a position
           const found = c => {
             try {
@@ -446,7 +451,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (target.tagName === 'INPUT' && !['button','submit','reset','image'].includes((target.type || '').toLowerCase())) return;   // fields are recorded by what is typed or ticked
             send({ kind: 'click', ...locate(target) });
           }, true);
-          document.addEventListener('change', e => {
+          const onChange = e => {
             if (fromUi(e)) return;
             const el = e.composedPath()[0]; if (!(el instanceof Element) || !isField(el)) return;
             const type = (el.type || '').toLowerCase();
@@ -454,7 +459,14 @@ public sealed class BrowserRecorder : IAsyncDisposable
             else if (type === 'checkbox') send({ kind: el.checked ? 'check' : 'uncheck', ...locate(el) });
             else if (type === 'radio') send({ kind: 'check', ...locate(el) });
             else if (type !== 'file') send({ kind: 'fill', ...locate(el), text: type === 'password' ? '' : el.value, secret: type === 'password' ? 'true' : '' });
-          }, true);
+          };
+          document.addEventListener('change', onChange, true);
+          // a "change" does not leave a shadow root, so every open one (now or created later) is listened to itself
+          roots().forEach(r => { if (r !== document) r.addEventListener('change', onChange, true); });
+          try {
+            const attachShadow = Element.prototype.attachShadow;
+            Element.prototype.attachShadow = function (init) { const r = attachShadow.call(this, init); if (init && init.mode === 'open') r.addEventListener('change', onChange, true); return r; };
+          } catch (e) {}
           // Alt+A: add a check that the page shows the text selected on it
           document.addEventListener('keydown', e => {
             if (e.altKey && (e.key === 'a' || e.key === 'A')) {
