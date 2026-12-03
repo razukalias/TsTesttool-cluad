@@ -121,3 +121,66 @@ public class BrowserRecorderWindowTests
         window.Close();
     }
 }
+
+public class AssertColumnTests
+{
+    [AvaloniaFact]
+    public void A_value_assert_can_be_judged_by_a_response_column_that_is_created_with_the_recorded_value()
+    {
+        var made = new List<(string Verb, string Path, string Expected)>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => made.Select(m => m.Path).ToList(), EnsureColumn = (v, p, e) => { made.Add((v, p, e)); return true; }, OpenWizard = (_, _) => { } } };
+        window.Show();
+        window.AddAction(new RecordedAction("expecttext", new RecordedLocator("css", "#t"), "120", Label: "Total"));
+        var judge = window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-judge");
+        Assert.Equal(0, judge.SelectedIndex);
+        judge.SelectedIndex = 1;
+        Assert.Equal([("eq", "Total", "120")], made);
+        Assert.Contains("Capture(\"Total\"", window.Code);
+        Assert.DoesNotContain("Assertions", window.Code);
+        Assert.NotNull(window.GetVisualDescendants().OfType<AutoCompleteBox>().FirstOrDefault(b => (b.Tag as string) == "rec-output"));
+        Assert.NotNull(window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => (b.Tag as string) == "rec-wizard"));
+        // and back to the script
+        window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-judge").SelectedIndex = 0;
+        Assert.Contains("Assertions.Expect", window.Code);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Form_fields_get_a_column_each_up_to_the_limit_and_stay_in_the_script_above_it()
+    {
+        var made = new List<string>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => made, EnsureColumn = (v, p, e) => { made.Add(p); return true; }, OpenWizard = (_, _) => { } } };
+        window.Show();
+        foreach (var label in new[] { "Email", "Email", "Name" })
+            window.OnRecorded(new RecordedAction("expectvalue", new RecordedLocator("css", "#" + label), "v", Label: label, Batch: 3));
+        Assert.Equal(["Email", "Email 2", "Name"], made);                          // each field has a column of its own
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(window.Code, "Capture\\(").Count);
+        // a form bigger than the limit keeps its values in the script
+        window.GetVisualDescendants().OfType<TextBox>().First(t => (t.Tag as string) == "rec-columns-limit").Text = "2";
+        window.OnRecorded(new RecordedAction("expectvalue", new RecordedLocator("css", "#x"), "v", Label: "Other", Batch: 3));
+        Assert.DoesNotContain("Other", made);
+        Assert.Contains("ToHaveValueAsync(\"v\")", window.Code);
+        window.Close();
+    }
+}
+
+public class AssertColumnWorkbookTests
+{
+    [Fact]
+    public void A_column_is_added_with_the_expected_value_in_the_first_row_and_an_existing_cell_is_kept()
+    {
+        using var dir = new TempDir();
+        var vm = new DataEditorViewModel(Samples.Copy(dir, "DataEngine-all-parameters.xlsx"));
+        vm.SelectedTestcase = vm.Testcases[0];
+        var step = vm.StepRows[0].CurrentName;
+        Assert.False(vm.ResponseColumnExists(step, "Total"));
+        Assert.True(vm.EnsureAssertColumn(step, "eq", "Total", "120"));
+        Assert.True(vm.ResponseColumnExists(step, "Total"));
+        Assert.Contains("Total", vm.ResponsePathsOf(step));
+        var column = vm.ResponseColumnOf(step, "Total")!;
+        Assert.Equal("120", vm.FirstDataRow()!.Cells[column.CellIndex]);
+        // asking again changes nothing, and a cell that has a value keeps it
+        Assert.False(vm.EnsureAssertColumn(step, "eq", "Total", "999"));
+        Assert.Equal("120", vm.FirstDataRow()!.Cells[column.CellIndex]);
+    }
+}

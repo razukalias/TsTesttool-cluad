@@ -130,6 +130,30 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     private RecordedAction Last() { lock (_seen) return _seen.Count > 0 ? _seen[^1] : throw new Xunit.Sdk.XunitException("nothing was reported; page errors: " + string.Join(" | ", _errors)); }
 
     [Fact]
+    public async Task Assert_all_fields_lists_the_fields_with_their_values_and_adds_one_check_per_ticked_one()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => { document.body.insertAdjacentHTML('beforeend', '<form id=f><label for=e>Email</label><input id=e value=a@b.se><label><input type=checkbox id=m> Send mail</label><input type=submit value=Go></form>'); }");
+        await _page.EvaluateAsync("m => window.__tstHook.setMode(m)", "assert");
+        var box = await _page.Locator("#e").BoundingBoxAsync();
+        await _page.Mouse.ClickAsync(box!.X + box.Width / 2, box.Y + box.Height / 2);
+        await _page.WaitForFunctionAsync("() => window.__tstHook.ui().pop.style.display === 'block'");
+        await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Assert all fields')).click()");
+        var text = await _page.EvaluateAsync<string>("() => window.__tstHook.ui().pop.textContent");
+        Assert.Contains("Email: a@b.se", text);
+        Assert.Contains("Send mail", text);
+        Assert.DoesNotContain("Go", text.Replace("Add 2 checks", ""));          // the submit button is not a field
+        // untick the checkbox, add: one check remains
+        await _page.EvaluateAsync("() => { const p = window.__tstHook.ui().pop; const boxes = p.querySelectorAll('input[type=checkbox]'); boxes[1].click(); [...p.querySelectorAll('div')].find(d => d.textContent.startsWith('Add ')).click(); }");
+        for (var i = 0; i < 50; i++) { lock (_seen) { if (_seen.Count > 0) break; } await Task.Delay(50); }
+        var a = Last();
+        Assert.Equal("expectvalue", a.Kind);
+        Assert.Equal("a@b.se", a.Value);
+        Assert.Equal("Email", a.Label);
+        Assert.Equal(1, a.Batch);
+    }
+
+    [Fact]
     public async Task A_note_and_a_manual_check_are_recorded_from_the_popup_and_stay_drawn_next_to_the_element()
     {
         if (_page is null) return;

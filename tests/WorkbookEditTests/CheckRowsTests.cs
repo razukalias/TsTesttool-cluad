@@ -275,4 +275,37 @@ public class ManualCheckWindowTests
         await asking.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(Assert.Single(g.Checks).Answered);
     }
+
+    [Fact]
+    public void A_value_assert_judged_by_a_response_column_only_reports_the_value()
+    {
+        var a = new RecordedAction("expecttext", new RecordedLocator("css", "#t"), "120", Output: "Total");
+        Assert.Equal("Capture(\"Total\", await page.Locator(\"#t\").InnerTextAsync());", BrowserCode.Line(a));
+        Assert.Equal(BrowserCode.Line(a), BrowserCode.Line(a, true));          // not wrapped in Check: the column judges
+        Assert.Contains("response column Total", a.Describe());
+        Assert.Equal("eq", BrowserCode.ColumnVerb("expecttext"));
+        Assert.Equal("contains", BrowserCode.ColumnVerb("expectcontains"));
+        Assert.Null(BrowserCode.ColumnVerb("expectvisible"));
+        Assert.StartsWith("await Assertions.Expect(", BrowserCode.Line(a with { Output = "" }));
+        Assert.Equal("Capture(\"Title\", await page.TitleAsync());", BrowserCode.Line(new RecordedAction("expecttitleis", null, "x", Output: "Title")));
+    }
+
+    [Fact]
+    public async Task Captured_values_become_the_step_outputs_that_response_columns_judge()
+    {
+        if (!File.Exists("/opt/google/chrome/chrome")) return;
+        var script = "await page.SetContentAsync(\"<h1 id=t>  Total   120 </h1><input id=i value=a@b.se>\");\n"
+            + BrowserCode.Generate([new RecordedAction("expecttext", new RecordedLocator("css", "#t"), "x", Output: "Total"), new RecordedAction("expectvalue", new RecordedLocator("css", "#i"), "x", Output: "Email")]);
+        var step = new RequestStep { StepName = "Web", StepType = StepType.Browser, StepConfig = "{\"Channel\":\"chrome\",\"TimeoutSeconds\":30}" };
+        var result = await new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest { Step = step, Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), TemplateText = script, CancellationToken = CancellationToken.None });
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal("Total 120", result.Outputs["Total"]);
+        Assert.Equal("a@b.se", result.Outputs["Email"]);
+        Assert.Empty(result.Checks);
+        Assert.Contains("\"Total\":\"Total 120\"", result.ResponseText);   // the response paths Step.Total and Step.Email read these
+        AssertionDefinition Def(string path, string expected) => new() { TestcaseIndex = 1, Testcase = "t", DataId = "d", StepName = "Web", ResponsePath = path, AssertionVerb = "eq", ExpectedValue = expected };
+        var judged = new AssertionEngine().Evaluate(result.ResponseText, "json", [Def("Total", "Total 121 {or} Total 120"), Def("Email", "other@b.se")], "r", "q");
+        Assert.Equal("PASS", judged.Single(j => j.ResponsePath == "Total").Result);   // {or} and the other cell functions work, because the engine judges it
+        Assert.Equal("FAIL", judged.Single(j => j.ResponsePath == "Email").Result);
+    }
 }

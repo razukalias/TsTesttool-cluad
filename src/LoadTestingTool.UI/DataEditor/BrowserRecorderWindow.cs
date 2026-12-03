@@ -11,6 +11,17 @@ namespace LoadTestingTool.UI.DataEditor;
 /// Records a Browser step: opens a browser, lists every click, typing, tick and choice as an action you can edit (a typed value can come from a request column), add checks to,
 /// reorder or delete, and writes the Playwright C# for the step. Nothing is run here except the browser you click in.
 /// </summary>
+/// <summary>What the recorder needs from the workbook to let an assert be judged by a response column: the step, its columns, a way to add one, and the cell wizard.</summary>
+public sealed class RecorderWorkbook
+{
+    public required string Step { get; init; }
+    public required Func<IReadOnlyList<string>> ResponsePaths { get; init; }
+    /// <summary>(verb, path, expected value) → true when the column was added.</summary>
+    public required Func<string, string, string, bool> EnsureColumn { get; init; }
+    /// <summary>(anchor, path): opens the cell wizard on that column's first data row.</summary>
+    public required Action<Control, string> OpenWizard { get; init; }
+}
+
 public sealed class BrowserRecorderWindow : Window
 {
     private readonly List<RecordedAction> _actions = [];
@@ -90,6 +101,7 @@ public sealed class BrowserRecorderWindow : Window
         panel.Children.Add(Label("Actions"));
         panel.Children.Add(new Border { BorderBrush = Palette.Brush("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8), MinHeight = 120, Child = _list });
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkKind, checkValue, addCheck } });
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _columnLimitLabel, _columnLimit, new TextBlock { Text = "fields (more: the values stay in the script)", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") } } });
         panel.Children.Add(Label("The script"));
         panel.Children.Add(_code);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { install, cancel, use } });
@@ -109,6 +121,43 @@ public sealed class BrowserRecorderWindow : Window
     }
 
     private int? _insertAt;
+
+    private RecorderWorkbook? _workbook;
+    private readonly TextBox _columnLimit = new() { Text = "15", Width = 60, MinHeight = 28, Tag = "rec-columns-limit", IsVisible = false };
+
+    /// <summary>The workbook the step belongs to (null in tests and when the recorder is opened without one): then a value assert can be judged by a response column.</summary>
+    public RecorderWorkbook? Workbook { get => _workbook; set { _workbook = value; _columnLimit.IsVisible = value is not null; _columnLimitLabel.IsVisible = value is not null; Render(); } }
+    private readonly TextBlock _columnLimitLabel = new() { Text = "Form fields get a response column each up to", IsVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") };
+
+    /// <summary>How many fields "Assert all fields of this form" may turn into response columns of their own; above it the values stay in the script.</summary>
+    public int NewColumnLimit => int.TryParse(_columnLimit.Text, out var n) && n >= 0 ? n : 15;
+
+    private static string Sanitize(string wanted)
+    {
+        var text = System.Text.RegularExpressions.Regex.Replace(wanted ?? string.Empty, @"[.{}<>|]+", " ").Trim();
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
+        return text.Length == 0 ? "value" : text;
+    }
+
+    /// <summary>A column name that no column of the step and no other action here uses yet.</summary>
+    private string UniquePath(string wanted)
+    {
+        var baseName = Sanitize(wanted);
+        var taken = new HashSet<string>(_workbook?.ResponsePaths() ?? [], StringComparer.OrdinalIgnoreCase);
+        foreach (var a in _actions) if (a.Output.Length > 0) taken.Add(a.Output);
+        var name = baseName;
+        for (var n = 2; taken.Contains(name); n++) name = $"{baseName} {n}";
+        return name;
+    }
+
+    /// <summary>Lets the response column <paramref name="path"/> judge this action: the column is added to the response sheet when it is not there, with the recorded value as the expected value in the first row.</summary>
+    private void BindToColumn(int index, string path)
+    {
+        if (_workbook is null || index < 0 || index >= _actions.Count || BrowserCode.ColumnVerb(_actions[index].Kind) is not { } verb) return;
+        path = Sanitize(path);
+        _workbook.EnsureColumn(verb, path, _actions[index].Value);
+        _actions[index] = _actions[index] with { Output = path };
+    }
     private readonly Dictionary<RecordedAction, string> _tried = new(ReferenceEqualityComparer.Instance as IEqualityComparer<RecordedAction> ?? EqualityComparer<RecordedAction>.Default);
 
     /// <summary>Tries one action on the open page (look only, or do it) and shows what came of it under the action.</summary>
@@ -128,7 +177,18 @@ public sealed class BrowserRecorderWindow : Window
     /// <summary>What the recorder reports. A picked locator is not a step: its code goes to the clipboard.</summary>
     internal async void OnRecorded(RecordedAction action)
     {
-        if (action.Kind != "pick") { AddAction(action); return; }
+        if (action.Kind != "pick")
+        {
+            // a field added with "Assert all fields of this form": a response column of its own, as long as the form is not bigger than the limit
+            if (action.Batch > 0 && _workbook is not null && action.Batch <= NewColumnLimit && BrowserCode.ColumnVerb(action.Kind) is { } verb)
+            {
+                var path = UniquePath(action.Label.Length > 0 ? action.Label : action.Kind);
+                _workbook.EnsureColumn(verb, path, action.Value);
+                action = action with { Output = path };
+            }
+            AddAction(action);
+            return;
+        }
         await CopyLocatorAsync(action.Locator);
         // the other ways to find the picked element: choosing one copies its code instead
         _picked = action;
@@ -206,7 +266,7 @@ public sealed class BrowserRecorderWindow : Window
         for (var i = 0; i < _actions.Count; i++)
         {
             var index = i; var action = _actions[i];
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto") };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
             row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
             var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
             Grid.SetColumn(text, 1);
@@ -218,7 +278,7 @@ public sealed class BrowserRecorderWindow : Window
                 Grid.SetColumn(edit, 1); Grid.SetColumnSpan(edit, 2); row.Children.Add(edit);
             }
             else row.Children.Add(text);
-            if (RecordedAction.TakesValue(action.Kind))
+            if (RecordedAction.TakesValue(action.Kind) && action.Output.Length == 0)
             {
                 var column = new TextBox { Text = action.Column, Watermark = "request column", MinHeight = 28, Tag = "rec-column", Margin = new Thickness(6, 0) };
                 ToolTip.SetTip(column, "Take this value from a request column of the data row (e.g. customer) instead of the recorded text");
@@ -237,6 +297,30 @@ public sealed class BrowserRecorderWindow : Window
             ToolTip.SetTip(play, "Do this action now in the open browser (it is not recorded)");
             Grid.SetColumn(look, 3); row.Children.Add(look); Grid.SetColumn(play, 4); row.Children.Add(play);
             Grid.SetColumn(from, 5); row.Children.Add(from); Grid.SetColumn(up, 6); row.Children.Add(up); Grid.SetColumn(down, 7); row.Children.Add(down); Grid.SetColumn(del, 8); row.Children.Add(del);
+            if (_workbook is not null && BrowserCode.ColumnVerb(action.Kind) is not null)
+            {
+                var judge = new ComboBox { ItemsSource = new[] { "the script judges it", "a response column judges it" }, SelectedIndex = action.Output.Length > 0 ? 1 : 0, MinHeight = 28, Tag = "rec-judge" };
+                ToolTip.SetTip(judge, "Where the expected value lives: in the script, or in a column of the response sheet (then the cell wizard, {or}, <from …> and per-row values all work)");
+                judge.SelectionChanged += (_, _) =>
+                {
+                    if (judge.SelectedIndex == 1 && action.Output.Length == 0) { BindToColumn(index, UniquePath(action.Label.Length > 0 ? action.Label : action.Kind)); Render(); }
+                    else if (judge.SelectedIndex == 0 && action.Output.Length > 0) { _actions[index] = action with { Output = string.Empty }; Render(); }
+                };
+                var judgeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
+                judgeRow.Children.Add(judge);
+                if (action.Output.Length > 0)
+                {
+                    var name = new AutoCompleteBox { Text = action.Output, ItemsSource = _workbook.ResponsePaths(), MinWidth = 180, MinHeight = 28, Tag = "rec-output", FilterMode = AutoCompleteFilterMode.Contains };
+                    ToolTip.SetTip(name, "The response column (Step.name): choose one the sheet has, or type a new name to add one");
+                    name.LostFocus += (_, _) => { var value = Sanitize(name.Text ?? string.Empty); if (value != action.Output) { BindToColumn(index, value); Render(); } };
+                    var wizard = new Button { Content = "✦", MinHeight = 28, MinWidth = 30, Tag = "rec-wizard" };
+                    ToolTip.SetTip(wizard, "Edit the expected value of this column's first row in the cell wizard (verbs, {or}, <from …>)");
+                    wizard.Click += (_, _) => _workbook.OpenWizard(wizard, action.Output);
+                    judgeRow.Children.Add(new TextBlock { Text = $"{_workbook.Step}.", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12 });
+                    judgeRow.Children.Add(name); judgeRow.Children.Add(wizard);
+                }
+                Grid.SetRow(judgeRow, 3); Grid.SetColumn(judgeRow, 1); Grid.SetColumnSpan(judgeRow, 8); row.Children.Add(judgeRow);
+            }
             if (_tried.TryGetValue(action, out var tried))
             {
                 var note = new TextBlock { Text = tried, Tag = "rec-test-result", TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), Foreground = tried.StartsWith("✓") ? Brushes.SeaGreen : tried.StartsWith("⚠") ? Brushes.DarkOrange : Brushes.Firebrick };

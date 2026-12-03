@@ -45,6 +45,29 @@ public sealed partial class DataEditorViewModel
     public IReadOnlyList<string> ResponseRowIds() => _allRows.Select(r => r.CurrentDataId).Where(id => id.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>The response sheet already has an expected column for this step and path (whatever its verb).</summary>
+    /// <summary>The paths of a step's expected-value columns in the response sheet (<c>Total</c> for <c>{eq}Web.Total</c>).</summary>
+    public IReadOnlyList<string> ResponsePathsOf(string step)
+        => _document.Response.Headers.Where(h => ResponseStepPrefix(h) is { } prefix && string.Equals(prefix, step, StringComparison.OrdinalIgnoreCase)).Select(h => StripVerb(h)[(step.Length + 1)..]).ToList();
+
+    /// <summary>The first data row of the testcase being edited: the row an expected value recorded in the Browser recorder is written to.</summary>
+    public DataRowViewModel? FirstDataRow() => SelectedTestcase is { } testcase ? _allRows.FirstOrDefault(r => r.TestcaseIndex == testcase.Index) : null;
+
+    /// <summary>The response column <c>Step.path</c> of the grid, if the sheet has it.</summary>
+    public GridColumn? ResponseColumnOf(string step, string path) => Columns.FirstOrDefault(col => col.Group == ColumnGroup.Response && SamePathHeader(col.Title, $"{step}.{path}"));
+
+    /// <summary>
+    /// Makes sure the response sheet has <c>{verb}Step.path</c> and that its first data row holds the expected value (an existing cell that has a value is left alone).
+    /// Returns true when the column was added.
+    /// </summary>
+    public bool EnsureAssertColumn(string step, string verb, string path, string expected)
+    {
+        var row = FirstDataRow();
+        var existed = ResponseColumnExists(step, path);
+        if (!existed) AddResponseBodyColumns(step, [(verb, path)], ResponseFill.None, row?.CurrentDataId, _ => null, row is null || expected.Length == 0 ? null : new Dictionary<string, string> { [path] = expected });
+        else if (row is not null && expected.Length > 0 && ResponseColumnOf(step, path) is { } column && string.IsNullOrWhiteSpace(row.Cells[column.CellIndex])) ApplyCell(row, column.CellIndex, expected);
+        return !existed;
+    }
+
     public bool ResponseColumnExists(string step, string path) => _document.Response.Headers.Any(h => SamePath(h, step, path));
 
     /// <summary>

@@ -40,8 +40,9 @@ public sealed record LocatorChoice(RecordedLocator Locator, string Label, int Co
 }
 
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null)
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0)
 {
+    // Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
     /// <summary>This action with another way of finding the element (the frames and tab it was recorded in are kept).</summary>
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
 
@@ -55,7 +56,9 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
 
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
-    public string Describe()
+    public string Describe() => Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? DescribeCore() + $" → judged by response column {Output.Trim()}" : DescribeCore();
+
+    private string DescribeCore()
     {
         var target = Locator is null ? string.Empty : Locator.Strategy switch
         {
@@ -125,19 +128,44 @@ public static class BrowserCode
     private static string ValueOf(RecordedAction a) => a.Column.Trim().Length > 0 ? $"Runtime.Text({Literal(a.Column.Trim())})" : Literal(a.Value);
 
     /// <summary>True for the recorded checks (expect…, see…): the lines that can report a pass or fail row instead of stopping the script.</summary>
+    /// <summary>The checks that compare a value: they can be judged by a response column instead of by the script (the verb the column's header gets).</summary>
+    public static string? ColumnVerb(string kind) => kind switch
+    {
+        "expectvalue" or "expecttext" or "expectattr" or "expectcount" or "expecturlis" or "expecttitleis" => "eq",
+        "expectcontains" or "seetext" or "seeurl" or "seetitle" => "contains",
+        _ => null,
+    };
+
+    /// <summary>The line that reports what the page shows (instead of checking it) under the name of a response column.</summary>
+    private static string CaptureLine(RecordedAction a, string loc, string pv)
+    {
+        var read = a.Kind switch
+        {
+            "expectvalue" => $"await {loc}.InputValueAsync()",
+            "expecttext" or "expectcontains" => $"await {loc}.InnerTextAsync()",
+            "expectattr" => $"await {loc}.GetAttributeAsync({Literal(a.Extra)})",
+            "expectcount" => $"await {(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}.CountAsync()",
+            "expecturlis" or "seeurl" => $"{pv}.Url",
+            "expecttitleis" or "seetitle" => $"await {pv}.TitleAsync()",
+            _ => $"await {pv}.Locator(\"body\").InnerTextAsync()",   // seetext
+        };
+        return $"Capture({Literal(a.Output.Trim())}, {read});";
+    }
+
     public static bool IsCheck(string kind) => kind.StartsWith("expect", StringComparison.Ordinal) || kind.StartsWith("see", StringComparison.Ordinal);
 
     /// <summary>The line of an action; with <paramref name="checks"/> a check becomes <c>await Check("name", async () =&gt; …)</c>: a failure is a FAIL row in the response and the script goes on.</summary>
     public static string Line(RecordedAction a, bool checks)
     {
         var line = Line(a);
-        return checks && IsCheck(a.Kind) ? $"await Check({Literal(a.Describe())}, async () => {line.TrimEnd(';')}{(a.Locator is { } on ? ", " + on.Code : string.Empty)});" : line;
+        return checks && IsCheck(a.Kind) && a.Output.Trim().Length == 0 ? $"await Check({Literal(a.Describe())}, async () => {line.TrimEnd(';')}{(a.Locator is { } on ? ", " + on.Code : string.Empty)});" : line;
     }
 
     public static string Line(RecordedAction a)
     {
         var pv = PageVar(a.Tab);
         var loc = a.Locator?.Code ?? pv + ".Locator(\"body\")";
+        if (a.Output.Trim().Length > 0 && ColumnVerb(a.Kind) is not null) return CaptureLine(a, loc, pv);
         return a.Kind switch
         {
             "code" => a.Value,
@@ -237,7 +265,8 @@ public static class BrowserCode
                     choices.Add(new LocatorChoice(new RecordedLocator(A("strategy"), A("value"), A("role").Length == 0 ? null : A("role"), null, count > 1 ? N("index") : null), A("label"), count));
                 }
             // a password is never written into the script: its value is read from a request column (named password) when the step runs
-            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null);
+            int batch = root.TryGetProperty("batch", out var bt) && bt.ValueKind == JsonValueKind.Number && bt.TryGetInt32(out var bn) ? bn : 0;
+            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, string.Empty, Get("label"), batch);
         }
         catch (JsonException) { return null; }
     }
@@ -633,6 +662,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const out = [], add = (label, kind, val, extra) => out.push({ label, kind, val, extra: extra || '' });
             const text = clean(el.innerText), picked = clean(String(window.getSelection()));
             add('Is visible', 'expectvisible');
+            if (el.closest('form') || el.querySelector('input,select,textarea')) add('Assert all fields of this form (with their values now)', 'formfields');
             add('Note on this element (shown next to it when the step runs)', 'note', '');
             add('Manual check: a person answers pass or fail when the step runs', 'manual', 'Is this right?');
             if ((tag === 'input' && !['checkbox','radio','button','submit','reset','image','file'].includes(type)) || tag === 'textarea') {
@@ -674,6 +704,37 @@ public sealed class BrowserRecorder : IAsyncDisposable
             showPop('Check the page', options, null, (o, v) => { send({ kind: o.kind, text: v }); closePop(); });
           };
           const target = el => { try { return el.closest('a[href], button, input, select, textarea, label, [role=button], [role=link], [role=checkbox], [role=tab], summary') || el; } catch (e) { return el; } };
+          // every field of a form with the value it has now: a tick-list, then one check per ticked field
+          const fieldsOf = root => [...root.querySelectorAll('input,select,textarea')].filter(f => {
+            const type = (f.getAttribute('type') || '').toLowerCase();
+            return !['hidden', 'submit', 'button', 'reset', 'image', 'password', 'file'].includes(type) && f.offsetParent !== null;
+          });
+          const fieldInfo = f => {
+            const tag = f.tagName.toLowerCase(), type = (f.getAttribute('type') || '').toLowerCase();
+            const label = clean(labelOf(f) || f.getAttribute('aria-label') || f.placeholder || f.name || f.id || tag).slice(0, 40);
+            if (type === 'checkbox' || type === 'radio') return { label, kind: f.checked ? 'expectchecked' : 'expectunchecked', text: '', shown: f.checked ? 'ticked' : 'not ticked' };
+            if (tag === 'select') { const o = f.options[f.selectedIndex]; return { label, kind: 'expectvalue', text: f.value, shown: o ? clean(o.text) : f.value }; }
+            return { label, kind: 'expectvalue', text: f.value, shown: f.value };
+          };
+          const showFormFields = root => {
+            const fields = fieldsOf(root).map(f => ({ f, info: fieldInfo(f), on: true }));
+            if (!ui) return;
+            ui.pop.textContent = ''; ui.pop.append(mk('div', 'color:#666;font-size:11px;margin-bottom:4px', fields.length ? 'Untick the fields that should not be checked' : 'This form has no fields to check'));
+            const list = mk('div', 'max-height:260px;overflow:auto');
+            for (const x of fields) {
+              const row = mk('label', 'display:flex;gap:6px;align-items:center;padding:2px 4px;cursor:pointer');
+              const cb = mk('input'); cb.type = 'checkbox'; cb.checked = true; cb.onchange = () => { x.on = cb.checked; count.textContent = 'Add ' + fields.filter(y => y.on).length + ' checks'; };
+              row.append(cb, mk('span', 'color:#444', x.info.label + ': '), mk('span', 'color:#000;font-weight:600', x.info.shown === '' ? '(empty)' : x.info.shown));
+              list.append(row);
+            }
+            const count = mk('div', 'cursor:pointer;background:#2a6df4;color:#fff;padding:5px 12px;border-radius:5px;text-align:center;margin-top:6px', 'Add ' + fields.length + ' checks');
+            count.onclick = () => {
+              const chosen = fields.filter(x => x.on);
+              chosen.forEach(x => send({ kind: x.info.kind, ...withAlts(x.f), text: x.info.text, label: x.info.label, batch: chosen.length }));
+              closePop(); hideBox(); finish();
+            };
+            ui.pop.append(list, count); placePop(root.getBoundingClientRect());
+          };
           // a note or manual check just added stays drawn next to its element (until the page changes)
           const noteMarks = [];
           const markNote = (el, text, kind) => {
@@ -690,7 +751,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (parent && !['BODY', 'HTML'].includes(parent.tagName)) options.push({ label: 'Select the parent element (' + (roleOf(parent) || parent.tagName.toLowerCase()) + ')', up: parent });
             showPop((mode === 'wait' ? 'Wait for ' : 'Check ') + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
               if (o.up) { openFor(o.up); return; }
-              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra }); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind); closePop(); hideBox(); finish();
+              if (o.kind === 'formfields') { showFormFields(el.closest('form') || el); return; }
+              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra, label: nameOf(el).slice(0, 40) }); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind); closePop(); hideBox(); finish();
             });
           };
           const fromUi = e => ui && e.target === ui.host;

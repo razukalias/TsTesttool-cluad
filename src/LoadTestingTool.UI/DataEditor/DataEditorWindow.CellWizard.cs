@@ -87,6 +87,13 @@ public sealed partial class DataEditorWindow
         ShowLineWizard(editor, anchor, row, others, column.CellIndex, column.Title, expected: false, editor.LineWarnings, "step", extra: null);
     }
 
+    /// <summary>The ✦ wizard of an expected-value cell opened from outside the table (the Browser recorder): the first data row's cell of <c>Step.path</c>.</summary>
+    internal static void OpenExpectedWizard(DataEditorViewModel editor, Control anchor, string step, string path)
+    {
+        if (editor.FirstDataRow() is not { } row || editor.ResponseColumnOf(step, path) is not { } column) return;
+        ShowLineWizard(editor, anchor, row, [], column.CellIndex, column.Title, expected: true, editor.WarningsFor(true, false), "row", null);
+    }
+
     private static Flyout ShowLineWizard(DataEditorViewModel editor, Control anchor, ICellRow row, List<ICellRow> others, int cellIndex, string title, bool expected,
         Func<IEnumerable<LoadTestingTool.Editing.ValuePart>, string?, List<string>>? warn, string noun, Control? extra,
         IReadOnlyList<(ICellRow Row, int Cell)>? targets = null)

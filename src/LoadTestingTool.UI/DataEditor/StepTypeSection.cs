@@ -518,6 +518,15 @@ public sealed class StepTypeSection : UserControl
             var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
             string? old = existing && currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
             var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "chromium", _config["Channel"]?.ToString(), old);
+            var stepName = _step.CurrentName;
+            // asserts can be judged by a column of the response sheet: this is how the recorder reaches the sheet and the cell wizard
+            window.Workbook = new RecorderWorkbook
+            {
+                Step = stepName,
+                ResponsePaths = () => editor.ResponsePathsOf(stepName),
+                EnsureColumn = (verb, path, expected) => editor.EnsureAssertColumn(stepName, verb, path, expected),
+                OpenWizard = (anchor, path) => DataEditorWindow.OpenExpectedWizard(editor, anchor, stepName, path),
+            };
             var code = await window.ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;
             // the step runs in the same browser the script was recorded in

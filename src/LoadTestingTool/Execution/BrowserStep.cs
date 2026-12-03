@@ -22,6 +22,12 @@ public sealed class BrowserGlobals
     /// <summary>Cancelled when the run is stopped: a manual check then stops waiting for an answer (the step time limit does not cut a person off).</summary>
     public CancellationToken Cancel { get; set; }
 
+    /// <summary>The values the script reported with <see cref="Capture"/>: they become the step's outputs, which the response sheet's columns (<c>Step.name</c>) judge.</summary>
+    public Dictionary<string, object?> Captured { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Reports a value the page shows under a name (a recorded assert that a response column judges): the column <c>{verb}Step.name</c> holds what is expected, with all the cell's functions.</summary>
+    public void Capture(string name, object? value) => Captured[name] = value is string text ? System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim() : value;
+
     /// <summary>What <see cref="Check"/> found, in order; the step turns each into a pass/fail row of the response.</summary>
     public List<StepCheck> Checks { get; } = [];
 
@@ -197,6 +203,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 var value = stepping is not null ? await stepping.RunAsync(scriptCode, scriptOptions, globals, timeout.Token) : await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
                 result.Outputs["result"] = value;
                 result.Checks.AddRange(globals.Checks);
+                foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
                 if (options.SettleSeconds > 0) { try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = options.SettleSeconds * 1000 }); } catch (Exception ex) when (ex is TimeoutException or PlaywrightException) { } }
                 var pageText = string.Empty;
                 try { pageText = (await page.InnerTextAsync("body")) ?? string.Empty; } catch (PlaywrightException) { }
@@ -204,6 +211,15 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 result.Outputs["text"] = pageText;
                 // an assertion on the response checks what the script returned, else what the page shows
                 result.ResponseText = value is null ? pageText : JsonSerializer.Serialize(value);
+                // values the script reported (recorded asserts that a response column judges) are paths of the response: Step.Total reads the value reported as "Total"
+                if (globals.Captured.Count > 0)
+                {
+                    var body = new System.Text.Json.Nodes.JsonObject();
+                    try { if (value is not null && System.Text.Json.Nodes.JsonNode.Parse(result.ResponseText) is System.Text.Json.Nodes.JsonObject own) foreach (var property in own.ToList()) { own.Remove(property.Key); body[property.Key] = property.Value; } else if (value is not null) body["result"] = System.Text.Json.Nodes.JsonNode.Parse(result.ResponseText); else body["text"] = pageText; }
+                    catch (JsonException) { body["result"] = result.ResponseText; }
+                    foreach (var captured in globals.Captured) body[captured.Key] = captured.Value is null ? null : JsonSerializer.SerializeToNode(captured.Value);
+                    result.ResponseText = body.ToJsonString();
+                }
                 result.Outputs["url"] = page.Url;
                 result.Outputs["title"] = await page.TitleAsync();
                 result.Succeeded = true;
@@ -212,6 +228,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             catch (Exception ex)
             {
                 result.Checks.AddRange(globals.Checks);
+                foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
                 result.ErrorMessage = BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty);
             }
