@@ -48,6 +48,20 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
+    public void Every_action_has_look_and_run_buttons_that_say_to_start_recording_when_no_browser_is_open()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        window.AddAction(new RecordedAction("click", new RecordedLocator("css", "#a")));
+        var look = window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "rec-test");
+        Assert.NotNull(window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => (b.Tag as string) == "rec-run"));
+        look.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        for (var i = 0; i < 50 && window.TestResultOf(0) is null; i++) System.Threading.Thread.Sleep(20);
+        Assert.Contains("Start recording first", window.TestResultOf(0));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Each_action_lists_the_attributes_that_find_its_element_and_choosing_one_changes_the_script()
     {
         var window = new BrowserRecorderWindow();

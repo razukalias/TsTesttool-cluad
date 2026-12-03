@@ -109,6 +109,18 @@ public sealed class BrowserRecorderWindow : Window
     }
 
     private int? _insertAt;
+    private readonly Dictionary<RecordedAction, string> _tried = new(ReferenceEqualityComparer.Instance as IEqualityComparer<RecordedAction> ?? EqualityComparer<RecordedAction>.Default);
+
+    /// <summary>Tries one action on the open page (look only, or do it) and shows what came of it under the action.</summary>
+    private async Task TryAsync(RecordedAction action, bool run)
+    {
+        var answer = _recorder is null ? "Start recording first: the test needs the open browser." : await _recorder.TestAsync(action, run);
+        _tried[action] = answer;
+        Avalonia.Threading.Dispatcher.UIThread.Post(Render);
+    }
+
+    /// <summary>The last test result shown under an action (for tests).</summary>
+    public string? TestResultOf(int index) => index >= 0 && index < _actions.Count && _tried.TryGetValue(_actions[index], out var t) ? t : null;
 
     /// <summary>Makes the next recording go on after this action: the browser first does the actions up to it.</summary>
     public void RecordAfter(int index) { _insertAt = Math.Clamp(index + 1, 0, _actions.Count); _status.Text = $"Recording goes on after action {_insertAt}: press Start recording."; Render(); }
@@ -194,7 +206,7 @@ public sealed class BrowserRecorderWindow : Window
         for (var i = 0; i < _actions.Count; i++)
         {
             var index = i; var action = _actions[i];
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto") };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto") };
             row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
             var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
             Grid.SetColumn(text, 1);
@@ -219,7 +231,17 @@ public sealed class BrowserRecorderWindow : Window
             var del = Tool("✕", "rec-delete", () => { _actions.RemoveAt(index); Render(); });
             var from = Tool("●", "rec-from-here", () => RecordAfter(index));
             ToolTip.SetTip(from, "Go on recording after this action (the browser does the actions up to here first)");
-            Grid.SetColumn(from, 3); row.Children.Add(from); Grid.SetColumn(up, 4); row.Children.Add(up); Grid.SetColumn(down, 5); row.Children.Add(down); Grid.SetColumn(del, 6); row.Children.Add(del);
+            var look = Tool("🔍", "rec-test", () => _ = TryAsync(action, false));
+            ToolTip.SetTip(look, "Look: how many elements does this action find on the page now (nothing is changed)");
+            var play = Tool("▶", "rec-run", () => _ = TryAsync(action, true));
+            ToolTip.SetTip(play, "Do this action now in the open browser (it is not recorded)");
+            Grid.SetColumn(look, 3); row.Children.Add(look); Grid.SetColumn(play, 4); row.Children.Add(play);
+            Grid.SetColumn(from, 5); row.Children.Add(from); Grid.SetColumn(up, 6); row.Children.Add(up); Grid.SetColumn(down, 7); row.Children.Add(down); Grid.SetColumn(del, 8); row.Children.Add(del);
+            if (_tried.TryGetValue(action, out var tried))
+            {
+                var note = new TextBlock { Text = tried, Tag = "rec-test-result", TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), Foreground = tried.StartsWith("✓") ? Brushes.SeaGreen : tried.StartsWith("⚠") ? Brushes.DarkOrange : Brushes.Firebrick };
+                Grid.SetRow(note, 2); Grid.SetColumn(note, 1); Grid.SetColumnSpan(note, 8); row.Children.Add(note);
+            }
             if (action.Locator is not null && action.Choices is { Count: > 1 } choices)
             {
                 // the attribute (or other way) to find the element by: the unique ones come first
@@ -235,7 +257,7 @@ public sealed class BrowserRecorderWindow : Window
                     if (at < 0 || at >= choices.Count || choices[at].Same(action.Locator)) return;
                     _actions[index] = action.WithChoice(choices[at]); Render();
                 };
-                Grid.SetRow(find, 1); Grid.SetColumn(find, 1); Grid.SetColumnSpan(find, 6); row.Children.Add(find);
+                Grid.SetRow(find, 1); Grid.SetColumn(find, 1); Grid.SetColumnSpan(find, 8); row.Children.Add(find);
             }
             _list.Children.Add(row);
         }

@@ -96,7 +96,7 @@ public class EditOldRecordingTests
             for (var i = 0; i < 50 && seen.Count == 0; i++) await Task.Delay(100);
             Assert.Single(seen);
             Assert.Equal("click", seen[0].Kind);
-            Assert.Equal("Two", seen[0].Locator!.Value);
+            Assert.Equal("#b", seen[0].Locator!.Value);   // the id comes first
         }
     }
 
@@ -110,6 +110,67 @@ public class EditOldRecordingTests
         {
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => recorder.ReplayAsync(context, browser, page, "await page.Locator(\"#nothing\").ClickAsync(new() { Timeout = 500 });"));
             Assert.Contains("could not be replayed", ex.Message);
+        }
+    }
+}
+
+public class TryActionTests
+{
+    private static bool HasChrome => File.Exists("/opt/google/chrome/chrome");
+
+    private const string Html = "<div id=toolbar><a href=# class=btn alt=Go onclick=\"document.title='toolbar'\">Same</a></div><div id=other><a href=# class=btn alt=Go onclick=\"document.title='other'\">Same</a></div><button id=only>Only</button>";
+
+    private static async Task<(IPlaywright, IBrowser, IPage, BrowserRecorder, List<RecordedAction>)> OpenAsync()
+    {
+        var seen = new List<RecordedAction>();
+        var recorder = new BrowserRecorder();
+        recorder.Recorded += a => { lock (seen) seen.Add(a); };
+        var playwright = await Playwright.CreateAsync();
+        var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true, Args = ["--no-sandbox"] });
+        var context = await browser.NewContextAsync();
+        await recorder.AttachAsync(context);
+        await context.RouteAsync("http://t.test/**", r => r.FulfillAsync(new() { ContentType = "text/html", Body = Html }));
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("http://t.test/");
+        return (playwright, browser, page, recorder, seen);
+    }
+
+    [Fact]
+    public async Task Look_counts_what_a_locator_finds_and_changes_nothing_and_Run_does_the_action_unrecorded()
+    {
+        if (!HasChrome) return;
+        var (playwright, browser, page, recorder, seen) = await OpenAsync();
+        using (playwright) await using (browser) await using (recorder)
+        {
+            var one = new RecordedAction("click", new RecordedLocator("css", "#only"));
+            var many = new RecordedAction("click", new RecordedLocator("css", "a.btn", null, null, 1));
+            var none = new RecordedAction("click", new RecordedLocator("css", "#missing"));
+            Assert.StartsWith("✓ Finds 1 element: button#only", await recorder.TestAsync(one, false));
+            var m = await recorder.TestAsync(many, false);
+            Assert.StartsWith("⚠ Finds 2 elements (number 2 is used)", m);
+            Assert.StartsWith("✗ Finds nothing", await recorder.TestAsync(none, false));
+            Assert.Equal(string.Empty, await page.TitleAsync());                   // looking changed nothing
+            Assert.Equal("✓ Done.", await recorder.TestAsync(new RecordedAction("click", new RecordedLocator("css", "#other a")), true));
+            Assert.Equal("other", await page.TitleAsync());                        // the action really ran
+            Assert.StartsWith("✗", await recorder.TestAsync(new RecordedAction("click", new RecordedLocator("css", "#missing")), true));
+            await Task.Delay(300);
+            Assert.Empty(seen);                                                    // and none of it was recorded
+        }
+    }
+
+    [Fact]
+    public async Task The_find_by_list_offers_the_container_the_element_sits_in()
+    {
+        if (!HasChrome) return;
+        var (playwright, browser, page, recorder, seen) = await OpenAsync();
+        using (playwright) await using (browser) await using (recorder)
+        {
+            await page.Locator("#toolbar a").ClickAsync();
+            for (var i = 0; i < 50 && seen.Count == 0; i++) await Task.Delay(100);
+            var click = seen.First(a => a.Kind == "click");
+            var inside = click.Choices!.Where(c => c.Label.StartsWith("inside #toolbar")).ToList();
+            Assert.NotEmpty(inside);
+            Assert.Contains(inside, c => c.Unique && c.Locator.Value.StartsWith("#toolbar a"));
         }
     }
 }

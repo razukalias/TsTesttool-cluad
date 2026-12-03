@@ -284,6 +284,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
     /// <summary>Sets up a browser context for recording: the page script in every page and frame, the report channel, and tracking of new tabs and popup windows.</summary>
     public async Task AttachAsync(IBrowserContext context, bool pickOnly = false)
     {
+        _context ??= context;
         await context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) =>
         {
             if (ActionFromFrame(source.Frame, json, TabOf) is not { } action) return;
@@ -328,6 +329,47 @@ public sealed class BrowserRecorder : IAsyncDisposable
             Emit(new RecordedAction("goto", null, url.Trim()));
             await page.GotoAsync(url.Trim());
         }
+    }
+
+    /// <summary>
+    /// Tries one recorded action on the page as it is now. Without <paramref name="run"/> it only looks: how many elements the locator finds and what the first one is (nothing on the
+    /// page changes). With it the action is done for real (not recorded). The answer is one line for the action list.
+    /// </summary>
+    public async Task<string> TestAsync(RecordedAction action, bool run)
+    {
+        if (_context is null) return "Start recording first: the test needs the open browser.";
+        IPage? page; lock (_tabs) page = action.Tab >= 0 && action.Tab < _tabs.Count ? _tabs[action.Tab] : _tabs.FirstOrDefault();
+        if (page is null || page.IsClosed) return "The page of this action is not open.";
+        if (action.Kind == "code") return "A line of script cannot be tried one by one; use ● to go on after it.";
+        _replaying = true;
+        try
+        {
+            var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
+                .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+                .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(new LoadTestingTool.Domain.ExecutionContext(), null), page = page, context = _context, browser = _browser! };
+            var here = action with { Tab = 0, Locator = action.Locator is null ? null : action.Locator with { Tab = 0 } };
+            if (!run)
+            {
+                if (here.Locator is null) return "This action has no element to find.";
+                var code = $"var l = {(here.Locator with { Index = null }).Code}; var n = await l.CountAsync(); var d = n > 0 ? await l.First.EvaluateAsync<string>(\"e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + ' \\\"' + (e.innerText || e.value || e.title || '').trim().replace(/\\\\s+/g, ' ').slice(0, 40) + '\\\"'\") : \"\"; return n + \"|\" + d;";
+                var answer = await Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync<string>(code, options, globals, typeof(BrowserGlobals));
+                var parts = answer.Split('|', 2);
+                var count = int.Parse(parts[0]);
+                var used = here.Locator.Index is { } at && at > 0 ? $" (number {at + 1} is used)" : string.Empty;
+                return count switch
+                {
+                    0 => "✗ Finds nothing on this page.",
+                    1 => $"✓ Finds 1 element: {parts[1]}",
+                    _ => $"⚠ Finds {count} elements{used}; the first is {parts[1]}",
+                };
+            }
+            _context.SetDefaultTimeout(5000);
+            await Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync<object?>(BrowserCode.Line(here), options, globals, typeof(BrowserGlobals));
+            return "✓ Done.";
+        }
+        catch (Exception ex) { return "✗ " + (ex.Message.Split('\n')[0].Trim()); }
+        finally { _replaying = false; }
     }
 
     /// <summary>Runs the script of earlier actions in the page, without recording it; one that fails is reported with what failed.</summary>
@@ -462,8 +504,24 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (classes.length > 1) add('class .' + classes.join('.'), { strategy: 'css', value: tag + classes.map(c => '.' + CSS.escape(c)).join('') });
             for (const c of classes.slice(0, 3)) add('class .' + c, { strategy: 'css', value: tag + '.' + CSS.escape(c) });
             if (!role) { const text = clean(el.innerText); if (text && text.length <= 60 && el.children.length === 0) add('text "' + text + '"', { strategy: 'text', value: text }); }
+            // inside a container: the nearest ancestors that can be found by themselves (a stable id, a test attribute, a name), then this element's own tag, class or attribute below it
+            const own = [...stable.map(n => [n + ' = ' + el.getAttribute(n), tag + '[' + n + '=' + q(el.getAttribute(n)) + ']']), ...classes.slice(0, 2).map(c => ['class .' + c, tag + '.' + CSS.escape(c)])];
+            let up = el.parentElement, depth = 0;
+            while (up && up !== document.documentElement && depth < 8 && out.length < 60) {
+              depth++;
+              const anchors = [];
+              if (up.id && !/\d{3,}/.test(up.id)) anchors.push(['#' + up.id, '#' + CSS.escape(up.id)]);
+              const ut = testAttr(up); if (ut) anchors.push([ut.attr + ' ' + ut.v, '[' + ut.attr + '=' + q(ut.v) + ']']);
+              const un = up.getAttribute('name'); if (un && !up.id) anchors.push(['name ' + un, up.tagName.toLowerCase() + '[name=' + q(un) + ']']);
+              for (const [name, sel] of anchors) {
+                add('inside ' + name + ': ' + tag, { strategy: 'css', value: sel + ' ' + tag });
+                for (const [what, part] of own) add('inside ' + name + ': ' + what, { strategy: 'css', value: sel + ' ' + part });
+                if (el.parentElement === up) add('directly inside ' + name + ': ' + tag, { strategy: 'css', value: sel + ' > ' + tag });
+              }
+              up = up.parentElement;
+            }
             add('position in the page (CSS path)', { strategy: 'css', value: cssPath(el) });
-            return out.sort((a, b) => (a.count === 1 ? 0 : 1) - (b.count === 1 ? 0 : 1) || a.count - b.count).slice(0, 18);
+            return out.sort((a, b) => (a.count === 1 ? 0 : 1) - (b.count === 1 ? 0 : 1) || a.count - b.count).slice(0, 30);
           };
           const withAlts = el => ({ ...locate(el), alts: alternatives(el) });
           // ---- assert toolbar: Record / Assert / Pick locator / Page, shown in the top page; the frames follow its mode through messages

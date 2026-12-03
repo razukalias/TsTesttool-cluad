@@ -1425,3 +1425,5 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - DONE 2026-12-03: the default locator is a stable id (after a test attribute); role+name, label, placeholder, text and CSS path follow. Ideas for discussion: a "Test" button per recorded action (count-only and run-it); suggest the element's ancestor chain (tree) as a locator option.
 
 - DONE 2026-12-03: recorder bar in popups and old frameset pages: the bar is put back at once (and every 0.5 s) if a page rewrites its own document; when the top document is a frameset (it cannot draw anything) the biggest frame of the set carries the bar and its buttons switch the mode of the whole set. Tests: `PopupBarTests`. Not confirmed on the real site yet.
+
+- DONE 2026-12-03: 🔍 Look (count + first element) and ▶ Run (do it unrecorded) per action in the recorder window; the Find by list offers "inside <container>" locators (ancestors with a stable id / test attribute / name).
