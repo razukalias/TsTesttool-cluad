@@ -150,7 +150,7 @@ public sealed class StepTypeSection : UserControl
             case "browser":
                 _body.Children.Add(Note("The Playwright C# script is the Template. Record… opens a browser and writes it from your clicks; Edit script… changes it. In the script, page, context, browser and Runtime are ready; _column_ reads a request column."));
                 _body.Children.Add(BrowserButtons());
-                AddAll(new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit"]),
+                AddAll(new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit", "chrome", "msedge"], Hint: "chrome and msedge use the browser installed on this computer (the same as chromium with that Channel)"),
                     new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
                     new Spec("Channel", "Channel", Kind.Text, Hint: "Optional: chrome or msedge to use the browser installed on this computer instead of Playwright's (sites trust it more)"),
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),

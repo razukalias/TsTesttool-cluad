@@ -74,7 +74,9 @@ public static class BrowserLaunch
 
     public static BrowserTypeLaunchOptions Options(string browser, bool headless, string? channel, bool natural, int slowMoMs = 0)
     {
-        var options = new BrowserTypeLaunchOptions { Headless = headless, Channel = string.IsNullOrWhiteSpace(channel) ? null : channel.Trim() };
+        // "chrome" and "msedge" in the Browser box mean the browser installed on this computer (Chromium with that channel); a Channel written in the settings wins
+        var installed = browser.Trim().ToLowerInvariant() is "chrome" or "msedge" ? browser.Trim().ToLowerInvariant() : null;
+        var options = new BrowserTypeLaunchOptions { Headless = headless, Channel = string.IsNullOrWhiteSpace(channel) ? installed : channel.Trim() };
         if (slowMoMs > 0) options.SlowMo = slowMoMs;
         // Chromium refuses to start its sandbox for root (containers, CI agents): run without it there
         if (OperatingSystem.IsLinux() && Environment.UserName == "root") options.ChromiumSandbox = false;

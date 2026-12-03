@@ -145,7 +145,8 @@ Drives a real browser (Chromium, Firefox or WebKit) with a Playwright C# script,
 |---|---|
 | Browser | chromium (default), firefox or webkit |
 | Window | headless (default) or visible |
-| Channel | Optional: `chrome` or `msedge` to use the browser installed on this computer; sites trust it more than Playwright's own Chromium. The recorder offers the same choice and the step uses it |
+| Browser | `chromium`, `firefox`, `webkit`, or `chrome` / `msedge` for the browser installed on this computer (the same as `chromium` with that Channel). |
+| Channel | Optional: `chrome` or `msedge` to use the browser installed on this computer (overrides the Browser box); sites trust it more than Playwright's own Chromium. The recorder offers the same choice and the step uses it |
 | NaturalBrowser (StepConfig) | `true` by default: the browser starts without the flags that announce "automated browser" |
 | Timeout (seconds) | Limit for each page action, default 60 |
 | Screenshot | onfailure (default), always or never; saved in the Screenshots folder |

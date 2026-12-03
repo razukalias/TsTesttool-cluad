@@ -184,7 +184,7 @@ public sealed class SqlStepOptions
 /// <summary>The Browser step: a Playwright C# script (the template, or Inline) run in a browser of its own. The script sees <c>page</c>, <c>context</c>, <c>browser</c> and <c>Runtime</c>.</summary>
 public sealed class BrowserStepOptions
 {
-    /// <summary>chromium, firefox or webkit.</summary>
+    /// <summary>chromium, firefox, webkit, or chrome / msedge for the browser installed on this computer.</summary>
     public string Browser { get; set; } = "chromium";
     /// <summary>headless (default, no window) or visible (the browser window shows while the step runs).</summary>
     public string Window { get; set; } = "headless";

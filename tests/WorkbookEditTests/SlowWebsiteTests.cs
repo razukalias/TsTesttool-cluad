@@ -167,3 +167,18 @@ public class SlowWebsiteStepTests : IDisposable
         Assert.StartsWith("FAILED", run);
     }
 }
+
+
+public class BrowserChoiceTests
+{
+    [Theory]
+    [InlineData("msedge", null, "msedge")]
+    [InlineData("chrome", "", "chrome")]
+    [InlineData("MSEdge", " ", "msedge")]
+    [InlineData("chromium", null, null)]
+    [InlineData("firefox", null, null)]
+    [InlineData("chromium", "msedge", "msedge")]
+    [InlineData("msedge", "chrome", "chrome")]
+    public void The_browser_box_can_name_the_installed_chrome_or_edge(string browser, string? channel, string? expected) =>
+        Assert.Equal(expected, LoadTestingTool.Execution.BrowserLaunch.Options(browser, true, channel, false).Channel);
+}
