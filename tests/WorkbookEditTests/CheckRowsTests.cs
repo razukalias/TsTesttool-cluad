@@ -174,3 +174,84 @@ public class TryActionTests
         }
     }
 }
+
+public class NoteAndManualCheckTests
+{
+    private static bool HasChrome => File.Exists("/opt/google/chrome/chrome");
+
+    private static async Task<(IPlaywright, IBrowser, IPage)> OpenAsync()
+    {
+        var playwright = await Playwright.CreateAsync();
+        var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true, Args = ["--no-sandbox"] });
+        var page = await (await browser.NewContextAsync()).NewPageAsync();
+        await page.SetContentAsync("<h1 id=t>Total</h1><button id=b>Pay</button>");
+        return (playwright, browser, page);
+    }
+
+    private static BrowserGlobals Globals(IPage page, bool visual) => new() { Runtime = new LoadTestingTool.Domain.ScriptRuntime(new LoadTestingTool.Domain.ExecutionContext(), null), page = page, context = page.Context, browser = page.Context.Browser!, Visual = visual };
+
+    [Fact]
+    public void Notes_and_manual_checks_read_in_plain_words_and_the_step_through_finds_their_element()
+    {
+        var note = new RecordedAction("note", new RecordedLocator("css", "#t"), "Look here");
+        var manual = new RecordedAction("manual", new RecordedLocator("css", "#t"), "Is it right?");
+        Assert.Equal("Note on #t: 'Look here'", note.Describe());
+        Assert.StartsWith("Manual check on #t", manual.Describe());
+        Assert.Equal("page.Locator(\"#t\")", BrowserStepThrough.LocatorExpression(BrowserCode.Line(note)));
+        Assert.Equal("page.Locator(\"#t\")", BrowserStepThrough.LocatorExpression(BrowserCode.Line(manual)));
+        // a check carries its element so a stepping run can mark it
+        var check = BrowserCode.Line(new RecordedAction("expectvisible", new RecordedLocator("css", "#t")), true);
+        Assert.Equal("await Check(\"Check #t is visible\", async () => await Assertions.Expect(page.Locator(\"#t\")).ToBeVisibleAsync(), page.Locator(\"#t\"));", check);
+    }
+
+    [Fact]
+    public async Task A_manual_check_asks_when_stepping_and_the_answer_becomes_the_result_and_a_mark()
+    {
+        if (!HasChrome) return;
+        var (playwright, browser, page) = await OpenAsync();
+        using (playwright) await using (browser)
+        {
+            var g = Globals(page, true);
+            var asking = g.Manual(page.Locator("#t"), "Is the total right?");
+            for (var i = 0; i < 50 && !await page.EvaluateAsync<bool>("() => !!window.__tstAnswer"); i++) await Task.Delay(100);
+            Assert.False(asking.IsCompleted);                                   // it waits for the person
+            await page.EvaluateAsync("() => window.__tstAnswer(false, 'shows 12 not 10')");
+            await asking;
+            var c = Assert.Single(g.Checks);
+            Assert.False(c.Passed); Assert.True(c.Answered); Assert.True(c.Manual);
+            Assert.Contains("shows 12 not 10", c.Actual);
+            // an automatic check leaves its ✓ mark
+            await g.Check("Is visible", async () => await Assertions.Expect(page.Locator("#b")).ToBeVisibleAsync(), page.Locator("#b"));
+            Assert.True(await page.EvaluateAsync<bool>("() => window.__tstMarks.some(m => m.text === 'Is visible' && m.passed)"));
+        }
+    }
+
+    [Fact]
+    public async Task Without_a_person_a_manual_check_is_not_answered_and_a_note_does_nothing()
+    {
+        if (!HasChrome) return;
+        var (playwright, browser, page) = await OpenAsync();
+        using (playwright) await using (browser)
+        {
+            var g = Globals(page, false);
+            await g.Note(page.Locator("#t"), "hello");
+            await g.Manual(page.Locator("#t"), "Is it right?");
+            var c = Assert.Single(g.Checks);
+            Assert.False(c.Answered); Assert.True(c.Manual);
+            Assert.False(await page.EvaluateAsync<bool>("() => !!window.__tstAnswer"));
+        }
+    }
+
+    [Fact]
+    public async Task A_recorded_script_with_a_note_and_a_manual_check_runs_unattended_and_reports_not_answered()
+    {
+        if (!HasChrome) return;
+        var script = "await page.SetContentAsync(\"<h1 id=t>Total</h1>\");\n" + BrowserCode.Generate([new RecordedAction("note", new RecordedLocator("css", "#t"), "n"), new RecordedAction("manual", new RecordedLocator("css", "#t"), "Right?")], checks: true);
+        var step = new RequestStep { StepName = "Web", StepType = StepType.Browser, StepConfig = "{\"Channel\":\"chrome\",\"TimeoutSeconds\":30}" };
+        var result = await new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest { Step = step, Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), TemplateText = script, CancellationToken = CancellationToken.None });
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        var c = Assert.Single(result.Checks);
+        Assert.False(c.Answered);
+        Assert.Equal("Right?", c.Name);
+    }
+}

@@ -16,13 +16,16 @@ public sealed class BrowserGlobals
     public required IBrowserContext context { get; init; }
     public required IBrowser browser { get; init; }
 
+    /// <summary>True while a person is stepping through the step in a visible window: notes are drawn next to their element, manual checks ask, checks leave a ✓ or ✗ mark.</summary>
+    public bool Visual { get; set; }
+
     /// <summary>What <see cref="Check"/> found, in order; the step turns each into a pass/fail row of the response.</summary>
     public List<StepCheck> Checks { get; } = [];
 
-    /// <summary>Runs one check (a recorded assert). A failure is kept as a FAIL row with what was expected and what was found, and the script goes on; Playwright's wait for the page to settle still applies.</summary>
-    public async Task Check(string name, Func<Task> check)
+    /// <summary>Runs one check (a recorded assert). A failure is kept as a FAIL row with what was expected and what was found, and the script goes on; Playwright's wait for the page to settle still applies. With <paramref name="element"/> a stepping run marks the element ✓ or ✗.</summary>
+    public async Task Check(string name, Func<Task> check, ILocator? element = null)
     {
-        try { await check(); Checks.Add(new StepCheck(name, true, string.Empty, string.Empty, string.Empty)); }
+        try { await check(); Checks.Add(new StepCheck(name, true, string.Empty, string.Empty, string.Empty)); await MarkAsync(element, true, name); }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
         {
             var text = ex.Message;
@@ -30,12 +33,100 @@ public sealed class BrowserGlobals
             var expected = Regex.Match(first, @"expected\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } e ? e.Groups[1].Value : Regex.Match(text, @"Expected[^:\r\n]*:\s*(.+)") is { Success: true } e2 ? e2.Groups[1].Value.Trim() : string.Empty;
             var actual = Regex.Match(text, @"(?:Actual value|But was|Received[^:\r\n]*):\s*(.+)") is { Success: true } r ? r.Groups[1].Value.Trim() : string.Empty;
             Checks.Add(new StepCheck(name, false, expected, actual, first));
+            await MarkAsync(element, false, name);
         }
+    }
+
+    /// <summary>A note on an element (recorded with the note option of the bar): drawn next to the element while a person steps through; otherwise nothing happens.</summary>
+    public async Task Note(ILocator element, string text)
+    {
+        if (Visual) await PageNotes.RunAsync(element, "note", text, null);
+    }
+
+    /// <summary>A check a person answers: while stepping through, a pass/fail form opens next to the element; in any other run it is reported as not answered (it does not fail the test).</summary>
+    public async Task Manual(ILocator element, string text)
+    {
+        if (!Visual) { Checks.Add(new StepCheck(text, false, "Pass", "not answered", "A manual check needs a person: run the step with Step through.", Answered: false, Manual: true)); return; }
+        var answer = await PageNotes.RunAsync(element, "manual", text, null);
+        if (answer is null) { Checks.Add(new StepCheck(text, false, "Pass", "not answered", "The manual check was not answered.", Answered: false, Manual: true)); return; }
+        var parts = answer.Split('|', 2);
+        var passed = parts[0] == "pass";
+        var comment = parts.Length > 1 ? parts[1].Trim() : string.Empty;
+        Checks.Add(new StepCheck(text, passed, "Pass", passed ? (comment.Length > 0 ? comment : "Pass") : (comment.Length > 0 ? comment : "Fail"), passed ? string.Empty : "Answered Fail by hand" + (comment.Length > 0 ? ": " + comment : string.Empty), Manual: true));
+    }
+
+    private async Task MarkAsync(ILocator? element, bool passed, string name)
+    {
+        if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, passed);
+    }
+}
+
+/// <summary>Draws notes, marks and the manual-check form in the page, next to an element.</summary>
+internal static class PageNotes
+{
+    private const string Script = """
+        (el, a) => new Promise(resolve => {
+          if (a.kind !== 'mark') el.scrollIntoView({ block: 'center', inline: 'center' });
+          const host = document.createElement('div');
+          host.style.cssText = 'all:initial;position:fixed;top:0;left:0;width:0;height:0;z-index:2147483646';
+          const root = host.attachShadow({ mode: 'closed' });
+          const font = 'font:12px/1.4 system-ui,Segoe UI,sans-serif;';
+          const mk = (css, text) => { const n = document.createElement('div'); n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; };
+          const keep = (node, place) => { root.append(node); const tick = () => { if (!el.isConnected) { node.remove(); clearInterval(t); return; } place(el.getBoundingClientRect()); }; const t = setInterval(tick, 250); tick(); };
+          document.documentElement.appendChild(host);
+          if (a.kind === 'mark') {
+            const ok = a.passed;
+            const badge = mk('position:fixed;width:22px;height:22px;border-radius:11px;text-align:center;line-height:22px;color:#fff;font:bold 13px system-ui;pointer-events:none;background:' + (ok ? '#1e8e3e' : '#d93025'), ok ? '✓' : '✗');
+            badge.title = a.text; (window.__tstMarks = window.__tstMarks || []).push({ text: a.text, passed: ok });
+            keep(badge, r => { badge.style.left = Math.max(0, r.right - 11) + 'px'; badge.style.top = Math.max(0, r.top - 11) + 'px'; });
+            resolve('shown'); return;
+          }
+          const card = mk('position:fixed;max-width:320px;background:#fff8d6;color:#1a1a1a;border:1px solid #d4b106;border-radius:8px;padding:8px 10px;box-shadow:0 4px 16px rgba(0,0,0,.25);' + font);
+          const outline = mk('position:fixed;pointer-events:none;border:2px solid #d4b106;border-radius:3px;box-sizing:border-box');
+          const place = r => {
+            outline.style.left = r.left + 'px'; outline.style.top = r.top + 'px'; outline.style.width = r.width + 'px'; outline.style.height = r.height + 'px';
+            const h = card.offsetHeight || 60;
+            card.style.left = Math.max(6, Math.min(r.left, innerWidth - 330)) + 'px';
+            card.style.top = (r.bottom + 8 + h > innerHeight ? Math.max(6, r.top - h - 8) : r.bottom + 8) + 'px';
+          };
+          if (a.kind === 'note') {
+            card.textContent = '📝 ' + a.text;
+            root.append(outline); keep(card, place); resolve('shown'); return;
+          }
+          card.append(mk('font-weight:600;margin-bottom:6px', '☐ ' + a.text));
+          const input = document.createElement('input');
+          input.placeholder = 'Comment (optional)';
+          input.style.cssText = 'width:100%;box-sizing:border-box;height:26px;border:1px solid #c9c9c9;border-radius:5px;padding:0 6px;background:#fff;color:#1a1a1a;' + font;
+          input.onkeydown = e => e.stopPropagation();
+          const row = mk('display:flex;gap:8px;margin-top:6px');
+          const done = pass => { const comment = input.value; card.remove(); outline.remove(); const ok = pass;
+            const badge = mk('position:fixed;width:22px;height:22px;border-radius:11px;text-align:center;line-height:22px;color:#fff;font:bold 13px system-ui;pointer-events:none;background:' + (ok ? '#1e8e3e' : '#d93025'), ok ? '✓' : '✗');
+            badge.title = a.text + (comment ? ' — ' + comment : '');
+            keep(badge, r => { badge.style.left = Math.max(0, r.right - 11) + 'px'; badge.style.top = Math.max(0, r.top - 11) + 'px'; });
+            resolve((pass ? 'pass|' : 'fail|') + comment); };
+          const button = (text, color, pass) => { const b = mk('cursor:pointer;color:#fff;padding:4px 14px;border-radius:5px;user-select:none;background:' + color, text); b.onclick = () => done(pass); return b; };
+          row.append(button('✓ Pass', '#1e8e3e', true), button('✗ Fail', '#d93025', false));
+          card.append(input, row);
+          window.__tstAnswer = (pass, comment) => { input.value = comment || ''; done(pass); };   // (also how a test answers: the form sits in a closed shadow root)
+          root.append(outline); keep(card, place);
+        })
+        """;
+
+    /// <summary>Shows a note, a mark or a manual check next to the element; for a manual check it waits for the answer ("pass|comment" or "fail|comment"), else it answers "shown". Null when it could not be shown.</summary>
+    public static async Task<string?> RunAsync(ILocator element, string kind, string text, bool? passed)
+    {
+        try
+        {
+            await element.First.WaitForAsync(new() { Timeout = 5000 });
+            // a manual check waits for the person as long as it takes
+            return await element.First.EvaluateAsync<string>(Script, new { kind, text, passed = passed ?? false }, new() { Timeout = 0 });
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { return null; }
     }
 }
 
 /// <summary>One check of a Browser script: its name, whether it held, and (when it failed) what was expected and what the page had.</summary>
-public sealed record StepCheck(string Name, bool Passed, string Expected, string Actual, string Message);
+public sealed record StepCheck(string Name, bool Passed, string Expected, string Actual, string Message, bool Answered = true, bool Manual = false);
 
 /// <summary>Installs the browsers Playwright drives (a one-time download per machine).</summary>
 public static class BrowserInstaller
@@ -90,7 +181,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
             if (stepping is not null) await stepping.AttachAsync(context, browser);
             page = await context.NewPageAsync();
-            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser };
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = stepping is not null };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)

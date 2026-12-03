@@ -52,7 +52,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause"];
 
     /// <summary>True for a check whose expected value can come from a request column.</summary>
-    public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expecturlis" or "expecttitleis" or "waiturl" or "pause";
+    public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
 
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
     public string Describe()
@@ -73,6 +73,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "popup" => $"A new tab opened (tab {Value})",
             "waitvisible" => $"Wait until {target} is visible", "waithidden" => $"Wait until {target} is gone", "waiturl" => $"Wait until the address contains {shown}",
             "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
+            "note" => $"Note on {target}: {shown}", "manual" => $"Manual check on {target}: {shown}",
             "code" => Value.Replace("\r", " ").Replace("\n", " ") is var flat && System.Text.RegularExpressions.Regex.Replace(flat, @"\s+", " ").Trim() is var one ? (one.Length > 150 ? one[..150] + "…" : one) : Value,
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
@@ -130,7 +131,7 @@ public static class BrowserCode
     public static string Line(RecordedAction a, bool checks)
     {
         var line = Line(a);
-        return checks && IsCheck(a.Kind) ? $"await Check({Literal(a.Describe())}, async () => {line.TrimEnd(';')});" : line;
+        return checks && IsCheck(a.Kind) ? $"await Check({Literal(a.Describe())}, async () => {line.TrimEnd(';')}{(a.Locator is { } on ? ", " + on.Code : string.Empty)});" : line;
     }
 
     public static string Line(RecordedAction a)
@@ -152,6 +153,8 @@ public static class BrowserCode
             "waiturl" => $"await {pv}.WaitForURLAsync(new Regex(Regex.Escape({ValueOf(a)})));",
             "waitidle" => $"try {{ await {pv}.WaitForLoadStateAsync(LoadState.NetworkIdle, new() {{ Timeout = {(int.TryParse(a.Value, out var secs) && secs > 0 ? secs : 5) * 1000} }}); }} catch (TimeoutException) {{ }}",
             "pause" => a.Column.Length > 0 ? $"await Task.Delay(int.Parse(Runtime.Text({Literal(a.Column)})));" : $"await Task.Delay({(int.TryParse(a.Value, out var ms) && ms > 0 ? ms : 1000)});",
+            "note" => $"await Note({loc}, {ValueOf(a)});",
+            "manual" => $"await Manual({loc}, {ValueOf(a)});",
             "expectvisible" => $"await Assertions.Expect({loc}).ToBeVisibleAsync();",
             "expecthidden" => $"await Assertions.Expect({loc}).ToBeHiddenAsync();",
             "expectenabled" => $"await Assertions.Expect({loc}).ToBeEnabledAsync();",
@@ -630,6 +633,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const out = [], add = (label, kind, val, extra) => out.push({ label, kind, val, extra: extra || '' });
             const text = clean(el.innerText), picked = clean(String(window.getSelection()));
             add('Is visible', 'expectvisible');
+            add('Note on this element (shown next to it when the step runs)', 'note', '');
+            add('Manual check: a person answers pass or fail when the step runs', 'manual', 'Is this right?');
             if ((tag === 'input' && !['checkbox','radio','button','submit','reset','image','file'].includes(type)) || tag === 'textarea') {
               add('Value equals', 'expectvalue', el.value);
               if (el.value === '') add('Is empty', 'expectempty');
@@ -669,6 +674,14 @@ public sealed class BrowserRecorder : IAsyncDisposable
             showPop('Check the page', options, null, (o, v) => { send({ kind: o.kind, text: v }); closePop(); });
           };
           const target = el => { try { return el.closest('a[href], button, input, select, textarea, label, [role=button], [role=link], [role=checkbox], [role=tab], summary') || el; } catch (e) { return el; } };
+          // a note or manual check just added stays drawn next to its element (until the page changes)
+          const noteMarks = [];
+          const markNote = (el, text, kind) => {
+            if (!ensureUi()) return;
+            const n = mk('div', 'position:fixed;max-width:260px;background:#fff8d6;color:#1a1a1a;border:1px solid #d4b106;border-radius:6px;padding:3px 7px;pointer-events:none;font:12px/1.4 system-ui,Segoe UI,sans-serif', (kind === 'manual' ? '☐ ' : '📝 ') + text);
+            ui.root.append(n); noteMarks.push({ el, n });
+          };
+          setInterval(() => { for (const m of noteMarks.splice(0)) { if (!m.el.isConnected) { m.n.remove(); continue; } const r = m.el.getBoundingClientRect(); m.n.style.left = Math.max(0, r.left) + 'px'; m.n.style.top = Math.max(0, r.top - m.n.offsetHeight - 4) + 'px'; noteMarks.push(m); } }, 300);
           // the checks offered for an element, with a way up to the element around it (an item was clicked, the list is wanted)
           const openFor = el => {
             showBox(el);
@@ -677,7 +690,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (parent && !['BODY', 'HTML'].includes(parent.tagName)) options.push({ label: 'Select the parent element (' + (roleOf(parent) || parent.tagName.toLowerCase()) + ')', up: parent });
             showPop((mode === 'wait' ? 'Wait for ' : 'Check ') + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
               if (o.up) { openFor(o.up); return; }
-              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra }); closePop(); hideBox(); finish();
+              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra }); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind); closePop(); hideBox(); finish();
             });
           };
           const fromUi = e => ui && e.target === ui.host;

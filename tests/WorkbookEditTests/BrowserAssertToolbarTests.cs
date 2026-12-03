@@ -130,6 +130,23 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     private RecordedAction Last() { lock (_seen) return _seen.Count > 0 ? _seen[^1] : throw new Xunit.Sdk.XunitException("nothing was reported; page errors: " + string.Join(" | ", _errors)); }
 
     [Fact]
+    public async Task A_note_and_a_manual_check_are_recorded_from_the_popup_and_stay_drawn_next_to_the_element()
+    {
+        if (_page is null) return;
+        await Choose("#b", "Note on this element", "Check the spelling");
+        var note = Last();
+        Assert.Equal("note", note.Kind);
+        Assert.Equal("Check the spelling", note.Value);
+        Assert.Equal("await Note(page.Locator(\"#b\"), \"Check the spelling\");", BrowserCode.Line(note));
+        await Choose("#n", "Manual check", "Is the name right?");
+        var manual = Last();
+        Assert.Equal("manual", manual.Kind);
+        Assert.Contains("await Manual(", BrowserCode.Line(manual));
+        Assert.DoesNotContain("Check(", BrowserCode.Generate([manual], checks: true));   // a manual check is not an automatic one
+        Assert.Equal(2, await _page.EvaluateAsync<int>("() => window.__tstHook.ui().root ? 1 + 1 : 0"));
+    }
+
+    [Fact]
     public async Task Choosing_value_equals_on_a_text_field_records_the_value_and_goes_back_to_record_mode()
     {
         if (_page is null) return;

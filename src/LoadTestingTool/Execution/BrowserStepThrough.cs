@@ -89,6 +89,8 @@ public sealed class BrowserStepThrough
         var root = CSharpSyntaxTree.ParseText(statement, new CSharpParseOptions(kind: SourceCodeKind.Script)).GetRoot();
         foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
+            // Note(locator, text) and Manual(locator, text): the element is the first argument
+            if (call.Expression is IdentifierNameSyntax { Identifier.Text: "Note" or "Manual" } && call.ArgumentList.Arguments.Count >= 1 && Regex.IsMatch(call.ArgumentList.Arguments[0].Expression.ToString(), @"^page\d*\b")) return call.ArgumentList.Arguments[0].Expression.ToString();
             if (call.Expression is not MemberAccessExpressionSyntax access) continue;
             var name = access.Name.Identifier.Text;
             ExpressionSyntax? candidate = null;
