@@ -255,3 +255,24 @@ public class NoteAndManualCheckTests
         Assert.Equal("Right?", c.Name);
     }
 }
+
+public class ManualCheckWindowTests
+{
+    [Fact]
+    public async Task A_manual_check_in_a_visible_run_stops_waiting_when_the_run_is_stopped()
+    {
+        if (!File.Exists("/opt/google/chrome/chrome")) return;
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true, Args = ["--no-sandbox"] });
+        var page = await (await browser.NewContextAsync()).NewPageAsync();
+        await page.SetContentAsync("<h1 id=t>Total</h1>");
+        using var stop = new CancellationTokenSource();
+        var g = new BrowserGlobals { Runtime = new LoadTestingTool.Domain.ScriptRuntime(new LoadTestingTool.Domain.ExecutionContext(), null), page = page, context = page.Context, browser = browser, Visual = true, Cancel = stop.Token };
+        var asking = g.Manual(page.Locator("#t"), "Right?");
+        await Task.Delay(800);
+        Assert.False(asking.IsCompleted);
+        stop.Cancel();
+        await asking.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(Assert.Single(g.Checks).Answered);
+    }
+}

@@ -16,8 +16,11 @@ public sealed class BrowserGlobals
     public required IBrowserContext context { get; init; }
     public required IBrowser browser { get; init; }
 
-    /// <summary>True while a person is stepping through the step in a visible window: notes are drawn next to their element, manual checks ask, checks leave a ✓ or ✗ mark.</summary>
+    /// <summary>True when the browser window is visible (a person can see it): notes are drawn next to their element, manual checks ask, checks leave a ✓ or ✗ mark. In a hidden window a manual check is reported as not answered.</summary>
     public bool Visual { get; set; }
+
+    /// <summary>Cancelled when the run is stopped: a manual check then stops waiting for an answer (the step time limit does not cut a person off).</summary>
+    public CancellationToken Cancel { get; set; }
 
     /// <summary>What <see cref="Check"/> found, in order; the step turns each into a pass/fail row of the response.</summary>
     public List<StepCheck> Checks { get; } = [];
@@ -46,8 +49,10 @@ public sealed class BrowserGlobals
     /// <summary>A check a person answers: while stepping through, a pass/fail form opens next to the element; in any other run it is reported as not answered (it does not fail the test).</summary>
     public async Task Manual(ILocator element, string text)
     {
-        if (!Visual) { Checks.Add(new StepCheck(text, false, "Pass", "not answered", "A manual check needs a person: run the step with Step through.", Answered: false, Manual: true)); return; }
-        var answer = await PageNotes.RunAsync(element, "manual", text, null);
+        if (!Visual) { Checks.Add(new StepCheck(text, false, "Pass", "not answered", "A manual check needs a person: set Window to visible.", Answered: false, Manual: true)); return; }
+        var asking = PageNotes.RunAsync(element, "manual", text, null);
+        var stopped = Task.Delay(Timeout.Infinite, Cancel);
+        var answer = await Task.WhenAny(asking, stopped) == asking ? await asking : null;
         if (answer is null) { Checks.Add(new StepCheck(text, false, "Pass", "not answered", "The manual check was not answered.", Answered: false, Manual: true)); return; }
         var parts = answer.Split('|', 2);
         var passed = parts[0] == "pass";
@@ -181,7 +186,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
             if (stepping is not null) await stepping.AttachAsync(context, browser);
             page = await context.NewPageAsync();
-            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = stepping is not null };
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), Cancel = request.CancellationToken };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
