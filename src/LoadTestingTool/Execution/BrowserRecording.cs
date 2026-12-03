@@ -687,6 +687,17 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (tag === 'table') add('Number of rows', 'expectcount', String(el.rows.length), 'tr');
             }
             if (['input','textarea','select','button'].includes(tag) || role === 'button') add(el.disabled ? 'Is disabled' : 'Is enabled', el.disabled ? 'expectdisabled' : 'expectenabled');
+            // what a container holds: how many links, buttons, images … are inside, and how many items sit directly in it
+            if (!['input', 'textarea', 'select', 'option'].includes(tag)) {
+              const kinds = [['links', 'a'], ['buttons', 'button, [role=button], input[type=button], input[type=submit]'], ['images', 'img'], ['fields', 'input:not([type=hidden]), select, textarea'], ['list items', 'li'], ['rows', 'tr'], ['headings', 'h1, h2, h3, h4, h5, h6']];
+              for (const [name, sel] of kinds) {
+                if ((name === 'list items' && (tag === 'ul' || tag === 'ol')) || (name === 'rows' && tag === 'table')) continue;   // those have their own entry above
+                const n = el.querySelectorAll(sel).length;
+                if (n > 0) add('Number of ' + name + ' inside', 'expectcount', String(n), sel);
+              }
+              if (el.children.length > 0 && tag !== 'ul' && tag !== 'ol') add('Number of items directly inside', 'expectcount', String(el.children.length), ':scope > *');
+              add('Number of matches of a selector inside (type it here)', 'countselector', '');
+            }
             return out;
           };
           // waits: an element that must show or go away (a spinner), and the page-level ones in the Page popup
@@ -751,6 +762,10 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (parent && !['BODY', 'HTML'].includes(parent.tagName)) options.push({ label: 'Select the parent element (' + (roleOf(parent) || parent.tagName.toLowerCase()) + ')', up: parent });
             showPop((mode === 'wait' ? 'Wait for ' : 'Check ') + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
               if (o.up) { openFor(o.up); return; }
+              if (o.kind === 'countselector') {
+                let n; try { n = el.querySelectorAll(v).length; } catch (e) { return; }   // not a selector: the popup stays open
+                send({ kind: 'expectcount', ...withAlts(el), text: String(n), extra: v, label: nameOf(el).slice(0, 40) }); closePop(); hideBox(); finish(); return;
+              }
               if (o.kind === 'formfields') { showFormFields(el.closest('form') || el); return; }
               send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra, label: nameOf(el).slice(0, 40) }); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind); closePop(); hideBox(); finish();
             });

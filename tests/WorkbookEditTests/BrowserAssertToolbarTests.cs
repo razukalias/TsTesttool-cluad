@@ -130,6 +130,25 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     private RecordedAction Last() { lock (_seen) return _seen.Count > 0 ? _seen[^1] : throw new Xunit.Sdk.XunitException("nothing was reported; page errors: " + string.Join(" | ", _errors)); }
 
     [Fact]
+    public async Task A_container_offers_the_number_of_links_and_other_things_inside_and_a_typed_selector()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => document.body.insertAdjacentHTML('beforeend', '<div id=nav><a href=#>One</a><a href=#>Two</a><a href=#>Three</a><button>Go</button><span class=x>s</span></div>')");
+        await Choose("#nav", "Number of links inside");
+        var links = Last();
+        Assert.Equal("expectcount", links.Kind);
+        Assert.Equal("a", links.Extra);
+        Assert.Equal("3", links.Value);
+        await Choose("#nav", "Number of items directly inside");
+        Assert.Equal(":scope > *", Last().Extra);
+        Assert.Equal("5", Last().Value);
+        await Choose("#nav", "Number of matches of a selector", ".x");
+        Assert.Equal(".x", Last().Extra);
+        Assert.Equal("1", Last().Value);
+        Assert.Equal("await Assertions.Expect(page.Locator(\"#nav\").Locator(\".x\")).ToHaveCountAsync(1);", BrowserCode.Line(Last()));
+    }
+
+    [Fact]
     public async Task Assert_all_fields_lists_the_fields_with_their_values_and_adds_one_check_per_ticked_one()
     {
         if (_page is null) return;
