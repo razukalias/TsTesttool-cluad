@@ -96,6 +96,8 @@ public sealed class StepExecutionRequest
     public required ExecutionContext Context { get; init; }
     public required string WorkspaceRoot { get; init; }
     public string TemplateText { get; init; } = string.Empty;
+    /// <summary>The template file the text came from (empty when there is none); a step-through run can save its changes back to it.</summary>
+    public string TemplatePath { get; init; } = string.Empty;
     public required CancellationToken CancellationToken { get; init; }
 }
 

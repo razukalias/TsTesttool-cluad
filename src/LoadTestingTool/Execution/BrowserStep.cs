@@ -66,7 +66,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } });
             var seconds = Math.Max(1, options.TimeoutSeconds);
             context.SetDefaultTimeout(seconds * 1000);
-            var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) : null;
+            var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
             if (stepping is not null) await stepping.AttachAsync(context, browser);
             page = await context.NewPageAsync();
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser };

@@ -15,6 +15,9 @@ public sealed class StepThroughItem
 {
     public int Number { get; init; }
     public string Code { get; set; } = "";
+    /// <summary>The code as the run started (or as it was last saved): what a change is measured against.</summary>
+    public string Initial { get; set; } = "";
+    public bool Changed => !string.Equals(Code.Trim(), Initial.Trim(), StringComparison.Ordinal);
     public string Title => Short(Code);
     /// <summary>pending, done, failed or skipped.</summary>
     public string Status { get; set; } = "pending";
@@ -53,9 +56,13 @@ public sealed class BrowserStepThrough
     private int _current = 1;
     private readonly List<string> _notes = [];
 
+    /// <summary>The template file the script came from; empty when the script is inline (then changes cannot be saved).</summary>
+    public string TemplatePath { get; init; } = string.Empty;
+
     public BrowserStepThrough(string title, TimeSpan? idle = null) { _title = title; _idle = idle ?? TimeSpan.FromMinutes(10); }
 
     public List<StepThroughItem> Items { get; private set; } = [];
+    internal void LoadItems(string code) { lock (_lock) Items = Split(code).Items; }
     /// <summary>ready (waiting for Next), running, failed (waiting for a fix) or finished.</summary>
     public string Mode { get { lock (_lock) return _mode; } }
     public int Current { get { lock (_lock) return _current; } }
@@ -71,7 +78,7 @@ public sealed class BrowserStepThrough
         {
             var text = member.ToFullString().Trim();
             if (text.Length == 0) continue;
-            items.Add(new StepThroughItem { Number = items.Count + 1, Code = text, LocatorText = LocatorExpression(text) });
+            items.Add(new StepThroughItem { Number = items.Count + 1, Code = text, Initial = text, LocatorText = LocatorExpression(text) });
         }
         return (usings, items);
     }
@@ -129,6 +136,7 @@ public sealed class BrowserStepThrough
             return JsonSerializer.Serialize(new
             {
                 title = _title, mode = _mode, current = _current, code = item?.Code ?? "",
+                changes = Items.Count(i => i.Changed), canSave = TemplatePath.Length > 0,
                 items = Items.Select(i => new { n = i.Number, title = i.Title, status = i.Status }),
                 log, picks,
             });
@@ -162,6 +170,7 @@ public sealed class BrowserStepThrough
                     case "edit": if (arg is not null) { lock (_lock) { _mode = "running"; } item.Code = arg; item.LocatorText = LocatorExpression(arg); item.Log.Add("Code changed."); await PreviewAsync(item, cancellationToken); } break;
                     case "use": lock (_lock) { _mode = "running"; } UsePicked(item, arg); await PreviewAsync(item, cancellationToken); break;
                     case "pick": break;   // the page script has switched to its pick mode
+                    case "save": SaveChanges(); break;
                 }
             }
             await ClearHighlightAsync(item);
@@ -188,10 +197,54 @@ public sealed class BrowserStepThrough
         if (!_runToEnd)
         {
             lock (_lock) { _mode = "finished"; _notes.Add("All actions are done. Press Close to end the step."); }
-            while (true) { var (name, _) = await WaitForCommandAsync(cancellationToken); if (name is "close" or "stop" or "next" or "runall") break; }
+            while (true)
+            {
+                var (name, _) = await WaitForCommandAsync(cancellationToken);
+                if (name == "save") SaveChanges();
+                else if (name is "close" or "stop" or "next" or "runall") break;
+            }
         }
         lock (_lock) { _mode = "finished"; }
         return _state!.ReturnValue;
+    }
+
+    /// <summary>
+    /// Writes the changed actions back into the template file: each into the statement at the same position, but only where that statement of the file is the one the
+    /// run started with (a statement that had a value filled in, e.g. by {{variable}} or _column_, is left alone and reported). Returns what was done, also added to the panel's log.
+    /// </summary>
+    public string SaveChanges()
+    {
+        string Say(string text) { lock (_lock) _notes.Add(text); return text; }
+        var changed = Items.Where(i => i.Changed).ToList();
+        if (changed.Count == 0) return Say("Nothing was changed.");
+        if (TemplatePath.Length == 0 || !File.Exists(TemplatePath)) return Say("Not saved: the script is not in a template file (it is inline in the step). Copy the code from the box instead.");
+        try
+        {
+            var bytes = File.ReadAllBytes(TemplatePath);
+            var bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+            var text = File.ReadAllText(TemplatePath);
+            var root = (CompilationUnitSyntax)CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(kind: SourceCodeKind.Script)).GetRoot();
+            var members = root.Members.Where(m => m.ToFullString().Trim().Length > 0).ToList();
+            if (members.Count != Items.Count) return Say($"Not saved: the template file has {members.Count} actions, the run had {Items.Count} (the file was changed, or a {{variable}} in it adds or removes lines).");
+            var saved = new List<StepThroughItem>(); var skipped = new List<string>();
+            var edits = new List<(int Start, int Length, string Text)>();
+            foreach (var item in changed)
+            {
+                var member = members[item.Number - 1];
+                var full = member.ToFullString();
+                if (!string.Equals(full.Trim(), item.Initial.Trim(), StringComparison.Ordinal)) { skipped.Add($"{item.Number}. {item.Title}"); continue; }
+                var lead = full[..(full.Length - full.TrimStart().Length)]; var tail = full[full.TrimEnd().Length..];
+                edits.Add((member.FullSpan.Start, member.FullSpan.Length, lead + item.Code.Trim() + tail));
+                saved.Add(item);
+            }
+            foreach (var edit in edits.OrderByDescending(e => e.Start)) text = text[..edit.Start] + edit.Text + text[(edit.Start + edit.Length)..];
+            if (saved.Count > 0) File.WriteAllText(TemplatePath, text, new System.Text.UTF8Encoding(bom));
+            foreach (var item in saved) item.Initial = item.Code;
+            var message = saved.Count == 0 ? "Nothing saved." : $"Saved {saved.Count} changed action(s) to {Path.GetFileName(TemplatePath)}.";
+            if (skipped.Count > 0) message += " Not saved (the file's code differs from what the run used, e.g. a value was filled in): " + string.Join("; ", skipped) + ". Copy that code by hand.";
+            return Say(message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Say("Not saved: " + ex.Message); }
     }
 
     private void UsePicked(StepThroughItem item, string? arg)
@@ -294,7 +347,7 @@ public sealed class BrowserStepThrough
             const row = mk('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px');
             const btn = {};
             const add = (key, label, primary) => { const b = mk('button', 'cursor:pointer;border-radius:6px;padding:4px 10px;border:1px solid ' + (primary ? '#3b82f6' : '#33557f') + ';background:' + (primary ? '#2563eb' : '#16263d') + ';color:#fff;font:inherit', label); b.onclick = () => click(key); btn[key] = b; row.append(b); };
-            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('stop', '■ Stop'); add('close', 'Close', true);
+            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('save', '💾 Save changes to the Template'); add('stop', '■ Stop'); add('close', 'Close', true);
             body.append(list, log, code, picks, row);
             panel.append(head, body); root.append(panel);
             fold.onclick = () => { hidden = !hidden; body.style.display = hidden ? 'none' : ''; fold.textContent = hidden ? '+' : '–'; };
@@ -319,7 +372,7 @@ public sealed class BrowserStepThrough
             if (key !== lastKey) { lastKey = key; els.code.value = st.code; }
             const on = (k, v) => { els.btn[k].disabled = !v; els.btn[k].style.opacity = v ? '1' : '.4'; els.btn[k].style.display = ''; };
             const m = st.mode, idle = m === 'ready' || m === 'failed';
-            on('next', idle); on('runall', idle); on('skip', idle); on('retry', m === 'failed'); on('pick', idle); on('edit', idle); on('stop', m !== 'finished'); on('close', m === 'finished');
+            on('next', idle); on('runall', idle); on('skip', idle); on('retry', m === 'failed'); on('pick', idle); on('edit', idle); on('save', (idle || m === 'finished') && st.changes > 0 && st.canSave); els.btn.save.style.display = st.changes > 0 && st.canSave ? '' : 'none'; els.btn.save.textContent = '💾 Save ' + st.changes + ' changed to the Template'; on('stop', m !== 'finished'); on('close', m === 'finished');
             els.btn.next.textContent = m === 'failed' ? '▶ Try again' : '▶ Next';
             els.btn.retry.style.display = 'none';
             els.btn.close.style.display = m === 'finished' ? '' : 'none';

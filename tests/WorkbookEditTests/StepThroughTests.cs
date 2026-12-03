@@ -204,3 +204,61 @@ public class StepThroughRunTests : IAsyncLifetime
         Assert.Contains("Step through needs the Window setting 'visible'", result.ErrorMessage);
     }
 }
+
+public class StepThroughSaveTests : IDisposable
+{
+    private readonly string _file = Path.Combine(Path.GetTempPath(), $"stepsave-{Guid.NewGuid():N}.cs");
+    public void Dispose() { try { File.Delete(_file); } catch (IOException) { } }
+
+    private const string Original = "// open the shop\nawait page.GotoAsync(\"http://x/shop\");\n\n// type the name\nawait page.Locator(\"#nme\").FillAsync(\"Anna\");\nawait page.Locator(\"#go\").ClickAsync();\nreturn 1;\n";
+
+    [Fact]
+    public void Changed_actions_are_written_back_into_the_same_place_and_nothing_else_moves()
+    {
+        File.WriteAllText(_file, Original);
+        var engine = new BrowserStepThrough("Browser1") { TemplatePath = _file };
+        engine.LoadItems(Original);
+        engine.Items[1].Code = "// type the name\nawait page.Locator(\"#name\").FillAsync(\"Anna\");";
+        Assert.Contains("\"changes\":1", engine.StateJson());
+        Assert.Contains("\"canSave\":true", engine.StateJson());
+        Assert.StartsWith("Saved 1 changed action(s)", engine.SaveChanges());
+        Assert.Equal(Original.Replace("#nme", "#name"), File.ReadAllText(_file));
+        Assert.Contains("\"changes\":0", engine.StateJson());      // saved: nothing left to save
+        Assert.Equal("Nothing was changed.", engine.SaveChanges());
+    }
+
+    [Fact]
+    public void An_action_whose_text_in_the_file_is_not_the_one_the_run_used_is_left_alone_and_reported()
+    {
+        var withVariable = Original.Replace("\"Anna\"", "\"{{customer}}\"");
+        File.WriteAllText(_file, withVariable);
+        var engine = new BrowserStepThrough("Browser1") { TemplatePath = _file };
+        engine.LoadItems(Original);   // the run saw the value already filled in
+        engine.Items[1].Code = "// type the name\nawait page.Locator(\"#name\").FillAsync(\"Anna\");";
+        engine.Items[2].Code = "await page.Locator(\"#go2\").ClickAsync();";
+        var message = engine.SaveChanges();
+        Assert.Contains("Saved 1 changed", message);
+        Assert.Contains("Not saved", message);
+        var saved = File.ReadAllText(_file);
+        Assert.Contains("{{customer}}", saved);     // the filled-in statement is untouched
+        Assert.Contains("#nme", saved);
+        Assert.Contains("#go2", saved);
+    }
+
+    [Fact]
+    public void Nothing_is_written_when_the_file_has_a_different_number_of_actions_or_the_script_is_inline()
+    {
+        File.WriteAllText(_file, Original + "await Task.Delay(1);\n");
+        var engine = new BrowserStepThrough("Browser1") { TemplatePath = _file };
+        engine.LoadItems(Original);
+        engine.Items[1].Code = "await page.Locator(\"#name\").FillAsync(\"Anna\");";
+        Assert.StartsWith("Not saved: the template file has", engine.SaveChanges());
+        Assert.Contains("#nme", File.ReadAllText(_file));
+
+        var inline = new BrowserStepThrough("Browser1");
+        inline.LoadItems(Original);
+        inline.Items[1].Code = "x;";
+        Assert.StartsWith("Not saved: the script is not in a template file", inline.SaveChanges());
+        Assert.Contains("\"canSave\":false", inline.StateJson());
+    }
+}
