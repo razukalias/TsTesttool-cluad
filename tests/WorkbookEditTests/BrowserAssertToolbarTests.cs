@@ -137,8 +137,8 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         var a = Last();
         Assert.Equal("expectvalue", a.Kind);
         Assert.Equal("Anna Berg", a.Value);
-        Assert.Equal("label", a.Locator!.Strategy);
-        Assert.Equal("Full name", a.Locator.Value);
+        Assert.Equal("css", a.Locator!.Strategy);
+        Assert.Equal("#n", a.Locator.Value);
         Assert.Equal("record", await _page.EvaluateAsync<string>("window.__tstHook.mode()"));
         Assert.Contains("ToHaveValueAsync(\"Anna Berg\")", BrowserCode.Line(a));
     }
@@ -189,7 +189,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Wait until it is gone')).click()");
         await WaitForNew(before);
         Assert.Equal("waithidden", Last().Kind);
-        Assert.Equal("button", Last().Locator!.Role);
+        Assert.Equal("css", Last().Locator!.Strategy);
 
         before = _seen.Count;
         await _page.EvaluateAsync("window.__tstHook.ui().bar.children[4].click()");   // Page
@@ -223,7 +223,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         await WaitForNew(before);
         var a = Last();
         Assert.Equal("pick", a.Kind);
-        Assert.Contains("Create", a.Locator!.Code);
+        Assert.Contains("#b", a.Locator!.Code);   // the id comes first
     }
 
     [Fact]
@@ -482,7 +482,7 @@ public class BrowserShadowDomTests : IAsyncLifetime
         Assert.Equal("Apply coupon", click.Locator.Value);
         var typed = await Next(async () => { var f = _page.GetByLabel("Coupon"); await f.FillAsync("SAVE5"); await f.PressAsync("Tab"); });
         Assert.Equal("fill", typed.Kind);
-        Assert.Equal("Coupon", typed.Locator!.Value);
+        Assert.Equal("#c", typed.Locator!.Value);   // the id comes first
 
         await _page.EvaluateAsync("window.__tstHook.setMode('assert')");
         var box = await _page.GetByText("Total: 10").BoundingBoxAsync();

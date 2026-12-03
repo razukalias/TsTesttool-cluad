@@ -415,12 +415,13 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const role = roleOf(el);
             const candidates = [];
             const t = testAttr(el); if (t) candidates.push({ strategy: 'testid', value: t.v });
+            // a stable id comes first (an id with a run of digits looks generated and is left for later)
+            if (el.id && !/\d{3,}/.test(el.id)) candidates.push({ strategy: 'css', value: '#' + CSS.escape(el.id) });
             if (['button','link','heading','checkbox','radio'].includes(role)) { const name = nameOf(el); if (name && name.length <= 80) candidates.push({ strategy: 'role', role, value: name }); }
             if (['textbox','combobox','checkbox','radio'].includes(role)) {
               const label = labelOf(el); if (label) candidates.push({ strategy: 'label', value: label });
               if (el.placeholder) candidates.push({ strategy: 'placeholder', value: el.placeholder });
             }
-            if (el.id && !/\d{3,}/.test(el.id)) candidates.push({ strategy: 'css', value: '#' + CSS.escape(el.id) });
             if (!role) { const text = clean(el.innerText); if (text && text.length <= 60 && el.children.length === 0) candidates.push({ strategy: 'text', value: text }); }
             candidates.push({ strategy: 'css', value: cssPath(el) });
             let fallback = null;
@@ -441,6 +442,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               out.push({ label, strategy: c.strategy, role: c.role || '', value: c.value, count: list.length, index: list.indexOf(el) });
             };
             const t = testAttr(el); if (t) add(t.attr + ' = ' + t.v, { strategy: 'testid', value: t.v });
+            if (el.id) add('id = ' + el.id, { strategy: 'css', value: '#' + CSS.escape(el.id) });
             const role = roleOf(el);
             if (role) { const n = nameOf(el); if (n && n.length <= 80) add('role ' + role + ' named "' + n + '"', { strategy: 'role', role, value: n }); }
             if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) { const l = labelOf(el); if (l) add('label "' + l + '"', { strategy: 'label', value: l }); }

@@ -1421,3 +1421,5 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 - DONE: recorded asserts report PASS/FAIL rows in the response (`Check(...)`; the script goes on after a failure); old recordings can be edited (✎ Edit recording…: edit/move/delete lines, go on recording after any action with a replay of the actions before it).
 - OPEN (from the same ideas): choose same step or a new step per action; per-column pass/fail marks in the live run view with a Next button; snapshot assert; notes/marks on items; editing structured locators of old actions with the Find by list (old lines are kept as text).
+
+- DONE 2026-12-03: the default locator is a stable id (after a test attribute); role+name, label, placeholder, text and CSS path follow. Ideas for discussion: a "Test" button per recorded action (count-only and run-it); suggest the element's ancestor chain (tree) as a locator option.
