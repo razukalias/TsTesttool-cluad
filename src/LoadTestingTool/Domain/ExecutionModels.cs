@@ -87,6 +87,9 @@ public sealed class StepResult
     /// <summary>For the log: the other things the step used, by name (GraphQL variables, SQL parameters, file path). Values are single-line text.</summary>
     public Dictionary<string, string> LogDetails { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, object?> Outputs { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The checks a script reported (a Browser step's recorded asserts); each becomes a pass/fail row in the response.</summary>
+    public List<LoadTestingTool.Execution.StepCheck> Checks { get; } = [];
     public Dictionary<string, string> Metadata { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 

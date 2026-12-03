@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using LoadTestingTool.Domain;
 using Microsoft.Playwright;
 
 namespace LoadTestingTool.Execution;
@@ -72,6 +73,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "popup" => $"A new tab opened (tab {Value})",
             "waitvisible" => $"Wait until {target} is visible", "waithidden" => $"Wait until {target} is gone", "waiturl" => $"Wait until the address contains {shown}",
             "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
+            "code" => Value.Replace("\r", " ").Replace("\n", " ") is var flat && System.Text.RegularExpressions.Regex.Replace(flat, @"\s+", " ").Trim() is var one ? (one.Length > 150 ? one[..150] + "…" : one) : Value,
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
         };
@@ -121,12 +123,23 @@ public static class BrowserCode
 
     private static string ValueOf(RecordedAction a) => a.Column.Trim().Length > 0 ? $"Runtime.Text({Literal(a.Column.Trim())})" : Literal(a.Value);
 
+    /// <summary>True for the recorded checks (expect…, see…): the lines that can report a pass or fail row instead of stopping the script.</summary>
+    public static bool IsCheck(string kind) => kind.StartsWith("expect", StringComparison.Ordinal) || kind.StartsWith("see", StringComparison.Ordinal);
+
+    /// <summary>The line of an action; with <paramref name="checks"/> a check becomes <c>await Check("name", async () =&gt; …)</c>: a failure is a FAIL row in the response and the script goes on.</summary>
+    public static string Line(RecordedAction a, bool checks)
+    {
+        var line = Line(a);
+        return checks && IsCheck(a.Kind) ? $"await Check({Literal(a.Describe())}, async () => {line.TrimEnd(';')});" : line;
+    }
+
     public static string Line(RecordedAction a)
     {
         var pv = PageVar(a.Tab);
         var loc = a.Locator?.Code ?? pv + ".Locator(\"body\")";
         return a.Kind switch
         {
+            "code" => a.Value,
             "goto" => $"await {pv}.GotoAsync({ValueOf(a)});",
             "click" => $"await {loc}.ClickAsync();",
             "fill" => $"await {loc}.FillAsync({ValueOf(a)});",
@@ -163,9 +176,23 @@ public static class BrowserCode
     }
 
     /// <summary>The variable of a tab in the generated script: <c>page</c> for the first, <c>page2</c>, <c>page3</c>… for tabs and popups that opened later.</summary>
+    /// <summary>
+    /// Reads a script back into actions, one per top-level statement, so an old recording can be edited: each statement is kept as it is (kind <c>code</c>), nothing is lost
+    /// or rewritten; the list can then be reordered, edited, cut, added to, and recorded into.
+    /// </summary>
+    public static List<RecordedAction> ParseScript(string code)
+    {
+        var actions = new List<RecordedAction>();
+        if (string.IsNullOrWhiteSpace(code)) return actions;
+        var (usings, items) = BrowserStepThrough.Split(code);
+        foreach (var u in usings.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) actions.Add(new RecordedAction("code", null, u));
+        foreach (var item in items) actions.Add(new RecordedAction("code", null, item.Code));
+        return actions;
+    }
+
     public static string PageVar(int tab) => tab <= 0 ? "page" : "page" + (tab + 1);
 
-    public static string Generate(IEnumerable<RecordedAction> actions)
+    public static string Generate(IEnumerable<RecordedAction> actions, bool checks = false)
     {
         var lines = new List<string>();
         RecordedAction? previous = null;
@@ -179,7 +206,7 @@ public static class BrowserCode
                     lines[^1] = $"var {tab} = await {PageVar(a.Tab)}.RunAndWaitForPopupAsync(async () => {{ {lines[^1]} }});";
                 else lines.Add($"var {tab} = context.Pages[{a.Value}];");
             }
-            else lines.Add(Line(a));
+            else lines.Add(Line(a, checks));
             previous = a;
         }
         return lines.Count == 0 ? "// Nothing recorded yet." : string.Join(Environment.NewLine, lines);
@@ -227,6 +254,13 @@ public sealed class BrowserRecorder : IAsyncDisposable
 
     private int TabOf(IPage page) { lock (_tabs) { var i = _tabs.IndexOf(page); return i < 0 ? 0 : i; } }
     private bool _stopping;
+    private volatile bool _replaying;
+
+    /// <summary>The browser context while recording (for tests).</summary>
+    internal IBrowserContext? Context => _context;
+
+    /// <summary>Reports an action, except while an earlier part of the script is being replayed (that is not new recording).</summary>
+    private void Emit(RecordedAction action) { if (!_replaying) Recorded?.Invoke(action); }
 
     /// <summary>Raised for each action, on a background thread.</summary>
     public event Action<RecordedAction>? Recorded;
@@ -257,7 +291,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             var key = action.Kind == "fill" ? BrowserCode.Line(action) : null;
             if (key is not null && key == _lastFill) return;
             if (action.Kind != "press") _lastFill = key;
-            Recorded?.Invoke(action);
+            Emit(action);
         });
         // pickOnly: the page script only serves to pick a locator (its toolbar stays hidden; the step-through panel starts the picking)
         if (pickOnly) await context.AddInitScriptAsync("window.__tstPickOnly = true;");
@@ -271,11 +305,15 @@ public sealed class BrowserRecorder : IAsyncDisposable
             IPage? opener = null;
             try { opener = await opened.OpenerAsync(); } catch (PlaywrightException) { }
             var from = opener is null ? 0 : TabOf(opener);
-            Recorded?.Invoke(new RecordedAction("popup", null, index.ToString(), Tab: from));
+            Emit(new RecordedAction("popup", null, index.ToString(), Tab: from));
         };
     }
 
-    public async Task StartAsync(string url, string browserName = "chromium", string? channel = null)
+    /// <summary>
+    /// Opens the browser and starts recording. With <paramref name="replay"/> (the script of the actions before the point where recording goes on) the browser first
+    /// does those actions, unrecorded, so the page is in the state it had at that point.
+    /// </summary>
+    public async Task StartAsync(string url, string browserName = "chromium", string? channel = null, string? replay = null)
     {
         _playwright = await Playwright.CreateAsync();
         _browser = await BrowserLaunch.TypeFor(_playwright, browserName).LaunchAsync(BrowserLaunch.Options(browserName, false, channel, true));
@@ -284,11 +322,29 @@ public sealed class BrowserRecorder : IAsyncDisposable
         _browser.Disconnected += (_, _) => { if (!_stopping) Closed?.Invoke(); };
         var page = await _context.NewPageAsync();
         lock (_tabs) { if (!_tabs.Contains(page)) _tabs.Add(page); }
+        if (!string.IsNullOrWhiteSpace(replay)) { await ReplayAsync(_context, _browser, page, replay); return; }
         if (url.Trim().Length > 0)
         {
-            Recorded?.Invoke(new RecordedAction("goto", null, url.Trim()));
+            Emit(new RecordedAction("goto", null, url.Trim()));
             await page.GotoAsync(url.Trim());
         }
+    }
+
+    /// <summary>Runs the script of earlier actions in the page, without recording it; one that fails is reported with what failed.</summary>
+    public async Task ReplayAsync(IBrowserContext context, IBrowser browser, IPage page, string replay)
+    {
+        _replaying = true;
+        try
+        {
+            var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
+                .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+                .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(new LoadTestingTool.Domain.ExecutionContext(), null), page = page, context = context, browser = browser };
+            context.SetDefaultTimeout(15000);
+            await Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.EvaluateAsync<object?>(CSharpScriptStepExecutor.ExpandRuntimePlaceholders(replay), options, globals, typeof(BrowserGlobals));
+        }
+        catch (Exception ex) { throw new InvalidOperationException("The actions before this point could not be replayed: " + ex.Message, ex); }
+        finally { _replaying = false; }
     }
 
     public async ValueTask DisposeAsync()

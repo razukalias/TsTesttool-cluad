@@ -1418,3 +1418,6 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 - DONE: recorder on old frameset sites (`<frame>` elements): frame selectors now use `:is(iframe,frame)[name=…]`; clicks on empty page areas (html/body) are no longer recorded; the "Find by" list offers every attribute (also onclick, src …); locator work on big pages is cached. Browser script templates no longer show false "page / AriaRole does not exist" errors.
 - OPEN: the recorder bar cannot show when the top document is itself a frameset (needs the bar in a leaf frame); the freeze on the real site is not confirmed — send the log if it still happens.
+
+- DONE: recorded asserts report PASS/FAIL rows in the response (`Check(...)`; the script goes on after a failure); old recordings can be edited (✎ Edit recording…: edit/move/delete lines, go on recording after any action with a replay of the actions before it).
+- OPEN (from the same ideas): choose same step or a new step per action; per-column pass/fail marks in the live run view with a Next button; snapshot assert; notes/marks on items; editing structured locators of old actions with the Find by list (old lines are kept as text).

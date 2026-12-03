@@ -26,6 +26,28 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
+    public void An_old_script_opens_as_actions_that_can_be_edited_and_added_to_after_a_chosen_one()
+    {
+        var window = new BrowserRecorderWindow(null, "chromium", null, "await page.GotoAsync(\"http://x.test\");\nawait page.Locator(\"#a\").ClickAsync();\nawait page.Locator(\"#c\").ClickAsync();");
+        window.Show();
+        Assert.Equal(3, window.Actions.Count);
+        Assert.Equal(3, window.GetVisualDescendants().OfType<TextBox>().Count(t => (t.Tag as string) == "rec-line"));
+        // edit the second line as text
+        var box = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-line").ElementAt(1);
+        box.Text = "await page.Locator(\"#b\").ClickAsync();";
+        box.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        Assert.Contains("#b", window.Code);
+        // recording goes on after the first action: new actions land at position 2, 3 …
+        var from = window.GetVisualDescendants().OfType<Button>().Where(b => (b.Tag as string) == "rec-from-here").First();
+        from.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        window.AddAction(new RecordedAction("pause", null, "300"));
+        window.AddAction(new RecordedAction("pause", null, "400"));
+        var lines = window.Code.Split('\n', StringSplitOptions.TrimEntries);
+        Assert.Equal(["await page.GotoAsync(\"http://x.test\");", "await Task.Delay(300);", "await Task.Delay(400);", "await page.Locator(\"#b\").ClickAsync();", "await page.Locator(\"#c\").ClickAsync();"], lines);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Each_action_lists_the_attributes_that_find_its_element_and_choosing_one_changes_the_script()
     {
         var window = new BrowserRecorderWindow();

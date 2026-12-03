@@ -507,10 +507,17 @@ public sealed class StepTypeSection : UserControl
     {
         var record = new Button { Content = "● Record…", Tag = "browser-record" };
         ToolTip.SetTip(record, "Open a browser, do the steps by hand and get the script written for you; typed values can come from request columns");
-        record.Click += async (_, _) =>
+        var editRecording = new Button { Content = "✎ Edit recording…", Tag = "browser-edit-recording" };
+        ToolTip.SetTip(editRecording, "Open this step's script as a list of actions: change, cut or reorder them, and go on recording after any action; asserts are added where you stop");
+        async Task OpenRecorderAsync(bool existing)
         {
             if (_step.Editor is not { } editor || TopLevel.GetTopLevel(this) is not Window owner) return;
-            var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "chromium", _config["Channel"]?.ToString());
+            var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
+            var folder = System.IO.Path.Combine(root, "Templates");
+            var current = _step.Value("templetsource").Trim();
+            var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
+            string? old = existing && currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
+            var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "chromium", _config["Channel"]?.ToString(), old);
             var code = await window.ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;
             // the step runs in the same browser the script was recorded in
@@ -518,18 +525,19 @@ public sealed class StepTypeSection : UserControl
             _config["Browser"] = recordedBrowser;
             if (recordedChannel is null) _config.Remove("Channel"); else _config["Channel"] = recordedChannel;
             Save();
-            var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
-            var folder = System.IO.Path.Combine(root, "Templates");
             System.IO.Directory.CreateDirectory(folder);
-            var name = $"{(_step.CurrentName is { Length: > 0 } n ? n : "browser")}-recorded.csx";
+            // an edited recording goes back to its own file; a new one gets a file named after the step
+            var name = old is not null ? current : $"{(_step.CurrentName is { Length: > 0 } n ? n : "browser")}-recorded.csx";
             System.IO.File.WriteAllText(System.IO.Path.Combine(folder, name), code);
             _step.Write("templetsource", name);
-        };
+        }
+        record.Click += async (_, _) => await OpenRecorderAsync(false);
+        editRecording.Click += async (_, _) => await OpenRecorderAsync(true);
         var edit = ScriptTemplateButton(browser: true);
         var install = new Button { Content = "Install browsers…", Tag = "browser-install" };
         ToolTip.SetTip(install, "Download Chromium for Playwright (once per computer, about 150 MB); other browsers: use the recorder's Install button");
         install.Click += async (_, _) => { install.IsEnabled = false; await Task.Run(() => { try { LoadTestingTool.Execution.BrowserInstaller.Install("chromium"); } catch { } }); install.IsEnabled = true; };
-        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { record, edit, install } };
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { record, editRecording, edit, install } };
     }
 
     private Control WsdlButton()

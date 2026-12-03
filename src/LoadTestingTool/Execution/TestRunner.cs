@@ -852,6 +852,9 @@ public sealed class TestRunner
                 BugTag.Apply(evaluated, bugs);
                 result.Assertions.AddRange(evaluated);
             }
+            // the checks a script reported (a Browser step's recorded asserts): one row each, PASS or FAIL
+            foreach (var check in execution.Checks)
+                result.Assertions.Add(new AssertionResult { RunId = run.RunId, RequestId = requestId, TestcaseIndex = testcase.TestcaseIndex, Testcase = testcase.Testcase, DataId = dataId, StepName = step.StepName, ResponsePath = check.Name, AssertionVerb = "check", AssertionType = "Page check", AssertionMeaning = check.Name, ExpectedValue = check.Expected, ActualValue = check.Passed ? "ok" : check.Actual, Result = check.Passed ? "PASS" : "FAIL", FailureMessage = check.Passed ? string.Empty : $"Check failed: {check.Name}. {check.Message}" });
             foreach (var assertion in result.Assertions.Where(a => a.Result == "FAIL"))
             {
                 result.FailureCategory = FailureCategories.Assertion;

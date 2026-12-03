@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LoadTestingTool.Domain;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
 using Microsoft.CodeAnalysis.Scripting;
@@ -14,7 +15,27 @@ public sealed class BrowserGlobals
     public required IPage page { get; init; }
     public required IBrowserContext context { get; init; }
     public required IBrowser browser { get; init; }
+
+    /// <summary>What <see cref="Check"/> found, in order; the step turns each into a pass/fail row of the response.</summary>
+    public List<StepCheck> Checks { get; } = [];
+
+    /// <summary>Runs one check (a recorded assert). A failure is kept as a FAIL row with what was expected and what was found, and the script goes on; Playwright's wait for the page to settle still applies.</summary>
+    public async Task Check(string name, Func<Task> check)
+    {
+        try { await check(); Checks.Add(new StepCheck(name, true, string.Empty, string.Empty, string.Empty)); }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
+        {
+            var text = ex.Message;
+            var first = text.Split('\n')[0].Trim();
+            var expected = Regex.Match(first, @"expected\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } e ? e.Groups[1].Value : Regex.Match(text, @"Expected[^:\r\n]*:\s*(.+)") is { Success: true } e2 ? e2.Groups[1].Value.Trim() : string.Empty;
+            var actual = Regex.Match(text, @"(?:Actual value|But was|Received[^:\r\n]*):\s*(.+)") is { Success: true } r ? r.Groups[1].Value.Trim() : string.Empty;
+            Checks.Add(new StepCheck(name, false, expected, actual, first));
+        }
+    }
 }
+
+/// <summary>One check of a Browser script: its name, whether it held, and (when it failed) what was expected and what the page had.</summary>
+public sealed record StepCheck(string Name, bool Passed, string Expected, string Actual, string Message);
 
 /// <summary>Installs the browsers Playwright drives (a one-time download per machine).</summary>
 public static class BrowserInstaller
@@ -79,6 +100,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             {
                 var value = stepping is not null ? await stepping.RunAsync(scriptCode, scriptOptions, globals, timeout.Token) : await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
                 result.Outputs["result"] = value;
+                result.Checks.AddRange(globals.Checks);
                 if (options.SettleSeconds > 0) { try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = options.SettleSeconds * 1000 }); } catch (Exception ex) when (ex is TimeoutException or PlaywrightException) { } }
                 var pageText = string.Empty;
                 try { pageText = (await page.InnerTextAsync("body")) ?? string.Empty; } catch (PlaywrightException) { }
@@ -93,6 +115,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             }
             catch (Exception ex)
             {
+                result.Checks.AddRange(globals.Checks);
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
                 result.ErrorMessage = BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty);
             }
