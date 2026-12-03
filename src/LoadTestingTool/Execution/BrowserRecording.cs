@@ -469,6 +469,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
           // ---- assert toolbar: Record / Assert / Pick locator / Page, shown in the top page; the frames follow its mode through messages
           const IS_TOP = window.top === window;
           let mode = 'record', ui = null, hotEl = null, popOpen = false;
+          // an old frameset page cannot draw anything of its own: then the biggest frame of the set carries the toolbar (it tells the top its size, the top answers which frame is the one)
+          let barHere = false, framesetTop = false, barWinner = null, barArea = 0;
+          const toTop = m => { if (IS_TOP) setMode(m); else { try { window.top.postMessage({ __tst: 'setmode', mode: m }, '*'); } catch (e) {} } };
           const mk = (tag, css, text) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; };
           const kids = () => [...document.querySelectorAll('iframe,frame')].map(f => f.contentWindow).filter(Boolean);
           const hideBox = () => { if (ui) { ui.box.style.display = 'none'; ui.tag.style.display = 'none'; } hotEl = null; };
@@ -480,9 +483,20 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const d = e.data; if (!d || typeof d !== 'object' || !d.__tst) return;
             if (d.__tst === 'mode' && e.source === window.parent) setMode(d.mode);
             else if (d.__tst === 'done' && IS_TOP) setMode('record');
+            else if (d.__tst === 'setmode' && IS_TOP) setMode(d.mode);
+            else if (d.__tst === 'area' && IS_TOP && framesetTop) {
+              if (d.area >= barArea || e.source === barWinner) { barWinner = e.source; barArea = d.area; try { e.source.postMessage({ __tst: 'bar', on: true }, '*'); } catch (x) {} }
+            }
+            else if (d.__tst === 'bar' && e.source === window.top && !IS_TOP && d.on) { barHere = true; ensureUi(); buildBar(); }
             else if (d.__tst === 'hello') { try { e.source.postMessage({ __tst: 'mode', mode }, '*'); } catch (x) {} }
           }, true);
           if (!IS_TOP) { try { window.parent.postMessage({ __tst: 'hello' }, '*'); } catch (e) {} }
+          const announce = () => {
+            if (IS_TOP) { if (document.body && document.body.tagName === 'FRAMESET') { framesetTop = true; if (ui && ui.bar) ui.bar.style.display = 'none'; } return; }
+            if (document.body && document.body.tagName === 'BODY' && !window.__tstPickOnly) { try { window.top.postMessage({ __tst: 'area', area: innerWidth * innerHeight }, '*'); } catch (e) {} }
+          };
+          const announceLater = () => { announce(); setTimeout(announce, 300); setTimeout(announce, 1200); };
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', announceLater, true); else announceLater();
           const ensureUi = () => {
             if (ui) { if (!ui.host.isConnected && document.documentElement) document.documentElement.appendChild(ui.host); return ui; }
             if (!document.documentElement) return null;
@@ -493,11 +507,18 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const tag = mk('div', 'position:fixed;display:none;pointer-events:none;background:#2a6df4;color:#fff;padding:1px 6px;border-radius:3px;white-space:nowrap;' + font);
             const pop = mk('div', 'position:fixed;display:none;background:#fff;color:#1a1a1a;border:1px solid #c9c9c9;border-radius:8px;padding:8px;min-width:260px;max-width:420px;box-shadow:0 4px 16px rgba(0,0,0,.25);' + font);
             root.append(box, tag, pop);
-            ui = { host, box, tag, pop, buttons: null, bar: null };
-            if (IS_TOP) {
+            ui = { host, box, tag, pop, buttons: null, bar: null, root };
+            if (IS_TOP || barHere) buildBar();
+            document.documentElement.appendChild(host);
+            return ui;
+          };
+          const buildBar = () => {
+            if (!ui || ui.bar) return;
+            const root = ui.root, font = 'font:12px/1.4 system-ui,Segoe UI,sans-serif;';
+            {
               const bar = mk('div', 'position:fixed;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:2px;align-items:center;background:#202124;border-radius:20px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.35);' + font);
               ui.buttons = {};
-              const item = (m, label) => { const b = mk('div', 'cursor:pointer;color:#e8eaed;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', label); b.onclick = () => { if (m === 'page') { setMode('record'); showPagePop(); } else setMode(m); }; if (m !== 'page') ui.buttons[m] = b; bar.append(b); return b; };
+              const item = (m, label) => { const b = mk('div', 'cursor:pointer;color:#e8eaed;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', label); b.onclick = () => { if (m === 'page') { toTop('record'); showPagePop(); } else toTop(m); }; if (m !== 'page') ui.buttons[m] = b; bar.append(b); return b; };
               item('record', '● Record'); item('assert', '✓ Assert'); item('wait', '⏱ Wait'); item('pick', '⌖ Pick locator'); item('page', '🌐 Page');
               const flip = mk('div', 'cursor:pointer;color:#9aa0a6;padding:5px 8px;border-radius:16px;user-select:none', '⇅'); flip.title = 'Move the toolbar to the other edge';
               flip.onclick = () => { if (bar.style.top) { bar.style.top = ''; bar.style.bottom = '8px'; } else { bar.style.bottom = ''; bar.style.top = '8px'; } };
@@ -505,12 +526,16 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (window.__tstPickOnly) bar.style.display = 'none';
               syncBar();
             }
-            document.documentElement.appendChild(host);
-            return ui;
           };
           window.__tstHook = { setMode: m => setMode(m), ui: () => ui, mode: () => mode };
           const boot = () => { if (!IS_TOP) return; if (!ensureUi()) setTimeout(boot, 25); };
           boot();
+          // a page that rewrites its own document (document.open/write, a popup that fills a blank window) throws the bar away: it is put back at once, and every half second as a safety net
+          if (IS_TOP) {
+            const keep = () => { if (!window.__tstPickOnly || ui) ensureUi(); };
+            try { new MutationObserver(() => { if (ui && !ui.host.isConnected) keep(); }).observe(document, { childList: true, subtree: false }); } catch (e) {}
+            setInterval(keep, 500);
+          }
           const showBox = el => {
             if (!ensureUi()) return;
             const r = el.getBoundingClientRect();

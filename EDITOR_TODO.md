@@ -1417,9 +1417,11 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] BUG: running a recorded Browser step opens and closes the same browser window 3 times without doing any of the recorded actions. To find out: how the step was run (Run step / the whole instance), the browser and window setting, whether the Template has the start `GotoAsync` line, whether a retry or a re-run rule starts it again, and the run log of the three attempts.
 
 - DONE: recorder on old frameset sites (`<frame>` elements): frame selectors now use `:is(iframe,frame)[name=…]`; clicks on empty page areas (html/body) are no longer recorded; the "Find by" list offers every attribute (also onclick, src …); locator work on big pages is cached. Browser script templates no longer show false "page / AriaRole does not exist" errors.
-- OPEN: the recorder bar cannot show when the top document is itself a frameset (needs the bar in a leaf frame); the freeze on the real site is not confirmed — send the log if it still happens.
+- (the bar on a frameset top document: fixed, see below); the freeze on the real site is not confirmed — send the log if it still happens.
 
 - DONE: recorded asserts report PASS/FAIL rows in the response (`Check(...)`; the script goes on after a failure); old recordings can be edited (✎ Edit recording…: edit/move/delete lines, go on recording after any action with a replay of the actions before it).
 - OPEN (from the same ideas): choose same step or a new step per action; per-column pass/fail marks in the live run view with a Next button; snapshot assert; notes/marks on items; editing structured locators of old actions with the Find by list (old lines are kept as text).
 
 - DONE 2026-12-03: the default locator is a stable id (after a test attribute); role+name, label, placeholder, text and CSS path follow. Ideas for discussion: a "Test" button per recorded action (count-only and run-it); suggest the element's ancestor chain (tree) as a locator option.
+
+- DONE 2026-12-03: recorder bar in popups and old frameset pages: the bar is put back at once (and every 0.5 s) if a page rewrites its own document; when the top document is a frameset (it cannot draw anything) the biggest frame of the set carries the bar and its buttons switch the mode of the whole set. Tests: `PopupBarTests`. Not confirmed on the real site yet.
