@@ -1,0 +1,347 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading.Channels;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Scripting;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Scripting;
+using Microsoft.Playwright;
+
+namespace LoadTestingTool.Execution;
+
+/// <summary>One statement of a Browser script, as the step-through run shows and runs it.</summary>
+public sealed class StepThroughItem
+{
+    public int Number { get; init; }
+    public string Code { get; set; } = "";
+    public string Title => Short(Code);
+    /// <summary>pending, done, failed or skipped.</summary>
+    public string Status { get; set; } = "pending";
+    /// <summary>The expression in the code that finds the element (e.g. <c>page.GetByRole(...)</c>), when there is one.</summary>
+    public string? LocatorText { get; set; }
+    public List<string> Log { get; } = [];
+
+    private static string Short(string code)
+    {
+        var line = code.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && !l.StartsWith("//")) ?? code.Trim();
+        line = Regex.Replace(line, @"^(await\s+)", string.Empty);
+        return line.Length > 90 ? line[..87] + "…" : line;
+    }
+}
+
+/// <summary>
+/// Runs a Browser script one statement at a time while the person watches and steps: the page shows a panel with the actions, the browser shows which element
+/// each action will use, and a failing action stops so the locator can be fixed and the action tried again. The variables of the script live on between the statements.
+/// </summary>
+public sealed class BrowserStepThrough
+{
+    private static readonly HashSet<string> LocatorActions = new(StringComparer.Ordinal)
+    {
+        "ClickAsync", "DblClickAsync", "FillAsync", "CheckAsync", "UncheckAsync", "SetCheckedAsync", "SelectOptionAsync", "PressAsync", "WaitForAsync", "HoverAsync", "FocusAsync", "TapAsync", "TypeAsync", "PressSequentiallyAsync", "ClearAsync", "SetInputFilesAsync", "ScrollIntoViewIfNeededAsync",
+    };
+
+    private readonly string _title;
+    private readonly Channel<(string Name, string? Arg)> _commands = Channel.CreateUnbounded<(string, string?)>();
+    private readonly object _lock = new();
+    private readonly TimeSpan _idle;
+    private IBrowser? _browser;
+    private ScriptState<object>? _state;
+    private RecordedAction? _picked;
+    private bool _runToEnd;
+    private string _mode = "starting";
+    private int _current = 1;
+    private readonly List<string> _notes = [];
+
+    public BrowserStepThrough(string title, TimeSpan? idle = null) { _title = title; _idle = idle ?? TimeSpan.FromMinutes(10); }
+
+    public List<StepThroughItem> Items { get; private set; } = [];
+    /// <summary>ready (waiting for Next), running, failed (waiting for a fix) or finished.</summary>
+    public string Mode { get { lock (_lock) return _mode; } }
+    public int Current { get { lock (_lock) return _current; } }
+
+    // ---------------------------------------------------------------- splitting
+    /// <summary>The usings of the script and its top-level statements, each one an action of the list.</summary>
+    public static (string Usings, List<StepThroughItem> Items) Split(string code)
+    {
+        var root = (CompilationUnitSyntax)CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(kind: SourceCodeKind.Script)).GetRoot();
+        var usings = string.Concat(root.Usings.Select(u => u.ToString() + "\n"));
+        var items = new List<StepThroughItem>();
+        foreach (var member in root.Members)
+        {
+            var text = member.ToFullString().Trim();
+            if (text.Length == 0) continue;
+            items.Add(new StepThroughItem { Number = items.Count + 1, Code = text, LocatorText = LocatorExpression(text) });
+        }
+        return (usings, items);
+    }
+
+    /// <summary>The expression in a statement that finds the element (<c>page.GetByRole(…)</c> before <c>.ClickAsync()</c>, or the argument of <c>Assertions.Expect</c>), else null.</summary>
+    public static string? LocatorExpression(string statement)
+    {
+        var root = CSharpSyntaxTree.ParseText(statement, new CSharpParseOptions(kind: SourceCodeKind.Script)).GetRoot();
+        foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (call.Expression is not MemberAccessExpressionSyntax access) continue;
+            var name = access.Name.Identifier.Text;
+            ExpressionSyntax? candidate = null;
+            if (LocatorActions.Contains(name)) candidate = access.Expression;
+            else if (name == "Expect" && access.Expression.ToString() == "Assertions" && call.ArgumentList.Arguments.Count == 1) candidate = call.ArgumentList.Arguments[0].Expression;
+            if (candidate is null || candidate is IdentifierNameSyntax) continue;   // a bare page variable is a page, not an element
+            if (Regex.IsMatch(candidate.ToString(), @"^page\d*\b")) return candidate.ToString();
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- page side
+    /// <summary>Sets up a browser context: the panel in every page, its two bindings, and the pick-a-locator script of the recorder (without its bar).</summary>
+    public async Task AttachAsync(IBrowserContext context, IBrowser browser)
+    {
+        _browser = browser;
+        await context.ExposeBindingAsync("__tstDbgState", (BindingSource _) => StateJson());
+        await context.ExposeBindingAsync("__tstDbgCmd", (BindingSource _, string json) =>
+        {
+            try { using var doc = JsonDocument.Parse(json); var name = doc.RootElement.GetProperty("name").GetString() ?? ""; var arg = doc.RootElement.TryGetProperty("arg", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null; Command(name, arg); }
+            catch (JsonException) { }
+        });
+        var recorder = new BrowserRecorder();
+        recorder.Recorded += action => { if (action.Kind == "pick") OnPicked(action); };
+        await recorder.AttachAsync(context, pickOnly: true);
+        await context.AddInitScriptAsync(OverlayScript);
+    }
+
+    /// <summary>A button of the panel (or a test) asks for something: next, runall, skip, retry, stop, close, edit (arg: the new code), pick, use (arg: the number of a picked choice).</summary>
+    public void Command(string name, string? arg = null) => _commands.Writer.TryWrite((name, arg));
+
+    internal void OnPicked(RecordedAction action)
+    {
+        lock (_lock) { _picked = action; _notes.Add("Picked: " + (action.Locator?.Code ?? "")); }
+    }
+
+    public string StateJson()
+    {
+        lock (_lock)
+        {
+            var item = Items.Count >= _current && _current >= 1 ? Items[_current - 1] : null;
+            var log = new List<string>(_notes.TakeLast(4));
+            if (item is not null) log.AddRange(item.Log);
+            var picks = _picked?.Choices?.Take(10).Select(c => c.Text).ToList() ?? [];
+            return JsonSerializer.Serialize(new
+            {
+                title = _title, mode = _mode, current = _current, code = item?.Code ?? "",
+                items = Items.Select(i => new { n = i.Number, title = i.Title, status = i.Status }),
+                log, picks,
+            });
+        }
+    }
+
+    // ---------------------------------------------------------------- running
+    /// <summary>Runs the script; returns what it returned. Throws when the person stops it, closes the browser or leaves it waiting too long.</summary>
+    public async Task<object?> RunAsync(string code, ScriptOptions options, BrowserGlobals globals, CancellationToken cancellationToken)
+    {
+        var (usings, items) = Split(code);
+        lock (_lock) { Items = items; _current = 1; _mode = "starting"; }
+        _state = await CSharpScript.RunAsync(usings, options, globals, typeof(BrowserGlobals), cancellationToken);
+        var index = 0;
+        while (index < items.Count)
+        {
+            var item = items[index];
+            lock (_lock) { _current = item.Number; _mode = "running"; }   // not ready until the element it will use has been looked at
+            await PreviewAsync(item, cancellationToken);
+            var go = _runToEnd;
+            while (!go)
+            {
+                lock (_lock) { _mode = item.Status == "failed" ? "failed" : "ready"; }
+                var (name, arg) = await WaitForCommandAsync(cancellationToken);
+                switch (name)
+                {
+                    case "next": case "retry": go = true; break;
+                    case "runall": _runToEnd = true; go = true; break;
+                    case "skip": await ClearHighlightAsync(item); item.Status = "skipped"; item.Log.Add("Skipped."); go = false; index++; goto nextItem;
+                    case "stop": await ClearHighlightAsync(item); throw new OperationCanceledException("The step-through run was stopped.");
+                    case "edit": if (arg is not null) { lock (_lock) { _mode = "running"; } item.Code = arg; item.LocatorText = LocatorExpression(arg); item.Log.Add("Code changed."); await PreviewAsync(item, cancellationToken); } break;
+                    case "use": lock (_lock) { _mode = "running"; } UsePicked(item, arg); await PreviewAsync(item, cancellationToken); break;
+                    case "pick": break;   // the page script has switched to its pick mode
+                }
+            }
+            await ClearHighlightAsync(item);
+            lock (_lock) { _mode = "running"; }
+            DrainCommands();
+            var begun = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                _state = await _state!.ContinueWithAsync(item.Code, null, cancellationToken);
+                item.Status = "done";
+                item.Log.Add($"Done in {(long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds} ms.");
+                index++;
+                if (item.Code.TrimStart().StartsWith("return ", StringComparison.Ordinal)) break;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                item.Status = "failed";
+                item.Log.Add("Failed: " + FirstLines(ex is CompilationErrorException ? ex.Message : ex.Message, 6));
+                _runToEnd = false;   // stop at the failure
+            }
+            nextItem:;
+        }
+        // all actions are through: keep the page open for a look until the person closes the step (unless they asked to run straight to the end)
+        if (!_runToEnd)
+        {
+            lock (_lock) { _mode = "finished"; _notes.Add("All actions are done. Press Close to end the step."); }
+            while (true) { var (name, _) = await WaitForCommandAsync(cancellationToken); if (name is "close" or "stop" or "next" or "runall") break; }
+        }
+        lock (_lock) { _mode = "finished"; }
+        return _state!.ReturnValue;
+    }
+
+    private void UsePicked(StepThroughItem item, string? arg)
+    {
+        if (_picked?.Choices is not { } choices || _picked.Locator is null || !int.TryParse(arg, out var at) || at < 0 || at >= choices.Count) return;
+        if (item.LocatorText is null) { item.Log.Add("This action has no locator to replace; edit the code instead."); return; }
+        var code = _picked.WithChoice(choices[at]).Locator!.Code;
+        var position = item.Code.IndexOf(item.LocatorText, StringComparison.Ordinal);
+        if (position < 0) return;
+        item.Code = item.Code[..position] + code + item.Code[(position + item.LocatorText.Length)..];
+        item.LocatorText = code;
+        item.Log.Add("Locator changed to: " + code);
+        lock (_lock) { _picked = null; }
+    }
+
+    private void DrainCommands() { while (_commands.Reader.TryRead(out _)) { } }
+
+    private async Task<(string Name, string? Arg)> WaitForCommandAsync(CancellationToken cancellationToken)
+    {
+        var started = DateTime.UtcNow;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_commands.Reader.TryRead(out var command)) return command;
+            if (_browser is { IsConnected: false }) throw new OperationCanceledException("The browser was closed during the step-through run.");
+            if (DateTime.UtcNow - started > _idle) throw new TimeoutException($"The step-through run waited {_idle.TotalMinutes:0} minutes for a button; the step was ended.");
+            await Task.Delay(100, cancellationToken);
+        }
+    }
+
+    // ---------------------------------------------------------------- what an action will do
+    private async Task PreviewAsync(StepThroughItem item, CancellationToken cancellationToken)
+    {
+        item.Log.RemoveAll(l => l.StartsWith("Finds ", StringComparison.Ordinal) || l.StartsWith("Cannot look", StringComparison.Ordinal));
+        if (item.LocatorText is null || _state is null) return;
+        try
+        {
+            var found = await _state.ContinueWithAsync<object?>(item.LocatorText, null, cancellationToken);
+            if (found.ReturnValue is not ILocator locator) { item.Log.Add("Cannot look for the element: it is " + (found.ReturnValue?.GetType().Name ?? "nothing")); return; }
+            var count = await locator.CountAsync();
+            if (count == 0) { item.Log.Add("Finds 0 elements now. The action waits for it to appear (and fails if it does not)."); return; }
+            var info = await locator.First.EvaluateAsync<string>(Describe, null, new LocatorEvaluateOptions { Timeout = 2000 });
+            item.Log.Add(count == 1 ? "Finds 1 element: " + info : $"Finds {count} elements, the first is: {info}. An action on several fails (strict mode): choose a more exact locator or add .First / .Nth(n).");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { item.Log.Add("Cannot look for the element: " + FirstLines(ex.Message, 1)); }
+    }
+
+    private async Task ClearHighlightAsync(StepThroughItem item)
+    {
+        if (item.LocatorText is null || _state is null) return;
+        try
+        {
+            var found = await _state.ContinueWithAsync<object?>(item.LocatorText);
+            if (found.ReturnValue is ILocator locator && await locator.CountAsync() > 0)
+                await locator.First.EvaluateAsync("e => { if (e.dataset.tstPrev !== undefined) { e.style.outline = e.dataset.tstPrev; delete e.dataset.tstPrev; } }", null, new LocatorEvaluateOptions { Timeout = 1000 });
+        }
+        catch (Exception) { }
+    }
+
+    /// <summary>Runs in the page for the element: draws a frame around it and scrolls it into view; returns a short description of the element.</summary>
+    private const string Describe = """
+        e => {
+          if (e.dataset.tstPrev === undefined) e.dataset.tstPrev = e.style.outline;
+          e.style.outline = '3px solid #ff9f1c'; e.style.outlineOffset = '2px';
+          try { e.scrollIntoView({ block: 'center', inline: 'center' }); } catch (x) {}
+          const a = n => e.getAttribute(n);
+          let s = '<' + e.tagName.toLowerCase();
+          for (const n of ['id', 'name', 'type', 'class', 'title', 'aria-label', 'href']) { const v = a(n); if (v) s += ' ' + n + '="' + (v.length > 40 ? v.slice(0, 37) + '…' : v) + '"'; }
+          s += '>';
+          const t = (e.innerText || e.value || '').trim().replace(/\s+/g, ' '); if (t) s += ' "' + (t.length > 40 ? t.slice(0, 37) + '…' : t) + '"';
+          return s;
+        }
+        """;
+
+    private static string FirstLines(string text, int lines) => string.Join(" ", text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Take(lines));
+
+    // ---------------------------------------------------------------- the panel in the page
+    public const string OverlayScript = """
+        (() => {
+          if (window.top !== window || window.__tstDbgOn) return; window.__tstDbgOn = true;
+          const mk = (tag, css, text) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; };
+          const cmd = (name, arg) => { try { window.__tstDbgCmd(JSON.stringify({ name, arg: arg === undefined ? null : arg })); } catch (e) {} };
+          const icons = { pending: '○', done: '✓', failed: '✗', skipped: '↷' }, colours = { pending: '#9fb3c8', done: '#6fcf97', failed: '#ff6b6b', skipped: '#c9a227' };
+          let host = null, els = null, last = '', lastKey = '', hidden = false;
+          const build = () => {
+            if (!document.documentElement) return false;
+            host = mk('div', 'all:initial;position:fixed;right:0;bottom:0;width:0;height:0;z-index:2147483646');
+            const root = host.attachShadow({ mode: 'closed' });
+            const panel = mk('div', 'position:fixed;right:10px;bottom:10px;width:400px;max-height:74vh;overflow:auto;box-sizing:border-box;background:#0f1b2d;color:#e3edf9;border:1px solid #2f5b8f;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.5);font:12px/1.45 system-ui,Segoe UI,sans-serif;padding:8px');
+            const head = mk('div', 'display:flex;align-items:center;gap:8px;margin-bottom:6px');
+            const title = mk('div', 'flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis');
+            const fold = mk('div', 'cursor:pointer;padding:0 6px;color:#9fb3c8', '–');
+            head.append(title, fold);
+            const body = mk('div', '');
+            const list = mk('div', 'max-height:150px;overflow:auto;border:1px solid #223a5a;border-radius:6px;padding:2px;margin-bottom:6px');
+            const log = mk('div', 'white-space:pre-wrap;word-break:break-word;background:#0a1322;border-radius:6px;padding:6px;min-height:34px;max-height:110px;overflow:auto;margin-bottom:6px;color:#cfe0f3');
+            const code = mk('textarea', 'width:100%;box-sizing:border-box;height:62px;background:#0a1322;color:#e3edf9;border:1px solid #223a5a;border-radius:6px;font:11px/1.4 Consolas,monospace;padding:4px;resize:vertical');
+            code.spellcheck = false;
+            const picks = mk('div', 'margin:4px 0');
+            const row = mk('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px');
+            const btn = {};
+            const add = (key, label, primary) => { const b = mk('button', 'cursor:pointer;border-radius:6px;padding:4px 10px;border:1px solid ' + (primary ? '#3b82f6' : '#33557f') + ';background:' + (primary ? '#2563eb' : '#16263d') + ';color:#fff;font:inherit', label); b.onclick = () => click(key); btn[key] = b; row.append(b); };
+            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('stop', '■ Stop'); add('close', 'Close', true);
+            body.append(list, log, code, picks, row);
+            panel.append(head, body); root.append(panel);
+            fold.onclick = () => { hidden = !hidden; body.style.display = hidden ? 'none' : ''; fold.textContent = hidden ? '+' : '–'; };
+            els = { panel, title, list, log, code, picks, btn, body };
+            document.documentElement.appendChild(host);
+            return true;
+          };
+          const click = key => {
+            if (key === 'edit') cmd('edit', els.code.value);
+            else if (key === 'pick') { cmd('pick'); try { window.__tstHook.setMode('pick'); } catch (e) {} }
+            else cmd(key);
+          };
+          const render = st => {
+            els.title.textContent = '▶ Step through: ' + st.title;
+            els.list.textContent = '';
+            for (const it of st.items) {
+              const r = mk('div', 'padding:1px 4px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + colours[it.status] + (it.n === st.current ? ';background:#1d3557;font-weight:600' : ''), icons[it.status] + ' ' + it.n + '. ' + it.title);
+              els.list.append(r); if (it.n === st.current) setTimeout(() => { try { r.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
+            }
+            els.log.textContent = st.log.join('\n');
+            const key = st.current + '|' + st.mode + '|' + st.code;
+            if (key !== lastKey) { lastKey = key; els.code.value = st.code; }
+            const on = (k, v) => { els.btn[k].disabled = !v; els.btn[k].style.opacity = v ? '1' : '.4'; els.btn[k].style.display = ''; };
+            const m = st.mode, idle = m === 'ready' || m === 'failed';
+            on('next', idle); on('runall', idle); on('skip', idle); on('retry', m === 'failed'); on('pick', idle); on('edit', idle); on('stop', m !== 'finished'); on('close', m === 'finished');
+            els.btn.next.textContent = m === 'failed' ? '▶ Try again' : '▶ Next';
+            els.btn.retry.style.display = 'none';
+            els.btn.close.style.display = m === 'finished' ? '' : 'none';
+            els.code.disabled = !idle;
+            els.picks.textContent = '';
+            st.picks.forEach((p, i) => { const b = mk('div', 'cursor:pointer;padding:2px 6px;border-radius:4px;background:#16263d;margin:2px 0;color:#9ad1ff', 'Use: ' + p); b.onclick = () => cmd('use', String(i)); els.picks.append(b); });
+          };
+          const tick = async () => {
+            try {
+              if (!host) { if (!build()) { setTimeout(tick, 100); return; } }
+              if (!host.isConnected && document.documentElement) document.documentElement.appendChild(host);
+              const s = await window.__tstDbgState();
+              if (s !== last) { last = s; render(JSON.parse(s)); }
+            } catch (e) {}
+            setTimeout(tick, 300);
+          };
+          tick();
+          window.__tstDbg = {
+            // for tests: where a button is, and what the panel says
+            button: name => { const b = els && els.btn[name]; if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, disabled: b.disabled, visible: b.style.display !== 'none' && r.width > 0 }; },
+            log: () => els ? els.log.textContent : '', code: () => els ? els.code.value : '', list: () => els ? els.list.textContent : '', setCode: v => { els.code.value = v; },
+          };
+        })();
+        """;
+}

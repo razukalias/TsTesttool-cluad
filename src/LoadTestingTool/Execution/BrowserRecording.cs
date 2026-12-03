@@ -30,9 +30,20 @@ public sealed record RecordedLocator(string Strategy, string Value, string? Role
     }
 }
 
-/// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0)
+/// <summary>One way to find a recorded element: the locator, a plain description ("name = qty") and how many elements on the page it matches (1 = unique).</summary>
+public sealed record LocatorChoice(RecordedLocator Locator, string Label, int Count)
 {
+    public bool Unique => Count == 1;
+    public string Text => $"{Label}   ·   " + (Count == 1 ? "1 match, unique" : Locator.Index is { } at ? $"{Count} matches, number {at + 1} used" : $"{Count} matches");
+    public bool Same(RecordedLocator? other) => other is not null && other.Strategy == Locator.Strategy && other.Value == Locator.Value && (other.Role ?? "") == (Locator.Role ?? "");
+}
+
+/// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null)
+{
+    /// <summary>This action with another way of finding the element (the frames and tab it was recorded in are kept).</summary>
+    public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
+
     /// <summary>The checks the toolbar in the recorded page adds (<c>expectvisible</c>, <c>expectvalue</c>, …): they take an element, and some a value.</summary>
     public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expecturlis", "expecttitleis"];
 
@@ -186,8 +197,17 @@ public static class BrowserCode
             if (kind.Length == 0) return null;
             int? index = root.TryGetProperty("index", out var at) && at.ValueKind == JsonValueKind.Number && at.TryGetInt32(out var n) ? n : null;
             var locator = Get("strategy").Length == 0 ? null : new RecordedLocator(Get("strategy"), Get("value"), Get("role").Length == 0 ? null : Get("role"), null, index);
+            var choices = new List<LocatorChoice>();
+            if (root.TryGetProperty("alts", out var alts) && alts.ValueKind == JsonValueKind.Array)
+                foreach (var alt in alts.EnumerateArray())
+                {
+                    string A(string name) => alt.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? string.Empty : string.Empty;
+                    int N(string name) => alt.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var v) ? v : 0;
+                    var count = Math.Max(1, N("count"));
+                    choices.Add(new LocatorChoice(new RecordedLocator(A("strategy"), A("value"), A("role").Length == 0 ? null : A("role"), null, count > 1 ? N("index") : null), A("label"), count));
+                }
             // a password is never written into the script: its value is read from a request column (named password) when the step runs
-            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"));
+            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null);
         }
         catch (JsonException) { return null; }
     }
@@ -228,7 +248,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
     }
 
     /// <summary>Sets up a browser context for recording: the page script in every page and frame, the report channel, and tracking of new tabs and popup windows.</summary>
-    public async Task AttachAsync(IBrowserContext context)
+    public async Task AttachAsync(IBrowserContext context, bool pickOnly = false)
     {
         await context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) =>
         {
@@ -239,6 +259,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (action.Kind != "press") _lastFill = key;
             Recorded?.Invoke(action);
         });
+        // pickOnly: the page script only serves to pick a locator (its toolbar stays hidden; the step-through panel starts the picking)
+        if (pickOnly) await context.AddInitScriptAsync("window.__tstPickOnly = true;");
         await context.AddInitScriptAsync(RecorderScript);
         // a link or script that opens a tab or a popup window (also one without an address bar): it is recorded in too, and the script waits for it
         context.Page += async (_, opened) =>
@@ -350,6 +372,37 @@ public sealed class BrowserRecorder : IAsyncDisposable
             }
             return fallback || candidates[candidates.length - 1];
           };
+          // every way to find this element that works, with how many elements on the page each one matches: the person can pick the attribute to use
+          const alternatives = el => {
+            const out = [], seen = new Set(), tag = el.tagName.toLowerCase();
+            const q = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+            const add = (label, c) => {
+              const key = c.strategy + '|' + (c.role || '') + '|' + c.value; if (seen.has(key)) return; seen.add(key);
+              const list = found(c); if (!list.includes(el)) return;
+              out.push({ label, strategy: c.strategy, role: c.role || '', value: c.value, count: list.length, index: list.indexOf(el) });
+            };
+            const t = testAttr(el); if (t) add(t.attr + ' = ' + t.v, { strategy: 'testid', value: t.v });
+            const role = roleOf(el);
+            if (role) { const n = nameOf(el); if (n && n.length <= 80) add('role ' + role + ' named "' + n + '"', { strategy: 'role', role, value: n }); }
+            if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) { const l = labelOf(el); if (l) add('label "' + l + '"', { strategy: 'label', value: l }); }
+            if (el.placeholder) add('placeholder "' + el.placeholder + '"', { strategy: 'placeholder', value: el.placeholder });
+            const type = (el.getAttribute('type') || '').toLowerCase();
+            const names = [...el.attributes].map(a => a.name).filter(n => ['id', 'name', 'type', 'title', 'alt', 'aria-label', 'href', 'for', 'role', 'placeholder'].includes(n) || n.startsWith('data-') || (n === 'value' && ['button', 'submit', 'reset', 'checkbox', 'radio'].includes(type)));
+            for (const n of names) {
+              const v = el.getAttribute(n); if (!v || v.length > 80) continue;
+              if (n === 'id') add('id = ' + v, { strategy: 'css', value: '#' + CSS.escape(v) });
+              else add(n + ' = ' + v, { strategy: 'css', value: tag + '[' + n + '=' + q(v) + ']' });
+            }
+            const stable = names.filter(n => ['name', 'type', 'title', 'alt', 'aria-label', 'href', 'role', 'placeholder'].includes(n) && el.getAttribute(n) && el.getAttribute(n).length <= 80);
+            if (stable.length > 1) add(stable.join(' + '), { strategy: 'css', value: tag + stable.map(n => '[' + n + '=' + q(el.getAttribute(n)) + ']').join('') });
+            const classes = [...el.classList].filter(c => c.length <= 40 && !/\d{3,}/.test(c));
+            if (classes.length > 1) add('class .' + classes.join('.'), { strategy: 'css', value: tag + classes.map(c => '.' + CSS.escape(c)).join('') });
+            for (const c of classes.slice(0, 3)) add('class .' + c, { strategy: 'css', value: tag + '.' + CSS.escape(c) });
+            if (!role) { const text = clean(el.innerText); if (text && text.length <= 60 && el.children.length === 0) add('text "' + text + '"', { strategy: 'text', value: text }); }
+            add('position in the page (CSS path)', { strategy: 'css', value: cssPath(el) });
+            return out.sort((a, b) => (a.count === 1 ? 0 : 1) - (b.count === 1 ? 0 : 1) || a.count - b.count).slice(0, 18);
+          };
+          const withAlts = el => ({ ...locate(el), alts: alternatives(el) });
           // ---- assert toolbar: Record / Assert / Pick locator / Page, shown in the top page; the frames follow its mode through messages
           const IS_TOP = window.top === window;
           let mode = 'record', ui = null, hotEl = null, popOpen = false;
@@ -386,6 +439,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               const flip = mk('div', 'cursor:pointer;color:#9aa0a6;padding:5px 8px;border-radius:16px;user-select:none', '⇅'); flip.title = 'Move the toolbar to the other edge';
               flip.onclick = () => { if (bar.style.top) { bar.style.top = ''; bar.style.bottom = '8px'; } else { bar.style.bottom = ''; bar.style.top = '8px'; } };
               bar.append(flip); root.append(bar); ui.bar = bar;
+              if (window.__tstPickOnly) bar.style.display = 'none';
               syncBar();
             }
             document.documentElement.appendChild(host);
@@ -477,7 +531,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (parent && !['BODY', 'HTML'].includes(parent.tagName)) options.push({ label: 'Select the parent element (' + (roleOf(parent) || parent.tagName.toLowerCase()) + ')', up: parent });
             showPop((mode === 'wait' ? 'Wait for ' : 'Check ') + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
               if (o.up) { openFor(o.up); return; }
-              send({ kind: o.kind, ...locate(el), text: v, extra: o.extra }); closePop(); hideBox(); finish();
+              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra }); closePop(); hideBox(); finish();
             });
           };
           const fromUi = e => ui && e.target === ui.host;
@@ -488,7 +542,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
             const el = target(raw);
             if (mode === 'pick') {
-              const l = locate(el); send({ kind: 'pick', ...l });
+              const l = withAlts(el); send({ kind: 'pick', ...l });
+              if (window.__tstPickOnly) { finish(); return; }   // the step-through panel shows the choices: back to normal at once
               showPop('Locator copied to the recorder window', [], el.getBoundingClientRect(), () => {}); ui.pop.append(mk('div', 'font-family:monospace;font-size:11px;word-break:break-all', l.strategy + ': ' + (l.role ? l.role + ' ' : '') + l.value + (l.index !== undefined ? ' [' + l.index + ']' : '')));
               setTimeout(() => { closePop(); finish(); }, 2200);
               return;
@@ -510,16 +565,16 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const target = clickable(el);
             if (target.tagName === 'SELECT' || target.tagName === 'OPTION' || (target.tagName === 'TEXTAREA')) return;
             if (target.tagName === 'INPUT' && !['button','submit','reset','image'].includes((target.type || '').toLowerCase())) return;   // fields are recorded by what is typed or ticked
-            send({ kind: 'click', ...locate(target) });
+            send({ kind: 'click', ...withAlts(target) });
           }, true);
           const onChange = e => {
             if (fromUi(e)) return;
             const el = e.composedPath()[0]; if (!(el instanceof Element) || !isField(el)) return;
             const type = (el.type || '').toLowerCase();
-            if (el.tagName === 'SELECT') send({ kind: 'select', ...locate(el), text: el.selectedOptions[0] ? (el.selectedOptions[0].label || el.value) : el.value });
-            else if (type === 'checkbox') send({ kind: el.checked ? 'check' : 'uncheck', ...locate(el) });
-            else if (type === 'radio') send({ kind: 'check', ...locate(el) });
-            else if (type !== 'file') send({ kind: 'fill', ...locate(el), text: type === 'password' ? '' : el.value, secret: type === 'password' ? 'true' : '' });
+            if (el.tagName === 'SELECT') send({ kind: 'select', ...withAlts(el), text: el.selectedOptions[0] ? (el.selectedOptions[0].label || el.value) : el.value });
+            else if (type === 'checkbox') send({ kind: el.checked ? 'check' : 'uncheck', ...withAlts(el) });
+            else if (type === 'radio') send({ kind: 'check', ...withAlts(el) });
+            else if (type !== 'file') send({ kind: 'fill', ...withAlts(el), text: type === 'password' ? '' : el.value, secret: type === 'password' ? 'true' : '' });
           };
           document.addEventListener('change', onChange, true);
           // a "change" does not leave a shadow root, so every open one (now or created later) is listened to itself
@@ -539,8 +594,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
             if (e.key === 'Enter' && isField(el) && el.tagName !== 'TEXTAREA' && ['text','password','email','search','tel','url','number'].includes((el.type || 'text').toLowerCase())) {
               const secret = (el.type || '').toLowerCase() === 'password';
-              send({ kind: 'fill', ...locate(el), text: secret ? '' : el.value, secret: secret ? 'true' : '' });
-              send({ kind: 'press', ...locate(el), text: 'Enter' });
+              send({ kind: 'fill', ...withAlts(el), text: secret ? '' : el.value, secret: secret ? 'true' : '' });
+              send({ kind: 'press', ...withAlts(el), text: 'Enter' });
             }
           }, true);
         })();

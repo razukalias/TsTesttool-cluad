@@ -76,6 +76,13 @@ public sealed class BrowserRecorderWindow : Window
         panel.Children.Add(Note("Enter the address, press Start recording and use the page that opens: every click, typed text, tick and choice appears below as an action. The bar at the top of the recorded page adds checks: Assert (click an element and choose a check such as its value, text, ticked or enabled), Pick locator (copies the locator here) and Page (address and title). A password is never written into the script: it is read from a request column named password. Put a column name next to a typed value to make the step data-driven. To check something on the page, select its text in the browser and press Alt+A. Press Stop (or close the browser) when you are done."));
         panel.Children.Add(top);
         panel.Children.Add(_status);
+        ToolTip.SetTip(_pickChoice, "Other ways to find the picked element: choose one to copy its code");
+        _pickChoice.SelectionChanged += async (_, _) =>
+        {
+            if (_pickLoading || _picked?.Choices is not { } choices || _picked.Locator is null || _pickChoice.SelectedIndex < 0 || _pickChoice.SelectedIndex >= choices.Count) return;
+            await CopyLocatorAsync(_picked.WithChoice(choices[_pickChoice.SelectedIndex]).Locator);
+        };
+        panel.Children.Add(_pickChoice);
         panel.Children.Add(Label("Actions"));
         panel.Children.Add(new Border { BorderBrush = Palette.Brush("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8), MinHeight = 120, Child = _list });
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkKind, checkValue, addCheck } });
@@ -96,11 +103,30 @@ public sealed class BrowserRecorderWindow : Window
     internal async void OnRecorded(RecordedAction action)
     {
         if (action.Kind != "pick") { AddAction(action); return; }
-        var code = action.Locator?.Code ?? string.Empty;
+        await CopyLocatorAsync(action.Locator);
+        // the other ways to find the picked element: choosing one copies its code instead
+        _picked = action;
+        _pickChoice.IsVisible = action.Choices is { Count: > 1 };
+        if (_pickChoice.IsVisible)
+        {
+            _pickLoading = true;
+            _pickChoice.ItemsSource = action.Choices!.Select(c => c.Text).ToList();
+            _pickChoice.SelectedIndex = action.Choices.ToList().FindIndex(c => c.Same(action.Locator));
+            _pickLoading = false;
+        }
+    }
+
+    private async Task CopyLocatorAsync(RecordedLocator? locator)
+    {
+        var code = locator?.Code ?? string.Empty;
         _status.Text = code.Length == 0 ? "Nothing to copy." : "Locator copied: " + code;
         try { if (GetTopLevel(this)?.Clipboard is { } clipboard && code.Length > 0) await clipboard.SetTextAsync(code); }
         catch (Exception) { }
     }
+
+    private RecordedAction? _picked;
+    private bool _pickLoading;
+    private readonly ComboBox _pickChoice = new() { IsVisible = false, MinHeight = 30, Tag = "rec-pick-choice" };
 
     private async Task StartAsync()
     {
@@ -151,7 +177,7 @@ public sealed class BrowserRecorderWindow : Window
         for (var i = 0; i < _actions.Count; i++)
         {
             var index = i; var action = _actions[i];
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto") };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto") };
             row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
             var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
             Grid.SetColumn(text, 1); row.Children.Add(text);
@@ -167,6 +193,23 @@ public sealed class BrowserRecorderWindow : Window
             var down = Tool("↓", "rec-down", () => { if (index < _actions.Count - 1) { (_actions[index + 1], _actions[index]) = (_actions[index], _actions[index + 1]); Render(); } });
             var del = Tool("✕", "rec-delete", () => { _actions.RemoveAt(index); Render(); });
             Grid.SetColumn(up, 3); row.Children.Add(up); Grid.SetColumn(down, 4); row.Children.Add(down); Grid.SetColumn(del, 5); row.Children.Add(del);
+            if (action.Locator is not null && action.Choices is { Count: > 1 } choices)
+            {
+                // the attribute (or other way) to find the element by: the unique ones come first
+                var items = choices.Select(c => c.Text).ToList();
+                var current = choices.ToList().FindIndex(c => c.Same(action.Locator));
+                if (current < 0) { items.Insert(0, "(as recorded)   ·   " + action.Locator.Strategy + " " + action.Locator.Value); current = 0; }
+                var find = new ComboBox { ItemsSource = items, SelectedIndex = current, MinHeight = 28, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "rec-locator" };
+                ToolTip.SetTip(find, "Find this element by: every attribute that works, and how many elements on the page each one matches. Unique ones are listed first.");
+                var offset = items.Count - choices.Count;
+                find.SelectionChanged += (_, _) =>
+                {
+                    var at = find.SelectedIndex - offset;
+                    if (at < 0 || at >= choices.Count || choices[at].Same(action.Locator)) return;
+                    _actions[index] = action.WithChoice(choices[at]); Render();
+                };
+                Grid.SetRow(find, 1); Grid.SetColumn(find, 1); Grid.SetColumnSpan(find, 5); row.Children.Add(find);
+            }
             _list.Children.Add(row);
         }
         _code.Text = Code;

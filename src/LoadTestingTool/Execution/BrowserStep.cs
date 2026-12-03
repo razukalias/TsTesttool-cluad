@@ -52,6 +52,9 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var code = string.IsNullOrWhiteSpace(request.TemplateText) ? options.Inline : request.TemplateText;
             if (!string.IsNullOrWhiteSpace(options.Source)) code = await File.ReadAllTextAsync(WorkspaceGuard.Resolve(request.WorkspaceRoot, options.Source), request.CancellationToken);
             if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException("A Browser step needs a script (the Template, or Inline in the step settings).");
+            var stepThrough = options.StepThrough.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
+            if (stepThrough && !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Step through needs the Window setting 'visible' (the actions are shown and run in the page). Set Step through to 'no' for an unattended run.");
             result.RequestText = code;
             result.LogMethod = $"Browser ({options.Browser})";
             result.LogBody = code;
@@ -63,16 +66,18 @@ public sealed class BrowserStepExecutor : IStepExecutor
             await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } });
             var seconds = Math.Max(1, options.TimeoutSeconds);
             context.SetDefaultTimeout(seconds * 1000);
+            var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) : null;
+            if (stepping is not null) await stepping.AttachAsync(context, browser);
             page = await context.NewPageAsync();
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
+            if (stepping is null) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
                 .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
                 .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
             try
             {
-                var value = await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
+                var value = stepping is not null ? await stepping.RunAsync(scriptCode, scriptOptions, globals, timeout.Token) : await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
                 result.Outputs["result"] = value;
                 if (options.SettleSeconds > 0) { try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = options.SettleSeconds * 1000 }); } catch (Exception ex) when (ex is TimeoutException or PlaywrightException) { } }
                 var pageText = string.Empty;

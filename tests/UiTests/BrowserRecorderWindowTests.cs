@@ -26,6 +26,31 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
+    public void Each_action_lists_the_attributes_that_find_its_element_and_choosing_one_changes_the_script()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        var shared = new RecordedLocator("css", "input[name=\"q\"]", null, null, 1);
+        var choices = new List<LocatorChoice>
+        {
+            new(new RecordedLocator("css", "input[title=\"Second\"]"), "title = Second", 1),
+            new(shared, "name = q", 2),
+        };
+        window.OnRecorded(new RecordedAction("fill", shared, "x", Choices: choices));
+        window.OnRecorded(new RecordedAction("click", new RecordedLocator("role", "Go", "button")));   // nothing to choose from: no list
+        var lists = window.GetVisualDescendants().OfType<ComboBox>().Where(c => (c.Tag as string) == "rec-locator").ToList();
+        Assert.Single(lists);
+        Assert.Equal(1, lists[0].SelectedIndex);                       // the one in use
+        Assert.Contains("1 match, unique", lists[0].Items.Cast<string>().First());
+        Assert.Contains("2 matches, number 2 used", lists[0].Items.Cast<string>().Last());
+        Assert.Contains("Locator(\"input[name=\\\"q\\\"]\").Nth(1)", window.Code);
+        lists[0].SelectedIndex = 0;
+        Assert.Contains("page.Locator(\"input[title=\\\"Second\\\"]\").FillAsync", window.Code);
+        Assert.DoesNotContain("Nth(1)", window.Code);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_toolbar_check_can_take_its_value_from_a_request_column_and_a_pick_is_not_a_step()
     {
         var window = new BrowserRecorderWindow();
