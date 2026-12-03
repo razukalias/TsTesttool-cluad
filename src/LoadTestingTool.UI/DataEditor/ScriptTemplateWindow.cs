@@ -27,10 +27,12 @@ public sealed class ScriptTemplateWindow : Window
     private readonly IReadOnlyList<ScriptHelpItem> _items;
     private readonly bool _existing;
     private string? _saved;
+    private readonly bool _browserScript;   // a Browser step's script: page, context and the Playwright names are known
 
     /// <param name="variables">Names of the workbook's request columns; offered as <c>_name_</c>.</param>
-    public ScriptTemplateWindow(string workspaceRoot, string templatesFolder, string? existingName, IReadOnlyList<string> variables)
+    public ScriptTemplateWindow(string workspaceRoot, string templatesFolder, string? existingName, IReadOnlyList<string> variables, bool browser = false)
     {
+        _browserScript = browser;
         _workspaceRoot = workspaceRoot;
         _templatesFolder = templatesFolder;
         _existing = existingName is not null;
@@ -138,7 +140,7 @@ public sealed class ScriptTemplateWindow : Window
     private async Task LiveCheckAsync()
     {
         var code = _code.Text ?? string.Empty;
-        var found = await Task.Run(() => ScriptTemplates.Validate(code));
+        var found = await Task.Run(() => ScriptTemplates.Validate(code, _browserScript));
         if (!string.Equals(code, _code.Text ?? string.Empty, StringComparison.Ordinal)) return;
         _problems.ItemsSource = found;
         _problems.IsVisible = found.Count > 0;
@@ -152,7 +154,7 @@ public sealed class ScriptTemplateWindow : Window
     /// <summary>Compiles the script and lists the problems; returns true when there is no error.</summary>
     public bool Validate()
     {
-        var found = ScriptTemplates.Validate(_code.Text ?? string.Empty);
+        var found = ScriptTemplates.Validate(_code.Text ?? string.Empty, _browserScript);
         _problems.ItemsSource = found;
         _problems.IsVisible = found.Count > 0;
         var errors = found.Count(d => d.IsError);
@@ -202,9 +204,9 @@ public sealed class ScriptTemplateWindow : Window
     internal string? SavedName => _saved;
     internal void SaveNow() => Save();
 
-    public static async Task<string?> OpenAsync(Window owner, string workspaceRoot, string templatesFolder, string? existingName, IReadOnlyList<string> variables)
+    public static async Task<string?> OpenAsync(Window owner, string workspaceRoot, string templatesFolder, string? existingName, IReadOnlyList<string> variables, bool browser = false)
     {
-        var window = new ScriptTemplateWindow(workspaceRoot, templatesFolder, existingName, variables);
+        var window = new ScriptTemplateWindow(workspaceRoot, templatesFolder, existingName, variables, browser);
         await window.ShowDialog(owner);
         return window._saved;   // also set when the window is closed with the X after a save
     }

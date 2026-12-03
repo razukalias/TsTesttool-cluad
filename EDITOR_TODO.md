@@ -1415,3 +1415,6 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 ## Bugs found by the user (2026-12-02)
 - [ ] BUG: running a recorded Browser step opens and closes the same browser window 3 times without doing any of the recorded actions. To find out: how the step was run (Run step / the whole instance), the browser and window setting, whether the Template has the start `GotoAsync` line, whether a retry or a re-run rule starts it again, and the run log of the three attempts.
+
+- DONE: recorder on old frameset sites (`<frame>` elements): frame selectors now use `:is(iframe,frame)[name=…]`; clicks on empty page areas (html/body) are no longer recorded; the "Find by" list offers every attribute (also onclick, src …); locator work on big pages is cached. Browser script templates no longer show false "page / AriaRole does not exist" errors.
+- OPEN: the recorder bar cannot show when the top document is itself a frameset (needs the bar in a leaf frame); the freeze on the real site is not confirmed — send the log if it still happens.

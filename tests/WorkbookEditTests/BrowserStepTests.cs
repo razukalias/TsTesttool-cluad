@@ -70,9 +70,9 @@ public class BrowserFrameTests
     }
 
     [Theory]
-    [InlineData("pay", "https://x.test/a", "iframe[name=\"pay\"]")]
-    [InlineData("", "https://x.test/pay/form?id=1", "iframe[src*=\"x.test/pay/form\"]")]
-    [InlineData("", "about:blank", "iframe")]
+    [InlineData("pay", "https://x.test/a", ":is(iframe,frame)[name=\"pay\"]")]
+    [InlineData("", "https://x.test/pay/form?id=1", ":is(iframe,frame)[src*=\"x.test/pay/form\"]")]
+    [InlineData("", "about:blank", ":is(iframe,frame)")]
     public void A_frame_is_picked_by_name_or_address(string name, string url, string expected) => Assert.Equal(expected, BrowserCode.FrameSelector(name, url));
 }
 

@@ -264,7 +264,7 @@ public sealed class StepTypeSection : UserControl
                     {
                         var code = box.Text ?? string.Empty;
                         if (string.IsNullOrWhiteSpace(code)) { error.IsVisible = false; return; }
-                        var found = await Task.Run(() => LoadTestingTool.Editing.ScriptTemplates.Validate(code));
+                        var found = await Task.Run(() => LoadTestingTool.Editing.ScriptTemplates.Validate(code, Type.Trim().Equals("browser", StringComparison.OrdinalIgnoreCase)));
                         if (!string.Equals(code, box.Text ?? string.Empty, StringComparison.Ordinal)) return;
                         var first = found.FirstOrDefault(d => d.IsError);
                         error.Text = first is null ? string.Empty : $"line {first.Line}, column {first.Column}: {first.Message}";
@@ -487,7 +487,7 @@ public sealed class StepTypeSection : UserControl
         return new StackPanel { Spacing = 4, Children = { StepFieldHelp.Labelled(label, help + " Saved encrypted (enc:v1:…) with a key that stays on this computer for this user, so the workbook alone cannot reveal it. On another computer or user, set it again.", ManualTarget(Type)), new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Children = { status, set, clear } } } };
     }
 
-    private Control ScriptTemplateButton()
+    private Control ScriptTemplateButton(bool browser = false)
     {
         var button = new Button { Content = "Edit script…", HorizontalAlignment = HorizontalAlignment.Left, Tag = "script-edit-template" };
         ToolTip.SetTip(button, "Open this step's script template with C# suggestions, Validate and Add variable; a new template is created when the step has none");
@@ -497,7 +497,7 @@ public sealed class StepTypeSection : UserControl
             var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
             var current = _step.Value("templetsource").Trim();
             var existing = current.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? current[..^4] : null;
-            var saved = await ScriptTemplateWindow.OpenAsync(owner, root, "Templates", existing, editor.MenuSources().RequestHeaders);
+            var saved = await ScriptTemplateWindow.OpenAsync(owner, root, "Templates", existing, editor.MenuSources().RequestHeaders, browser);
             if (saved is not null) _step.Write("templetsource", saved.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? saved : saved + ".csx");
         };
         return button;
@@ -525,7 +525,7 @@ public sealed class StepTypeSection : UserControl
             System.IO.File.WriteAllText(System.IO.Path.Combine(folder, name), code);
             _step.Write("templetsource", name);
         };
-        var edit = ScriptTemplateButton();
+        var edit = ScriptTemplateButton(browser: true);
         var install = new Button { Content = "Install browsers…", Tag = "browser-install" };
         ToolTip.SetTip(install, "Download Chromium for Playwright (once per computer, about 150 MB); other browsers: use the recorder's Install button");
         install.Click += async (_, _) => { install.IsEnabled = false; await Task.Run(() => { try { LoadTestingTool.Execution.BrowserInstaller.Install("chromium"); } catch { } }); install.IsEnabled = true; };

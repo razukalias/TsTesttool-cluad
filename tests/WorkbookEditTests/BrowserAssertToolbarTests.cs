@@ -385,8 +385,8 @@ public class BrowserNestedFrameTests : IAsyncLifetime
         var click = await Next(() => inner.Locator("#ok").ClickAsync());
         Assert.Equal("click", click.Kind);
         Assert.Equal(2, click.Locator!.Frames!.Count);
-        Assert.Equal("iframe[name=\"pay\"]", click.Locator.Frames[0]);
-        Assert.Contains("FrameLocator(\"iframe[name=\\\"pay\\\"]\").FrameLocator(", BrowserCode.Line(click));
+        Assert.Equal(":is(iframe,frame)[name=\"pay\"]", click.Locator.Frames[0]);
+        Assert.Contains("FrameLocator(\":is(iframe,frame)[name=\\\"pay\\\"]\").FrameLocator(", BrowserCode.Line(click));
 
         var typed = await Next(() => TypeAsync("Anna"));
         Assert.Equal("fill", typed.Kind);

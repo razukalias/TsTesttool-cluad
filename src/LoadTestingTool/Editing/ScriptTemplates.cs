@@ -51,14 +51,18 @@ public static class ScriptTemplates
     public static bool IsValidName(string name) => Regex.IsMatch(name.Trim(), @"^[\p{L}\p{N}_.-]{1,60}$") && !name.Contains("..");
 
     /// <summary>Compiles the script without running it and returns what the compiler found, with line and column inside the template.</summary>
-    public static IReadOnlyList<ScriptDiagnostic> Validate(string code)
+    public static IReadOnlyList<ScriptDiagnostic> Validate(string code, bool browser = false)
     {
         try
         {
             var options = ScriptOptions.Default
                 .WithReferences(AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location)).Select(a => MetadataReference.CreateFromFile(a.Location)).Append(MetadataReference.CreateFromFile(typeof(ScriptRuntime).Assembly.Location)))
                 .AddImports("System", "System.Linq", "System.Collections.Generic", "LoadTestingTool.Domain");
-            var script = CSharpScript.Create<object?>(ExpandPlaceholders(code), options, typeof(ScriptGlobals));
+            // a Browser script has page, context and browser, and the Playwright names (AriaRole, Assertions, …)
+            if (browser)
+                options = options.AddReferences(MetadataReference.CreateFromFile(typeof(Microsoft.Playwright.IPage).Assembly.Location))
+                    .AddImports("System.Threading.Tasks", "System.Text.RegularExpressions", "Microsoft.Playwright");
+            var script = CSharpScript.Create<object?>(ExpandPlaceholders(code), options, browser ? typeof(LoadTestingTool.Execution.BrowserGlobals) : typeof(ScriptGlobals));
             return script.Compile().Select(Convert).Where(d => d.IsError || d.Id != "CS8019").ToList();
         }
         catch (Exception ex) { return [new ScriptDiagnostic(1, 1, "ERR", ex.Message, true)]; }

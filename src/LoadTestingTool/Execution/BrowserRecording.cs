@@ -103,12 +103,12 @@ public static class BrowserLaunch
 /// <summary>Turns recorded actions into the Playwright C# a Browser step runs. A value taken from a request column becomes <c>Runtime.Text("column")</c>.</summary>
 public static class BrowserCode
 {
-    /// <summary>A CSS selector for the iframe element that holds a frame: by its name, else by the start of its address.</summary>
+    /// <summary>A CSS selector for the iframe element (or the frame element of an old-style frameset) that holds a frame: by its name, else by the start of its address.</summary>
     public static string FrameSelector(string name, string url)
     {
-        if (name.Trim().Length > 0) return $"iframe[name=\"{name.Replace("\"", "\\\"")}\"]";
+        if (name.Trim().Length > 0) return $":is(iframe,frame)[name=\"{name.Replace("\"", "\\\"")}\"]";
         var clean = url.Split('?', '#')[0];
-        return clean.Length == 0 || clean.StartsWith("about:", StringComparison.OrdinalIgnoreCase) ? "iframe" : $"iframe[src*=\"{clean[(clean.IndexOf("//", StringComparison.Ordinal) is var i and >= 0 ? i + 2 : 0)..].Replace("\"", "")}\"]";
+        return clean.Length == 0 || clean.StartsWith("about:", StringComparison.OrdinalIgnoreCase) ? ":is(iframe,frame)" : $":is(iframe,frame)[src*=\"{clean[(clean.IndexOf("//", StringComparison.Ordinal) is var i and >= 0 ? i + 2 : 0)..].Replace("\"", "")}\"]";
     }
 
     public static string Literal(string value)
@@ -336,10 +336,13 @@ public sealed class BrowserRecorder : IAsyncDisposable
             }
             return out;
           };
-          const nameOf = el => clean(el.getAttribute('aria-label') || labelOf(el) || el.innerText || el.value || el.title);
+          let nameMemo = new Map();
+          const nameOf = el => { if (nameMemo.has(el)) return nameMemo.get(el); const n = clean(el.getAttribute('aria-label') || labelOf(el) || el.innerText || el.value || el.title); nameMemo.set(el, n); return n; };
           const testAttr = el => { for (const attr of ['data-testid','data-test','data-qa','data-cy']) { const v = el.getAttribute(attr); if (v) return { attr, v }; } return null; };
           // the page and every open shadow root in it: locators of the recorded script look through open shadow roots too
-          const roots = () => { const out = [document]; for (let i = 0; i < out.length; i++) for (const e of out[i].querySelectorAll('*')) if (e.shadowRoot) out.push(e.shadowRoot); return out; };
+          // (what was found is kept for the moment a locator is worked out: a big page would otherwise be scanned again for every candidate)
+          let rootsMemo = null;
+          const roots = () => { if (rootsMemo) return rootsMemo; const out = [document]; for (let i = 0; i < out.length; i++) for (const e of out[i].querySelectorAll('*')) if (e.shadowRoot) out.push(e.shadowRoot); rootsMemo = out; setTimeout(() => { rootsMemo = null; nameMemo = new Map(); }, 0); return out; };
           const all = sel => roots().flatMap(r => [...r.querySelectorAll(sel)]);
           // every element the candidate would find, so a name that appears twice gets a position
           const found = c => {
@@ -387,13 +390,15 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) { const l = labelOf(el); if (l) add('label "' + l + '"', { strategy: 'label', value: l }); }
             if (el.placeholder) add('placeholder "' + el.placeholder + '"', { strategy: 'placeholder', value: el.placeholder });
             const type = (el.getAttribute('type') || '').toLowerCase();
-            const names = [...el.attributes].map(a => a.name).filter(n => ['id', 'name', 'type', 'title', 'alt', 'aria-label', 'href', 'for', 'role', 'placeholder'].includes(n) || n.startsWith('data-') || (n === 'value' && ['button', 'submit', 'reset', 'checkbox', 'radio'].includes(type)));
+            // every attribute that can tell elements apart (also onclick, src, action …), not the ones that only style or lay out
+            const skip = ['style', 'class', 'value', 'tabindex', 'width', 'height', 'border', 'align', 'valign', 'bgcolor', 'nowrap', 'colspan', 'rowspan', 'cellpadding', 'cellspacing', 'checked', 'selected', 'disabled', 'readonly', 'autofocus', 'draggable', 'spellcheck', 'hidden', 'size', 'maxlength', 'autocomplete'];
+            const names = [...el.attributes].map(a => a.name).filter(n => !skip.includes(n) || (n === 'value' && ['button', 'submit', 'reset', 'checkbox', 'radio'].includes(type)));
             for (const n of names) {
-              const v = el.getAttribute(n); if (!v || v.length > 80) continue;
+              const v = el.getAttribute(n); if (!v || v.length > 120) continue;
               if (n === 'id') add('id = ' + v, { strategy: 'css', value: '#' + CSS.escape(v) });
               else add(n + ' = ' + v, { strategy: 'css', value: tag + '[' + n + '=' + q(v) + ']' });
             }
-            const stable = names.filter(n => ['name', 'type', 'title', 'alt', 'aria-label', 'href', 'role', 'placeholder'].includes(n) && el.getAttribute(n) && el.getAttribute(n).length <= 80);
+            const stable = names.filter(n => ['name', 'type', 'title', 'alt', 'aria-label', 'href', 'role', 'placeholder', 'onclick'].includes(n) && el.getAttribute(n) && el.getAttribute(n).length <= 80);
             if (stable.length > 1) add(stable.join(' + '), { strategy: 'css', value: tag + stable.map(n => '[' + n + '=' + q(el.getAttribute(n)) + ']').join('') });
             const classes = [...el.classList].filter(c => c.length <= 40 && !/\d{3,}/.test(c));
             if (classes.length > 1) add('class .' + classes.join('.'), { strategy: 'css', value: tag + classes.map(c => '.' + CSS.escape(c)).join('') });
@@ -563,6 +568,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (mode !== 'record' || fromUi(e)) return;
             const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
             const target = clickable(el);
+            if (target === document.documentElement || target === document.body) return;   // a click on an empty area is no action worth recording
             if (target.tagName === 'SELECT' || target.tagName === 'OPTION' || (target.tagName === 'TEXTAREA')) return;
             if (target.tagName === 'INPUT' && !['button','submit','reset','image'].includes((target.type || '').toLowerCase())) return;   // fields are recorded by what is typed or ticked
             send({ kind: 'click', ...withAlts(target) });
