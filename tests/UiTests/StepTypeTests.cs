@@ -108,6 +108,25 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void The_browser_step_panel_has_tabs_for_the_recording_the_browser_and_the_debugging()
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", "Browser");
+        Pump();
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single();
+        var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs"));
+        Assert.Equal(["Recording", "Browser", "Debug"], tabs.Items.OfType<TabItem>().Select(t => (string?)t.Header));
+        // the recording tab is open first: its buttons are there, the settings of the other tabs are not drawn yet
+        Assert.Contains(section.GetVisualDescendants().OfType<Button>(), b => Equals(b.Tag, "browser-install"));
+        Assert.DoesNotContain(section.GetVisualDescendants().OfType<ComboBox>(), c => c.ItemsSource is IEnumerable<string> o && o.Contains("asserts only"));
+        tabs.SelectedIndex = 2;
+        Pump();
+        Assert.Contains(section.GetVisualDescendants().OfType<ComboBox>(), c => c.ItemsSource is IEnumerable<string> o && o.Contains("asserts only"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Graphql_settings_use_the_runners_keys_and_keep_other_keys()
     {
         using var dir = new TempDir();

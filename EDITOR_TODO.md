@@ -1439,3 +1439,5 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - DONE: Diagnostic snapshot (Browser step): Step-through button Snapshot / Copy snapshot, automatic on failure; step option "Diagnostic log" (no / on failure). See manual 04-step-types.
 
 - DONE: Edit recording keeps the "Find by" choices (saved as `// tst-choices:` comments) and the replay stops at a failing action (Stop replay / Retry / Skip) with the step's pause between actions.
+
+- DONE: Step through "asserts only" (stops only at checks, Next to go on) and marks with expected/found or the value read.

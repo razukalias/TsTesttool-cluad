@@ -148,19 +148,28 @@ public sealed class StepTypeSection : UserControl
                     new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set. Ctrl+Space or a dot suggests C#.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
                 break;
             case "browser":
-                _body.Children.Add(Note("The Playwright C# script is the Template. Record… opens a browser and writes it from your clicks; Edit script… changes it. In the script, page, context, browser and Runtime are ready; _column_ reads a request column."));
-                _body.Children.Add(BrowserButtons());
-                AddAll(new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit", "chrome", "msedge"], Hint: "chrome and msedge use the browser installed on this computer (the same as chromium with that Channel)"),
+            {
+                // the panel is long: the recording, the browser settings and the debugging each have a tab
+                var recordPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                recordPanel.Children.Add(Note("The Playwright C# script is the Template. Record… opens a browser and writes it from your clicks; Edit script… changes it. In the script, page, context, browser and Runtime are ready; _column_ reads a request column."));
+                recordPanel.Children.Add(BrowserButtons());
+                var browserPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                var debugPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                AddAll(browserPanel,
+                    new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit", "chrome", "msedge"], Hint: "chrome and msedge use the browser installed on this computer (the same as chromium with that Channel)"),
                     new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
-                    new Spec("StepThrough", "Step through (debug)", Kind.Combo, ["no", "yes"], Hint: "yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs"),
-                    new Spec("Diagnostics", "Diagnostic log", Kind.Combo, ["no", "on failure"], Hint: "on failure: a failed run saves a snapshot in the Logs folder next to the workbook: every page and frame (address, text, HTML), the browser console, failed requests and screenshots. Step through always takes one when an action fails and has a Snapshot button. Password values are left out"),
                     new Spec("Channel", "Channel", Kind.Text, Hint: "Optional: chrome or msedge to use the browser installed on this computer instead of Playwright's (sites trust it more)"),
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
                     new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
                     new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
-                    new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]),
                     new Spec("ViewportWidth", "Viewport width", Kind.Number), new Spec("ViewportHeight", "Viewport height", Kind.Number));
+                AddAll(debugPanel,
+                    new Spec("StepThrough", "Step through (debug)", Kind.Combo, ["no", "yes", "asserts only"], Hint: "asserts only: the run goes at its own speed and waits (Next) only at the checks, showing ✓/✗ and the values next to the element. yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs"),
+                    new Spec("Diagnostics", "Diagnostic log", Kind.Combo, ["no", "on failure"], Hint: "on failure: a failed run saves a snapshot in the Logs folder next to the workbook: every page and frame (address, text, HTML), the browser console, failed requests and screenshots. Step through always takes one when an action fails and has a Snapshot button. Password values are left out"),
+                    new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]));
+                _body.Children.Add(new TabControl { Tag = "browser-tabs", Items = { new TabItem { Header = "Recording", Tag = "tab-recording", Content = recordPanel }, new TabItem { Header = "Browser", Tag = "tab-browser", Content = browserPanel }, new TabItem { Header = "Debug", Tag = "tab-debug", Content = debugPanel } } });
                 break;
+            }
             case "http" when string.Equals(_step.Value("contenttype").Trim(), "multipart/form-data", StringComparison.OrdinalIgnoreCase):
                 _body.Children.Add(BuildParts());
                 break;
@@ -208,10 +217,12 @@ public sealed class StepTypeSection : UserControl
     private static bool IsProcedure(JsonObject c) => Is(c, "CommandType", "StoredProcedure");
     private static bool Writes(JsonObject c) => (c["Action"]?.ToString() ?? "").StartsWith("Write", StringComparison.OrdinalIgnoreCase) || (c["Action"]?.ToString() ?? "").StartsWith("Append", StringComparison.OrdinalIgnoreCase);
 
-    private void AddAll(params Spec[] specs)
+    private void AddAll(params Spec[] specs) => AddAll(_body, specs);
+
+    private void AddAll(Panel target, params Spec[] specs)
     {
         foreach (var spec in specs)
-            if (spec.Visible is null || spec.Visible(_config)) _body.Children.Add(Field(spec));
+            if (spec.Visible is null || spec.Visible(_config)) target.Children.Add(Field(spec));
     }
 
     // ---- generic fields ------------------------------------------------------------------------

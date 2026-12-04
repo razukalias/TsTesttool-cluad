@@ -150,7 +150,9 @@ public static class BrowserCode
             "expecttitleis" or "seetitle" => $"await {pv}.TitleAsync()",
             _ => $"await {pv}.Locator(\"body\").InnerTextAsync()",   // seetext
         };
-        return $"Capture({Literal(a.Output.Trim())}, {read});";
+        // the element comes along so a person watching the run sees what was read next to it (not for the page address or title)
+        var element = a.Kind is "expecturlis" or "seeurl" or "expecttitleis" or "seetitle" or "seetext" ? string.Empty : ", " + (a.Kind == "expectcount" && a.Extra.Length > 0 ? loc : loc);
+        return $"await Capture({Literal(a.Output.Trim())}, {read}{element});";
     }
 
     public static bool IsCheck(string kind) => kind.StartsWith("expect", StringComparison.Ordinal) || kind.StartsWith("see", StringComparison.Ordinal);

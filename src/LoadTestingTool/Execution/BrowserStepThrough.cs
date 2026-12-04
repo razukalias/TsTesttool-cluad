@@ -49,6 +49,13 @@ public sealed class BrowserStepThrough
     private readonly object _lock = new();
     private readonly TimeSpan _idle;
     private IBrowser? _browser;
+
+    /// <summary>Only the checks (assert, capture, note, manual check) wait for Next; every other action runs at once. A failing action still stops.</summary>
+    public bool AssertsOnly { get; set; }
+
+    /// <summary>Whether a statement is a check a person wants to see the result of: a recorded assert, a captured value, a note or a manual check.</summary>
+    public static bool IsCheckStatement(string code) => Regex.IsMatch(code, @"(^|\n)\s*(await\s+)?(Check|Manual|Capture|Note)\(|Assertions\.Expect\(");
+
     private IBrowserContext? _context;
 
     /// <summary>Takes the snapshots (set by the step; null: none).</summary>
@@ -172,6 +179,26 @@ public sealed class BrowserStepThrough
         }
     }
 
+    /// <summary>"Asserts only": after a check has run, its result (the same ✓/✗ and values as are drawn next to the element) is in the panel's log and the run waits for Next.</summary>
+    private async Task WaitAfterCheckAsync(StepThroughItem item, BrowserGlobals globals, int checksBefore, Dictionary<string, object?> capturedBefore, CancellationToken cancellationToken)
+    {
+        foreach (var c in globals.Checks.Skip(checksBefore))
+            item.Log.Add(c.Manual ? $"{(c.Passed ? "✓" : "✗")} {c.Name}: {c.Actual}" : c.Passed ? $"✓ {c.Name}" : $"✗ {c.Name}: expected {c.Expected}, found {(c.Actual.Length > 0 ? c.Actual : c.Message)}");
+        foreach (var c in globals.Captured.Where(c => !capturedBefore.TryGetValue(c.Key, out var old) || !Equals(old, c.Value)))
+            item.Log.Add($"read {c.Key} = {c.Value}");
+        if (item.Code.Contains("Manual(", StringComparison.Ordinal) || _runToEnd) return;   // a manual check was answered by hand: nothing more to ask
+        while (true)
+        {
+            lock (_lock) { _mode = "ready"; }
+            var (name, _) = await WaitForCommandAsync(cancellationToken);
+            if (name == "runall") { _runToEnd = true; return; }
+            if (name is "next" or "skip" or "retry") return;
+            if (name == "stop") throw new OperationCanceledException("The step-through run was stopped.");
+            if (name == "snapshot") await SnapshotAsync(item, null);
+            else if (name == "save") SaveChanges();
+        }
+    }
+
     // ---------------------------------------------------------------- running
     /// <summary>Runs the script; returns what it returned. Throws when the person stops it, closes the browser or leaves it waiting too long.</summary>
     public async Task<object?> RunAsync(string code, ScriptOptions options, BrowserGlobals globals, CancellationToken cancellationToken)
@@ -184,8 +211,11 @@ public sealed class BrowserStepThrough
         {
             var item = items[index];
             lock (_lock) { _current = item.Number; _mode = "running"; }   // not ready until the element it will use has been looked at
-            await PreviewAsync(item, cancellationToken);
-            var go = _runToEnd;
+            // "asserts only": the other actions run at once; a check runs first and then waits, with its result drawn next to the element
+            var quick = AssertsOnly && !_runToEnd && item.Status != "failed";
+            var checkItem = quick && IsCheckStatement(item.Code);
+            if (!quick) await PreviewAsync(item, cancellationToken);
+            var go = _runToEnd || quick;
             while (!go)
             {
                 lock (_lock) { _mode = item.Status == "failed" ? "failed" : "ready"; }
@@ -207,11 +237,14 @@ public sealed class BrowserStepThrough
             lock (_lock) { _mode = "running"; }
             DrainCommands();
             var begun = System.Diagnostics.Stopwatch.GetTimestamp();
+            var checksBefore = globals.Checks.Count;
+            var capturedBefore = globals.Captured.ToDictionary(c => c.Key, c => c.Value);
             try
             {
                 _state = await _state!.ContinueWithAsync(item.Code, null, cancellationToken);
                 item.Status = "done";
                 item.Log.Add($"Done in {(long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds} ms.");
+                if (checkItem) await WaitAfterCheckAsync(item, globals, checksBefore, capturedBefore, cancellationToken);
                 index++;
                 if (item.Code.TrimStart().StartsWith("return ", StringComparison.Ordinal)) break;
             }

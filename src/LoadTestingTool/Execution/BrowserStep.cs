@@ -26,7 +26,12 @@ public sealed class BrowserGlobals
     public Dictionary<string, object?> Captured { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Reports a value the page shows under a name (a recorded assert that a response column judges): the column <c>{verb}Step.name</c> holds what is expected, with all the cell's functions.</summary>
-    public void Capture(string name, object? value) => Captured[name] = value is string text ? System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim() : value;
+    public async Task Capture(string name, object? value, ILocator? element = null)
+    {
+        Captured[name] = value is string text ? System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim() : value;
+        // a person watching sees what was read, next to the element (the judging against the sheet comes later, so the mark is neutral)
+        if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, null, "read: " + (Captured[name]?.ToString() ?? "(nothing)"));
+    }
 
     /// <summary>What <see cref="Check"/> found, in order; the step turns each into a pass/fail row of the response.</summary>
     public List<StepCheck> Checks { get; } = [];
@@ -34,7 +39,7 @@ public sealed class BrowserGlobals
     /// <summary>Runs one check (a recorded assert). A failure is kept as a FAIL row with what was expected and what was found, and the script goes on; Playwright's wait for the page to settle still applies. With <paramref name="element"/> a stepping run marks the element ✓ or ✗.</summary>
     public async Task Check(string name, Func<Task> check, ILocator? element = null)
     {
-        try { await check(); Checks.Add(new StepCheck(name, true, string.Empty, string.Empty, string.Empty)); await MarkAsync(element, true, name); }
+        try { await check(); Checks.Add(new StepCheck(name, true, string.Empty, string.Empty, string.Empty)); await MarkAsync(element, true, name, string.Empty); }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
         {
             var text = ex.Message;
@@ -42,21 +47,21 @@ public sealed class BrowserGlobals
             var expected = Regex.Match(first, @"expected\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } e ? e.Groups[1].Value : Regex.Match(text, @"Expected[^:\r\n]*:\s*(.+)") is { Success: true } e2 ? e2.Groups[1].Value.Trim() : string.Empty;
             var actual = Regex.Match(text, @"(?:Actual value|But was|Received[^:\r\n]*):\s*(.+)") is { Success: true } r ? r.Groups[1].Value.Trim() : string.Empty;
             Checks.Add(new StepCheck(name, false, expected, actual, first));
-            await MarkAsync(element, false, name);
+            await MarkAsync(element, false, name, (expected.Length > 0 || actual.Length > 0 ? $"expected {expected}, found {(actual.Length > 0 ? actual : "(unknown)")}" : first));
         }
     }
 
     /// <summary>A note on an element (recorded with the note option of the bar): drawn next to the element while a person steps through; otherwise nothing happens.</summary>
     public async Task Note(ILocator element, string text)
     {
-        if (Visual) await PageNotes.RunAsync(element, "note", text, null);
+        if (Visual) await PageNotes.RunAsync(element, "note", text, null, null);
     }
 
     /// <summary>A check a person answers: while stepping through, a pass/fail form opens next to the element; in any other run it is reported as not answered (it does not fail the test).</summary>
     public async Task Manual(ILocator element, string text)
     {
         if (!Visual) { Checks.Add(new StepCheck(text, false, "Pass", "not answered", "A manual check needs a person: set Window to visible.", Answered: false, Manual: true)); return; }
-        var asking = PageNotes.RunAsync(element, "manual", text, null);
+        var asking = PageNotes.RunAsync(element, "manual", text, null, null);
         var stopped = Task.Delay(Timeout.Infinite, Cancel);
         var answer = await Task.WhenAny(asking, stopped) == asking ? await asking : null;
         if (answer is null) { Checks.Add(new StepCheck(text, false, "Pass", "not answered", "The manual check was not answered.", Answered: false, Manual: true)); return; }
@@ -66,9 +71,9 @@ public sealed class BrowserGlobals
         Checks.Add(new StepCheck(text, passed, "Pass", passed ? (comment.Length > 0 ? comment : "Pass") : (comment.Length > 0 ? comment : "Fail"), passed ? string.Empty : "Answered Fail by hand" + (comment.Length > 0 ? ": " + comment : string.Empty), Manual: true));
     }
 
-    private async Task MarkAsync(ILocator? element, bool passed, string name)
+    private async Task MarkAsync(ILocator? element, bool passed, string name, string detail)
     {
-        if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, passed);
+        if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, passed, detail);
     }
 }
 
@@ -86,10 +91,17 @@ internal static class PageNotes
           const keep = (node, place) => { root.append(node); const tick = () => { if (!el.isConnected) { node.remove(); clearInterval(t); return; } place(el.getBoundingClientRect()); }; const t = setInterval(tick, 250); tick(); };
           document.documentElement.appendChild(host);
           if (a.kind === 'mark') {
-            const ok = a.passed;
-            const badge = mk('position:fixed;width:22px;height:22px;border-radius:11px;text-align:center;line-height:22px;color:#fff;font:bold 13px system-ui;pointer-events:none;background:' + (ok ? '#1e8e3e' : '#d93025'), ok ? '✓' : '✗');
-            badge.title = a.text; (window.__tstMarks = window.__tstMarks || []).push({ text: a.text, passed: ok });
+            const ok = a.passed, neutral = a.neutral;
+            const color = neutral ? '#1a73e8' : ok ? '#1e8e3e' : '#d93025';
+            const badge = mk('position:fixed;width:22px;height:22px;border-radius:11px;text-align:center;line-height:22px;color:#fff;font:bold 13px system-ui;pointer-events:none;background:' + color, neutral ? 'i' : ok ? '✓' : '✗');
+            badge.title = a.text + (a.detail ? ' — ' + a.detail : ''); (window.__tstMarks = window.__tstMarks || []).push({ text: a.text, passed: ok, detail: a.detail });
             keep(badge, r => { badge.style.left = Math.max(0, r.right - 11) + 'px'; badge.style.top = Math.max(0, r.top - 11) + 'px'; });
+            // what the check was and what the page had (a failure: expected and found), in a chip under the element
+            const shown = (neutral ? a.detail : (ok ? a.text : a.text + ' — ' + a.detail)).slice(0, 140);
+            if (shown) {
+              const chip = mk('position:fixed;max-width:320px;border-radius:6px;padding:3px 8px;pointer-events:none;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);background:' + color + ';' + font, (neutral ? 'ⓘ ' : ok ? '✓ ' : '✗ ') + shown);
+              keep(chip, r => { chip.style.left = Math.max(4, Math.min(r.left, innerWidth - 330)) + 'px'; chip.style.top = (r.bottom + 4 + 26 > innerHeight ? Math.max(4, r.top - 30) : r.bottom + 4) + 'px'; });
+            }
             resolve('shown'); return;
           }
           const card = mk('position:fixed;max-width:320px;background:#fff8d6;color:#1a1a1a;border:1px solid #d4b106;border-radius:8px;padding:8px 10px;box-shadow:0 4px 16px rgba(0,0,0,.25);' + font);
@@ -124,13 +136,13 @@ internal static class PageNotes
         """;
 
     /// <summary>Shows a note, a mark or a manual check next to the element; for a manual check it waits for the answer ("pass|comment" or "fail|comment"), else it answers "shown". Null when it could not be shown.</summary>
-    public static async Task<string?> RunAsync(ILocator element, string kind, string text, bool? passed)
+    public static async Task<string?> RunAsync(ILocator element, string kind, string text, bool? passed, string? detail)
     {
         try
         {
             await element.First.WaitForAsync(new() { Timeout = 5000 });
             // a manual check waits for the person as long as it takes
-            return await element.First.EvaluateAsync<string>(Script, new { kind, text, passed = passed ?? false }, new() { Timeout = 0 });
+            return await element.First.EvaluateAsync<string>(Script, new { kind, text, passed = passed ?? false, neutral = passed is null, detail = detail ?? string.Empty }, new() { Timeout = 0 });
         }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { return null; }
     }
@@ -175,7 +187,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var code = string.IsNullOrWhiteSpace(request.TemplateText) ? options.Inline : request.TemplateText;
             if (!string.IsNullOrWhiteSpace(options.Source)) code = await File.ReadAllTextAsync(WorkspaceGuard.Resolve(request.WorkspaceRoot, options.Source), request.CancellationToken);
             if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException("A Browser step needs a script (the Template, or Inline in the step settings).");
-            var stepThrough = options.StepThrough.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
+            var assertsOnly = options.StepThrough.Trim().Equals("asserts only", StringComparison.OrdinalIgnoreCase);
+            var stepThrough = assertsOnly || options.StepThrough.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
             if (stepThrough && !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Step through needs the Window setting 'visible' (the actions are shown and run in the page). Set Step through to 'no' for an unattended run.");
             result.RequestText = code;
@@ -189,7 +202,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } });
             var seconds = Math.Max(1, options.TimeoutSeconds);
             context.SetDefaultTimeout(seconds * 1000);
-            var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
+            var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { AssertsOnly = assertsOnly, TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
             var diagnostics = stepping is not null || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
             if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
             page = await context.NewPageAsync();

@@ -280,14 +280,14 @@ public class ManualCheckWindowTests
     public void A_value_assert_judged_by_a_response_column_only_reports_the_value()
     {
         var a = new RecordedAction("expecttext", new RecordedLocator("css", "#t"), "120", Output: "Total");
-        Assert.Equal("Capture(\"Total\", await page.Locator(\"#t\").InnerTextAsync());", BrowserCode.Line(a));
+        Assert.Equal("await Capture(\"Total\", await page.Locator(\"#t\").InnerTextAsync(), page.Locator(\"#t\"));", BrowserCode.Line(a));   // the element comes along: a person watching sees the value read next to it
         Assert.Equal(BrowserCode.Line(a), BrowserCode.Line(a, true));          // not wrapped in Check: the column judges
         Assert.Contains("response column Total", a.Describe());
         Assert.Equal("eq", BrowserCode.ColumnVerb("expecttext"));
         Assert.Equal("contains", BrowserCode.ColumnVerb("expectcontains"));
         Assert.Null(BrowserCode.ColumnVerb("expectvisible"));
         Assert.StartsWith("await Assertions.Expect(", BrowserCode.Line(a with { Output = "" }));
-        Assert.Equal("Capture(\"Title\", await page.TitleAsync());", BrowserCode.Line(new RecordedAction("expecttitleis", null, "x", Output: "Title")));
+        Assert.Equal("await Capture(\"Title\", await page.TitleAsync());", BrowserCode.Line(new RecordedAction("expecttitleis", null, "x", Output: "Title")));
     }
 
     [Fact]

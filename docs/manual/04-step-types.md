@@ -259,3 +259,10 @@ The assert popup stays open after you choose an option, so you can add more chec
 
 - **Saved ways to find an element.** When a recording is saved, each action keeps the list of other ways to find its element (id, role, label, text, CSS…) as a `// tst-choices:` comment line above the statement. When you press **✎ Edit recording**, the list is back: choose another way and the line is rewritten (every place the old locator stands in it). Recordings made before this have no list; save them once and they get one the next time you record or re-record them.
 - **The replay stops where an action does not work.** Edit recording first does the earlier actions again, one by one, with the step's **Pause between actions** between them (300 ms when it is 0). If one fails, or you press **⏸ Stop replay** while it waits, the replay stops at that action: its row shows what happened and its list of ways to find the element. Choose another and press **↻ Retry this action** (the replay goes on from there), or **Skip it**. Nothing of the replay is recorded; recording begins when it has done all the actions before the point you record from.
+
+### Watching the checks in a visible run: "asserts only" and the marks
+
+- **Step through = asserts only** (Window must be visible): the actions run at their own speed; at every check (assert, value read for a response column, note, manual check) the run stops and waits for **Next**. **Run to end** stops the pausing. A failing action still stops, as in a full step-through.
+- **The marks** next to the element, drawn in any visible run: **✓** with the check's name when it held; **✗** with what was expected and what the page had; and a blue **ⓘ read: value** for a value that a response column judges (the verdict comes later, when the sheet's expected cell is compared, so the mark only shows what was read). The panel's log repeats the same lines.
+
+The Browser step's settings are in three tabs: **Recording** (Record…, Edit recording, Edit script, Install browsers), **Browser** (browser, window, channel, timeout, pause between actions, settle, viewport) and **Debug** (step through, diagnostic log, screenshot).
