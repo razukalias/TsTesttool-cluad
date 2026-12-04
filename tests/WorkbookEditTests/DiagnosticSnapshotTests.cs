@@ -93,5 +93,36 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Pressing_the_Snapshot_and_Copy_snapshot_buttons_in_the_panel_does_not_move_to_the_next_action()
+    {
+        if (_page is null) return;
+        await _context!.AddInitScriptAsync("window.__tstDbgOpen = true;");
+        var engine = new BrowserStepThrough("Browser1", TimeSpan.FromSeconds(60)) { Diagnostics = _diag, LogsRoot = _root, Page = _page };
+        await engine.AttachAsync(_context!, _browser!);
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly).AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Threading.Tasks", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page, context = _context!, browser = _browser! };
+        var task = Task.Run(() => engine.RunAsync("await page.Locator(\"#a\").ClickAsync();\nawait page.Locator(\"#b\").ClickAsync();", options, globals, CancellationToken.None));
+        async Task Wait(string mode) { for (var i = 0; i < 200 && engine.Mode != mode; i++) await Task.Delay(50); Assert.Equal(mode, engine.Mode); }
+        await Wait("ready");
+        await _page.GotoAsync("data:text/html,<button id=a>A</button><button id=b>B</button>");   // the panel's script runs in pages opened after it was added
+        await _page.WaitForSelectorAsync("text=Snapshot");
+        await Task.Delay(800);
+        Assert.Equal(1, engine.Current);
+        await _page.GetByText("📸 Snapshot").ClickAsync();
+        for (var i = 0; i < 200 && !engine.Items[0].Log.Any(l => l.StartsWith("Snapshot saved")); i++) await Task.Delay(50);
+        await Task.Delay(1000);
+        Assert.Equal(1, engine.Current);
+        Assert.Equal("ready", engine.Mode);
+        await _page.GetByText("📋 Copy snapshot").ClickAsync();
+        await Task.Delay(1000);
+        Assert.Equal(1, engine.Current);
+        Assert.Equal("ready", engine.Mode);
+        Assert.Equal("pending", engine.Items[0].Status);
+        engine.Command("stop"); engine.Command("close");
+        try { await task; } catch (Exception) { }
+    }
+
+    [Fact]
     public void The_diagnostic_log_setting_is_off_by_default() => Assert.Equal("no", new BrowserStepOptions().Diagnostics);
 }

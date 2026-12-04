@@ -397,7 +397,7 @@ public sealed class BrowserStepThrough
           const build = () => {
             if (!document.documentElement) return false;
             host = mk('div', 'all:initial;position:fixed;right:0;bottom:0;width:0;height:0;z-index:2147483646');
-            const root = host.attachShadow({ mode: 'closed' });
+            const root = host.attachShadow({ mode: window.__tstDbgOpen ? 'open' : 'closed' });   // open only when a test asks, so it can press the buttons
             const panel = mk('div', 'position:fixed;right:10px;bottom:10px;width:400px;max-height:74vh;overflow:auto;box-sizing:border-box;background:#0f1b2d;color:#e3edf9;border:1px solid #2f5b8f;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.5);font:12px/1.45 system-ui,Segoe UI,sans-serif;padding:8px');
             const head = mk('div', 'display:flex;align-items:center;gap:8px;margin-bottom:6px');
             const title = mk('div', 'flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis');
