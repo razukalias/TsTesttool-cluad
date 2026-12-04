@@ -190,8 +190,10 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var seconds = Math.Max(1, options.TimeoutSeconds);
             context.SetDefaultTimeout(seconds * 1000);
             var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
-            if (stepping is not null) await stepping.AttachAsync(context, browser);
+            var diagnostics = stepping is not null || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
+            if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
             page = await context.NewPageAsync();
+            if (stepping is not null) stepping.Page = page;
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), Cancel = request.CancellationToken };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
@@ -229,8 +231,11 @@ public sealed class BrowserStepExecutor : IStepExecutor
             {
                 result.Checks.AddRange(globals.Checks);
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
+                string? snapshotFolder = null;
+                if (diagnostics is not null && stepping is null && !request.CancellationToken.IsCancellationRequested)
+                    try { snapshotFolder = await diagnostics.CaptureAsync(context, page, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
-                result.ErrorMessage = BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty);
+                result.ErrorMessage = BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
             }
         }
         catch (Exception ex) { result.ErrorMessage = BrowserInstaller.Explain(ex.Message); }

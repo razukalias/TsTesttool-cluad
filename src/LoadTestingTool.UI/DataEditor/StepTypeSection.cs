@@ -19,7 +19,7 @@ namespace LoadTestingTool.UI.DataEditor;
 public sealed class StepTypeSection : UserControl
 {
     /// <summary>What an empty choice box shows for settings that have a default (nothing is written until the person picks).</summary>
-    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "chromium", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no" };
+    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "chromium", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no", ["Diagnostics"] = "no" };
     private enum Kind { Text, Multi, Combo, Json, Number, Path, Pairs }
     private sealed record Spec(string Key, string Label, Kind Kind, string[]? Options = null, string? Hint = null, Func<JsonObject, bool>? Visible = null, string Folder = "Files", bool CSharp = false);
 
@@ -153,6 +153,7 @@ public sealed class StepTypeSection : UserControl
                 AddAll(new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit", "chrome", "msedge"], Hint: "chrome and msedge use the browser installed on this computer (the same as chromium with that Channel)"),
                     new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
                     new Spec("StepThrough", "Step through (debug)", Kind.Combo, ["no", "yes"], Hint: "yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs"),
+                    new Spec("Diagnostics", "Diagnostic log", Kind.Combo, ["no", "on failure"], Hint: "on failure: a failed run saves a snapshot in the Logs folder next to the workbook: every page and frame (address, text, HTML), the browser console, failed requests and screenshots. Step through always takes one when an action fails and has a Snapshot button. Password values are left out"),
                     new Spec("Channel", "Channel", Kind.Text, Hint: "Optional: chrome or msedge to use the browser installed on this computer instead of Playwright's (sites trust it more)"),
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
                     new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),

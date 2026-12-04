@@ -241,3 +241,12 @@ Pauses the row until a person presses **Pass** or **Fail** in the Action Manual 
 * **Approval in another system:** the person approves a payment in the bank portal and presses **Pass**.
 * **Visual check:** "Does the invoice PDF look right?" with a screenshot or file path in the message.
 * **In a loop:** one question per round, with `Stop on failure` unticked so a Fail in round 3 does not end rounds 4 to 10.
+
+### Diagnostic snapshot (when something fails and you want help)
+
+A snapshot is everything the browser shows at one action, saved so you can send it to someone who was not there: the action and its locator, the error, every page and frame (address, visible text, HTML), the browser console, the requests that failed (or answered 400 and up) and a screenshot of each page. Values of password fields are left out and the HTML and text are cut to a sensible size.
+
+- **Step through**: a failing action takes a snapshot by itself. The panel also has **📸 Snapshot** (any time the run waits) and **📋 Copy snapshot** (puts the text on the clipboard, ready to paste into a message).
+- **Unattended runs**: set **Diagnostic log** on the Browser step to `on failure` (default `no`); a failed run then saves a snapshot and names its folder in the error message and in the step's `diagnostics` output.
+
+Snapshots go to `Logs/<step>-<date>-<time>-<n>/` next to the workbook: `snapshot.txt` (the short text), `page1-frame1.html` … and `page1.png`. Zip that folder and send it.

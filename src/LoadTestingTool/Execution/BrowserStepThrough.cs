@@ -49,6 +49,31 @@ public sealed class BrowserStepThrough
     private readonly object _lock = new();
     private readonly TimeSpan _idle;
     private IBrowser? _browser;
+    private IBrowserContext? _context;
+
+    /// <summary>Takes the snapshots (set by the step; null: none).</summary>
+    public BrowserDiagnostics? Diagnostics { get; set; }
+
+    /// <summary>The folder the snapshots go under (<c>Logs</c> inside it).</summary>
+    public string LogsRoot { get; set; } = string.Empty;
+
+    /// <summary>The page of the step (the snapshot marks it).</summary>
+    public IPage? Page { get; set; }
+
+    /// <summary>Saves a snapshot of everything the browser shows now, for the action <paramref name="item"/>; it is named in the panel's log. Returns the folder (empty when none could be taken).</summary>
+    public async Task<string> SnapshotAsync(StepThroughItem item, string? error)
+    {
+        if (Diagnostics is null || _context is null) return string.Empty;
+        try
+        {
+            var folder = await Diagnostics.CaptureAsync(_context, Page, LogsRoot, _title, $"action {item.Number}: {item.Title}", item.Code, item.LocatorText, item.Log, error);
+            item.Log.Add("Snapshot saved: " + folder);
+            lock (_lock) { _notes.Add("Snapshot saved: " + folder); }
+            return folder;
+        }
+        catch (Exception ex) { item.Log.Add("The snapshot could not be taken: " + ex.Message.Split('\n')[0]); return string.Empty; }
+    }
+
     private ScriptState<object>? _state;
     private RecordedAction? _picked;
     private bool _runToEnd;
@@ -107,6 +132,8 @@ public sealed class BrowserStepThrough
     public async Task AttachAsync(IBrowserContext context, IBrowser browser)
     {
         _browser = browser;
+        _context = context;
+        await context.ExposeBindingAsync("__tstDbgText", (BindingSource _) => Diagnostics?.LastText ?? string.Empty);
         await context.ExposeBindingAsync("__tstDbgState", (BindingSource _) => StateJson());
         await context.ExposeBindingAsync("__tstDbgCmd", (BindingSource _, string json) =>
         {
@@ -138,7 +165,7 @@ public sealed class BrowserStepThrough
             return JsonSerializer.Serialize(new
             {
                 title = _title, mode = _mode, current = _current, code = item?.Code ?? "",
-                changes = Items.Count(i => i.Changed), canSave = TemplatePath.Length > 0,
+                changes = Items.Count(i => i.Changed), canSave = TemplatePath.Length > 0, snapshot = Diagnostics is { LastText.Length: > 0 },
                 items = Items.Select(i => new { n = i.Number, title = i.Title, status = i.Status }),
                 log, picks,
             });
@@ -173,6 +200,7 @@ public sealed class BrowserStepThrough
                     case "use": lock (_lock) { _mode = "running"; } UsePicked(item, arg); await PreviewAsync(item, cancellationToken); break;
                     case "pick": break;   // the page script has switched to its pick mode
                     case "save": SaveChanges(); break;
+                    case "snapshot": await SnapshotAsync(item, null); break;
                 }
             }
             await ClearHighlightAsync(item);
@@ -191,6 +219,7 @@ public sealed class BrowserStepThrough
             {
                 item.Status = "failed";
                 item.Log.Add("Failed: " + FirstLines(ex is CompilationErrorException ? ex.Message : ex.Message, 6));
+                await SnapshotAsync(item, ex.ToString());   // what the browser shows at the failure, to send to whoever helps
                 _runToEnd = false;   // stop at the failure
             }
             nextItem:;
@@ -203,6 +232,7 @@ public sealed class BrowserStepThrough
             {
                 var (name, _) = await WaitForCommandAsync(cancellationToken);
                 if (name == "save") SaveChanges();
+                else if (name == "snapshot" && Items.Count > 0) await SnapshotAsync(Items[^1], null);
                 else if (name is "close" or "stop" or "next" or "runall") break;
             }
         }
@@ -349,7 +379,7 @@ public sealed class BrowserStepThrough
             const row = mk('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px');
             const btn = {};
             const add = (key, label, primary) => { const b = mk('button', 'cursor:pointer;border-radius:6px;padding:4px 10px;border:1px solid ' + (primary ? '#3b82f6' : '#33557f') + ';background:' + (primary ? '#2563eb' : '#16263d') + ';color:#fff;font:inherit', label); b.onclick = () => click(key); btn[key] = b; row.append(b); };
-            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('save', '💾 Save changes to the Template'); add('stop', '■ Stop'); add('close', 'Close', true);
+            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('save', '💾 Save changes to the Template'); add('snapshot', '📸 Snapshot'); add('copysnap', '📋 Copy snapshot'); add('stop', '■ Stop'); add('close', 'Close', true);
             body.append(list, log, code, picks, row);
             panel.append(head, body); root.append(panel);
             fold.onclick = () => { hidden = !hidden; body.style.display = hidden ? 'none' : ''; fold.textContent = hidden ? '+' : '–'; };
@@ -372,9 +402,12 @@ public sealed class BrowserStepThrough
             els.log.textContent = st.log.join('\n');
             const key = st.current + '|' + st.mode + '|' + st.code;
             if (key !== lastKey) { lastKey = key; els.code.value = st.code; }
+            btn.copysnap.onclick = async () => {
+              try { const t = await window.__tstDbgText(); const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.documentElement.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); els.log.textContent = 'The snapshot text is copied: paste it into a message.'; } catch (e) { els.log.textContent = 'Could not copy: ' + e; }
+            };
             const on = (k, v) => { els.btn[k].disabled = !v; els.btn[k].style.opacity = v ? '1' : '.4'; els.btn[k].style.display = ''; };
             const m = st.mode, idle = m === 'ready' || m === 'failed';
-            on('next', idle); on('runall', idle); on('skip', idle); on('retry', m === 'failed'); on('pick', idle); on('edit', idle); on('save', (idle || m === 'finished') && st.changes > 0 && st.canSave); els.btn.save.style.display = st.changes > 0 && st.canSave ? '' : 'none'; els.btn.save.textContent = '💾 Save ' + st.changes + ' changed to the Template'; on('stop', m !== 'finished'); on('close', m === 'finished');
+            on('next', idle); on('runall', idle); on('skip', idle); on('retry', m === 'failed'); on('snapshot', idle || m === 'finished'); on('copysnap', !!st.snapshot); on('pick', idle); on('edit', idle); on('save', (idle || m === 'finished') && st.changes > 0 && st.canSave); els.btn.save.style.display = st.changes > 0 && st.canSave ? '' : 'none'; els.btn.save.textContent = '💾 Save ' + st.changes + ' changed to the Template'; on('stop', m !== 'finished'); on('close', m === 'finished');
             els.btn.next.textContent = m === 'failed' ? '▶ Try again' : '▶ Next';
             els.btn.retry.style.display = 'none';
             els.btn.close.style.display = m === 'finished' ? '' : 'none';
