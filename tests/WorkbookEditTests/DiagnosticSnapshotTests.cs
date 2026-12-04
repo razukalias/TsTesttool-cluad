@@ -109,6 +109,7 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
         await _page.WaitForSelectorAsync("text=Snapshot");
         await Task.Delay(800);
         Assert.Equal(1, engine.Current);
+        Assert.True(await _page.GetByText("📸 Snapshot").IsVisibleAsync());
         await _page.GetByText("📸 Snapshot").ClickAsync();
         for (var i = 0; i < 200 && !engine.Items[0].Log.Any(l => l.StartsWith("Snapshot saved")); i++) await Task.Delay(50);
         await Task.Delay(1000);

@@ -172,7 +172,7 @@ public sealed class BrowserStepThrough
             return JsonSerializer.Serialize(new
             {
                 title = _title, mode = _mode, current = _current, code = item?.Code ?? "",
-                changes = Items.Count(i => i.Changed), canSave = TemplatePath.Length > 0, snapshot = Diagnostics is { LastText.Length: > 0 },
+                changes = Items.Count(i => i.Changed), canSave = TemplatePath.Length > 0, snapshot = Diagnostics is { LastText.Length: > 0 }, canSnap = Diagnostics is not null, assertsOnly = AssertsOnly,
                 items = Items.Select(i => new { n = i.Number, title = i.Title, status = i.Status }),
                 log, picks,
             });
@@ -441,6 +441,8 @@ public sealed class BrowserStepThrough
             const on = (k, v) => { els.btn[k].disabled = !v; els.btn[k].style.opacity = v ? '1' : '.4'; els.btn[k].style.display = ''; };
             const m = st.mode, idle = m === 'ready' || m === 'failed';
             on('next', idle); on('runall', idle); on('skip', idle); on('retry', m === 'failed'); on('snapshot', idle || m === 'finished'); on('copysnap', !!st.snapshot); on('pick', idle); on('edit', idle); on('save', (idle || m === 'finished') && st.changes > 0 && st.canSave); els.btn.save.style.display = st.changes > 0 && st.canSave ? '' : 'none'; els.btn.save.textContent = '💾 Save ' + st.changes + ' changed to the Template'; on('stop', m !== 'finished'); on('close', m === 'finished');
+            if (!st.canSnap) { els.btn.snapshot.style.display = 'none'; els.btn.copysnap.style.display = 'none'; }   // no diagnostic log: nothing to take
+            if (st.assertsOnly && m === 'ready') { els.btn.pick.style.display = 'none'; els.btn.edit.style.display = 'none'; }   // the pause after a check only listens for next/skip/retry/run/stop/snapshot/save
             els.btn.next.textContent = m === 'failed' ? '▶ Try again' : '▶ Next';
             els.btn.retry.style.display = 'none';
             els.btn.close.style.display = m === 'finished' ? '' : 'none';
