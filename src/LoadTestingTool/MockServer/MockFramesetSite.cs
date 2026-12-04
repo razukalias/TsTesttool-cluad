@@ -13,7 +13,7 @@ public static class MockFramesetSite
     public static readonly (string Name, string Path, string Holds)[] Frames =
     [
         ("TOP_FRAME", "/top", "a thin bar (70 px): a search box, Search and Clear buttons, the status line; an iframe 'topInner' with a quick-find box"),
-        ("LEFT_FRAME", "/left", "a narrow menu (170 px): links that open pages in the centre, a filter checkbox and a select; an iframe 'leftInner' with a recent-items list"),
+        ("LEFT_FRAME", "/left", "a narrow menu (170 px): links that open pages in the centre, a filter checkbox and a select; an a list of five case links that each open a card in a popup window; an iframe 'leftInner' with a recent-items list"),
         ("CENTER_FRAME", "/center", "the case form (text, area, select, radios, checkbox, Save), a table with row buttons; an iframe 'partiesFrame' with a list of people and in it an iframe 'detailFrame'"),
         ("RIGHT_FRAME", "/right", "a narrow details panel (190 px): read-only values, Refresh; an iframe 'notesFrame' from another origin with a note box"),
         ("BOTTOM_FRAME", "/bottom", "a thin status bar (60 px): a log and Clear log; an iframe 'countersFrame' with + and - counters"),
@@ -89,10 +89,20 @@ public static class MockFramesetSite
         Page("left", "/left", Doc("Menu", """
             <h3>Menu</h3>
             <p><a id="m-cases" href="{B}/cases" target="CENTER_FRAME">Cases</a><br><a id="m-meetings" href="{B}/meetings" target="CENTER_FRAME">Meetings</a><br><a id="m-reports" href="{B}/reports" target="CENTER_FRAME">Reports</a><br><a id="m-home" href="{B}/center" target="CENTER_FRAME">Case form</a></p>
+            <h3>Cases</h3>
+            <ul id="case-list" style="padding-left:16px;margin:2px 0">
+              <li><a href="{B}/card?id=927" class="case-link" data-id="927">TSAFR 2026/927</a></li>
+              <li><a href="{B}/card?id=926" class="case-link" data-id="926">TSAFR 2026/926</a></li>
+              <li><a href="{B}/card?id=925" class="case-link" data-id="925">TSAFR 2026/925</a></li>
+              <li><a href="{B}/card?id=924" class="case-link" data-id="924">TSAFR 2026/924</a></li>
+              <li><a href="{B}/card?id=923" class="case-link" data-id="923">TSAFR 2026/923</a></li>
+            </ul>
             <label><input type="checkbox" id="only-mine"> Only mine</label>
             <label>Department <select id="dept"><option>All</option><option>Economy</option><option>Legal</option><option>IT</option></select></label>
-            <iframe name="leftInner" id="leftInner" src="{B}/left/recent" style="height:150px"></iframe>
+            <iframe name="leftInner" id="leftInner" src="{B}/left/recent" style="height:110px"></iframe>
             """, Log + """
+            // every case opens as a card in its own popup window (one window per case, opened again when clicked again)
+            document.querySelectorAll('.case-link').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); window.open(a.href, 'card' + a.dataset.id, 'popup=yes,width=760,height=640,left=120,top=60'); say('open card ' + a.dataset.id); }; });
             document.getElementById('only-mine').onchange = function (e) { say('only mine ' + e.target.checked); };
             document.getElementById('dept').onchange = function (e) { say('department ' + e.target.value); };
             """));
@@ -178,6 +188,49 @@ public static class MockFramesetSite
             """, """
             var n = 0; function show() { document.getElementById('count').textContent = n; }
             document.getElementById('plus').onclick = function () { n++; show(); }; document.getElementById('minus').onclick = function () { n--; show(); };
+            """));
+
+
+        // ---------------------------------------------------------------- the card: a popup window made of several iframes
+        const string CardId = "var id = new URLSearchParams(location.search).get('id') || '927';";
+        Page("card (popup window)", "/card", Doc("Case card", """
+            <h3 style="margin:2px 0">Case card <span id="card-id"></span></h3>
+            <iframe name="cardHeader" id="cardHeader" style="height:70px"></iframe>
+            <div style="display:flex;gap:6px">
+              <iframe name="cardForm" id="cardForm" style="height:250px;flex:1"></iframe>
+              <iframe name="cardNotes" id="cardNotes" style="height:250px;flex:1"></iframe>
+            </div>
+            <iframe name="cardParties" id="cardParties" src="{B}/center/parties" style="height:210px"></iframe>
+            <button id="close-card">Close card</button> <span id="card-state"></span>
+            """, CardId + """
+            document.getElementById('card-id').textContent = id;
+            document.title = 'Card ' + id;
+            document.getElementById('cardHeader').src = '{B}/card/header?id=' + id;
+            document.getElementById('cardForm').src = '{B}/card/form?id=' + id;
+            document.getElementById('cardNotes').src = '{B}/card/history?id=' + id;
+            document.getElementById('close-card').onclick = function () { window.close(); };
+            """));
+        Page("card header", "/card/header", Doc("Card header", """
+            <div class="bar"><b id="h-title"></b> <span>Status: <b id="h-status">Registered</b></span> <span>Owner: <b>Anna Berg</b></span></div>
+            <button id="h-assign">Assign to me</button> <span id="h-result"></span>
+            """, CardId + """
+            document.getElementById('h-title').textContent = 'TSAFR 2026/' + id;
+            document.getElementById('h-assign').onclick = function () { document.getElementById('h-result').textContent = 'Assigned'; document.getElementById('h-status').textContent = 'In progress'; };
+            """));
+        Page("card form", "/card/form", Doc("Card form", """
+            <label>Subject <input id="c-subject" name="subject" value="Application EDI"></label>
+            <label>Handler <select id="c-handler"><option>Anna Berg</option><option>Bo Carlsson</option></select></label>
+            <label><input type="checkbox" id="c-confidential"> Confidential</label>
+            <label><input type="radio" name="c-prio" value="normal" checked> Normal</label><label><input type="radio" name="c-prio" value="high"> High</label>
+            <button id="c-save">Save card</button> <span id="c-saved" role="status"></span>
+            """, CardId + """
+            document.getElementById('c-save').onclick = function () { document.getElementById('c-saved').textContent = 'Saved ' + id; };
+            """));
+        Page("card history", "/card/history", Doc("Card history", """
+            <h3>History</h3><table id="history"><tr><th>When</th><th>What</th></tr><tr><td>2026-11-30</td><td>Registered</td></tr><tr><td>2026-12-01</td><td>Assigned</td></tr></table>
+            <label>Comment <input id="comment" name="comment"></label><button id="add-comment">Add</button>
+            """, """
+            document.getElementById('add-comment').onclick = function () { var r = document.getElementById('history').insertRow(); r.insertCell().textContent = 'now'; r.insertCell().textContent = document.getElementById('comment').value; };
             """));
 
         // ---------------------------------------------------------------- a start page that explains it

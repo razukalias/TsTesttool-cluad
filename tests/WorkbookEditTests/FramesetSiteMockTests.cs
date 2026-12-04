@@ -148,4 +148,27 @@ public class FramesetSiteMockTests : IAsyncLifetime
         }
         Assert.Empty(_errors);
     }
+
+    [Fact]
+    public async Task A_case_link_opens_a_card_popup_made_of_several_iframes_and_the_recorder_works_in_it()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => window.__tstHook.ui().bar.style.display = 'none'");
+        Assert.Equal(5, await F("LEFT_FRAME").Locator(".case-link").CountAsync());
+        var popupTask = _context!.WaitForPageAsync();
+        await F("LEFT_FRAME").Locator(".case-link").Nth(1).ClickAsync();
+        var popup = await popupTask;
+        await popup.WaitForFunctionAsync("() => frames.length >= 4");
+        for (var i = 0; i < 100 && popup.Frames.Any(f => f.Url.Length < 12 || f.Url == "about:blank"); i++) await Task.Delay(100);
+        Assert.Contains("id=926", popup.Url);
+        foreach (var name in new[] { "cardHeader", "cardForm", "cardNotes", "cardParties", "detailFrame" }) Assert.Contains(popup.Frames, f => f.Name == name);
+        Assert.Contains("926", await popup.Frames.First(f => f.Name == "cardHeader").InnerTextAsync("#h-title"));
+        await popup.Frames.First(f => f.Name == "cardForm").ClickAsync("#c-save");
+        Assert.Equal("Saved 926", await popup.Frames.First(f => f.Name == "cardForm").InnerTextAsync("#c-saved"));
+        // the recorder is in the popup too, and its clicks are recorded with the frame
+        await popup.EvaluateAsync("() => window.__tstHook.ui().bar.style.display = 'none'");
+        var action = await Next(() => popup.Frames.First(f => f.Name == "cardNotes").ClickAsync("#add-comment"));
+        Assert.Contains("cardNotes", action.Locator!.Frames![0]);
+        await popup.CloseAsync();
+    }
 }
