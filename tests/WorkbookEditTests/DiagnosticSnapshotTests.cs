@@ -106,20 +106,33 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
         async Task Wait(string mode) { for (var i = 0; i < 200 && engine.Mode != mode; i++) await Task.Delay(50); Assert.Equal(mode, engine.Mode); }
         await Wait("ready");
         await _page.GotoAsync("data:text/html,<button id=a>A</button><button id=b>B</button>");   // the panel's script runs in pages opened after it was added
-        await _page.WaitForSelectorAsync("text=Snapshot");
+        await _page.GetByText("📸 Snapshot", new() { Exact = true }).WaitForAsync();
         await Task.Delay(800);
         Assert.Equal(1, engine.Current);
-        Assert.True(await _page.GetByText("📸 Snapshot").IsVisibleAsync());
-        await _page.GetByText("📸 Snapshot").ClickAsync();
+        Assert.True(await _page.GetByText("📸 Snapshot", new() { Exact = true }).IsVisibleAsync());
+        await _page.GetByText("📸 Snapshot", new() { Exact = true }).ClickAsync();
         for (var i = 0; i < 200 && !engine.Items[0].Log.Any(l => l.StartsWith("Snapshot saved")); i++) await Task.Delay(50);
         await Task.Delay(1000);
         Assert.Equal(1, engine.Current);
         Assert.Equal("ready", engine.Mode);
-        await _page.GetByText("📋 Copy snapshot").ClickAsync();
+        await _page.GetByText("📋 Copy snapshot", new() { Exact = true }).ClickAsync();
         await Task.Delay(1000);
         Assert.Equal(1, engine.Current);
         Assert.Equal("ready", engine.Mode);
         Assert.Equal("pending", engine.Items[0].Status);
+        // the panel moves by its title bar and has a help text
+        var title = _page.GetByText("Step through: ").First;
+        var before = await title.BoundingBoxAsync();
+        await _page.Mouse.MoveAsync(before!.X + 10, before.Y + 5);
+        await _page.Mouse.DownAsync();
+        await _page.Mouse.MoveAsync(before.X - 150, before.Y - 120, new() { Steps = 6 });
+        await _page.Mouse.UpAsync();
+        var after = await title.BoundingBoxAsync();
+        Assert.True(before.X - after!.X > 100 && before.Y - after.Y > 80, $"moved from {before.X},{before.Y} to {after.X},{after.Y}");
+        Assert.False(await _page.GetByText("Drag the title bar").IsVisibleAsync());
+        await _page.GetByText("?", new() { Exact = true }).ClickAsync();
+        Assert.True(await _page.GetByText("Drag the title bar").IsVisibleAsync());
+        Assert.Equal(1, engine.Current);
         engine.Command("stop"); engine.Command("close");
         try { await task; } catch (Exception) { }
     }

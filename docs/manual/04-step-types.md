@@ -270,3 +270,7 @@ The Browser step's settings are in three tabs: **Recording** (Record…, Edit re
 ### The recorder bar and the assert options float over the whole window
 
 The bar and the popups of the recorder are drawn by the top page, over every frame, so a small frame (a narrow menu, a thin strip) can no longer cut them off. Drag the bar by its **⠿** grip and a popup by its title line; they stay where you put them. An element in a frame, also one inside a frame inside a frame, gets its options in the top page, next to where the element is. If a frameset page cannot show anything of its own, the biggest frame carries the bar as before (and the bar wraps to fit that frame).
+
+### The step-through panel: moving it and the help
+
+Drag the panel by its title bar to move it out of the way. The **?** next to the title shows what every button does. Buttons that cannot work right now are hidden (Snapshot and Copy snapshot when the diagnostic log is off; Pick element and Apply code in the pause after a check in "asserts only").

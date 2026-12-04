@@ -402,7 +402,10 @@ public sealed class BrowserStepThrough
             const head = mk('div', 'display:flex;align-items:center;gap:8px;margin-bottom:6px');
             const title = mk('div', 'flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis');
             const fold = mk('div', 'cursor:pointer;padding:0 6px;color:#9fb3c8', '–');
-            head.append(title, fold);
+            const help = mk('div', 'cursor:pointer;padding:0 6px;color:#9fb3c8;border:1px solid #33557f;border-radius:50%;font-weight:700', '?');
+            help.title = 'What the buttons do';
+            head.append(title, help, fold);
+            head.style.cursor = 'move'; title.style.userSelect = 'none';
             const body = mk('div', '');
             const list = mk('div', 'max-height:150px;overflow:auto;border:1px solid #223a5a;border-radius:6px;padding:2px;margin-bottom:6px');
             const log = mk('div', 'white-space:pre-wrap;word-break:break-word;background:#0a1322;border-radius:6px;padding:6px;min-height:34px;max-height:110px;overflow:auto;margin-bottom:6px;color:#cfe0f3');
@@ -413,8 +416,25 @@ public sealed class BrowserStepThrough
             const btn = {};
             const add = (key, label, primary) => { const b = mk('button', 'cursor:pointer;border-radius:6px;padding:4px 10px;border:1px solid ' + (primary ? '#3b82f6' : '#33557f') + ';background:' + (primary ? '#2563eb' : '#16263d') + ';color:#fff;font:inherit', label); b.onclick = () => click(key); btn[key] = b; row.append(b); };
             add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('save', '💾 Save changes to the Template'); add('snapshot', '📸 Snapshot'); add('copysnap', '📋 Copy snapshot'); add('stop', '■ Stop'); add('close', 'Close', true);
-            body.append(list, log, code, picks, row);
+            const helpBox = mk('div', 'display:none;background:#0a1322;border:1px solid #223a5a;border-radius:6px;padding:6px;margin-bottom:6px;color:#cfe0f3;white-space:pre-wrap', [
+              '▶ Next: run this step, then stop at the next one.', 'Run to end: run all the remaining steps without stopping.', 'Skip: leave this step out and go on.',
+              '↻ Retry / Try again: run the same step once more.', '⌖ Pick element: click the right element on the page to replace the step\'s locator.',
+              'Apply code: use the code you edited in the box below for this step (then press Next or Retry).', '💾 Save changes to the Template: keep your changes for later runs.',
+              '📸 Snapshot: save what the browser shows now (needs the diagnostic log).', '📋 Copy snapshot: copy that text to paste it into a message.', '■ Stop: end the run.  Close: end the step when all is done.',
+              'Drag the title bar to move this panel.'].join('\n'));
+            help.onclick = () => { helpBox.style.display = helpBox.style.display === 'none' ? '' : 'none'; };
+            body.append(helpBox, list, log, code, picks, row);
             panel.append(head, body); root.append(panel);
+            // move the panel by its title bar (it starts at the bottom right corner)
+            head.onmousedown = e => {
+              if (e.target === fold || e.target === help || e.button !== 0) return;
+              const r = panel.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+              panel.style.right = 'auto'; panel.style.bottom = 'auto'; panel.style.left = r.left + 'px'; panel.style.top = r.top + 'px';
+              const cover = mk('div', 'position:fixed;inset:0;z-index:1;cursor:move'); root.append(cover);
+              const move = ev => { panel.style.left = Math.max(0, Math.min(innerWidth - 60, ev.clientX - dx)) + 'px'; panel.style.top = Math.max(0, Math.min(innerHeight - 30, ev.clientY - dy)) + 'px'; };
+              const up = () => { cover.remove(); removeEventListener('mousemove', move, true); removeEventListener('mouseup', up, true); };
+              addEventListener('mousemove', move, true); addEventListener('mouseup', up, true); e.preventDefault();
+            };
             fold.onclick = () => { hidden = !hidden; body.style.display = hidden ? 'none' : ''; fold.textContent = hidden ? '+' : '–'; };
             els = { panel, title, list, log, code, picks, btn, body };
             document.documentElement.appendChild(host);
