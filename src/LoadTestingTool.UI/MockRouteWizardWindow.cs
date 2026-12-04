@@ -12,7 +12,7 @@ namespace LoadTestingTool.UI;
 /// </summary>
 public sealed class MockRouteWizardWindow : Window
 {
-    internal enum Kind { Fixed, ByRequest, InTurn, Login, RestApi, SlowSite, TestSite }
+    internal enum Kind { Fixed, ByRequest, InTurn, Login, RestApi, SlowSite, TestSite, FramesetSite }
 
     private static readonly (Kind Kind, string Title, string Text)[] Kinds =
     [
@@ -23,6 +23,7 @@ public sealed class MockRouteWizardWindow : Window
         (Kind.RestApi, "A REST API on a database table", "List, get, create, update and delete rows of a mock database table: data you POST is really stored and comes back on GET."),
         (Kind.SlowSite, "A slow website (to try Browser steps)", "A small shop that is slow like real sites: products that arrive late, a button that works late, a sign-in that redirects after a moment, a total that changes after the page is shown, a random answer time and a save that sometimes fails. Record against it to see where a script needs waits."),
         (Kind.TestSite, "A complete test website (everything the Browser recorder meets)", "About 40 routes that make a whole site: every form control, content to check, hover menus, late elements, dialogs, iframes three levels deep (and from another origin), shadow DOM, new tabs and popup windows, a table, a sign-in (demo / demo), error pages, downloads and the slow shop."),
+        (Kind.FramesetSite, "A frameset website (top, left, centre, right and bottom frames)", "A site made like the old case systems: a top bar, a left menu, a centre form, a right panel and a bottom status bar, each in its own frame with a small form, and in each an iframe (the centre has an iframe inside an iframe, the right one comes from another origin). To try the Browser recorder in narrow and thin frames."),
     ];
 
     private readonly string _serversFolder;
@@ -64,6 +65,7 @@ public sealed class MockRouteWizardWindow : Window
     // Slow website
     private readonly TextBox _sitePath = new() { Width = 200, Text = "/slowshop" };
     private readonly TextBox _testSitePath = new() { Width = 200, Text = MockTestSite.DefaultPath };
+    private readonly TextBox _framesetPath = new() { Width = 200, Text = MockFramesetSite.DefaultPath };
     private readonly NumericUpDown _listDelay = new() { Minimum = 0, Maximum = 60000, Value = 1800, FormatString = "0", Width = 130 };
     private readonly NumericUpDown _buttonDelay = new() { Minimum = 0, Maximum = 60000, Value = 1500, FormatString = "0", Width = 130 };
     // REST API
@@ -191,6 +193,10 @@ public sealed class MockRouteWizardWindow : Window
                 panel.Children.Add(new WrapPanel { Children = { Field("Start page", _testSitePath) } });
                 panel.Children.Add(Wrap(DashboardStyle.Text("Open http://localhost:<port><start page> in a browser: the start page links to every part. The pages are ordinary routes, so you can read and change them on the Routes tab.", 12, false, DashboardStyle.Muted)));
                 break;
+            case Kind.FramesetSite:
+                panel.Children.Add(new WrapPanel { Children = { Field("Start page", _framesetPath) } });
+                panel.Children.Add(Wrap(DashboardStyle.Text("Open http://localhost:<port><start page> in a browser: the frameset opens at that path and <start page>/start explains every frame. TOP_FRAME, LEFT_FRAME, CENTER_FRAME, RIGHT_FRAME and BOTTOM_FRAME each hold a form and an iframe.", 12, false, DashboardStyle.Muted)));
+                break;
             case Kind.RestApi:
                 LoadDatabases();
                 panel.Children.Add(new WrapPanel { Children = { Field("Database", _database), Field("Table", _table), Field("Key column", _key), Field("Base path", _basePath) } });
@@ -234,6 +240,7 @@ public sealed class MockRouteWizardWindow : Window
             Kind.Login => MockRouteTemplates.LoginFlow((_loginPath.Text ?? "").Trim(), (_protectedPath.Text ?? "").Trim(), (_logoutPath.Text ?? "").Trim(), _user.Text ?? "", _password.Text ?? "", _protectedBody.Text ?? ""),
             Kind.SlowSite => MockRouteTemplates.SlowWebsite((_sitePath.Text ?? "/slowshop").Trim(), (int)(_listDelay.Value ?? 1800), (int)(_buttonDelay.Value ?? 1500)),
             Kind.TestSite => MockTestSite.Routes((_testSitePath.Text ?? MockTestSite.DefaultPath).Trim()),
+            Kind.FramesetSite => MockFramesetSite.Routes((_framesetPath.Text ?? MockFramesetSite.DefaultPath).Trim()),
             _ => BuildRestApi()
         };
     }
