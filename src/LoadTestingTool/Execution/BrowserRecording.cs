@@ -40,7 +40,7 @@ public sealed record LocatorChoice(RecordedLocator Locator, string Label, int Co
 }
 
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0)
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0)
 {
     // Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
     /// <summary>This action with another way of finding the element (the frames and tab it was recorded in are kept).</summary>
@@ -266,7 +266,7 @@ public static class BrowserCode
                 }
             // a password is never written into the script: its value is read from a request column (named password) when the step runs
             int batch = root.TryGetProperty("batch", out var bt) && bt.ValueKind == JsonValueKind.Number && bt.TryGetInt32(out var bn) ? bn : 0;
-            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, string.Empty, Get("label"), batch);
+            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, string.Empty, Get("label"), batch, root.TryGetProperty("uid", out var ud) && ud.ValueKind == JsonValueKind.Number && ud.TryGetInt32(out var un) ? un : 0);
         }
         catch (JsonException) { return null; }
     }
@@ -764,11 +764,29 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (o.up) { openFor(o.up); return; }
               if (o.kind === 'countselector') {
                 let n; try { n = el.querySelectorAll(v).length; } catch (e) { return; }   // not a selector: the popup stays open
-                send({ kind: 'expectcount', ...withAlts(el), text: String(n), extra: v, label: nameOf(el).slice(0, 40) }); closePop(); hideBox(); finish(); return;
+                const uid = ++uidN; added.push({ uid, text: 'Count of ' + v.slice(0, 30) + ' = ' + n }); send({ kind: 'expectcount', ...withAlts(el), text: String(n), extra: v, label: nameOf(el).slice(0, 40), uid }); openFor(el); return;
               }
               if (o.kind === 'formfields') { showFormFields(el.closest('form') || el); return; }
-              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra, label: nameOf(el).slice(0, 40) }); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind); closePop(); hideBox(); finish();
+              // the popup stays open: more can be added to this element, and what was added is listed below with a way to take it back
+              const uid = ++uidN; added.push({ uid, text: o.label.replace(/\s*\(.*$/, '').slice(0, 50) + (v ? ': ' + String(v).slice(0, 30) : '') });
+              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra, label: nameOf(el).slice(0, 40), uid }); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind);
+              openFor(el);
             });
+            addedList();
+          };
+          // what was added in this page, each with ✕ (the recorder window drops the action)
+          const added = []; let uidN = Math.floor(Math.random() * 1e6) * 1000;
+          const addedList = () => {
+            if (!ui || added.length === 0) return;
+            const box = mk('div', 'margin-top:6px;border-top:1px solid #ddd;padding-top:4px');
+            box.dataset.tst = 'added'; box.append(mk('div', 'color:#666;font-size:11px', 'Added (' + added.length + ')'));
+            added.forEach(a => {
+              const row = mk('div', 'display:flex;align-items:center;gap:6px;font-size:12px;color:#1a1a1a');
+              const x = mk('button', 'cursor:pointer;border:none;background:transparent;color:#b00020;font-size:13px;padding:0 4px', '✕'); x.title = 'Remove this one';
+              x.onclick = e => { e.stopPropagation(); added.splice(added.indexOf(a), 1); send({ kind: 'remove', uid: a.uid }); row.remove(); if (added.length === 0) box.remove(); placePop(ui.pop.getBoundingClientRect()); };
+              row.append(mk('span', '', '✓ ' + a.text), x); box.append(row);
+            });
+            ui.pop.append(box); placePop(ui.pop.getBoundingClientRect());
           };
           const fromUi = e => ui && e.target === ui.host;
           ['mousedown','mouseup','pointerdown','pointerup','click','dblclick','contextmenu','auxclick','touchstart'].forEach(t => document.addEventListener(t, e => {

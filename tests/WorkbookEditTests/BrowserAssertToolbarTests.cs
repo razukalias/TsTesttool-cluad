@@ -190,7 +190,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Choosing_value_equals_on_a_text_field_records_the_value_and_goes_back_to_record_mode()
+    public async Task Choosing_value_equals_on_a_text_field_records_the_value_and_the_popup_stays_for_more()
     {
         if (_page is null) return;
         await Choose("#n", "Value equals");
@@ -199,8 +199,26 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         Assert.Equal("Anna Berg", a.Value);
         Assert.Equal("css", a.Locator!.Strategy);
         Assert.Equal("#n", a.Locator.Value);
-        Assert.Equal("record", await _page.EvaluateAsync<string>("window.__tstHook.mode()"));
+        Assert.Equal("assert", await _page.EvaluateAsync<string>("window.__tstHook.mode()"));   // still in assert mode, the options are still there
+        Assert.Equal("block", await _page.EvaluateAsync<string>("window.__tstHook.ui().pop.style.display"));
         Assert.Contains("ToHaveValueAsync(\"Anna Berg\")", BrowserCode.Line(a));
+    }
+
+    [Fact]
+    public async Task What_was_added_is_listed_in_the_popup_and_its_cross_takes_it_back()
+    {
+        if (_page is null) return;
+        await Choose("#n", "Value equals");
+        var added = Last();
+        Assert.NotEqual(0, added.Uid);
+        Assert.Contains("Added (1)", await _page.EvaluateAsync<string>("() => window.__tstHook.ui().pop.querySelector('[data-tst=added]').textContent"));
+        int before; lock (_seen) before = _seen.Count;
+        await _page.EvaluateAsync("() => window.__tstHook.ui().pop.querySelector('[data-tst=added] button').click()");
+        for (var i = 0; i < 100; i++) { lock (_seen) { if (_seen.Count > before) break; } await Task.Delay(50); }
+        var removed = Last();
+        Assert.Equal("remove", removed.Kind);
+        Assert.Equal(added.Uid, removed.Uid);
+        Assert.Equal(0, await _page.EvaluateAsync<int>("() => window.__tstHook.ui().pop.querySelectorAll('[data-tst=added]').length"));
     }
 
     [Fact]

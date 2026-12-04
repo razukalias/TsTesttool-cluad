@@ -250,3 +250,7 @@ A snapshot is everything the browser shows at one action, saved so you can send 
 - **Unattended runs**: set **Diagnostic log** on the Browser step to `on failure` (default `no`); a failed run then saves a snapshot and names its folder in the error message and in the step's `diagnostics` output.
 
 Snapshots go to `Logs/<step>-<date>-<time>-<n>/` next to the workbook: `snapshot.txt` (the short text), `page1-frame1.html` … and `page1.png`. Zip that folder and send it.
+
+### Adding several asserts and taking one back
+
+The assert popup stays open after you choose an option, so you can add more checks to the same element (value, visible, a note…). Below the options it lists **Added (n)**: everything added in this page, each with a ✕. The ✕ removes that action from the recorder window's list (a response column that was made for it stays in the table; delete it there if you do not want it). Esc, or choosing Record, leaves assert mode.

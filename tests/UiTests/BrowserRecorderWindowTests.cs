@@ -26,6 +26,22 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
+    public void An_assert_taken_back_in_the_page_leaves_the_action_list()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        window.AddAction(new RecordedAction("goto", null, "https://a.test"));
+        window.OnRecorded(new RecordedAction("expectvisible", new RecordedLocator("css", "#a"), Uid: 7001));
+        window.OnRecorded(new RecordedAction("expectvalue", new RecordedLocator("css", "#b"), "x", Uid: 7002));
+        Assert.Equal(3, window.Actions.Count);
+        window.OnRecorded(new RecordedAction("remove", Uid: 7001));
+        Assert.Equal(["goto", "expectvalue"], window.Actions.Select(a => a.Kind));
+        window.OnRecorded(new RecordedAction("remove", Uid: 9999));   // not there any more: nothing happens
+        Assert.Equal(2, window.Actions.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void An_old_script_opens_as_actions_that_can_be_edited_and_added_to_after_a_chosen_one()
     {
         var window = new BrowserRecorderWindow(null, "chromium", null, "await page.GotoAsync(\"http://x.test\");\nawait page.Locator(\"#a\").ClickAsync();\nawait page.Locator(\"#c\").ClickAsync();");

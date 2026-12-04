@@ -177,6 +177,13 @@ public sealed class BrowserRecorderWindow : Window
     /// <summary>What the recorder reports. A picked locator is not a step: its code goes to the clipboard.</summary>
     internal async void OnRecorded(RecordedAction action)
     {
+        // ✕ in the page's list of what was added: the action goes (a response column made for it stays; it can be deleted in the table)
+        if (action.Kind == "remove")
+        {
+            var at = _actions.FindIndex(a => a.Uid != 0 && a.Uid == action.Uid);
+            if (at >= 0) { _actions.RemoveAt(at); if (_insertAt is { } ins && at < ins) _insertAt = ins - 1; Render(); }
+            return;
+        }
         if (action.Kind != "pick")
         {
             // a field added with "Assert all fields of this form": a response column of its own, as long as the form is not bigger than the limit
