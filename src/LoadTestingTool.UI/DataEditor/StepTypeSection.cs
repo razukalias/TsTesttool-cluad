@@ -519,6 +519,7 @@ public sealed class StepTypeSection : UserControl
             var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
             string? old = existing && currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
             var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "chromium", _config["Channel"]?.ToString(), old);
+            if (int.TryParse(_config["SlowMoMs"]?.ToString(), out var pause) && pause > 0) window.ReplayPauseMs = pause;
             var stepName = _step.CurrentName;
             // asserts can be judged by a column of the response sheet: this is how the recorder reaches the sheet and the cell wizard
             window.Workbook = new RecorderWorkbook

@@ -110,7 +110,7 @@ public class LocatorChoiceBrowserTests : IAsyncLifetime
     {
         if (_page is null) return;
         var click = await Next(async () => { await _page.Locator("input.first").FillAsync("x"); await _page.Keyboard.PressAsync("Tab"); });
-        var code = BrowserCode.Generate([click.WithChoice(click.Choices!.First(c => c.Label == "title = First search"))]);
+        var code = string.Join("\n", BrowserCode.Generate([click.WithChoice(click.Choices!.First(c => c.Label == "title = First search"))]).Split('\n').Where(l => !l.StartsWith("// tst-choices:")));   // the saved list of ways is not the statement
         Assert.Equal("await page.Locator(\"input[title=\\\"First search\\\"]\").FillAsync(\"x\");", code);
     }
 }

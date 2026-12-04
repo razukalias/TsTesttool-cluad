@@ -19,6 +19,7 @@ public sealed record RecordedLocator(string Strategy, string Value, string? Role
         "role" => $"{Root}.GetByRole(AriaRole.{RoleName(Role)}{(Value.Length == 0 ? string.Empty : $", new() {{ Name = {BrowserCode.Literal(Value)}, Exact = true }}")})",
         "label" => $"{Root}.GetByLabel({BrowserCode.Literal(Value)}, {Exact})",
         "placeholder" => $"{Root}.GetByPlaceholder({BrowserCode.Literal(Value)}, {Exact})",
+        "raw" => Value,   // a choice read back from a saved script: the finished expression
         "testid" => $"{Root}.GetByTestId({BrowserCode.Literal(Value)})",
         "text" => $"{Root}.GetByText({BrowserCode.Literal(Value)}, {Exact})",
         _ => $"{Root}.Locator({BrowserCode.Literal(Value)})",
@@ -217,30 +218,85 @@ public static class BrowserCode
         if (string.IsNullOrWhiteSpace(code)) return actions;
         var (usings, items) = BrowserStepThrough.Split(code);
         foreach (var u in usings.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) actions.Add(new RecordedAction("code", null, u));
-        foreach (var item in items) actions.Add(new RecordedAction("code", null, item.Code));
+        foreach (var item in items)
+        {
+            var (statement, choices) = SplitChoices(item.Code);
+            actions.Add(new RecordedAction("code", null, statement, Choices: choices));
+        }
         return actions;
+    }
+
+    private const string ChoicesMarker = "// tst-choices:";
+
+    /// <summary>The ways to find the element that were saved above a statement (a comment line), and the statement without that line.</summary>
+    public static (string Statement, IReadOnlyList<LocatorChoice>? Choices) SplitChoices(string statement)
+    {
+        var lines = statement.Split('\n').ToList();
+        var at = lines.FindIndex(l => l.TrimStart().StartsWith(ChoicesMarker, StringComparison.Ordinal));
+        if (at < 0) return (statement, null);
+        var json = lines[at].Trim()[ChoicesMarker.Length..];
+        lines.RemoveAt(at);
+        var rest = string.Join("\n", lines).Trim();
+        try
+        {
+            var found = new List<LocatorChoice>();
+            using var doc = JsonDocument.Parse(json);
+            foreach (var e in doc.RootElement.EnumerateArray())
+                if (e.TryGetProperty("c", out var c) && c.GetString() is { Length: > 0 } expression)
+                    found.Add(new LocatorChoice(new RecordedLocator("raw", expression), e.TryGetProperty("l", out var l) ? l.GetString() ?? expression : expression, e.TryGetProperty("n", out var n) && n.TryGetInt32(out var count) ? Math.Max(1, count) : 1));
+            return (rest, found.Count > 1 ? found : null);
+        }
+        catch (JsonException) { return (rest, null); }
+    }
+
+    /// <summary>The comment line that saves the ways to find an action's element (so they are still there when the recording is edited later), or null.</summary>
+    public static string? ChoicesComment(RecordedAction a)
+    {
+        if (a.Choices is not { Count: > 1 } choices) return null;
+        var expressions = a.Kind == "code"
+            ? choices.Select(c => (c.Locator.Value, c.Label, c.Count))
+            : a.Locator is { } own ? choices.Select(c => ((c.Locator with { Frames = own.Frames, Tab = own.Tab }).Code, c.Label, c.Count)) : null;
+        if (expressions is null) return null;
+        var list = expressions.Take(12).Select(x => new { c = x.Item1, l = x.Label, n = x.Count }).ToList();
+        return ChoicesMarker + " " + JsonSerializer.Serialize(list, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+    }
+
+    /// <summary>The statement with the element found another way: every place the old expression stands is replaced.</summary>
+    public static string ApplyChoice(string statement, LocatorChoice choice)
+    {
+        var current = BrowserStepThrough.LocatorExpression(statement);
+        return current is null ? statement : statement.Replace(current, choice.Locator.Value);
     }
 
     public static string PageVar(int tab) => tab <= 0 ? "page" : "page" + (tab + 1);
 
     public static string Generate(IEnumerable<RecordedAction> actions, bool checks = false)
     {
-        var lines = new List<string>();
+        var lines = GenerateMapped(actions, checks);
+        return lines.Count == 0 ? "// Nothing recorded yet." : string.Join(Environment.NewLine, lines.Select(l => (l.Comment is null ? string.Empty : l.Comment + Environment.NewLine) + l.Code));
+    }
+
+    /// <summary>The script as statements, each with the number of the action it belongs to (a popup is joined to the click that opened it) and the comment that saves the ways to find its element.</summary>
+    public static List<(string Code, int Action, string? Comment)> GenerateMapped(IEnumerable<RecordedAction> actions, bool checks = false)
+    {
+        var lines = new List<(string Code, int Action, string? Comment)>();
         RecordedAction? previous = null;
+        var index = -1;
         foreach (var a in actions)
         {
+            index++;
             if (a.Kind == "popup")
             {
                 // the click (or key) that opened the tab waits for it; a tab that opened by itself is picked up by its position
                 var tab = PageVar(int.TryParse(a.Value, out var n) ? n : 1);
                 if (lines.Count > 0 && previous is { Kind: "click" or "press" } && previous.Tab == a.Tab)
-                    lines[^1] = $"var {tab} = await {PageVar(a.Tab)}.RunAndWaitForPopupAsync(async () => {{ {lines[^1]} }});";
-                else lines.Add($"var {tab} = context.Pages[{a.Value}];");
+                    lines[^1] = ($"var {tab} = await {PageVar(a.Tab)}.RunAndWaitForPopupAsync(async () => {{ {lines[^1].Code} }});", lines[^1].Action, lines[^1].Comment);
+                else lines.Add(($"var {tab} = context.Pages[{a.Value}];", index, null));
             }
-            else lines.Add(Line(a, checks));
+            else lines.Add((Line(a, checks), index, ChoicesComment(a)));
             previous = a;
         }
-        return lines.Count == 0 ? "// Nothing recorded yet." : string.Join(Environment.NewLine, lines);
+        return lines;
     }
 
     /// <summary>Reads what the page script reports: <c>{"kind":"click","strategy":"role","role":"button","value":"Login"}</c>.</summary>
@@ -271,6 +327,12 @@ public static class BrowserCode
         catch (JsonException) { return null; }
     }
 }
+
+/// <summary>One statement of the replay and the action of the list it belongs to.</summary>
+public sealed record ReplayStep(string Code, int Action);
+
+/// <summary>How a replay ended: it finished, or it stopped before <see cref="At"/> (the action's number, from 0) because that action failed (<see cref="Error"/>) or the person pressed Stop.</summary>
+public sealed record ReplayOutcome(bool Finished, int At, string? Error, bool ByPerson);
 
 /// <summary>
 /// Opens a visible browser and reports what the person does in it as <see cref="RecordedAction"/>s: clicks, typing, ticking, choosing and Enter. A small script in every page
@@ -348,6 +410,82 @@ public sealed class BrowserRecorder : IAsyncDisposable
     /// </summary>
     public async Task StartAsync(string url, string browserName = "chromium", string? channel = null, string? replay = null)
     {
+        var page = await LaunchAsync(browserName, channel);
+        if (!string.IsNullOrWhiteSpace(replay)) { await ReplayAsync(_context!, _browser!, page, replay); return; }
+        if (url.Trim().Length > 0)
+        {
+            Emit(new RecordedAction("goto", null, url.Trim()));
+            await page.GotoAsync(url.Trim());
+        }
+    }
+
+    /// <summary>Between the actions of a replay (ms): a page needs a moment, as it does when a person clicks.</summary>
+    public int ReplayPauseMs { get; set; } = 300;
+
+    private Microsoft.CodeAnalysis.Scripting.ScriptState<object?>? _replayState;
+    private Task? _replayRunning;
+    private TaskCompletionSource? _replayStop;
+    private IPage? _replayPage;
+
+    /// <summary>
+    /// Opens the browser and does the actions of <paramref name="steps"/> one after the other, unrecorded, with a pause between them. It stops where an action fails or when
+    /// <see cref="StopReplay"/> is called: the outcome says where, and <see cref="ResumeReplayAsync"/> goes on from there (with the action's code changed, say). Recording only begins once the replay has finished.
+    /// </summary>
+    public async Task<ReplayOutcome> StartAsync(string url, string browserName, string? channel, IReadOnlyList<ReplayStep> steps)
+    {
+        var page = await LaunchAsync(browserName, channel);
+        _replayPage = page;
+        if (steps.Count == 0)
+        {
+            if (url.Trim().Length > 0) { Emit(new RecordedAction("goto", null, url.Trim())); await page.GotoAsync(url.Trim()); }
+            return new ReplayOutcome(true, 0, null, false);
+        }
+        return await ResumeReplayAsync(steps, 0);
+    }
+
+    internal void UseBrowser(IBrowser browser, IPage page) { _browser = browser; _replayPage = page; }
+
+    /// <summary>Asks a running replay to stop; it stops before the next action, or at once when the current one is waiting.</summary>
+    public void StopReplay() => _replayStop?.TrySetResult();
+
+    /// <summary>Goes on with the replay from the action numbered <paramref name="fromAction"/> (the statements of earlier actions are not repeated).</summary>
+    public async Task<ReplayOutcome> ResumeReplayAsync(IReadOnlyList<ReplayStep> steps, int fromAction)
+    {
+        if (_context is null || _browser is null || _replayPage is null) throw new InvalidOperationException("The browser is not open.");
+        if (_replayRunning is { } before) { try { await before; } catch (Exception) { } }   // an action that was left waiting when Stop came: let it end first
+        _replaying = true;
+        _replayStop = new TaskCompletionSource();
+        _context.SetDefaultTimeout(8000);
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
+            .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(new LoadTestingTool.Domain.ExecutionContext(), null), page = _replayPage, context = _context, browser = _browser };
+        var at = steps.ToList().FindIndex(x => x.Action >= fromAction);
+        if (at < 0) at = steps.Count;
+        for (; at < steps.Count; at++)
+        {
+            if (_replayStop.Task.IsCompleted) return new ReplayOutcome(false, steps[at].Action, null, true);
+            var code = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(steps[at].Code);
+            var previous = _replayState;
+            var run = previous is null
+                ? Microsoft.CodeAnalysis.CSharp.Scripting.CSharpScript.RunAsync<object?>(code, options, globals, typeof(BrowserGlobals))
+                : previous.ContinueWithAsync<object?>(code, options);
+            _replayRunning = run;
+            try
+            {
+                if (await Task.WhenAny(run, _replayStop.Task) != run) return new ReplayOutcome(false, steps[at].Action, null, true);
+                _replayState = await run;
+            }
+            catch (Exception ex) { return new ReplayOutcome(false, steps[at].Action, string.Join(" ", ex.Message.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l != "Call log:").Take(2)), false); }
+            if (ReplayPauseMs > 0 && at < steps.Count - 1) await Task.WhenAny(Task.Delay(ReplayPauseMs), _replayStop.Task);
+        }
+        _context.SetDefaultTimeout(30000);
+        _replayState = null; _replaying = false;
+        return new ReplayOutcome(true, steps.Count, null, false);
+    }
+
+    private async Task<IPage> LaunchAsync(string browserName, string? channel)
+    {
         _playwright = await Playwright.CreateAsync();
         _browser = await BrowserLaunch.TypeFor(_playwright, browserName).LaunchAsync(BrowserLaunch.Options(browserName, false, channel, true));
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
@@ -355,12 +493,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
         _browser.Disconnected += (_, _) => { if (!_stopping) Closed?.Invoke(); };
         var page = await _context.NewPageAsync();
         lock (_tabs) { if (!_tabs.Contains(page)) _tabs.Add(page); }
-        if (!string.IsNullOrWhiteSpace(replay)) { await ReplayAsync(_context, _browser, page, replay); return; }
-        if (url.Trim().Length > 0)
-        {
-            Emit(new RecordedAction("goto", null, url.Trim()));
-            await page.GotoAsync(url.Trim());
-        }
+        return page;
     }
 
     /// <summary>

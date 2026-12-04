@@ -254,3 +254,8 @@ Snapshots go to `Logs/<step>-<date>-<time>-<n>/` next to the workbook: `snapshot
 ### Adding several asserts and taking one back
 
 The assert popup stays open after you choose an option, so you can add more checks to the same element (value, visible, a note…). Below the options it lists **Added (n)**: everything added in this page, each with a ✕. The ✕ removes that action from the recorder window's list (a response column that was made for it stays in the table; delete it there if you do not want it). Esc, or choosing Record, leaves assert mode.
+
+### Editing a recording: saved ways to find the element, and a replay that stops
+
+- **Saved ways to find an element.** When a recording is saved, each action keeps the list of other ways to find its element (id, role, label, text, CSS…) as a `// tst-choices:` comment line above the statement. When you press **✎ Edit recording**, the list is back: choose another way and the line is rewritten (every place the old locator stands in it). Recordings made before this have no list; save them once and they get one the next time you record or re-record them.
+- **The replay stops where an action does not work.** Edit recording first does the earlier actions again, one by one, with the step's **Pause between actions** between them (300 ms when it is 0). If one fails, or you press **⏸ Stop replay** while it waits, the replay stops at that action: its row shows what happened and its list of ways to find the element. Choose another and press **↻ Retry this action** (the replay goes on from there), or **Skip it**. Nothing of the replay is recorded; recording begins when it has done all the actions before the point you record from.

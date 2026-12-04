@@ -26,6 +26,25 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
+    public void A_saved_recording_still_offers_its_ways_to_find_the_element_and_choosing_one_rewrites_the_line()
+    {
+        var script = BrowserCode.Generate([new RecordedAction("click", new RecordedLocator("css", "#save"),
+            Choices: [new(new RecordedLocator("css", "#save"), "id #save", 1), new(new RecordedLocator("role", "Save", "button"), "role button \"Save\"", 1)])]);
+        var window = new BrowserRecorderWindow(null, "chromium", null, script);
+        window.Show();
+        var find = window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-locator");
+        Assert.Equal(2, find.ItemCount);
+        Assert.Equal(0, find.SelectedIndex);
+        find.SelectedIndex = 1;
+        Assert.Contains("GetByRole(AriaRole.Button", window.Actions[0].Value);
+        Assert.DoesNotContain("#save", window.Actions[0].Value);
+        Assert.Contains("// tst-choices:", window.Code);   // the list is kept for the next time
+        var again = window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-locator");
+        Assert.Equal(1, again.SelectedIndex);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void An_assert_taken_back_in_the_page_leaves_the_action_list()
     {
         var window = new BrowserRecorderWindow();
@@ -98,7 +117,7 @@ public class BrowserRecorderWindowTests
         Assert.Contains("Locator(\"input[name=\\\"q\\\"]\").Nth(1)", window.Code);
         lists[0].SelectedIndex = 0;
         Assert.Contains("page.Locator(\"input[title=\\\"Second\\\"]\").FillAsync", window.Code);
-        Assert.DoesNotContain("Nth(1)", window.Code);
+        Assert.DoesNotContain("Nth(1)", string.Join("\n", window.Code.Split('\n').Where(l => !l.StartsWith("// tst-choices:"))));   // (the saved list of ways still names it)
         window.Close();
     }
 

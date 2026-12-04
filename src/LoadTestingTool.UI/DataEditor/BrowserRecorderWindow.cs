@@ -34,6 +34,16 @@ public sealed class BrowserRecorderWindow : Window
     private readonly Button _stop = new() { Content = "■ Stop", MinHeight = 34, IsEnabled = false, Tag = "rec-stop" };
     private BrowserRecorder? _recorder;
 
+    // the actions before the point recording goes on are replayed first: it stops where one does not work, so its way of finding the element can be changed
+    private readonly Button _stopReplay = new() { Content = "⏸ Stop replay", MinHeight = 30, IsVisible = false, Tag = "rec-stop-replay" };
+    private readonly Button _retry = new() { Content = "↻ Retry this action", MinHeight = 30, IsVisible = false, Tag = "rec-retry" };
+    private readonly Button _skip = new() { Content = "Skip it", MinHeight = 30, IsVisible = false, Tag = "rec-skip" };
+    /// <summary>The pause between the actions when the recorded ones are replayed (the step's "Pause between actions" when it has one).</summary>
+    public int ReplayPauseMs { get; set; } = 300;
+    private int _replayCount;
+    private int? _stoppedAt;
+    private string _stoppedWhy = string.Empty;
+
     /// <summary>The Playwright browsers, and the Chrome or Edge already installed on the computer (less likely to be treated as a robot).</summary>
     public static readonly string[] Choices = ["chromium", "firefox", "webkit", "chrome", "msedge"];
 
@@ -90,6 +100,10 @@ public sealed class BrowserRecorderWindow : Window
         panel.Children.Add(new TextBlock { Text = "Record a Browser step", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#E3EDF9") });
         panel.Children.Add(Note("Enter the address, press Start recording and use the page that opens: every click, typed text, tick and choice appears below as an action. The bar at the top of the recorded page adds checks: Assert (click an element and choose a check such as its value, text, ticked or enabled), Pick locator (copies the locator here) and Page (address and title). A password is never written into the script: it is read from a request column named password. Put a column name next to a typed value to make the step data-driven. To check something on the page, select its text in the browser and press Alt+A. Press Stop (or close the browser) when you are done."));
         panel.Children.Add(top);
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _stopReplay, _retry, _skip } });
+        _stopReplay.Click += (_, _) => { _recorder?.StopReplay(); _status.Text = "Stopping…"; };
+        _retry.Click += async (_, _) => await ContinueReplayAsync(_stoppedAt ?? 0);
+        _skip.Click += async (_, _) => await ContinueReplayAsync((_stoppedAt ?? 0) + 1);
         panel.Children.Add(_status);
         ToolTip.SetTip(_pickChoice, "Other ways to find the picked element: choose one to copy its code");
         _pickChoice.SelectionChanged += async (_, _) =>
@@ -229,16 +243,16 @@ public sealed class BrowserRecorderWindow : Window
         _status.Text = "Opening the browser…";
         try
         {
-            _recorder = new BrowserRecorder();
+            _recorder = new BrowserRecorder { ReplayPauseMs = ReplayPauseMs };
             _recorder.Recorded += action => Dispatcher.UIThread.Post(() => OnRecorded(action));
             _recorder.Closed += () => Dispatcher.UIThread.Post(() => { _status.Text = "The browser was closed. Press Use this script, or Start recording to add more."; _start.IsEnabled = true; _stop.IsEnabled = false; });
             var (name, channel) = BrowserRecorder.Resolve(Choice);
             // the actions already in the list before the point recording goes on are done first, so the page is where that point leaves it
-            var before = _actions.Take(_insertAt ?? _actions.Count).ToList();
-            await _recorder.StartAsync(url, name, channel, before.Count > 0 ? BrowserCode.Generate(before, true) : null);
-            _insertAt ??= _actions.Count;
-            _stop.IsEnabled = true;
-            _status.Text = before.Count > 0 ? $"Recording after action {before.Count}… use the browser window." : "Recording… use the browser window.";
+            _replayCount = _insertAt ?? _actions.Count;
+            _stoppedAt = null;
+            _replayBusy(true);
+            _status.Text = _replayCount > 0 ? "Doing the recorded actions first… press Stop replay to take over." : "Opening the page…";
+            Handle(await _recorder.StartAsync(url, name, channel, ReplaySteps()));
         }
         catch (Exception ex)
         {
@@ -248,11 +262,46 @@ public sealed class BrowserRecorderWindow : Window
         }
     }
 
+    private IReadOnlyList<ReplayStep> ReplaySteps() => BrowserCode.GenerateMapped(_actions.Take(_replayCount), true).Select(l => new ReplayStep(l.Code, l.Action)).ToList();
+
+    private void _replayBusy(bool busy) { _stopReplay.IsVisible = busy; _retry.IsVisible = false; _skip.IsVisible = false; _start.IsEnabled = false; if (busy) _stop.IsEnabled = true; }
+
+    /// <summary>The replay ended: it is done (recording goes on), or it waits at an action that failed or where Stop was pressed.</summary>
+    private void Handle(ReplayOutcome outcome)
+    {
+        _stopReplay.IsVisible = false;
+        if (outcome.Finished)
+        {
+            _stoppedAt = null; _retry.IsVisible = false; _skip.IsVisible = false;
+            _insertAt ??= _actions.Count;
+            _stop.IsEnabled = true;
+            _status.Text = _replayCount > 0 ? $"Recording after action {_replayCount}… use the browser window." : "Recording… use the browser window.";
+            Render();
+            return;
+        }
+        _stoppedAt = outcome.At;
+        _stoppedWhy = outcome.ByPerson ? "You stopped the replay before this action." : "This action did not work: " + outcome.Error;
+        _retry.IsVisible = true; _skip.IsVisible = true; _stop.IsEnabled = true;
+        _status.Text = $"Action {outcome.At + 1}: {_stoppedWhy} Choose another way to find its element in the list below (or fix the line), then press Retry. Skip goes on without it.";
+        Render();
+    }
+
+    private async Task ContinueReplayAsync(int fromAction)
+    {
+        if (_recorder is null) return;
+        _retry.IsVisible = false; _skip.IsVisible = false; _stopReplay.IsVisible = true;
+        _stoppedAt = null;
+        _status.Text = "Doing the recorded actions…";
+        Render();
+        try { Handle(await _recorder.ResumeReplayAsync(ReplaySteps(), fromAction)); }
+        catch (Exception ex) { _status.Text = BrowserInstaller.Explain(ex.Message); }
+    }
+
     private async Task StopAsync()
     {
         var recorder = _recorder; _recorder = null;
         if (recorder is not null) await recorder.DisposeAsync();
-        _start.IsEnabled = true; _stop.IsEnabled = false;
+        _start.IsEnabled = true; _stop.IsEnabled = false; _stopReplay.IsVisible = false; _retry.IsVisible = false; _skip.IsVisible = false; _stoppedAt = null;
         if (recorder is not null && _status.Text?.StartsWith("Recording") == true) _status.Text = "Stopped. Edit the actions if needed, then press Use this script.";
     }
 
@@ -327,6 +376,28 @@ public sealed class BrowserRecorderWindow : Window
                     judgeRow.Children.Add(name); judgeRow.Children.Add(wizard);
                 }
                 Grid.SetRow(judgeRow, 3); Grid.SetColumn(judgeRow, 1); Grid.SetColumnSpan(judgeRow, 8); row.Children.Add(judgeRow);
+            }
+            if (_stoppedAt == index)
+            {
+                var stopped = new TextBlock { Text = "⚠ " + _stoppedWhy, Tag = "rec-replay-note", TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), Foreground = Brushes.OrangeRed };
+                Grid.SetRow(stopped, 2); Grid.SetColumn(stopped, 1); Grid.SetColumnSpan(stopped, 8); row.Children.Add(stopped);
+            }
+            if (action.Kind == "code" && action.Choices is { Count: > 1 } saved && BrowserStepThrough.LocatorExpression(action.Value) is { } expression)
+            {
+                // an old recording: the ways to find the element that were saved with it
+                var items = saved.Select(c => c.Text).ToList();
+                var current = saved.ToList().FindIndex(c => c.Locator.Value == expression);
+                if (current < 0) { items.Insert(0, "(as it is now)   ·   " + expression); current = 0; }
+                var find = new ComboBox { ItemsSource = items, SelectedIndex = current, MinHeight = 28, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "rec-locator" };
+                ToolTip.SetTip(find, "Find this element by: the ways that were saved with the recording, and how many elements each one matched then.");
+                var shift = items.Count - saved.Count;
+                find.SelectionChanged += (_, _) =>
+                {
+                    var at = find.SelectedIndex - shift;
+                    if (at < 0 || at >= saved.Count || saved[at].Locator.Value == expression) return;
+                    _actions[index] = action with { Value = BrowserCode.ApplyChoice(action.Value, saved[at]) }; Render();
+                };
+                Grid.SetRow(find, 1); Grid.SetColumn(find, 1); Grid.SetColumnSpan(find, 8); row.Children.Add(find);
             }
             if (_tried.TryGetValue(action, out var tried))
             {
