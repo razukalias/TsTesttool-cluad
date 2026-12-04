@@ -270,7 +270,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         Assert.Equal("css", Last().Locator!.Strategy);
 
         before = _seen.Count;
-        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[4].click()");   // Page
+        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[5].click()");   // Page
         await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Pause')).querySelector('input').value = '2500'");
         await _page.EvaluateAsync("() => { const row = [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Pause')); [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop().click(); }");
         await WaitForNew(before);
@@ -322,7 +322,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     {
         if (_page is null) return;
         int before; lock (_seen) before = _seen.Count;
-        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[4].click()");
+        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[5].click()");
         await _page.EvaluateAsync("""
             () => { const rows = [...window.__tstHook.ui().pop.children].slice(1); const row = rows.find(r => r.textContent.startsWith('Title equals')); [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop().click(); }
             """);
@@ -492,8 +492,9 @@ public class BrowserNestedFrameTests : IAsyncLifetime
         actions.Add(await Next(async () =>
         {
             await _page.Mouse.ClickAsync(box!.X + 5, box.Y + 5);
-            await innerFrame.WaitForFunctionAsync("() => window.__tstHook.ui() && window.__tstHook.ui().pop.style.display === 'block'");
-            await innerFrame.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Is enabled')).click()");
+            // the options are drawn by the top page, floating over the frames (the popup of a frame two levels down is relayed up)
+            await _page.MainFrame.WaitForFunctionAsync("() => window.__tstHook.ui() && window.__tstHook.ui().pop.style.display === 'block'");
+            await _page.MainFrame.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Is enabled')).click()");
         }));
         Assert.Equal("expectenabled", actions[^1].Kind);
         Assert.Equal(2, actions[^1].Locator!.Frames!.Count);

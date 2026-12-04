@@ -266,3 +266,7 @@ The assert popup stays open after you choose an option, so you can add more chec
 - **The marks** next to the element, drawn in any visible run: **✓** with the check's name when it held; **✗** with what was expected and what the page had; and a blue **ⓘ read: value** for a value that a response column judges (the verdict comes later, when the sheet's expected cell is compared, so the mark only shows what was read). The panel's log repeats the same lines.
 
 The Browser step's settings are in three tabs: **Recording** (Record…, Edit recording, Edit script, Install browsers), **Browser** (browser, window, channel, timeout, pause between actions, settle, viewport) and **Debug** (step through, diagnostic log, screenshot).
+
+### The recorder bar and the assert options float over the whole window
+
+The bar and the popups of the recorder are drawn by the top page, over every frame, so a small frame (a narrow menu, a thin strip) can no longer cut them off. Drag the bar by its **⠿** grip and a popup by its title line; they stay where you put them. An element in a frame, also one inside a frame inside a frame, gets its options in the top page, next to where the element is. If a frameset page cannot show anything of its own, the biggest frame carries the bar as before (and the bar wraps to fit that frame).

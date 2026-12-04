@@ -1441,3 +1441,5 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - DONE: Edit recording keeps the "Find by" choices (saved as `// tst-choices:` comments) and the replay stops at a failing action (Stop replay / Retry / Skip) with the step's pause between actions.
 
 - DONE: Step through "asserts only" (stops only at checks, Next to go on) and marks with expected/found or the value read.
+
+- DONE: Recorder bar and assert popups float in the top page (draggable); popups of elements in frames are relayed up. Also fixed: a frame's recorder could stay bound to the frame's first, empty document (clicks in it were not recorded) — it now starts over on the real document.

@@ -51,6 +51,8 @@ public class FramesetSiteTests : IAsyncLifetime
         _page = await _context.NewPageAsync();
         await _page.GotoAsync("http://old.test/");
         await _page.WaitForFunctionAsync("() => frames.length >= 3");
+        // the floating bar of the top page would cover the toolbar frame the tests click in: it is put away
+        await _page.EvaluateAsync("() => { const u = window.__tstHook.ui(); if (u && u.bar) u.bar.style.display = 'none'; }");
     }
 
     public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }

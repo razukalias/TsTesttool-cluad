@@ -46,12 +46,11 @@ public class PopupBarTests
         await page.GotoAsync("http://old.test/");
         var popup = await context.RunAndWaitForPageAsync(() => page.ClickAsync("#o"));
         await Task.Delay(1500);
-        // the bar must be drawn: it is found in a frame of the frameset (the top document cannot show anything)
-        var host = false;
-        foreach (var f in popup.Frames) host |= await f.EvaluateAsync<bool>("() => { const u = window.__tstHook && window.__tstHook.ui(); return !!(u && u.bar && u.host.isConnected && document.elementFromPoint(innerWidth / 2, 20) === u.host); }");
+        // the bar floats over the whole window: the top document of the frameset carries it (and it is what the mouse would hit there)
+        var host = await popup.MainFrame.EvaluateAsync<bool>("() => { const u = window.__tstHook && window.__tstHook.ui(); if (!u || !u.bar) return false; const r = u.bar.getBoundingClientRect(); return u.host.isConnected && r.width > 100 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === u.host; }");
         Assert.True(host);
         // pressing a button of that bar switches the mode of the whole page set
-        foreach (var f in popup.Frames) await f.EvaluateAsync("() => { const u = window.__tstHook && window.__tstHook.ui(); if (u && u.bar && u.buttons) u.buttons.assert.click(); }");
+        await popup.MainFrame.EvaluateAsync("() => window.__tstHook.ui().buttons.assert.click()");
         await Task.Delay(500);
         foreach (var f in popup.Frames) Assert.Equal("assert", await f.EvaluateAsync<string>("() => window.__tstHook ? window.__tstHook.mode() : 'assert'"));
     }

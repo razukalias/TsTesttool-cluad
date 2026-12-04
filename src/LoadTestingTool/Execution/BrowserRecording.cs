@@ -565,8 +565,11 @@ public sealed class BrowserRecorder : IAsyncDisposable
 
     /// <summary>Runs in every page and frame of the recorded browser.</summary>
     public const string RecorderScript = """
-        (() => {
-          if (window.__tstRecorderOn) return; window.__tstRecorderOn = true;
+        (function tstRecorder() {
+          // once per document (a frame's first, empty document hands its window to the page that loads into it: the page needs its own instance)
+          if (document.__tstRecorderOn) return; document.__tstRecorderOn = true; const myDoc = document;
+          // the script can run while a frame still holds its first, empty document, which the page then replaces: an instance whose document has gone starts a new one on the document that is there now
+          setInterval(() => { if (document !== myDoc && !document.__tstRecorderOn) tstRecorder(); }, 100);
           const send = o => { try { window.__tstRecord(JSON.stringify(o)); } catch (e) {} };
           const clean = t => (t || '').replace(/\s+/g, ' ').trim();
           const roleOf = el => {
@@ -696,32 +699,72 @@ public sealed class BrowserRecorder : IAsyncDisposable
           let mode = 'record', ui = null, hotEl = null, popOpen = false;
           // an old frameset page cannot draw anything of its own: then the biggest frame of the set carries the toolbar (it tells the top its size, the top answers which frame is the one)
           let barHere = false, framesetTop = false, barWinner = null, barArea = 0;
+          // the top page carries the bar and the popups, floating over every frame (a frameset that cannot draw falls back to the biggest frame)
+          let topHosting = false, topFailed = false, remoteId = null; const remote = {};
           const toTop = m => { if (IS_TOP) setMode(m); else { try { window.top.postMessage({ __tst: 'setmode', mode: m }, '*'); } catch (e) {} } };
           const mk = (tag, css, text) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; };
           const kids = () => [...document.querySelectorAll('iframe,frame')].map(f => f.contentWindow).filter(Boolean);
           const hideBox = () => { if (ui) { ui.box.style.display = 'none'; ui.tag.style.display = 'none'; } hotEl = null; };
-          const closePop = () => { if (ui) ui.pop.style.display = 'none'; popOpen = false; };
+          const closePop = () => { if (ui) ui.pop.style.display = 'none'; popOpen = false; if (remoteId) { remoteId = null; try { window.parent.postMessage({ __tst: 'popclose' }, '*'); } catch (e) {} } };
           const syncBar = () => { if (ui && ui.buttons) for (const [m, b] of Object.entries(ui.buttons)) { b.style.background = m === mode ? '#8ab4f8' : 'transparent'; b.style.color = m === mode ? '#202124' : '#e8eaed'; } };
           const setMode = m => { mode = m; closePop(); hideBox(); syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
           const finish = () => { if (IS_TOP) setMode('record'); else { try { window.top.postMessage({ __tst: 'done' }, '*'); } catch (e) {} } };
           window.addEventListener('message', e => {
+            if (document !== myDoc) return;   // (an instance of a document the window has left)
             const d = e.data; if (!d || typeof d !== 'object' || !d.__tst) return;
             if (d.__tst === 'mode' && e.source === window.parent) setMode(d.mode);
             else if (d.__tst === 'done' && IS_TOP) setMode('record');
             else if (d.__tst === 'setmode' && IS_TOP) setMode(d.mode);
-            else if (d.__tst === 'area' && IS_TOP && framesetTop) {
+            else if (d.__tst === 'tophost' && e.source === window.parent) { topHosting = !!d.on; kids().forEach(w => { try { w.postMessage(d, '*'); } catch (x) {} }); }
+            else if (d.__tst === 'pop') {
+              // a popup asked for by a frame: it goes up, with the frame's place added, and is drawn by the top page
+              const f = [...document.querySelectorAll('iframe,frame')].find(x => x.contentWindow === e.source); if (!f) return;
+              const fr = f.getBoundingClientRect(), r = d.rect ? { left: d.rect.left + fr.left + f.clientLeft, top: d.rect.top + fr.top + f.clientTop, right: d.rect.right + fr.left + f.clientLeft, bottom: d.rect.bottom + fr.top + f.clientTop } : null;
+              remote[d.id] = e.source;
+              if (IS_TOP) { if (ensureUi()) { renderSpec(d.spec, a => { try { e.source.postMessage({ __tst: 'popans', id: d.id, a }, '*'); } catch (x) {} }); placePop(r); } }
+              else { try { window.parent.postMessage({ __tst: 'pop', id: d.id, spec: d.spec, rect: r }, '*'); } catch (x) {} }
+            }
+            else if (d.__tst === 'popans' && e.source === window.parent) { const t = remote[d.id]; if (typeof t === 'function') t(d.a); else if (t) { try { t.postMessage(d, '*'); } catch (x) {} } }
+            else if (d.__tst === 'popclose') { if (IS_TOP) { if (ui) ui.pop.style.display = 'none'; popOpen = false; } else { try { window.parent.postMessage(d, '*'); } catch (x) {} } }
+            else if (d.__tst === 'area' && IS_TOP && framesetTop && !topHosting) {
               if (d.area >= barArea || e.source === barWinner) { barWinner = e.source; barArea = d.area; try { e.source.postMessage({ __tst: 'bar', on: true }, '*'); } catch (x) {} }
             }
             else if (d.__tst === 'bar' && e.source === window.top && !IS_TOP && d.on) { barHere = true; ensureUi(); buildBar(); }
-            else if (d.__tst === 'hello') { try { e.source.postMessage({ __tst: 'mode', mode }, '*'); } catch (x) {} }
+            else if (d.__tst === 'hello') { try { e.source.postMessage({ __tst: 'mode', mode }, '*'); e.source.postMessage({ __tst: 'tophost', on: topHosting }, '*'); } catch (x) {} }
           }, true);
           if (!IS_TOP) { try { window.parent.postMessage({ __tst: 'hello' }, '*'); } catch (e) {} }
+          const setTop = on => { topHosting = on; kids().forEach(w => { try { w.postMessage({ __tst: 'tophost', on }, '*'); } catch (x) {} }); };
+          // a frameset page: does a floating bar really show on it (is it what the mouse would hit)? If not, the biggest frame carries it as before
+          const verifyTop = () => {
+            if (topHosting || topFailed || !framesetTop) return;
+            try {
+              if (!ensureUi() || !ui.bar) return;
+              const r = ui.bar.getBoundingClientRect(); if (r.width < 10) return;
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              if (hit === ui.host) setTop(true); else { topFailed = true; ui.bar.style.display = 'none'; }
+            } catch (e) {}   // (too early: the next announcement tries again)
+          };
           const announce = () => {
-            if (IS_TOP) { if (document.body && document.body.tagName === 'FRAMESET') { framesetTop = true; if (ui && ui.bar) ui.bar.style.display = 'none'; } return; }
+            if (IS_TOP) {
+              if (document.body && document.body.tagName === 'FRAMESET') { framesetTop = true; verifyTop(); }
+              else if (!topHosting) setTop(true);
+              return;
+            }
             if (document.body && document.body.tagName === 'BODY' && !window.__tstPickOnly) { try { window.top.postMessage({ __tst: 'area', area: innerWidth * innerHeight }, '*'); } catch (e) {} }
           };
           const announceLater = () => { announce(); setTimeout(announce, 300); setTimeout(announce, 1200); };
           if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', announceLater, true); else announceLater();
+          // a floating piece of the toolbar or a popup is moved by its handle; a cover over the page keeps the mouse while it passes over frames
+          const drag = (node, handle) => {
+            handle.onmousedown = e => {
+              if (e.button) return; e.preventDefault(); e.stopPropagation();
+              const r = node.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+              node.style.transform = 'none'; node.style.right = ''; node.style.bottom = ''; node.style.left = r.left + 'px'; node.style.top = r.top + 'px';
+              const cover = mk('div', 'position:fixed;left:0;top:0;width:100vw;height:100vh;cursor:move;z-index:1'); ui.root.append(cover);
+              cover.onmousemove = ev => { node.style.left = Math.max(0, Math.min(innerWidth - 40, ev.clientX - dx)) + 'px'; node.style.top = Math.max(0, Math.min(innerHeight - 24, ev.clientY - dy)) + 'px'; };
+              cover.onmouseup = () => cover.remove();
+            };
+          };
           const ensureUi = () => {
             if (ui) { if (!ui.host.isConnected && document.documentElement) document.documentElement.appendChild(ui.host); return ui; }
             if (!document.documentElement) return null;
@@ -741,7 +784,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (!ui || ui.bar) return;
             const root = ui.root, font = 'font:12px/1.4 system-ui,Segoe UI,sans-serif;';
             {
-              const bar = mk('div', 'position:fixed;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:2px;align-items:center;background:#202124;border-radius:20px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.35);' + font);
+              const bar = mk('div', 'position:fixed;top:8px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;max-width:calc(100vw - 16px);box-sizing:border-box;gap:2px;align-items:center;background:#202124;border-radius:20px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.35);' + font);
+              const grip = mk('div', 'cursor:move;color:#9aa0a6;padding:5px 6px;user-select:none', '⠿'); grip.title = 'Drag the toolbar anywhere'; bar.append(grip); drag(bar, grip);
               ui.buttons = {};
               const item = (m, label) => { const b = mk('div', 'cursor:pointer;color:#e8eaed;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', label); b.onclick = () => { if (m === 'page') { toTop('record'); showPagePop(); } else toTop(m); }; if (m !== 'page') ui.buttons[m] = b; bar.append(b); return b; };
               item('record', '● Record'); item('assert', '✓ Assert'); item('wait', '⏱ Wait'); item('pick', '⌖ Pick locator'); item('page', '🌐 Page');
@@ -752,7 +796,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               syncBar();
             }
           };
-          window.__tstHook = { setMode: m => setMode(m), ui: () => ui, mode: () => mode };
+          window.__tstHook = { setMode: m => setMode(m), ui: () => ui, mode: () => mode, state: () => ({ framesetTop, topHosting, topFailed, barHere, sameDoc: myDoc === document, ready: document.readyState }) };
           const boot = () => { if (!IS_TOP) return; if (!ensureUi()) setTimeout(boot, 25); };
           boot();
           // a page that rewrites its own document (document.open/write, a popup that fills a blank window) throws the bar away: it is put back at once, and every half second as a safety net
@@ -786,11 +830,51 @@ public sealed class BrowserRecorder : IAsyncDisposable
             add.onclick = () => done(o, input.value); input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(o, input.value); if (e.key === 'Escape') finish(); };
             line.append(input, add); row.append(line); return row;
           };
-          const showPop = (title, options, rect, done) => {
+          // what a popup holds is described as data (rows), so a frame can have the top page draw it; the answer comes back as data too
+          const fieldsRows = (r, answer) => {
+            const box = mk('div', ''); const on = r.items.map(() => true);
+            const list = mk('div', 'max-height:260px;overflow:auto');
+            const count = mk('div', 'cursor:pointer;background:#2a6df4;color:#fff;padding:5px 12px;border-radius:5px;text-align:center;margin-top:6px', 'Add ' + r.items.length + ' checks');
+            r.items.forEach((x, i) => {
+              const row = mk('label', 'display:flex;gap:6px;align-items:center;padding:2px 4px;cursor:pointer');
+              const cb = mk('input'); cb.type = 'checkbox'; cb.checked = true; cb.onchange = () => { on[i] = cb.checked; count.textContent = 'Add ' + on.filter(Boolean).length + ' checks'; };
+              row.append(cb, mk('span', 'color:#444', x.label + ': '), mk('span', 'color:#000;font-weight:600', x.shown === '' ? '(empty)' : x.shown)); list.append(row);
+            });
+            count.onclick = () => answer({ fields: on.map((v, i) => v ? i : -1).filter(i => i >= 0) });
+            box.append(list, count); return box;
+          };
+          const addedRows = (r, answer) => {
+            const box = mk('div', 'margin-top:6px;border-top:1px solid #ddd;padding-top:4px'); box.dataset.tst = 'added'; box.append(mk('div', 'color:#666;font-size:11px', 'Added (' + r.items.length + ')'));
+            r.items.forEach(a => {
+              const row = mk('div', 'display:flex;align-items:center;gap:6px;font-size:12px;color:#1a1a1a');
+              const x = mk('button', 'cursor:pointer;border:none;background:transparent;color:#b00020;font-size:13px;padding:0 4px', '✕'); x.title = 'Remove this one';
+              x.onclick = e => { e.stopPropagation(); answer({ remove: a.uid }); };
+              row.append(mk('span', '', '✓ ' + a.text), x); box.append(row);
+            });
+            return box;
+          };
+          const renderSpec = (spec, answer) => {
+            ui.pop.textContent = '';
+            const head = mk('div', 'color:#666;font-size:11px;margin-bottom:4px;cursor:move;user-select:none', '⠿ ' + spec.title); ui.pop.append(head); drag(ui.pop, head);
+            spec.rows.forEach(r => {
+              if (r.t === 'opt') ui.pop.append(optionRow(r, (o, v) => answer({ i: r.i, v })));
+              else if (r.t === 'fields') ui.pop.append(fieldsRows(r, answer));
+              else if (r.t === 'added') ui.pop.append(addedRows(r, answer));
+              else if (r.t === 'text') ui.pop.append(mk('div', 'font-family:monospace;font-size:11px;word-break:break-all', r.text));
+            });
+          };
+          const showSpec = (spec, rect, onAnswer) => {
+            if (!IS_TOP && topHosting) {
+              const id = Math.random().toString(36).slice(2); remote[id] = onAnswer; remoteId = id; popOpen = true;
+              try { window.parent.postMessage({ __tst: 'pop', id, spec, rect: rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : null }, '*'); } catch (e) {}
+              return;
+            }
             if (!ensureUi()) return;
-            ui.pop.textContent = ''; ui.pop.append(mk('div', 'color:#666;font-size:11px;margin-bottom:4px', title));
-            options.forEach(o => ui.pop.append(optionRow(o, done)));
-            placePop(rect);
+            renderSpec(spec, onAnswer); placePop(rect);
+          };
+          const showPop = (title, options, rect, done, extra, onExtra) => {
+            const rows = options.map((o, i) => ({ t: 'opt', i, label: o.label, val: o.val }));
+            showSpec({ title, rows: rows.concat(extra || []) }, rect, a => { if (a.i !== undefined) done(options[a.i], a.v); else if (onExtra) onExtra(a); });
           };
           const optionsFor = el => {
             const role = roleOf(el), tag = el.tagName.toLowerCase(), type = (el.getAttribute('type') || '').toLowerCase();
@@ -863,23 +947,13 @@ public sealed class BrowserRecorder : IAsyncDisposable
             return { label, kind: 'expectvalue', text: f.value, shown: f.value };
           };
           const showFormFields = root => {
-            const fields = fieldsOf(root).map(f => ({ f, info: fieldInfo(f), on: true }));
-            if (!ui) return;
-            ui.pop.textContent = ''; ui.pop.append(mk('div', 'color:#666;font-size:11px;margin-bottom:4px', fields.length ? 'Untick the fields that should not be checked' : 'This form has no fields to check'));
-            const list = mk('div', 'max-height:260px;overflow:auto');
-            for (const x of fields) {
-              const row = mk('label', 'display:flex;gap:6px;align-items:center;padding:2px 4px;cursor:pointer');
-              const cb = mk('input'); cb.type = 'checkbox'; cb.checked = true; cb.onchange = () => { x.on = cb.checked; count.textContent = 'Add ' + fields.filter(y => y.on).length + ' checks'; };
-              row.append(cb, mk('span', 'color:#444', x.info.label + ': '), mk('span', 'color:#000;font-weight:600', x.info.shown === '' ? '(empty)' : x.info.shown));
-              list.append(row);
-            }
-            const count = mk('div', 'cursor:pointer;background:#2a6df4;color:#fff;padding:5px 12px;border-radius:5px;text-align:center;margin-top:6px', 'Add ' + fields.length + ' checks');
-            count.onclick = () => {
-              const chosen = fields.filter(x => x.on);
+            const fields = fieldsOf(root).map(f => ({ f, info: fieldInfo(f) }));
+            showSpec({ title: fields.length ? 'Untick the fields that should not be checked' : 'This form has no fields to check', rows: [{ t: 'fields', items: fields.map(x => ({ label: x.info.label, shown: x.info.shown })) }] }, root.getBoundingClientRect(), a => {
+              if (!a.fields) return;
+              const chosen = a.fields.map(i => fields[i]);
               chosen.forEach(x => send({ kind: x.info.kind, ...withAlts(x.f), text: x.info.text, label: x.info.label, batch: chosen.length }));
               closePop(); hideBox(); finish();
-            };
-            ui.pop.append(list, count); placePop(root.getBoundingClientRect());
+            });
           };
           // a note or manual check just added stays drawn next to its element (until the page changes)
           const noteMarks = [];
@@ -906,23 +980,14 @@ public sealed class BrowserRecorder : IAsyncDisposable
               const uid = ++uidN; added.push({ uid, text: o.label.replace(/\s*\(.*$/, '').slice(0, 50) + (v ? ': ' + String(v).slice(0, 30) : '') });
               send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra, label: nameOf(el).slice(0, 40), uid }); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind);
               openFor(el);
+            }, added.length ? [{ t: 'added', items: added.map(a => ({ uid: a.uid, text: a.text })) }] : [], a => {
+              // ✕ in the list of what was added: the recorder window drops that action
+              if (a.remove === undefined) return;
+              const at = added.findIndex(x => x.uid === a.remove); if (at >= 0) added.splice(at, 1);
+              send({ kind: 'remove', uid: a.remove }); openFor(el);
             });
-            addedList();
           };
-          // what was added in this page, each with ✕ (the recorder window drops the action)
           const added = []; let uidN = Math.floor(Math.random() * 1e6) * 1000;
-          const addedList = () => {
-            if (!ui || added.length === 0) return;
-            const box = mk('div', 'margin-top:6px;border-top:1px solid #ddd;padding-top:4px');
-            box.dataset.tst = 'added'; box.append(mk('div', 'color:#666;font-size:11px', 'Added (' + added.length + ')'));
-            added.forEach(a => {
-              const row = mk('div', 'display:flex;align-items:center;gap:6px;font-size:12px;color:#1a1a1a');
-              const x = mk('button', 'cursor:pointer;border:none;background:transparent;color:#b00020;font-size:13px;padding:0 4px', '✕'); x.title = 'Remove this one';
-              x.onclick = e => { e.stopPropagation(); added.splice(added.indexOf(a), 1); send({ kind: 'remove', uid: a.uid }); row.remove(); if (added.length === 0) box.remove(); placePop(ui.pop.getBoundingClientRect()); };
-              row.append(mk('span', '', '✓ ' + a.text), x); box.append(row);
-            });
-            ui.pop.append(box); placePop(ui.pop.getBoundingClientRect());
-          };
           const fromUi = e => ui && e.target === ui.host;
           ['mousedown','mouseup','pointerdown','pointerup','click','dblclick','contextmenu','auxclick','touchstart'].forEach(t => document.addEventListener(t, e => {
             if (mode === 'record' || fromUi(e)) return;
@@ -933,7 +998,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (mode === 'pick') {
               const l = withAlts(el); send({ kind: 'pick', ...l });
               if (window.__tstPickOnly) { finish(); return; }   // the step-through panel shows the choices: back to normal at once
-              showPop('Locator copied to the recorder window', [], el.getBoundingClientRect(), () => {}); ui.pop.append(mk('div', 'font-family:monospace;font-size:11px;word-break:break-all', l.strategy + ': ' + (l.role ? l.role + ' ' : '') + l.value + (l.index !== undefined ? ' [' + l.index + ']' : '')));
+              showSpec({ title: 'Locator copied to the recorder window', rows: [{ t: 'text', text: l.strategy + ': ' + (l.role ? l.role + ' ' : '') + l.value + (l.index !== undefined ? ' [' + l.index + ']' : '') }] }, el.getBoundingClientRect(), () => {});
               setTimeout(() => { closePop(); finish(); }, 2200);
               return;
             }
