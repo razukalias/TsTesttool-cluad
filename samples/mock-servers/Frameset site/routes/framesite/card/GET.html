@@ -1,0 +1,22 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Case card</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:6px;font-size:13px}
+label{display:block;margin:4px 0}
+input,select,textarea,button{margin:2px 4px 2px 0;padding:3px}
+fieldset{margin:6px 0}
+pre{background:#f3f3f3;padding:6px;min-height:1.2em;margin:4px 0}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:3px 8px;text-align:left}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+iframe{border:1px solid #888;width:100%;display:block;margin-top:6px}
+h3{margin:4px 0}</style></head><body><h3 style="margin:2px 0">Case card <span id="card-id"></span></h3>
+<iframe name="cardHeader" id="cardHeader" style="height:70px"></iframe>
+<div style="display:flex;gap:6px">
+  <iframe name="cardForm" id="cardForm" style="height:250px;flex:1"></iframe>
+  <iframe name="cardNotes" id="cardNotes" style="height:250px;flex:1"></iframe>
+</div>
+<iframe name="cardParties" id="cardParties" src="/framesite/center/parties" style="height:210px"></iframe>
+<button id="close-card">Close card</button> <span id="card-state"></span><script>var id = new URLSearchParams(location.search).get('id') || '927';document.getElementById('card-id').textContent = id;
+document.title = 'Card ' + id;
+document.getElementById('cardHeader').src = '/framesite/card/header?id=' + id;
+document.getElementById('cardForm').src = '/framesite/card/form?id=' + id;
+document.getElementById('cardNotes').src = '/framesite/card/history?id=' + id;
+document.getElementById('close-card').onclick = function () { window.close(); };</script></body></html>

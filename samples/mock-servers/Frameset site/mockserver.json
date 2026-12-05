@@ -1,0 +1,17 @@
+{
+  "Name": "Frameset site",
+  "Port": 8121,
+  "AllInterfaces": false,
+  "BasePath": "",
+  "Fallback": {
+    "Status": 404,
+    "ContentType": "application/json",
+    "Headers": [],
+    "Body": "{\u0022error\u0022:\u0022No route matched {{method}} {{path}}\u0022}",
+    "BodyFile": "",
+    "DelayMs": 0,
+    "DelayMaxMs": 0
+  },
+  "LogLimit": 2000,
+  "ExtraDelayMs": 0
+}

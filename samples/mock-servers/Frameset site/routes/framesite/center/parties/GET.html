@@ -1,0 +1,13 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Parties</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:6px;font-size:13px}
+label{display:block;margin:4px 0}
+input,select,textarea,button{margin:2px 4px 2px 0;padding:3px}
+fieldset{margin:6px 0}
+pre{background:#f3f3f3;padding:6px;min-height:1.2em;margin:4px 0}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:3px 8px;text-align:left}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+iframe{border:1px solid #888;width:100%;display:block;margin-top:6px}
+h3{margin:4px 0}</style></head><body><h3>Parties</h3>
+<p><span id="party-label">Counterparts:</span> <a href="#" class="party" data-name="Tammie Nygren">Tammie Nygren</a> · <a href="#" class="party" data-name="Oskar Lind">Oskar Lind</a> · <a href="#" class="party" data-name="Eva Holm">Eva Holm</a></p>
+<p>Chosen: <span id="chosen">none</span></p>
+<iframe name="detailFrame" id="detailFrame" src="/framesite/center/parties/detail" style="height:100px"></iframe><script>document.querySelectorAll('.party').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); document.getElementById('chosen').textContent = a.dataset.name; var d = document.getElementById('detailFrame').contentWindow; d.postMessage({ name: a.dataset.name }, '*'); }; });</script></body></html>

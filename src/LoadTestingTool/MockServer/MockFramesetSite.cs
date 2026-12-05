@@ -44,7 +44,7 @@ public static class MockFramesetSite
         void Page(string name, string path, string html) =>
             routes.Add(new MockRoute
             {
-                Name = "Frameset site: " + name, Method = "GET", Path = b + path,
+                Method = "GET", Path = b + path,
                 Response = new MockResponse { Status = 200, ContentType = "text/html; charset=utf-8", Body = html.Replace("{B}", b) }
             });
 
@@ -55,7 +55,7 @@ public static class MockFramesetSite
         // ---------------------------------------------------------------- the frameset
         routes.Add(new MockRoute
         {
-            Name = "Frameset site: frameset", Method = "GET", Path = b,
+            Method = "GET", Path = b,
             Response = new MockResponse
             {
                 ContentType = "text/html; charset=utf-8",

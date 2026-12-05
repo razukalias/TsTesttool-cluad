@@ -1,0 +1,7 @@
+{
+  "name": "Slow shop: random data",
+  "response": {
+    "delayMs": 300,
+    "delayMaxMs": 3000
+  }
+}

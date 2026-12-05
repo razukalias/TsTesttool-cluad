@@ -1,0 +1,25 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Menu</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:6px;font-size:13px}
+label{display:block;margin:4px 0}
+input,select,textarea,button{margin:2px 4px 2px 0;padding:3px}
+fieldset{margin:6px 0}
+pre{background:#f3f3f3;padding:6px;min-height:1.2em;margin:4px 0}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:3px 8px;text-align:left}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+iframe{border:1px solid #888;width:100%;display:block;margin-top:6px}
+h3{margin:4px 0}</style></head><body><h3>Menu</h3>
+<p><a id="m-cases" href="/framesite/cases" target="CENTER_FRAME">Cases</a><br><a id="m-meetings" href="/framesite/meetings" target="CENTER_FRAME">Meetings</a><br><a id="m-reports" href="/framesite/reports" target="CENTER_FRAME">Reports</a><br><a id="m-home" href="/framesite/center" target="CENTER_FRAME">Case form</a></p>
+<h3>Cases</h3>
+<ul id="case-list" style="padding-left:16px;margin:2px 0">
+  <li><a href="/framesite/card?id=927" class="case-link" data-id="927">TSAFR 2026/927</a></li>
+  <li><a href="/framesite/card?id=926" class="case-link" data-id="926">TSAFR 2026/926</a></li>
+  <li><a href="/framesite/card?id=925" class="case-link" data-id="925">TSAFR 2026/925</a></li>
+  <li><a href="/framesite/card?id=924" class="case-link" data-id="924">TSAFR 2026/924</a></li>
+  <li><a href="/framesite/card?id=923" class="case-link" data-id="923">TSAFR 2026/923</a></li>
+</ul>
+<label><input type="checkbox" id="only-mine"> Only mine</label>
+<label>Department <select id="dept"><option>All</option><option>Economy</option><option>Legal</option><option>IT</option></select></label>
+<iframe name="leftInner" id="leftInner" src="/framesite/left/recent" style="height:110px"></iframe><script>function say(t){try{var d=top.frames['BOTTOM_FRAME'].document.getElementById('log');d.textContent=t+'\n'+d.textContent;}catch(e){}}function status(t){try{top.frames['TOP_FRAME'].document.getElementById('status').textContent=t;}catch(e){}}// every case opens as a card in its own popup window (one window per case, opened again when clicked again)
+document.querySelectorAll('.case-link').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); window.open(a.href, 'card' + a.dataset.id, 'popup=yes,width=760,height=640,left=120,top=60'); say('open card ' + a.dataset.id); }; });
+document.getElementById('only-mine').onchange = function (e) { say('only mine ' + e.target.checked); };
+document.getElementById('dept').onchange = function (e) { say('department ' + e.target.value); };</script></body></html>

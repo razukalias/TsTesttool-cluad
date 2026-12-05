@@ -1,0 +1,42 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Dynamic page</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:16px;max-width:900px}
+nav{margin-bottom:12px}
+label{display:block;margin:6px 0}
+input,select,textarea,button{margin:2px 6px 2px 0;padding:4px}
+fieldset{margin:10px 0}
+pre{background:#f3f3f3;padding:8px;min-height:1.5em}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:4px 10px;text-align:left}
+th{cursor:pointer;background:#eee}
+.box{border:1px solid #888;padding:8px;margin:8px 0}
+#submenu{position:absolute;background:#fff;border:1px solid #888;list-style:none;margin:0;padding:6px}
+#drag{display:inline-block;padding:8px;background:#cde;cursor:grab}
+#drop{display:inline-block;margin-left:20px;padding:20px;border:2px dashed #888}</style></head><body><nav><a id='home' href='/testsite'>Test site home</a></nav><h1>Dynamic page</h1>
+<div class="box"><h3>Hover menu</h3>
+  <div id="menu"><button id="menu-btn">Products</button><ul id="submenu" hidden><li><a href="#" id="menu-fruit">Fruit</a></li><li><a href="#" id="menu-veg">Vegetables</a></li></ul></div>
+  <p id="menu-result"></p></div>
+<div class="box"><h3>Show and hide</h3><button id="toggle">Show details</button><div id="panel" hidden>Here are the details.</div></div>
+<div class="box"><h3>Add and remove</h3><button id="add">Add item</button><ul id="list"></ul></div>
+<div class="box"><h3>Late arrivals</h3>
+  <p id="spinner">Loading…</p><p id="late-text" hidden>This text appeared after 2 seconds.</p>
+  <button id="late-enable" disabled>Enabled after 2 seconds</button><p id="late-result"></p>
+  <p>Counter: <span id="counter">0</span> (one more every second)</p></div>
+<div class="box"><h3>Mouse</h3>
+  <button id="dbl">Double-click me</button> <span id="dbl-result"></span>
+  <div id="ctx" style="display:inline-block;padding:8px;border:1px solid #888">Right-click me</div> <span id="ctx-result"></span>
+  <p><span id="drag" draggable="true">Drag me</span><span id="drop">Drop here</span> <span id="drop-result"></span></p></div>
+<div class="box"><h3>Keyboard</h3><label>Press keys here <input id="keys"></label> Last key: <span id="key-result"></span></div>
+<div class="box"><h3>Scrolling</h3><div style="height:1200px;background:linear-gradient(#fff,#cde)"></div><button id="bottom">Button at the bottom</button><p id="bottom-result"></p></div><script>function $(id) { return document.getElementById(id); }
+var menu = $('menu'), sub = $('submenu');
+menu.addEventListener('mouseenter', function () { sub.hidden = false; }); menu.addEventListener('mouseleave', function () { sub.hidden = true; });
+['menu-fruit', 'menu-veg'].forEach(function (id) { $(id).addEventListener('click', function (e) { e.preventDefault(); $('menu-result').textContent = 'Chose ' + e.target.textContent; sub.hidden = true; }); });
+$('toggle').addEventListener('click', function () { $('panel').hidden = !$('panel').hidden; $('toggle').textContent = $('panel').hidden ? 'Show details' : 'Hide details'; });
+var n = 0; $('add').addEventListener('click', function () { n++; var li = document.createElement('li'); li.innerHTML = 'Item ' + n + ' <button class="remove">Remove</button>'; li.querySelector('button').addEventListener('click', function () { li.remove(); }); $('list').appendChild(li); });
+setTimeout(function () { $('spinner').textContent = 'Loaded'; $('late-text').hidden = false; $('late-enable').disabled = false; }, 2000);
+$('late-enable').addEventListener('click', function () { $('late-result').textContent = 'Clicked after it became enabled'; });
+var c = 0; setInterval(function () { c++; $('counter').textContent = c; }, 1000);
+$('dbl').addEventListener('dblclick', function () { $('dbl-result').textContent = 'Double-clicked'; });
+$('ctx').addEventListener('contextmenu', function (e) { e.preventDefault(); $('ctx-result').textContent = 'Right-clicked'; });
+$('drag').addEventListener('dragstart', function (e) { e.dataTransfer.setData('text/plain', 'drag'); });
+$('drop').addEventListener('dragover', function (e) { e.preventDefault(); }); $('drop').addEventListener('drop', function (e) { e.preventDefault(); $('drop-result').textContent = 'Dropped'; });
+$('keys').addEventListener('keydown', function (e) { $('key-result').textContent = e.key; });
+$('bottom').addEventListener('click', function () { $('bottom-result').textContent = 'Bottom button clicked'; });</script></body></html>

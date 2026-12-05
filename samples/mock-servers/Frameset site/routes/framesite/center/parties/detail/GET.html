@@ -1,0 +1,13 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Party detail</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:6px;font-size:13px}
+label{display:block;margin:4px 0}
+input,select,textarea,button{margin:2px 4px 2px 0;padding:3px}
+fieldset{margin:6px 0}
+pre{background:#f3f3f3;padding:6px;min-height:1.2em;margin:4px 0}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:3px 8px;text-align:left}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+iframe{border:1px solid #888;width:100%;display:block;margin-top:6px}
+h3{margin:4px 0}</style></head><body><h3>Detail</h3><label>Role <select id="role"><option>Applicant</option><option>Witness</option><option>Counsel</option></select></label>
+<label>Phone <input id="phone" name="phone" placeholder="+46…"></label><button id="add-party">Add party</button>
+<p>Showing: <b id="who">nobody</b> <span id="added"></span></p><script>window.addEventListener('message', function (e) { if (e.data && e.data.name) document.getElementById('who').textContent = e.data.name; });
+document.getElementById('add-party').onclick = function () { document.getElementById('added').textContent = 'Added ' + document.getElementById('role').value + ' ' + document.getElementById('phone').value; };</script></body></html>

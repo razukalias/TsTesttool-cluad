@@ -1,0 +1,7 @@
+{
+  "name": "Slow shop: save data",
+  "failurePercent": 30,
+  "response": {
+    "delayMs": 600
+  }
+}

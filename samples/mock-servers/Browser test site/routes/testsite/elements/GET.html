@@ -1,0 +1,63 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Form elements</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:16px;max-width:900px}
+nav{margin-bottom:12px}
+label{display:block;margin:6px 0}
+input,select,textarea,button{margin:2px 6px 2px 0;padding:4px}
+fieldset{margin:10px 0}
+pre{background:#f3f3f3;padding:8px;min-height:1.5em}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:4px 10px;text-align:left}
+th{cursor:pointer;background:#eee}
+.box{border:1px solid #888;padding:8px;margin:8px 0}
+#submenu{position:absolute;background:#fff;border:1px solid #888;list-style:none;margin:0;padding:6px}
+#drag{display:inline-block;padding:8px;background:#cde;cursor:grab}
+#drop{display:inline-block;margin-left:20px;padding:20px;border:2px dashed #888}</style></head><body><nav><a id='home' href='/testsite'>Test site home</a></nav><h1>Form elements</h1>
+<form id="f" data-testid="main-form">
+  <label for="name">Name</label><input id="name" name="name" placeholder="Your name">
+  <label>Password <input type="password" id="pwd" name="pwd"></label>
+  <label>Email <input type="email" id="email" name="email" placeholder="you@example.com"></label>
+  <label>Age <input type="number" id="age" name="age" min="0" max="120"></label>
+  <label>Website <input type="url" id="url" name="url"></label>
+  <label>Search <input type="search" id="search" name="search"></label>
+  <label>Birthday <input type="date" id="birthday" name="birthday"></label>
+  <label>Alarm <input type="time" id="alarm" name="alarm"></label>
+  <label>Colour <input type="color" id="colour" name="colour" value="#336699"></label>
+  <label>Volume <input type="range" id="volume" name="volume" min="0" max="10" value="5"> <output id="volume-out">5</output></label>
+  <label>Comments <textarea id="comments" name="comments" rows="3" cols="30"></textarea></label>
+  <label>City (suggestions) <input id="city" name="city" list="cities"></label>
+  <datalist id="cities"><option value="Stockholm"><option value="Gothenburg"><option value="Malmö"></datalist>
+  <label>Read-only <input id="readonly" value="cannot change" readonly></label>
+  <label>Disabled <input id="disabled" value="disabled" disabled></label>
+  <input type="hidden" id="token" name="token" value="secret-123">
+  <fieldset><legend>Options</legend>
+    <label><input type="checkbox" id="newsletter" name="newsletter" checked> Newsletter</label>
+    <label><input type="checkbox" id="terms" name="terms"> I accept the terms</label>
+  </fieldset>
+  <fieldset><legend>Size</legend>
+    <label><input type="radio" name="size" value="small"> Small</label>
+    <label><input type="radio" name="size" value="medium" checked> Medium</label>
+    <label><input type="radio" name="size" value="large"> Large</label>
+  </fieldset>
+  <label>Country <select id="country" name="country"><option value="">Choose…</option><option value="se">Sweden</option><option value="no">Norway</option><option value="dk">Denmark</option></select></label>
+  <label>Toppings <select id="toppings" name="toppings" multiple size="3"><option>Cheese</option><option>Ham</option><option>Mushrooms</option></select></label>
+  <label>Attachment <input type="file" id="attachment" name="attachment" multiple></label>
+  <p>File chosen: <span id="file-name">none</span></p>
+  <button type="submit" id="save">Save</button>
+  <button type="reset" id="reset">Reset</button>
+  <input type="button" id="plain" value="Plain input button">
+  <input type="submit" id="send" value="Send">
+  <a href="#" role="button" id="link-button">Link that is a button</a>
+  <div role="button" tabindex="0" id="div-button">Div that is a button</div>
+  <button type="button" id="icon-button" aria-label="Close dialog" title="Close">✕</button>
+</form>
+<p>Last click: <span id="clicked"></span></p>
+<h2>Result</h2><pre id="result"></pre><p id="status" role="status"></p><script>var f = document.getElementById('f'), result = document.getElementById('result');
+f.addEventListener('submit', function (e) {
+  e.preventDefault();
+  var data = {}; new FormData(f).forEach(function (v, k) { var x = (v && v.name !== undefined) ? v.name : v; if (k in data) { data[k] = [].concat(data[k], x); } else { data[k] = x; } });
+  result.textContent = JSON.stringify(data, null, 1);
+  document.getElementById('status').textContent = 'Saved';
+});
+f.addEventListener('reset', function () { result.textContent = ''; document.getElementById('status').textContent = 'Form cleared'; });
+document.getElementById('volume').addEventListener('input', function (e) { document.getElementById('volume-out').textContent = e.target.value; });
+document.getElementById('attachment').addEventListener('change', function (e) { document.getElementById('file-name').textContent = Array.prototype.map.call(e.target.files, function (x) { return x.name; }).join(', '); });
+['plain', 'link-button', 'div-button', 'icon-button'].forEach(function (id) { document.getElementById(id).addEventListener('click', function (e) { e.preventDefault(); document.getElementById('clicked').textContent = id; }); });</script></body></html>

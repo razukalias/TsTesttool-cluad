@@ -1,0 +1,24 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Frames</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:16px;max-width:900px}
+nav{margin-bottom:12px}
+label{display:block;margin:6px 0}
+input,select,textarea,button{margin:2px 6px 2px 0;padding:4px}
+fieldset{margin:10px 0}
+pre{background:#f3f3f3;padding:8px;min-height:1.5em}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:4px 10px;text-align:left}
+th{cursor:pointer;background:#eee}
+.box{border:1px solid #888;padding:8px;margin:8px 0}
+#submenu{position:absolute;background:#fff;border:1px solid #888;list-style:none;margin:0;padding:6px}
+#drag{display:inline-block;padding:8px;background:#cde;cursor:grab}
+#drop{display:inline-block;margin-left:20px;padding:20px;border:2px dashed #888}</style></head><body><nav><a id='home' href='/testsite'>Test site home</a></nav><h1>Frames</h1>
+<button id="outer-button">Outer button</button> <span id="outer-result"></span>
+<h3>Three levels deep (level1 → level2 → level3)</h3>
+<iframe name="level1" id="level1" src="/testsite/frames/level1" width="640" height="470"></iframe>
+<h3>From another origin (localhost, when this page is opened by 127.0.0.1)</h3>
+<iframe name="cross" id="cross" width="520" height="190"></iframe>
+<h3>srcdoc frame</h3>
+<iframe name="inline" srcdoc="&lt;button id='sd-button' onclick=&quot;document.getElementById('sd-result').textContent='srcdoc clicked'&quot;&gt;In srcdoc&lt;/button&gt; &lt;span id='sd-result'&gt;&lt;/span&gt;" width="400" height="60"></iframe>
+<h3>A frame with neither name nor id</h3>
+<iframe src="/testsite/frames/plain" width="400" height="90"></iframe><script>document.getElementById('outer-button').addEventListener('click', function () { document.getElementById('outer-result').textContent = 'Outer clicked'; });
+var host = location.hostname === '127.0.0.1' ? 'localhost' : location.hostname;
+document.getElementById('cross').src = location.protocol + '//' + host + ':' + location.port + '/testsite/frames/level3';</script></body></html>

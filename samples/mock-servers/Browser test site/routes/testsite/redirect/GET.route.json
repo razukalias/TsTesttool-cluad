@@ -1,0 +1,11 @@
+{
+  "response": {
+    "status": 302,
+    "headers": [
+      {
+        "name": "Location",
+        "value": "/testsite/elements"
+      }
+    ]
+  }
+}

@@ -449,6 +449,14 @@ public static class MockServerCli
         host.Handled += e => output.WriteLine($"{e.Time:HH:mm:ss} {e.Method} {e.Url} -> {e.Status} ({e.DurationMs} ms){(e.Matched ? "" : " [no route]")}");
         await output.WriteLineAsync($"Mock server '{config.Name}' listening on http://{(config.AllInterfaces ? "0.0.0.0" : "127.0.0.1")}:{config.Port}/ with {config.Routes.Count} route(s). Press Ctrl+C to stop.");
         await output.FlushAsync();
+        // the routes folder is read again whenever a file in it changes: edit a payload, reload the page
+        using var watcher = new MockRoutesWatcher(MockRouteFolder.FolderFor(configPath), () =>
+        {
+            var fresh = MockServerConfig.Load(configPath);
+            fresh.Port = host.Config.Port; fresh.AllInterfaces = host.Config.AllInterfaces;
+            host.Reload(fresh);
+            output.WriteLine($"{DateTime.Now:HH:mm:ss} routes folder changed: {fresh.Routes.Count} route(s) loaded.");
+        });
         try { await Task.WhenAny(host.StopRequested, Task.Delay(Timeout.Infinite, cancel)); }
         catch (OperationCanceledException) { }
         host.Stop();

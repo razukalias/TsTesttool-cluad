@@ -1,0 +1,42 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Shadow DOM</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:16px;max-width:900px}
+nav{margin-bottom:12px}
+label{display:block;margin:6px 0}
+input,select,textarea,button{margin:2px 6px 2px 0;padding:4px}
+fieldset{margin:10px 0}
+pre{background:#f3f3f3;padding:8px;min-height:1.5em}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:4px 10px;text-align:left}
+th{cursor:pointer;background:#eee}
+.box{border:1px solid #888;padding:8px;margin:8px 0}
+#submenu{position:absolute;background:#fff;border:1px solid #888;list-style:none;margin:0;padding:6px}
+#drag{display:inline-block;padding:8px;background:#cde;cursor:grab}
+#drop{display:inline-block;margin-left:20px;padding:20px;border:2px dashed #888}</style></head><body><nav><a id='home' href='/testsite'>Test site home</a></nav><h1>Shadow DOM</h1>
+<h3>Open shadow root</h3><user-card id="card"></user-card>
+<h3>Shadow inside shadow</h3><outer-box id="outer"></outer-box>
+<h3>Slotted text</h3><fancy-button id="fancy">Text from the page</fancy-button>
+<h3>Closed shadow root (cannot be reached by the recorder)</h3><secret-box id="secret"></secret-box>
+<p>Event log: <span id="shadow-log"></span></p><script>function log(t) { document.getElementById('shadow-log').textContent = t; }
+customElements.define('user-card', class extends HTMLElement { connectedCallback() {
+  var s = this.attachShadow({ mode: 'open' });
+  s.innerHTML = '<label>Card name <input id="sh-name" placeholder="Name on the card"></label> <label><input type="checkbox" id="sh-vip"> VIP</label> <button id="sh-save">Save card</button> <p class="out"></p>';
+  s.getElementById('sh-save').addEventListener('click', function () { s.querySelector('.out').textContent = 'Saved ' + s.getElementById('sh-name').value; log('card saved'); });
+} });
+customElements.define('inner-box', class extends HTMLElement { connectedCallback() {
+  var s = this.attachShadow({ mode: 'open' });
+  s.innerHTML = '<button id="inner-button">Inner shadow button</button> <span class="out"></span>';
+  s.getElementById('inner-button').addEventListener('click', function () { s.querySelector('.out').textContent = 'Inner clicked'; log('inner clicked'); });
+} });
+customElements.define('outer-box', class extends HTMLElement { connectedCallback() {
+  var s = this.attachShadow({ mode: 'open' });
+  s.innerHTML = '<div style="border:1px solid #888;padding:6px">Outer shadow <inner-box></inner-box></div>';
+} });
+customElements.define('fancy-button', class extends HTMLElement { connectedCallback() {
+  var s = this.attachShadow({ mode: 'open' });
+  s.innerHTML = '<button id="fancy-inner"><slot></slot></button>';
+  s.getElementById('fancy-inner').addEventListener('click', function () { log('fancy clicked'); });
+} });
+customElements.define('secret-box', class extends HTMLElement { connectedCallback() {
+  var s = this.attachShadow({ mode: 'closed' });
+  s.innerHTML = '<button id="secret-button">Button in a closed shadow</button>';
+  s.getElementById('secret-button').addEventListener('click', function () { log('secret clicked'); });
+} });</script></body></html>

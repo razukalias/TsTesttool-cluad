@@ -1,0 +1,27 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Case</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:6px;font-size:13px}
+label{display:block;margin:4px 0}
+input,select,textarea,button{margin:2px 4px 2px 0;padding:3px}
+fieldset{margin:6px 0}
+pre{background:#f3f3f3;padding:6px;min-height:1.2em;margin:4px 0}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:3px 8px;text-align:left}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+iframe{border:1px solid #888;width:100%;display:block;margin-top:6px}
+h3{margin:4px 0}</style></head><body><h3>Case: <span id="case-title">TSAFR 2026/927</span></h3>
+<form id="case-form">
+  <label for="subject">Subject*</label><textarea id="subject" name="subject" rows="2" cols="40">Application EDI (electronic notices)</textarea>
+  <label>Registrar <input id="registrar" name="registrar" value="svcAHS-MetaSvc-U" readonly></label>
+  <label>Handler <select id="handler" name="handler"><option>&lt;EDI&gt;</option><option>Anna Berg</option><option>Bo Carlsson</option></select></label>
+  <label>Status <select id="case-status" name="status"><option>Registered</option><option>In progress</option><option>Closed</option></select></label>
+  <fieldset><legend>Priority</legend><label><input type="radio" name="priority" value="low"> Low</label><label><input type="radio" name="priority" value="normal" checked> Normal</label><label><input type="radio" name="priority" value="high"> High</label></fieldset>
+  <label><input type="checkbox" id="confidential" name="confidential"> Confidential</label>
+  <button type="submit" id="save-case">Save</button><button type="reset" id="reset-case">Reset</button>
+</form>
+<p id="saved" role="status"></p><pre id="case-result"></pre>
+<table id="actions"><thead><tr><th>Id</th><th>Action</th><th>Owner</th><th></th></tr></thead><tbody>
+  <tr><td>1</td><td>Register</td><td>Anna</td><td><button class="open-row" data-id="1">Open</button></td></tr>
+  <tr><td>2</td><td>Investigate</td><td>Bo</td><td><button class="open-row" data-id="2">Open</button></td></tr></tbody></table>
+<iframe name="partiesFrame" id="partiesFrame" src="/framesite/center/parties" style="height:230px"></iframe><script>function say(t){try{var d=top.frames['BOTTOM_FRAME'].document.getElementById('log');d.textContent=t+'\n'+d.textContent;}catch(e){}}function status(t){try{top.frames['TOP_FRAME'].document.getElementById('status').textContent=t;}catch(e){}}var f = document.getElementById('case-form');
+f.onsubmit = function (e) { e.preventDefault(); var d = {}; new FormData(f).forEach(function (v, k) { d[k] = v; }); document.getElementById('case-result').textContent = JSON.stringify(d, null, 1); document.getElementById('saved').textContent = 'Saved'; status('Case saved'); say('case saved'); };
+f.onreset = function () { document.getElementById('saved').textContent = 'Reset'; };
+document.querySelectorAll('.open-row').forEach(function (b) { b.onclick = function () { say('open action ' + b.dataset.id); }; });</script></body></html>

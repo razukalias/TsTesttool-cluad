@@ -113,12 +113,24 @@ public sealed class MockServerConfig
 
     public string ToJson() => JsonSerializer.Serialize(this, Options);
     public static MockServerConfig FromJson(string json) => JsonSerializer.Deserialize<MockServerConfig>(json, Options) ?? new MockServerConfig();
-    public static MockServerConfig Load(string path) => FromJson(File.ReadAllText(path));
+    /// <summary>Reads the server file (the settings) and the routes folder next to it (<see cref="MockRouteFolder.FolderFor"/>); a file without such a folder keeps the routes written in it.</summary>
+    public static MockServerConfig Load(string path)
+    {
+        var config = FromJson(File.ReadAllText(path));
+        var folder = MockRouteFolder.FolderFor(path);
+        if (Directory.Exists(folder)) config.Routes = MockRouteFolder.Read(folder);
+        return config;
+    }
+
+    /// <summary>Writes the settings to the file and every route as files in the routes folder next to it: the payload as json, html, xml … in a folder per path segment.</summary>
     public void Save(string path)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
-        File.WriteAllText(path, ToJson());
+        var settings = System.Text.Json.Nodes.JsonNode.Parse(ToJson())!.AsObject();
+        settings.Remove("Routes");
+        File.WriteAllText(path, settings.ToJsonString(Options));
+        MockRouteFolder.Write(MockRouteFolder.FolderFor(path), Routes);
     }
 
     private static readonly Regex Token = new("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$", RegexOptions.Compiled);

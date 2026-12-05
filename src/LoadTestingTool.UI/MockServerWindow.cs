@@ -62,6 +62,7 @@ public sealed partial class MockServerWindow : Window
         Closed += (_, _) =>
         {
             _timer.Stop();
+            _watcher?.Dispose();
             if (_running || _process.Owns) _process.Shutdown(_config.Port);   // closing the form disconnects the server
             _client?.Dispose();
         };
@@ -150,6 +151,7 @@ public sealed partial class MockServerWindow : Window
     internal void NewServer()
     {
         _config = Starter(); _path = null;
+        _watcher?.Dispose(); _watcher = null; _watched = null;
         LoadIntoControls();
     }
 
@@ -157,6 +159,7 @@ public sealed partial class MockServerWindow : Window
     {
         _config = MockServerConfig.Load(path); _path = path;
         LoadIntoControls();
+        StartWatching();
         RememberLastServer();
     }
 
@@ -169,7 +172,7 @@ public sealed partial class MockServerWindow : Window
         {
             if (!File.Exists(LastServerFile)) return;
             var path = File.ReadAllText(LastServerFile).Trim();
-            if (path.Length > 0 && File.Exists(path)) { _config = MockServerConfig.Load(path); _path = path; LoadIntoControls(); }
+            if (path.Length > 0 && File.Exists(path)) { _config = MockServerConfig.Load(path); _path = path; LoadIntoControls(); StartWatching(); }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { _problems.Text = "The last mock server file could not be read: " + exception.Message; }
     }
@@ -226,19 +229,23 @@ public sealed partial class MockServerWindow : Window
         try { Load(path); } catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException) { _problems.Text = "That file could not be read: " + exception.Message; }
     }
 
-    private static string FileNameOf(string name)
-    {
-        var clean = string.Concat((string.IsNullOrWhiteSpace(name) ? "Mock server" : name).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        return clean + ".json";
-    }
+    /// <summary>A new server gets its own folder (Servers/&lt;name&gt;/mockserver.json with the routes folder next to it).</summary>
+    private static string FolderNameOf(string name) => string.Concat((string.IsNullOrWhiteSpace(name) ? "Mock server" : name.Trim()).Select(c => Path.GetInvalidFileNameChars().Contains(c) || "<>:\"/\\|?*".Contains(c) ? '_' : c));
 
     /// <summary>Writes the file (a new one gets its name from the server name) and, when the server runs, gives it the new routes.</summary>
     internal async Task<string?> SaveAsync()
     {
         var problems = _config.Validate();
         if (problems.Count > 0) { Revalidate(); return "Fix the problems first: " + problems[0]; }
-        _path ??= Path.Combine(_serversFolder, FileNameOf(_config.Name));
+        _path ??= Path.Combine(_serversFolder, FolderNameOf(_config.Name), "mockserver.json");
+        var selectedRoute = CurrentRoute;
+        MockRouteFolder.Sort(_config.Routes);   // the same order a read of the folder gives
+        if (selectedRoute is not null) _selected = _config.Routes.IndexOf(selectedRoute) + 1;
+        _watcher?.IgnoreFor(TimeSpan.FromSeconds(2));
         _config.Save(_path);
+        StartWatching();
+        _watcher?.IgnoreFor(TimeSpan.FromSeconds(2));
+        RebuildRows(false);
         RememberLastServer();
         _dirty = false;
         Title = "Mock server – " + Path.GetFileName(_path);

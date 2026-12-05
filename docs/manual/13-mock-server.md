@@ -304,8 +304,8 @@ answer first; untick that to add them at the end. Everything stays editable on t
 
 ### The ready-made test website file
 
-The same site is also a ready server file: `samples/mock-servers/Browser test site.json` (port 8120). Copy it into the `MockServers` folder to see it in the
-Mock server window, or run it straight away with `LoadTestingTool --serve "samples/mock-servers/Browser test site.json"` and open
+The same site is also a ready server file: `samples/mock-servers/Browser test site/` (settings and a routes folder, port 8120). Copy that folder into the `MockServers` folder to see it in the
+Mock server window, or run it straight away with `LoadTestingTool --serve "samples/mock-servers/Browser test site/mockserver.json"` and open
 `http://localhost:8120/testsite`. Every page is an ordinary route with an HTML body, so you can change a page, add a case you are missing, or delete what you don't need.
 
 ---
@@ -427,3 +427,35 @@ LoadTestingTool --serve "MockServers/Shop.json" [--port 8123]
 | A sequence or login seems "stuck" | Monitor → **Reset state**. |
 | Port is busy | Choose another port, or stop the program that uses it. |
 | Other computers cannot connect | Tick **All interfaces** (Windows may need administrator rights). |
+
+## The routes folder: every route is a file
+
+A mock server is saved as two things next to each other:
+
+```
+MyServer/
+  mockserver.json            the settings only: name, port, base path, extra latency, the no-match answer
+  routes/
+    api/orders/GET.json              GET  /api/orders        (the file is the response body)
+    api/orders/{id}/GET.json         GET  /api/orders/{id}   (a folder {id} or _id is a path value)
+    api/orders/{id}/PUT.json
+    site/GET.html                    GET  /site              (html for a web site)
+    site/top/GET.html                GET  /site/top          (a sub folder is a sub route)
+    service/OrderService/POST.xml    POST /service/OrderService   (xml for SOAP / WCF)
+    files/_rest/ANY.txt              ANY  /files/**          (_any is *, _rest is **)
+```
+
+- A folder is a path segment, a file name is the method (`GET`, `POST`, `ANY` …), and the extension (json, html, xml, js, css, csv, txt) is the content type.
+- A second route for the same path and method is `GET~2.json` (tried after `GET.json`). `_order.json` in a folder lists the order of its routes when it is not the natural one.
+- What a file name cannot say goes in a `GET.route.json` next to the payload: `name`, `enabled`, `response` (`status`, `contentType`, `headers`, `delayMs`, `delayMaxMs`, `bodyFile`), `conditions`, `failurePercent`, `dropConnection`, `sequence`, `setState` and `data`. A route with nothing special has no such file.
+- Routes are tried with a fixed path first, then `{value}`, then `*`, then `**`.
+- Other files in the folder (notes, images) are left alone when you save.
+- A server file that is not called `mockserver.json` has a folder of its own: `Shop.json` → `Shop.routes`. New servers are saved as `<name>/mockserver.json` in the mock servers folder.
+
+**In the window** the route list shows the folders as groups you can open and close (⊟ closes every group, ⊞ opens them). Click a group to open or close it and to get its panel: enable or disable every route in it, or delete it. ＋ while a group is selected adds a route inside it. Under the body box the window says which file the body is saved in.
+
+**Editing the files** while the window or a running server is open is fine: the server reads the routes folder again when a file changes (just reload the page). The window does the same, unless you have unsaved edits; then it says so, and ⟳ reads the files and drops your edits. Save writes the files.
+
+**Route wizard → Routes from a folder** reads a routes folder made this way (or by hand) and adds all its routes.
+
+There is a second ready server for frames, `samples/mock-servers/Frameset site/` (port 8121): a frameset with a top, left, centre, right and bottom frame, an iframe in each, a list of case links that open a card in a popup window made of several iframes, and an iframe from another origin. Open `/framesite/start` to see what is where.

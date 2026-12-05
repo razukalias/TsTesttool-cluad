@@ -50,24 +50,18 @@ public sealed partial class MockServerWindow
     /// <summary>-1: the response fields edit the route's normal response; n: answer n+1 of its sequence.</summary>
     internal int AnswerIndex { get => _answerIndex; set { _answerIndex = value; LoadSelected(); } }
 
-    internal int SelectedItem { get => _selected; set { _selected = value; RefreshRouteList(); } }
+    internal int SelectedItem { get => _selected; set { _selected = value; _selectedGroup = null; RefreshRouteList(); } }
     internal ListBox RouteList => _routeList;
-
-    private static string Row(MockRoute route) => $"{(route.Enabled ? "●" : "○")}  {route.Method.ToUpperInvariant(),-7} {route.Path}" + (string.IsNullOrWhiteSpace(route.Name) ? "" : $"   · {route.Name}");
 
     private void RefreshRouteList()
     {
-        _refreshing = true;
         _selected = Math.Clamp(_selected, 0, _config.Routes.Count);
-        _routeList.ItemsSource = new[] { "◌  (no route matched)" }.Concat(_config.Routes.Select(Row)).ToList();
-        _routeList.SelectedIndex = _selected;
-        _refreshing = false;
-        LoadSelected();
+        RebuildRows(true);
     }
 
     private Control BuildRoutes()
     {
-        var add = Small("＋", "Add a route", () => { _config.Routes.Add(new MockRoute { Name = "New route", Method = "GET", Path = "/new", Response = new MockResponse { Body = "{}" } }); _selected = _config.Routes.Count; MarkChanged(); });
+        var add = Small("＋", "Add a route (inside the selected group)", () => { _config.Routes.Add(new MockRoute { Name = "New route", Method = "GET", Path = (_selectedGroup ?? "") + "/new", Response = new MockResponse { Body = "{}" } }); _selectedGroup = null; _selected = _config.Routes.Count; MarkChanged(); });
         var copy = Small("⧉", "Duplicate the selected route", () =>
         {
             if (CurrentRoute is not { } route) return;
@@ -75,7 +69,11 @@ public sealed partial class MockServerWindow
             clone.Name = string.IsNullOrWhiteSpace(route.Name) ? "" : route.Name + " copy";
             _config.Routes.Insert(_selected, clone); _selected++; MarkChanged();
         });
-        var remove = Small("✕", "Delete the selected route", () => { if (CurrentRoute is null) return; _config.Routes.RemoveAt(_selected - 1); _selected = Math.Min(_selected, _config.Routes.Count); MarkChanged(); });
+        var remove = Small("✕", "Delete the selected route (or group)", () =>
+        {
+            if (_selectedGroup is not null) { _ = DeleteGroupAsync(); return; }
+            if (CurrentRoute is null) return; _config.Routes.RemoveAt(_selected - 1); _selected = Math.Min(_selected, _config.Routes.Count); MarkChanged();
+        });
         var graphQl = Small("GQL", "Add a GraphQL operation: POST /graphql answered when the request asks for this operation", () =>
         {
             var name = "getOrder";
@@ -115,9 +113,12 @@ public sealed partial class MockServerWindow
         });
         var up = Small("▲", "Move up: routes are tried from the top", () => Move(-1));
         var down = Small("▼", "Move down", () => Move(1));
-        var tools = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { add, graphQl, soap, wsdl, copy, remove, up, down } };
+        var collapse = Small("⊟", "Close every group", () => CollapseAll(true));
+        var expand = Small("⊞", "Open every group", () => CollapseAll(false));
+        var reload = Small("⟳", "Read the routes folder again (changes to the files are also picked up by themselves, unless you have unsaved edits)", () => ReloadFromDisk(true));
+        var tools = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { add, graphQl, soap, wsdl, copy, remove, up, down, collapse, expand, reload } };
         foreach (var tool in tools.Children) tool.Margin = new Thickness(0, 0, 4, 4);
-        _routeList.SelectionChanged += (_, _) => { if (_refreshing || _routeList.SelectedIndex < 0) return; _selected = _routeList.SelectedIndex; _answerIndex = -1; LoadSelected(); };
+        _routeList.SelectionChanged += (_, _) => OnRowSelected();
         var left = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 12, 0), Children = { tools, _routeList } };
         DockPanel.SetDock(tools, Dock.Top);
 
@@ -144,13 +145,16 @@ public sealed partial class MockServerWindow
         _routeOnly.Children.Add(BuildDataSection());
 
         var editor = new StackPanel { Spacing = 10, Margin = new Thickness(0, 8, 6, 12) };
-        editor.Children.Add(_routeOnly);
-        editor.Children.Add(DashboardStyle.Text("Response", 14, true));
-        editor.Children.Add(BuildSequenceSection());
-        editor.Children.Add(new WrapPanel { Children = { Labeled("Status", _statusCode), Labeled("Content type", _contentType), Labeled("Response time from (ms)", _delay), Labeled("to (ms, random; 0 = fixed)", _delayMax) } });
-        editor.Children.Add(Section("Headers", addHeader, _headerRows));
-        editor.Children.Add(Labeled("Body  ({{path.id}}, {{query.x}}, {{header.x}}, {{cookie.x}}, {{json.a.b}}, {{body}}, {{guid}}, {{now}}, {{count}}, {{state.x}}; with a database: {{row}}, {{row.col}}, {{rows}}, {{rowcount}}, {{affected}}, {{lastid}})", _body));
-        editor.Children.Add(Labeled("Body file", _bodyFile));
+        editor.Children.Add(BuildGroupPanel());
+        editor.Children.Add(_routeEditor);
+        _routeEditor.Children.Add(_routeOnly);
+        _routeEditor.Children.Add(DashboardStyle.Text("Response", 14, true));
+        _routeEditor.Children.Add(BuildSequenceSection());
+        _routeEditor.Children.Add(new WrapPanel { Children = { Labeled("Status", _statusCode), Labeled("Content type", _contentType), Labeled("Response time from (ms)", _delay), Labeled("to (ms, random; 0 = fixed)", _delayMax) } });
+        _routeEditor.Children.Add(Section("Headers", addHeader, _headerRows));
+        _routeEditor.Children.Add(Labeled("Body  ({{path.id}}, {{query.x}}, {{header.x}}, {{cookie.x}}, {{json.a.b}}, {{body}}, {{guid}}, {{now}}, {{count}}, {{state.x}}; with a database: {{row}}, {{row.col}}, {{rows}}, {{rowcount}}, {{affected}}, {{lastid}})", _body));
+        _routeEditor.Children.Add(_payloadHint);
+        _routeEditor.Children.Add(Labeled("Body file", _bodyFile));
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
         grid.Children.Add(left);
@@ -169,11 +173,15 @@ public sealed partial class MockServerWindow
 
     private static Control Section(string title, Button add, Control rows) => new StackPanel { Spacing = 4, Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { DashboardStyle.Text(title, 12, false, DashboardStyle.Muted), add } }, rows } };
 
+    /// <summary>Routes are tried by path (a fixed path before a {value}, before *); only routes with the same path can be put before or after each other.</summary>
     private void Move(int by)
     {
+        if (CurrentRoute is not { } route) return;
         var index = _selected - 1;
+        var path = PathOf(route);
         var target = index + by;
-        if (CurrentRoute is not { } route || target < 0 || target >= _config.Routes.Count) return;
+        while (target >= 0 && target < _config.Routes.Count && PathOf(_config.Routes[target]) != path) target += by;
+        if (target < 0 || target >= _config.Routes.Count) { _status.Text = "Only routes with the same path can be moved: the others are tried by their path."; return; }
         _config.Routes.RemoveAt(index); _config.Routes.Insert(target, route);
         _selected = target + 1; MarkChanged();
     }
@@ -197,18 +205,12 @@ public sealed partial class MockServerWindow
         Edit(() => change(response));
     }
 
-    /// <summary>Updates the selected row's text without rebuilding the list (typing must not lose the caret).</summary>
-    private void RefreshRowText()
-    {
-        if (CurrentRoute is not { } route || _routeList.ItemsSource is not List<string> rows || _selected >= rows.Count) return;
-        rows[_selected] = Row(route);
-        _refreshing = true;
-        _routeList.ItemsSource = null; _routeList.ItemsSource = rows; _routeList.SelectedIndex = _selected;
-        _refreshing = false;
-    }
+    /// <summary>Updates the list after a typed change without loading the editor again (typing must not lose the caret).</summary>
+    private void RefreshRowText() { RebuildRows(false); ShowPayloadHint(); }
 
     private void LoadSelected()
     {
+        LoadGroup();
         _loading = true;
         var route = CurrentRoute;
         _routeOnly.IsVisible = route is not null;
@@ -229,6 +231,7 @@ public sealed partial class MockServerWindow
         var response = CurrentResponse;
         _statusCode.Value = response.Status; _contentType.Text = response.ContentType; _delay.Value = response.DelayMs; _delayMax.Value = response.DelayMaxMs; _body.Text = response.Body; _bodyFile.Text = response.BodyFile;
         _loading = false;
+        ShowPayloadHint();
         BuildConditionRows();
         BuildHeaderRows();
         BuildStateRows();

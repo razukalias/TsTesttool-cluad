@@ -1,0 +1,7 @@
+{
+  "name": "Test site: sign in refused",
+  "response": {
+    "status": 401,
+    "delayMs": 400
+  }
+}

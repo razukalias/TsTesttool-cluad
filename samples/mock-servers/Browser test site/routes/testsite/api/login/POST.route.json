@@ -1,0 +1,24 @@
+{
+  "name": "Test site: sign in accepted",
+  "conditions": [
+    {
+      "source": "json",
+      "name": "username",
+      "op": "equals",
+      "value": "demo",
+      "ignoreCase": false,
+      "group": ""
+    },
+    {
+      "source": "json",
+      "name": "password",
+      "op": "equals",
+      "value": "demo",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ],
+  "response": {
+    "delayMs": 400
+  }
+}

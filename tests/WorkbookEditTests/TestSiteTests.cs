@@ -21,23 +21,48 @@ public class TestSiteRouteTests
         }
     }
 
-    private static string ReadyMadeFile()
+    private static string ReadyMadeFolder(string name)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LoadTestingTool.sln"))) dir = dir.Parent;
-        return Path.Combine(dir!.FullName, "samples", "mock-servers", "Browser test site.json");
+        return Path.Combine(dir!.FullName, "samples", "mock-servers", name);
+    }
+
+    /// <summary>The ready-made server (settings + routes folder) in samples/ is what the template makes; REGENERATE_SAMPLES=1 writes it again.</summary>
+    internal static void AssertReadyMade(string name, MockServerConfig config)
+    {
+        var expected = Path.Combine(Path.GetTempPath(), "ready-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            config.Save(Path.Combine(expected, "mockserver.json"));
+            var committed = ReadyMadeFolder(name);
+            if (Environment.GetEnvironmentVariable("REGENERATE_SAMPLES") == "1")
+            {
+                if (Directory.Exists(committed)) Directory.Delete(committed, true);
+                foreach (var file in Directory.EnumerateFiles(expected, "*", SearchOption.AllDirectories))
+                {
+                    var target = Path.Combine(committed, Path.GetRelativePath(expected, file));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Copy(file, target, true);
+                }
+            }
+            Assert.True(File.Exists(Path.Combine(committed, "mockserver.json")), $"samples/mock-servers/{name}/mockserver.json is missing");
+            var want = Directory.EnumerateFiles(expected, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(expected, f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+            var have = Directory.EnumerateFiles(committed, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(committed, f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+            Assert.Equal(want, have);
+            foreach (var file in want) Assert.True(File.ReadAllText(Path.Combine(expected, file)) == File.ReadAllText(Path.Combine(committed, file)), file + " differs");
+            Assert.Empty(MockServerConfig.Load(Path.Combine(committed, "mockserver.json")).Validate());
+        }
+        finally { try { Directory.Delete(expected, true); } catch (IOException) { } }
     }
 
     [Fact]
-    public void The_ready_made_server_file_in_samples_is_the_same_as_the_template()
-    {
-        var expected = new MockServerConfig { Name = "Browser test site", Port = 8120, Routes = MockTestSite.Routes() }.ToJson();
-        var file = ReadyMadeFile();
-        if (Environment.GetEnvironmentVariable("REGENERATE_SAMPLES") == "1") { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, expected); }
-        Assert.True(File.Exists(file), "samples/mock-servers/Browser test site.json is missing");
-        Assert.Equal(expected, File.ReadAllText(file));
-        Assert.Empty(MockServerConfig.Load(file).Validate());
-    }
+    public void The_ready_made_server_folder_in_samples_is_the_same_as_the_template() =>
+        AssertReadyMade("Browser test site", new MockServerConfig { Name = "Browser test site", Port = 8120, Routes = MockTestSite.Routes() });
+
+    [Fact]
+    public void The_ready_made_frameset_server_folder_in_samples_is_the_same_as_the_template() =>
+        AssertReadyMade("Frameset site", new MockServerConfig { Name = "Frameset site", Port = 8121, Routes = MockFramesetSite.Routes() });
 
     [Fact]
     public void The_site_can_be_moved_to_another_path()

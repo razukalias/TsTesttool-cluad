@@ -1,0 +1,10 @@
+{
+  "response": {
+    "headers": [
+      {
+        "name": "Content-Disposition",
+        "value": "attachment; filename=\u0022report.txt\u0022"
+      }
+    ]
+  }
+}

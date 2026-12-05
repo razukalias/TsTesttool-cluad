@@ -28,7 +28,7 @@ public class MockServerWindowTests
     {
         using var dir = new TempDir();
         var window = Open(dir);
-        Assert.Equal(4, window.RouteList.ItemCount);
+        Assert.Equal(5, window.RouteList.ItemCount);   // the no-match entry, /health, the group orders and its two routes
         Assert.Equal(0, window.RouteList.SelectedIndex);
         Assert.Equal(3, window.Config.Routes.Count);
         Assert.Equal(404, window.CurrentResponse.Status);
@@ -45,7 +45,7 @@ public class MockServerWindowTests
         Assert.Equal("/orders/{id}", path.Text);
         path.Text = "/orders/{id}/lines"; Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Equal("/orders/{id}/lines", window.Config.Routes[1].Path);
-        Assert.Contains("/orders/{id}/lines", ((List<string>)window.RouteList.ItemsSource!)[2]);
+        Assert.Contains("/{id}/lines", window.Rows.First(r => r.Kind == 2 && r.RouteIndex == 1).Text);   // shown relative to its group
         Assert.Equal("", window.ProblemText.Text);
         path.Text = "orders"; Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Contains("must start with /", window.ProblemText.Text);

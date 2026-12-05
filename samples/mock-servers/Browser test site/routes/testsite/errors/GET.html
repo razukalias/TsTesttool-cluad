@@ -1,0 +1,19 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Errors</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:16px;max-width:900px}
+nav{margin-bottom:12px}
+label{display:block;margin:6px 0}
+input,select,textarea,button{margin:2px 6px 2px 0;padding:4px}
+fieldset{margin:10px 0}
+pre{background:#f3f3f3;padding:8px;min-height:1.5em}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:4px 10px;text-align:left}
+th{cursor:pointer;background:#eee}
+.box{border:1px solid #888;padding:8px;margin:8px 0}
+#submenu{position:absolute;background:#fff;border:1px solid #888;list-style:none;margin:0;padding:6px}
+#drag{display:inline-block;padding:8px;background:#cde;cursor:grab}
+#drop{display:inline-block;margin-left:20px;padding:20px;border:2px dashed #888}</style></head><body><nav><a id='home' href='/testsite'>Test site home</a></nav><h1>Errors, redirects and flaky answers</h1><ul>
+<li><a id="e404" href="/testsite/status/404">A page that does not exist (404)</a></li>
+<li><a id="e500" href="/testsite/status/500">Server error (500)</a></li>
+<li><a id="e503" href="/testsite/status/503">Busy server (503 after 2 seconds)</a></li>
+<li><a id="redirect" href="/testsite/redirect">Redirect to the form page (302)</a></li>
+<li><a id="flaky" href="/testsite/status/flaky">Fails about every second time (500)</a></li>
+<li><a id="broken-image" href="/testsite/broken-image">A page with an image that is missing</a></li></ul></body></html>

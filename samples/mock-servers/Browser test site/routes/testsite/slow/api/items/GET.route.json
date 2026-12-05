@@ -1,0 +1,6 @@
+{
+  "name": "Slow shop: products data",
+  "response": {
+    "delayMs": 1800
+  }
+}

@@ -1,0 +1,35 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Table</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:16px;max-width:900px}
+nav{margin-bottom:12px}
+label{display:block;margin:6px 0}
+input,select,textarea,button{margin:2px 6px 2px 0;padding:4px}
+fieldset{margin:10px 0}
+pre{background:#f3f3f3;padding:8px;min-height:1.5em}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:4px 10px;text-align:left}
+th{cursor:pointer;background:#eee}
+.box{border:1px solid #888;padding:8px;margin:8px 0}
+#submenu{position:absolute;background:#fff;border:1px solid #888;list-style:none;margin:0;padding:6px}
+#drag{display:inline-block;padding:8px;background:#cde;cursor:grab}
+#drop{display:inline-block;margin-left:20px;padding:20px;border:2px dashed #888}</style></head><body><nav><a id='home' href='/testsite'>Test site home</a></nav><h1>Table</h1>
+<label>Filter <input id="filter" placeholder="Type a customer"></label>
+<table id="grid"><thead><tr><th id="h-id">Id</th><th id="h-customer">Customer</th><th id="h-total">Total</th><th>Action</th></tr></thead><tbody></tbody></table>
+<p><button id="prev">Previous</button> <span id="page-info"></span> <button id="next">Next</button></p>
+<p id="picked"></p><script>var names = ['Anna', 'Bo', 'Cecilia', 'David', 'Eva', 'Filip', 'Greta', 'Hans', 'Ida', 'Jonas'];
+var rows = []; for (var i = 1; i <= 30; i++) { rows.push({ id: 1000 + i, customer: names[i % names.length], total: ((i * 37) % 500) + 0.5 }); }
+var page = 0, size = 10, sortKey = 'id', dir = 1;
+function view() { var q = document.getElementById('filter').value.toLowerCase(); return rows.filter(function (r) { return r.customer.toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return a[sortKey] > b[sortKey] ? dir : a[sortKey] < b[sortKey] ? -dir : 0; }); }
+function draw() {
+  var v = view(), pages = Math.max(1, Math.ceil(v.length / size)); if (page >= pages) { page = pages - 1; }
+  var body = document.querySelector('#grid tbody'); body.innerHTML = '';
+  v.slice(page * size, page * size + size).forEach(function (r) {
+    var tr = document.createElement('tr'); tr.innerHTML = '<td>' + r.id + '</td><td>' + r.customer + '</td><td>' + r.total + '</td><td><button class="pick">Pick</button></td>';
+    tr.querySelector('.pick').addEventListener('click', function () { document.getElementById('picked').textContent = 'Picked order ' + r.id; }); body.appendChild(tr);
+  });
+  document.getElementById('page-info').textContent = 'Page ' + (page + 1) + ' of ' + pages;
+  document.getElementById('prev').disabled = page === 0; document.getElementById('next').disabled = page >= pages - 1;
+}
+document.getElementById('filter').addEventListener('input', function () { page = 0; draw(); });
+document.getElementById('prev').addEventListener('click', function () { page--; draw(); });
+document.getElementById('next').addEventListener('click', function () { page++; draw(); });
+[['h-id', 'id'], ['h-customer', 'customer'], ['h-total', 'total']].forEach(function (h) { document.getElementById(h[0]).addEventListener('click', function () { dir = sortKey === h[1] ? -dir : 1; sortKey = h[1]; draw(); }); });
+draw();</script></body></html>

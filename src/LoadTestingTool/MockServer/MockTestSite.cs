@@ -55,7 +55,7 @@ public static class MockTestSite
         void Page(string name, string path, string html, int status = 200, string method = "GET", int delayMs = 0, List<MockHeader>? headers = null, string contentType = "text/html; charset=utf-8") =>
             routes.Add(new MockRoute
             {
-                Name = "Test site: " + name, Method = method, Path = b + path,
+                Method = method, Path = b + path,
                 Response = new MockResponse { Status = status, ContentType = contentType, Body = html.Replace("{B}", b), DelayMs = delayMs, Headers = headers ?? [] }
             });
 
