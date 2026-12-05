@@ -209,6 +209,8 @@ public sealed class BrowserStepOptions
     public int SettleSeconds { get; set; }
     /// <summary>onfailure (default), always or never.</summary>
     public string Screenshot { get; set; } = "onfailure";
+    /// <summary>auto (default), "fill the window" or "fixed size": whether the page follows the browser window or has the width and height below.</summary>
+    public string Viewport { get; set; } = "auto";
     public int ViewportWidth { get; set; } = 1280;
     public int ViewportHeight { get; set; } = 720;
     public string? Source { get; set; }

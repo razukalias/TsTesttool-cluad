@@ -274,3 +274,7 @@ The bar and the popups of the recorder are drawn by the top page, over every fra
 ### The step-through panel: moving it and the help
 
 Drag the panel by its title bar to move it out of the way. The **?** next to the title shows what every button does. Buttons that cannot work right now are hidden (Snapshot and Copy snapshot when the diagnostic log is off; Pick element and Apply code in the pause after a check in "asserts only").
+
+### Browser step: page size
+
+**Page size** (Browser tab): *fill the window* makes the page follow the browser window (a visible Chrome or Edge opens maximized), *fixed size* uses Viewport width and height, and *auto* (default) uses the window for visible runs unless you set a size other than 1280 x 720. Headless runs always have a fixed size.

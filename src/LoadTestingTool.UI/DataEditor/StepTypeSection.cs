@@ -162,6 +162,7 @@ public sealed class StepTypeSection : UserControl
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
                     new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
                     new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
+                    new Spec("Viewport", "Page size", Kind.Combo, ["auto", "fill the window", "fixed size"], Hint: "fill the window: the page follows the browser window (it opens maximized). fixed size: the width and height below. auto: the window when visible, unless a size other than 1280 x 720 is set; headless always has a fixed size"),
                     new Spec("ViewportWidth", "Viewport width", Kind.Number), new Spec("ViewportHeight", "Viewport height", Kind.Number));
                 AddAll(debugPanel,
                     new Spec("StepThrough", "Step through (debug)", Kind.Combo, ["no", "yes", "asserts only"], Hint: "asserts only: the run goes at its own speed and waits (Next) only at the checks, showing ✓/✗ and the values next to the element. yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs"),

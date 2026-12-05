@@ -198,8 +198,10 @@ public sealed class BrowserStepExecutor : IStepExecutor
 
             using var playwright = await Playwright.CreateAsync();
             var browserType = BrowserLaunch.TypeFor(playwright, options.Browser);
-            await using var browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), options.Channel, options.NaturalBrowser, options.SlowMoMs));
-            await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } });
+            var headless = !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase);
+            var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
+            await using var browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize));
+            await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport });
             var seconds = Math.Max(1, options.TimeoutSeconds);
             context.SetDefaultTimeout(seconds * 1000);
             var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { AssertsOnly = assertsOnly, TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;

@@ -90,7 +90,15 @@ public static class BrowserLaunch
 {
     public static IBrowserType TypeFor(IPlaywright playwright, string browser) => browser.Trim().ToLowerInvariant() switch { "firefox" => playwright.Firefox, "webkit" => playwright.Webkit, _ => playwright.Chromium };
 
-    public static BrowserTypeLaunchOptions Options(string browser, bool headless, string? channel, bool natural, int slowMoMs = 0)
+    /// <summary>True when the page gets a fixed size (Viewport width x height); false when it follows the browser window. "auto": fixed for headless runs and when a size other than the 1280 x 720 default was set, otherwise the window.</summary>
+    public static bool FixedViewport(string viewport, bool headless, int width, int height) => viewport.Trim().ToLowerInvariant() switch
+    {
+        "fixed size" => true,
+        "fill the window" => headless,   // headless has no window to fill
+        _ => headless || width != 1280 || height != 720,
+    };
+
+    public static BrowserTypeLaunchOptions Options(string browser, bool headless, string? channel, bool natural, int slowMoMs = 0, bool maximized = false)
     {
         // "chrome" and "msedge" in the Browser box mean the browser installed on this computer (Chromium with that channel); a Channel written in the settings wins
         var installed = browser.Trim().ToLowerInvariant() is "chrome" or "msedge" ? browser.Trim().ToLowerInvariant() : null;
@@ -103,6 +111,7 @@ public static class BrowserLaunch
             options.Args = ["--disable-blink-features=AutomationControlled"];
             options.IgnoreDefaultArgs = ["--enable-automation"];
         }
+        if (maximized && !headless && browser.Trim().ToLowerInvariant() is not ("firefox" or "webkit")) options.Args = [.. options.Args ?? [], "--start-maximized"];
         return options;
     }
 }
