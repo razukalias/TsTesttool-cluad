@@ -111,6 +111,20 @@ public class SampleInstanceTests : IDisposable
         Assert.Equal(["Approved: AP-O-100", "Approved: AP-O-200"], run.Testcases.SelectMany(t => t.Requests).Where(r => r.StepName == "UseApproval").Select(r => (System.Text.Json.Nodes.JsonNode.Parse(r.ResponseBody)!["result"]!).ToString()).ToArray());
     }
 
+    /// <summary>REGENERATE_SAMPLES=1 writes the ready-made copy of the shared browser instance into the repository's Instances folder.</summary>
+    [Fact]
+    public void The_ready_made_shared_browser_instance_is_written_to_the_repository_when_asked()
+    {
+        if (Environment.GetEnvironmentVariable("REGENERATE_SAMPLES") != "1") return;
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "LoadTestingTool.csproj"))) root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        var folder = Path.Combine(root!, "Instances", "DataEngine_SharedBrowser");
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        SampleInstance.BuildSharedBrowser(folder, "SharedBrowser.xlsx", 8130);
+        foreach (var empty in new[] { "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) { var dir = Path.Combine(folder, empty); if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
+    }
+
     [Fact]
     public void A_password_is_saved_encrypted_and_only_decrypts_with_the_same_key()
     {
