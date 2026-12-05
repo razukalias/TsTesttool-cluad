@@ -154,6 +154,10 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
         async Task Press(string label) { var b = _page.GetByText(label, new() { Exact = true }); await b.WaitForAsync(); await Task.Delay(400); await b.ClickAsync(); }
         await Press("Skip");
         await Wait("ready", 2);
+        // the buttons follow the state: Retry (only after a failure) and Close (only at the end) are not there
+        Assert.False(await _page.GetByText("↻ Retry", new() { Exact = true }).IsVisibleAsync());
+        Assert.False(await _page.GetByText("Close", new() { Exact = true }).IsVisibleAsync());
+        Assert.Equal("", await _page.EvaluateAsync<string>("() => window.__tstDbg.error()"));
         Assert.Equal("skipped", engine.Items[0].Status);
         Assert.Contains("Skipped action 1.", engine.StateJson());   // the panel's log says what the button did
         await Press("▶ Next");
@@ -162,6 +166,10 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
         await Press("Run to end");
         await Wait("finished", 4);
         Assert.Contains("Running all the remaining actions", engine.StateJson());
+        await _page.GetByText("Close", new() { Exact = true }).WaitForAsync();
+        Assert.True(await _page.GetByText("▶ Next", new() { Exact = true }).IsDisabledAsync());   // nothing left to run
+        Assert.True(await _page.GetByText("Skip", new() { Exact = true }).IsDisabledAsync());
+        Assert.True(await _page.GetByText("■ Stop", new() { Exact = true }).IsDisabledAsync());
         await Press("Close");
         await task;
         Assert.Equal("done", engine.Items[3].Status);
@@ -181,6 +189,25 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
         for (var i = 0; i < 200 && engine.Mode != "ready"; i++) await Task.Delay(50);
         await _page.GotoAsync("data:text/html,<button id=a>A</button><button id=b>B</button>");
         var stop = _page.GetByText("■ Stop", new() { Exact = true }); await stop.WaitForAsync(); await Task.Delay(400); await stop.ClickAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+    }
+
+    [Fact]
+    public async Task Stop_ends_a_run_that_is_under_way_with_Run_to_end()
+    {
+        if (_page is null) return;
+        var engine = new BrowserStepThrough("Browser1", TimeSpan.FromSeconds(60)) { Diagnostics = _diag, LogsRoot = _root, Page = _page };
+        await engine.AttachAsync(_context!, _browser!);
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly).AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Threading.Tasks", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page, context = _context!, browser = _browser! };
+        var task = Task.Run(() => engine.RunAsync("await Task.Delay(300);\nawait Task.Delay(300);\nawait Task.Delay(30000);\nawait Task.Delay(300);", options, globals, CancellationToken.None));
+        for (var i = 0; i < 200 && engine.Mode != "ready"; i++) await Task.Delay(50);
+        engine.Command("runall");
+        for (var i = 0; i < 200 && engine.Current < 3; i++) await Task.Delay(50);   // now in the long wait
+        engine.Command("stop");
+        var finished = await Task.WhenAny(task, Task.Delay(5000));
+        Assert.Same(task, finished);   // stopped long before the 30 s are over
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
     }
 

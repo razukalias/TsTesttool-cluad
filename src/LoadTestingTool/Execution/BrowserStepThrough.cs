@@ -154,7 +154,13 @@ public sealed class BrowserStepThrough
     }
 
     /// <summary>A button of the panel (or a test) asks for something: next, runall, skip, retry, stop, close, edit (arg: the new code), pick, use (arg: the number of a picked choice).</summary>
-    public void Command(string name, string? arg = null) => _commands.Writer.TryWrite((name, arg));
+    public void Command(string name, string? arg = null)
+    {
+        _commands.Writer.TryWrite((name, arg));
+        if (name == "stop") { lock (_lock) { _notes.Add("Stopping the run…"); } try { _stopCts.Cancel(); } catch (ObjectDisposedException) { } }   // also while an action or "Run to end" is under way
+    }
+
+    private readonly CancellationTokenSource _stopCts = new();
 
     internal void OnPicked(RecordedAction action)
     {
@@ -209,6 +215,7 @@ public sealed class BrowserStepThrough
         var index = 0;
         while (index < items.Count)
         {
+            if (_stopCts.IsCancellationRequested) throw new OperationCanceledException("The step-through run was stopped.");
             var item = items[index];
             lock (_lock) { _current = item.Number; _mode = "running"; }   // not ready until the element it will use has been looked at
             // "asserts only": the other actions run at once; a check runs first and then waits, with its result drawn next to the element
@@ -241,12 +248,23 @@ public sealed class BrowserStepThrough
             var capturedBefore = globals.Captured.ToDictionary(c => c.Key, c => c.Value);
             try
             {
-                _state = await _state!.ContinueWithAsync(item.Code, null, cancellationToken);
+                var running = _state!.ContinueWithAsync(item.Code, null, cancellationToken);
+                if (await Task.WhenAny(running, Task.Delay(Timeout.Infinite, _stopCts.Token)) != running)   // Stop while the action is under way: do not wait for it
+                {
+                    _ = running.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    throw new OperationCanceledException("The step-through run was stopped.", _stopCts.Token);
+                }
+                _state = await running;
                 item.Status = "done";
                 item.Log.Add($"Done in {(long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds} ms.");
                 if (checkItem) await WaitAfterCheckAsync(item, globals, checksBefore, capturedBefore, cancellationToken);
                 index++;
                 if (item.Code.TrimStart().StartsWith("return ", StringComparison.Ordinal)) break;
+            }
+            catch (OperationCanceledException) when (_stopCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                await ClearHighlightAsync(item);
+                throw new OperationCanceledException("The step-through run was stopped.");
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -327,7 +345,7 @@ public sealed class BrowserStepThrough
 
     private void Note(string text) { lock (_lock) { _notes.Add(text); } }
 
-    private void DrainCommands() { while (_commands.Reader.TryRead(out _)) { } }
+    private void DrainCommands() { while (_commands.Reader.TryRead(out _)) { } }   // a stop is not lost: it is held by _stopCts
 
     private async Task<(string Name, string? Arg)> WaitForCommandAsync(CancellationToken cancellationToken)
     {
@@ -442,7 +460,9 @@ public sealed class BrowserStepThrough
             document.documentElement.appendChild(host);
             return true;
           };
+          let pendingState = null, pendingAt = 0, lastError = '';   // after a button that moves the run on, every button waits (is grey) until the run has answered
           const click = key => {
+            if (['next', 'runall', 'skip', 'retry', 'edit'].includes(key) && els) { pendingState = last; pendingAt = Date.now(); for (const k of ['next', 'runall', 'skip', 'retry', 'pick', 'edit']) { els.btn[k].disabled = true; els.btn[k].style.opacity = '.35'; } }
             if (key === 'edit') cmd('edit', els.code.value);
             else if (key === 'pick') { cmd('pick'); try { window.__tstHook.setMode('pick'); } catch (e) {} }
             else cmd(key);
@@ -458,10 +478,10 @@ public sealed class BrowserStepThrough
             els.log.scrollTop = els.log.scrollHeight;
             const key = st.current + '|' + st.mode + '|' + st.code;
             if (key !== lastKey) { lastKey = key; els.code.value = st.code; }
-            btn.copysnap.onclick = async () => {
+            els.btn.copysnap.onclick = async () => {
               try { const t = await window.__tstDbgText(); const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.documentElement.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); els.log.textContent = 'The snapshot text is copied: paste it into a message.'; } catch (e) { els.log.textContent = 'Could not copy: ' + e; }
             };
-            const on = (k, v) => { els.btn[k].disabled = !v; els.btn[k].style.opacity = v ? '1' : '.4'; els.btn[k].style.display = ''; };
+            const on = (k, v) => { els.btn[k].disabled = !v; els.btn[k].style.opacity = v ? '1' : '.35'; els.btn[k].style.cursor = v ? 'pointer' : 'not-allowed'; els.btn[k].style.filter = v ? '' : 'grayscale(1)'; els.btn[k].style.display = ''; };
             const m = st.mode, idle = m === 'ready' || m === 'failed';
             on('next', idle); on('runall', idle); on('skip', idle); on('retry', m === 'failed'); on('snapshot', idle || m === 'finished'); on('copysnap', !!st.snapshot); on('pick', idle); on('edit', idle); on('save', (idle || m === 'finished') && st.changes > 0 && st.canSave); els.btn.save.style.display = st.changes > 0 && st.canSave ? '' : 'none'; els.btn.save.textContent = '💾 Save ' + st.changes + ' changed to the Template'; on('stop', m !== 'finished'); on('close', m === 'finished');
             if (!st.canSnap) { els.btn.snapshot.style.display = 'none'; els.btn.copysnap.style.display = 'none'; }   // no diagnostic log: nothing to take
@@ -478,14 +498,16 @@ public sealed class BrowserStepThrough
               if (!host) { if (!build()) { setTimeout(tick, 100); return; } }
               if (!host.isConnected && document.documentElement) document.documentElement.appendChild(host);
               const s = await window.__tstDbgState();
-              if (s !== last) { last = s; render(JSON.parse(s)); }
-            } catch (e) {}
-            setTimeout(tick, 300);
+              if (s !== last) { last = s; pendingState = null; render(JSON.parse(s)); }
+              else if (pendingState !== null && Date.now() - pendingAt > 3000) { pendingState = null; render(JSON.parse(last)); }   // the run did not answer: the buttons come back
+            } catch (e) { lastError = String(e && e.stack || e).slice(0, 300); }
+            setTimeout(tick, 150);
           };
           tick();
           window.__tstDbg = {
             // for tests: where a button is, and what the panel says
             button: name => { const b = els && els.btn[name]; if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, disabled: b.disabled, visible: b.style.display !== 'none' && r.width > 0 }; },
+            state: () => last.slice(0, 120), pending: () => pendingState === null ? 'none' : 'pending', error: () => lastError,
             log: () => els ? els.log.textContent : '', code: () => els ? els.code.value : '', list: () => els ? els.list.textContent : '', setCode: v => { els.code.value = v; },
           };
         })();
