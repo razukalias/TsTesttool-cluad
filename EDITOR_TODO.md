@@ -1447,3 +1447,11 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 ## DONE: frameset mock site
 - Mock server wizard has "A frameset website": top, left, centre, right and bottom frames, each with a form and an iframe (centre: iframe in an iframe, right: iframe from another origin). `MockFramesetSite`, tests in `FramesetSiteMockTests`.
 - OPEN: group the mock server's routes per website/API (see the proposal in the chat).
+
+## TODO / discussion: running in several environments, rows and test cases in parallel
+- Think through what must differ per parallel run of a Browser step: own browser or context per row/test case, Logs folder per run (the snapshot folder names must not collide), `Capture`/state not shared, ports and the mock server shared or one per environment, the step-through only for a single (visible) run, the "Window" and "Page size" settings per environment.
+- The popup that opened and closed three times came from the environments being mixed (not a bug in the recorder).
+
+## TODO / discussion: mock server grouping and a routes folder
+- Left panel: routes grouped visually (collapsible groups / tree) instead of one flat list.
+- Payloads out of mockserver.json: a `routes` folder with a sub folder per route/site, the payload as a file (json for REST, html for web, xml for WCF/SOAP…); the wizard reads the folder and nested sub folders as sub routes.
