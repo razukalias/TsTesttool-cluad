@@ -51,13 +51,16 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expecturlis", "expecttitleis"];
 
     /// <summary>Waits: until an element shows or goes away, until the address has changed, until the network is quiet (value: at most this many seconds) and a plain pause (value: milliseconds).</summary>
-    public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause"];
+    public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause", "withinvisible", "withingone", "withinidle"];
 
     /// <summary>True for a check whose expected value can come from a request column.</summary>
     public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
 
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
     public string Describe() => Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? DescribeCore() + $" → judged by response column {Output.Trim()}" : DescribeCore();
+
+    /// <summary>" (in frame X)" for an element inside frames, so a slow frame is named in the result.</summary>
+    private string InFrame => Locator?.Frames is { Count: > 0 } frames ? " (in frame " + string.Join(" > ", frames.Select(f => System.Text.RegularExpressions.Regex.Match(f, "name=\"([^\"]+)\"") is { Success: true } m ? m.Groups[1].Value : f)) + ")" : string.Empty;
 
     private string DescribeCore()
     {
@@ -76,6 +79,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "expectempty" => $"Check {target} is empty", "expectvalue" => $"Check {target} has the value {shown}", "expecttext" => $"Check {target} has the text {shown}", "expectcontains" => $"Check {target} contains {shown}",
             "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "popup" => $"A new tab opened (tab {Value})",
             "waitvisible" => $"Wait until {target} is visible", "waithidden" => $"Wait until {target} is gone", "waiturl" => $"Wait until the address contains {shown}",
+            "withinvisible" => $"Check {target}{InFrame} shows up within {Value} ms", "withingone" => $"Check {target}{InFrame} is gone within {Value} ms", "withinidle" => $"Check the network is quiet within {Value} ms",
             "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
             "note" => $"Note on {target}: {shown}", "manual" => $"Manual check on {target}: {shown}",
             "code" => Value.Replace("\r", " ").Replace("\n", " ") is var flat && System.Text.RegularExpressions.Regex.Replace(flat, @"\s+", " ").Trim() is var one ? (one.Length > 150 ? one[..150] + "…" : one) : Value,
@@ -164,6 +168,8 @@ public static class BrowserCode
         return $"await Capture({Literal(a.Output.Trim())}, {read}{element});";
     }
 
+    private static int LimitMs(RecordedAction a) => int.TryParse(a.Value, out var ms) && ms > 0 ? ms : 2000;
+
     public static bool IsCheck(string kind) => kind.StartsWith("expect", StringComparison.Ordinal) || kind.StartsWith("see", StringComparison.Ordinal);
 
     /// <summary>The line of an action; with <paramref name="checks"/> a check becomes <c>await Check("name", async () =&gt; …)</c>: a failure is a FAIL row in the response and the script goes on.</summary>
@@ -188,6 +194,9 @@ public static class BrowserCode
             "uncheck" => $"await {loc}.UncheckAsync();",
             "select" => $"await {loc}.SelectOptionAsync({ValueOf(a)});",
             "press" => $"await {loc}.PressAsync({Literal(a.Value)});",
+            "withinvisible" => $"await Timed({Literal(a.Describe())}, {LimitMs(a)}, async () => await {loc}.WaitForAsync(), {loc});",
+            "withingone" => $"await Timed({Literal(a.Describe())}, {LimitMs(a)}, async () => await {loc}.WaitForAsync(new() {{ State = WaitForSelectorState.Hidden }}), {loc});",
+            "withinidle" => $"await Timed({Literal(a.Describe())}, {LimitMs(a)}, async () => await {pv}.WaitForLoadStateAsync(LoadState.NetworkIdle));",
             "waitvisible" => $"await {loc}.WaitForAsync();",
             "waithidden" => $"await {loc}.WaitForAsync(new() {{ State = WaitForSelectorState.Hidden }});",
             "waiturl" => $"await {pv}.WaitForURLAsync(new Regex(Regex.Escape({ValueOf(a)})));",
@@ -929,7 +938,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             return out;
           };
           // waits: an element that must show or go away (a spinner), and the page-level ones in the Page popup
-          const waitOptionsFor = el => [{ label: 'Wait until it is visible', kind: 'waitvisible' }, { label: 'Wait until it is gone', kind: 'waithidden' }];
+          const waitOptionsFor = el => [{ label: 'Wait until it is visible', kind: 'waitvisible' }, { label: 'Wait until it is gone', kind: 'waithidden' }, { label: 'Must be visible within (milliseconds)', kind: 'withinvisible', val: '2000' }, { label: 'Must be gone within (milliseconds)', kind: 'withingone', val: '2000' }];
           const showPagePop = () => {
             const options = [
               { label: 'Address contains', kind: 'seeurl', val: location.pathname + location.search },
@@ -939,6 +948,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               { label: 'Wait until the address contains', kind: 'waiturl', val: location.pathname },
               { label: 'Wait until the network is quiet (seconds, at most)', kind: 'waitidle', val: '5' },
               { label: 'Pause (milliseconds)', kind: 'pause', val: '1000' },
+              { label: 'Network must be quiet within (milliseconds)', kind: 'withinidle', val: '3000' },
             ];
             showPop('Check the page', options, null, (o, v) => { send({ kind: o.kind, text: v }); closePop(); });
           };

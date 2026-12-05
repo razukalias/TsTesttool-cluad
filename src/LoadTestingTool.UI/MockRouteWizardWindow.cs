@@ -68,6 +68,7 @@ public sealed class MockRouteWizardWindow : Window
     private readonly TextBox _testSitePath = new() { Width = 200, Text = MockTestSite.DefaultPath };
     private readonly TextBox _routesFolderPath = new() { Width = 460, Watermark = "C:\\mocks\\shop\\routes" };
     private readonly TextBox _framesetPath = new() { Width = 200, Text = MockFramesetSite.DefaultPath };
+    private readonly NumericUpDown _frameDelay = new() { Minimum = 0, Maximum = 60000, Value = 1500, FormatString = "0", Width = 130 };
     private readonly NumericUpDown _listDelay = new() { Minimum = 0, Maximum = 60000, Value = 1800, FormatString = "0", Width = 130 };
     private readonly NumericUpDown _buttonDelay = new() { Minimum = 0, Maximum = 60000, Value = 1500, FormatString = "0", Width = 130 };
     // REST API
@@ -200,7 +201,7 @@ public sealed class MockRouteWizardWindow : Window
                 panel.Children.Add(Wrap(DashboardStyle.Text("A file is a route when its name is a method and a type: GET.json, POST.xml, PUT~2.json (a second one for the same path). The folders above it are the path: orders/_id/GET.json is GET /orders/{id}; _any is *, _rest is **. A GET.route.json next to it can hold the name, status, headers, delay and conditions.", 12, false, DashboardStyle.Muted)));
                 break;
             case Kind.FramesetSite:
-                panel.Children.Add(new WrapPanel { Children = { Field("Start page", _framesetPath) } });
+                panel.Children.Add(new WrapPanel { Children = { Field("Start page", _framesetPath), Field("Frame response time up to (ms, 0 = no delay)", _frameDelay) } });
                 panel.Children.Add(Wrap(DashboardStyle.Text("Open http://localhost:<port><start page> in a browser: the frameset opens at that path and <start page>/start explains every frame. TOP_FRAME, LEFT_FRAME, CENTER_FRAME, RIGHT_FRAME and BOTTOM_FRAME each hold a form and an iframe.", 12, false, DashboardStyle.Muted)));
                 break;
             case Kind.RestApi:
@@ -247,7 +248,7 @@ public sealed class MockRouteWizardWindow : Window
             Kind.SlowSite => MockRouteTemplates.SlowWebsite((_sitePath.Text ?? "/slowshop").Trim(), (int)(_listDelay.Value ?? 1800), (int)(_buttonDelay.Value ?? 1500)),
             Kind.TestSite => MockTestSite.Routes((_testSitePath.Text ?? MockTestSite.DefaultPath).Trim()),
             Kind.FromFolder => ReadFolder((_routesFolderPath.Text ?? "").Trim()),
-            Kind.FramesetSite => MockFramesetSite.Routes((_framesetPath.Text ?? MockFramesetSite.DefaultPath).Trim()),
+            Kind.FramesetSite => MockFramesetSite.Routes((_framesetPath.Text ?? MockFramesetSite.DefaultPath).Trim(), (int)(_frameDelay.Value ?? 0)),
             _ => BuildRestApi()
         };
     }

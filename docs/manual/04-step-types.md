@@ -282,3 +282,12 @@ Drag the panel by its title bar to move it out of the way. The **?** next to the
 ### `_name_` in Browser and script code
 
 `_name_` reads the variable (or data column) `name`, but only where it is code. Inside an ordinary string, a character or a comment it is plain text, so ids and attributes of real pages such as `"#_ctl00_main_"` or `[id='_ngcontent_abc_']` are left alone. A string that is exactly `"_name_"` (what *Add variable…* writes: `var user = "_user_";`) is a variable: its value, or the text itself when there is none. A name that is no variable in a Browser or script step is never an error.
+
+### Load-time checks (how slow was it?)
+
+A plain wait or assert only fails with a timeout when something never comes. To see *how long* a slow frame or a slow response took, add a **load-time check** with the Browser recorder:
+
+- On an element in wait mode: **Must be visible within (milliseconds)** or **Must be gone within (milliseconds)**.
+- In the *Page* popup (or the recorder window's list): **Network must be quiet within (milliseconds)**.
+
+The check waits for the element (or the network) and measures. It is a result row that says *took 640 ms* against *within 2000 ms*, a PASS when it is in time and a FAIL, with the real time, when it is late or never comes; the script goes on. An element inside a frame says so in its name ("… (in frame pay)"). Together with a response time on the mock server's routes (one route per frame, each with its own *Response time from / to*) this shows how nested frames and popups behave on a slow site. The mock server wizard's *Frameset website* has **Frame response time up to (ms)** to give every frame page a random delay at once.

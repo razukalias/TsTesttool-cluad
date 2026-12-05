@@ -51,6 +51,24 @@ public sealed class BrowserGlobals
         }
     }
 
+    /// <summary>
+    /// Waits for something (an element, the network) and measures how long it took. Within <paramref name="limitMs"/> it is a PASS row that says how long it took ("took 640 ms, limit 2000 ms");
+    /// later, or never, it is a FAIL row with the time, and the script goes on. This is how a slow frame or a slow payload shows up as a number and not only as a timeout.
+    /// </summary>
+    public async Task Timed(string name, int limitMs, Func<Task> wait, ILocator? element = null)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string? problem = null;
+        try { await wait(); }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { problem = ex.Message.Split('\n')[0].Trim(); }
+        watch.Stop();
+        var took = (int)watch.ElapsedMilliseconds;
+        var passed = problem is null && took <= limitMs;
+        var actual = problem is null ? $"took {took} ms" : $"not done after {took} ms";
+        Checks.Add(new StepCheck(name, passed, $"within {limitMs} ms", actual, passed ? string.Empty : problem ?? $"took {took} ms, more than the {limitMs} ms allowed"));
+        await MarkAsync(element, passed, name, $"{actual}, limit {limitMs} ms");
+    }
+
     /// <summary>A note on an element (recorded with the note option of the bar): drawn next to the element while a person steps through; otherwise nothing happens.</summary>
     public async Task Note(ILocator element, string text)
     {

@@ -1460,3 +1460,4 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - The mock server is saved as `mockserver.json` (settings) + a `routes` folder (a folder per path segment, a payload file per route: json/html/xml/…, `route.json` for the rest). The route list shows the folders as collapsible groups with a group panel. The server and the window read the folder again when a file changes. Wizard: "Routes from a folder". Site templates (test site, frameset site) are written as folders when saved. See manual chapter 13.
 
 - Done: `_name_` placeholders in Browser/script steps only count outside strings/comments or as a whole `"_name_"` string; unknown names stay text (no "Missing request variable"). HTTP/WCF bodies are still strict.
+- Done: Browser load-time checks (withinvisible / withingone / withinidle → Timed rows with measured ms, frame named) and a frame response time option for the Frameset site wizard.

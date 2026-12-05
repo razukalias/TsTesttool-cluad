@@ -32,7 +32,9 @@ public static class MockFramesetSite
         h3{margin:4px 0}
         """;
 
-    public static List<MockRoute> Routes(string basePath = DefaultPath)
+    /// <param name="frameDelayMs">0 = every page answers at once. Above 0 every frame page (not the frameset itself and not the start text) answers after a random time between half of this and this many milliseconds,
+    /// so frames arrive one after the other, nested frames after the frame that holds them, like a slow real site.</param>
+    public static List<MockRoute> Routes(string basePath = DefaultPath, int frameDelayMs = 0)
     {
         var b = "/" + basePath.Trim().Trim('/');
         var routes = new List<MockRoute>();
@@ -45,7 +47,11 @@ public static class MockFramesetSite
             routes.Add(new MockRoute
             {
                 Method = "GET", Path = b + path,
-                Response = new MockResponse { Status = 200, ContentType = "text/html; charset=utf-8", Body = html.Replace("{B}", b) }
+                Response = new MockResponse
+                {
+                    Status = 200, ContentType = "text/html; charset=utf-8", Body = html.Replace("{B}", b),
+                    DelayMs = frameDelayMs > 0 && path != "/start" ? frameDelayMs / 2 : 0, DelayMaxMs = frameDelayMs > 0 && path != "/start" ? frameDelayMs : 0
+                }
             });
 
         // what a frame writes to the bottom status log (the frames are on one origin, so they can reach each other as old sites do)

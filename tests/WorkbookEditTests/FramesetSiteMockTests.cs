@@ -172,3 +172,19 @@ public class FramesetSiteMockTests : IAsyncLifetime
         await popup.CloseAsync();
     }
 }
+
+public class FramesetSiteDelayTests
+{
+    [Fact]
+    public void Every_frame_page_can_be_slow_but_the_frameset_and_the_start_text_are_not()
+    {
+        var routes = LoadTestingTool.MockServer.MockFramesetSite.Routes("/fs", frameDelayMs: 800);
+        foreach (var route in routes)
+        {
+            var slow = route.Path != "/fs" && route.Path != "/fs/start";
+            Assert.Equal(slow ? 800 : 0, route.Response.DelayMaxMs);
+            Assert.Equal(slow ? 400 : 0, route.Response.DelayMs);
+        }
+        Assert.All(LoadTestingTool.MockServer.MockFramesetSite.Routes(), r => Assert.Equal(0, r.Response.DelayMaxMs));
+    }
+}
