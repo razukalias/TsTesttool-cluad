@@ -1464,3 +1464,4 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Done: runs fall back to other saved locators (Pick/Found, 2.5 s) when the chosen one finds nothing; a row tells which was used. Ideas left: re-check the 0-elements note while the action waits; countdown while waiting; shorter step-through wait.
 - Done: Browser steps have a top-level Browser tab (Recording / Browser / Debug inside); the Channel field is gone (Browser = chrome / msedge decides).
 - Done: login reuse (SaveLogin/UseLogin), yes/no asserts as response columns + fill every row option, step-through re-check / countdown / StepWaitSeconds.
+- Done: shared browser between Browser steps (ShareBrowser / UseBrowserOf / CloseSharedBrowser / ShareMinutes; BrowserSessions per row, closed at row end). Idea: the dropdown list is built when the step form opens, not live.

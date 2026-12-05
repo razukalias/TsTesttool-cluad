@@ -20,6 +20,21 @@ public sealed class StepTypeSection : UserControl
 {
     /// <summary>What an empty choice box shows for settings that have a default (nothing is written until the person picks).</summary>
     private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "chromium", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no", ["Diagnostics"] = "no" };
+    /// <summary>"" and the names of the Browser steps before this one (in the same testcase) that share their browser.</summary>
+    private string[] SharingStepNames()
+    {
+        var names = new List<string> { string.Empty };
+        if (_step.Editor is not { } editor) return [.. names];
+        foreach (var other in editor.StepRows)
+        {
+            if (ReferenceEquals(other, _step)) break;   // only steps before this one
+            if (!other.Value("steptype").Trim().Equals("browser", StringComparison.OrdinalIgnoreCase)) continue;
+            try { if (System.Text.Json.Nodes.JsonNode.Parse(other.Value("stepconfig")) is System.Text.Json.Nodes.JsonObject c && string.Equals(c["ShareBrowser"]?.ToString(), "yes", StringComparison.OrdinalIgnoreCase)) names.Add(other.CurrentName); }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return [.. names];
+    }
+
     private enum Kind { Text, Multi, Combo, Json, Number, Path, Pairs }
     private sealed record Spec(string Key, string Label, Kind Kind, string[]? Options = null, string? Hint = null, Func<JsonObject, bool>? Visible = null, string Folder = "Files", bool CSharp = false);
 
@@ -165,6 +180,10 @@ public sealed class StepTypeSection : UserControl
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
                     new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
                     new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
+                    new Spec("ShareBrowser", "Share this browser with later steps", Kind.Combo, ["no", "yes"], Hint: "yes: the browser, its page and window stay open when this step has run, so a later Browser step of the same row can carry on in it (choose this step there). It is closed when the row ends, when a step closes it, or when nobody used it for the minutes below. If this step fails it is closed"),
+                    new Spec("ShareMinutes", "Close it when idle for (minutes)", Kind.Number, Hint: "Default 10", Visible: c => Is(c, "ShareBrowser", "yes")),
+                    new Spec("UseBrowserOf", "Work in the browser of step", Kind.Combo, SharingStepNames(), Hint: "Choose an earlier Browser step that shares its browser: this step then works in that open browser (same page and window) and starts none of its own, so the browser settings of this step do not apply. Empty: this step starts its own browser"),
+                    new Spec("CloseSharedBrowser", "Close that browser after this step", Kind.Combo, ["no", "yes"], Visible: c => !string.IsNullOrWhiteSpace(c["UseBrowserOf"]?.ToString())),
                     new Spec("SaveLogin", "Save the login as", Kind.Text, Hint: "A name. When the script has run, the browser's login (cookies, local storage) is kept in memory under it while the program is open. May use _column_ (one login per user). Not written to a file"),
                     new Spec("UseLogin", "Start with the login saved as", Kind.Text, Hint: "The name an earlier step (or row) saved the login under: the browser starts logged in, so the script does not log in again. Not found: it starts clean (the result's login output says so)"),
                     new Spec("Viewport", "Page size", Kind.Combo, ["auto", "fill the window", "fixed size"], Hint: "fill the window: the page follows the browser window (it opens maximized). fixed size: the width and height below. auto: the window when visible, unless a size other than 1280 x 720 is set; headless always has a fixed size"),

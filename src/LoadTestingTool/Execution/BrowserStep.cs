@@ -9,6 +9,64 @@ using Microsoft.Playwright;
 namespace LoadTestingTool.Execution;
 
 /// <summary>What a Browser step's script can use: <c>page</c> (a new tab), <c>context</c>, <c>browser</c> and <c>Runtime</c> (the run's variables, <c>Runtime.Get("name")</c> or <c>_name_</c>).</summary>
+/// <summary>A browser that a Browser step keeps open for the later steps of its testcase row.</summary>
+public sealed class SharedBrowser(IPlaywright playwright, IBrowser browser, IBrowserContext context, IPage page, int idleMinutes) : IAsyncDisposable
+{
+    private Timer? _clock;
+    public IPlaywright Playwright { get; } = playwright;
+    public IBrowser Browser { get; } = browser;
+    public IBrowserContext Context { get; } = context;
+    public IPage Page { get; set; } = page;
+
+    private TimeSpan Idle => TimeSpan.FromMinutes(Math.Max(1, idleMinutes));
+    /// <summary>Starts the idle clock: a browser nobody uses for the set time is closed (<paramref name="onIdle"/>).</summary>
+    internal void StartClock(Action<SharedBrowser> onIdle) { _clock?.Dispose(); _clock = new Timer(_ => onIdle(this), null, Idle, Timeout.InfiniteTimeSpan); }
+    /// <summary>Someone uses the browser: the idle clock starts again.</summary>
+    internal void Restart() => _clock?.Change(Idle, Timeout.InfiniteTimeSpan);
+
+    public async ValueTask DisposeAsync()
+    {
+        _clock?.Dispose();
+        try { await Context.DisposeAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+        try { await Browser.CloseAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+        Playwright.Dispose();
+    }
+}
+
+/// <summary>The shared browsers of the testcase rows: one set per row (its execution context), so rows that run side by side never meet. Closed when the row ends, when a step closes them, or when idle too long.</summary>
+public static class BrowserSessions
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LoadTestingTool.Domain.ExecutionContext, System.Collections.Concurrent.ConcurrentDictionary<string, SharedBrowser>> Rows = new();
+
+    private static System.Collections.Concurrent.ConcurrentDictionary<string, SharedBrowser> Of(LoadTestingTool.Domain.ExecutionContext row) => Rows.GetValue(row, _ => new(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>The open shared browser of that step in this row, or null (not shared, failed, closed).</summary>
+    public static SharedBrowser? Find(LoadTestingTool.Domain.ExecutionContext row, string step)
+    {
+        if (!Of(row).TryGetValue(step.Trim(), out var shared)) return null;
+        shared.Restart();
+        return shared.Browser.IsConnected ? shared : null;
+    }
+
+    public static async Task OpenAsync(LoadTestingTool.Domain.ExecutionContext row, string step, SharedBrowser shared)
+    {
+        var all = Of(row);
+        if (all.TryRemove(step, out var old)) await old.DisposeAsync();   // the step ran again (a loop): its new browser replaces the old one
+        all[step] = shared;
+        shared.StartClock(idle => { if (all.TryGetValue(step, out var now) && ReferenceEquals(now, idle) && all.TryRemove(step, out _)) _ = idle.DisposeAsync().AsTask(); });
+    }
+
+    /// <summary>Closes one shared browser (step given) or all of the row.</summary>
+    public static async Task CloseAsync(LoadTestingTool.Domain.ExecutionContext row, string? step = null)
+    {
+        if (!Rows.TryGetValue(row, out var all)) return;
+        foreach (var name in step is null ? all.Keys.ToList() : [step.Trim()])
+            if (all.TryRemove(name, out var shared)) await shared.DisposeAsync();
+    }
+
+    public static int OpenCount(LoadTestingTool.Domain.ExecutionContext row) => Rows.TryGetValue(row, out var all) ? all.Count : 0;
+}
+
 /// <summary>Logins (cookies and storage of a browser context) that Browser steps keep in memory for the run, by name. Never written to a file.</summary>
 public static class BrowserLogins
 {
@@ -254,6 +312,9 @@ public sealed class BrowserStepExecutor : IStepExecutor
         var result = new StepResult { StepType = StepType, StepName = request.Step.StepName };
         IPage? page = null;
         var options = new BrowserStepOptions();
+        IPlaywright playwright = null!; IBrowser browser = null!; IBrowserContext context = null!;
+        var keepOpen = false;   // true: this step's browser is shared and stays open for the later steps of the row
+        var borrowed = false;   // true: the browser belongs to an earlier step
         try
         {
             options = StepConfig.Read<BrowserStepOptions>(request.Step);
@@ -270,23 +331,33 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var scriptCode = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
             if (!(assertsOnly || stepThrough)) scriptCode = ApplyFallbacks(scriptCode);   // a step-through run does it per action, when the action runs
 
-            using var playwright = await Playwright.CreateAsync();
-            var browserType = BrowserLaunch.TypeFor(playwright, options.Browser);
+            var runtimeForNames = new ScriptRuntime(request.Context, null);
+            SharedBrowser? shared = null;
+            if (!string.IsNullOrWhiteSpace(options.UseBrowserOf))
+                shared = BrowserSessions.Find(request.Context, options.UseBrowserOf)
+                    ?? throw new InvalidOperationException($"The browser of step '{options.UseBrowserOf.Trim()}' is not open. That step must run before this one in the same row, have 'Share this browser with later steps' on, and have succeeded; a shared browser is also closed when it is idle for {options.ShareMinutes} minutes or a step closed it.");
             var headless = !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase);
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
-            await using var browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize));
-            var runtimeForNames = new ScriptRuntime(request.Context, null);
-            var useLogin = string.IsNullOrWhiteSpace(options.UseLogin) ? null : BrowserLogins.NameFor(options.UseLogin, runtimeForNames);
-            var startState = useLogin is null ? null : BrowserLogins.Find(useLogin);
-            if (useLogin is not null) result.Outputs["login"] = startState is null ? $"no login saved as '{useLogin}': started clean" : $"started with the login saved as '{useLogin}'";
-            await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport, StorageState = startState });
+            if (shared is null)
+            {
+                playwright = await Playwright.CreateAsync();
+                var browserType = BrowserLaunch.TypeFor(playwright, options.Browser);
+                browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize));
+                var useLogin = string.IsNullOrWhiteSpace(options.UseLogin) ? null : BrowserLogins.NameFor(options.UseLogin, runtimeForNames);
+                var startState = useLogin is null ? null : BrowserLogins.Find(useLogin);
+                if (useLogin is not null) result.Outputs["login"] = startState is null ? $"no login saved as '{useLogin}': started clean" : $"started with the login saved as '{useLogin}'";
+                context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport, StorageState = startState });
+            }
+            else { borrowed = true; playwright = shared.Playwright; browser = shared.Browser; context = shared.Context; result.Outputs["sharedBrowserOf"] = options.UseBrowserOf!.Trim(); }
+            try
+            {
             var seconds = Math.Max(1, options.TimeoutSeconds);
             var stepWait = stepThrough && options.StepWaitSeconds > 0 ? Math.Min(options.StepWaitSeconds, seconds) : 0;   // stepping: a wrong locator fails soon, Retry / Edit / Pick follow
             context.SetDefaultTimeout((stepWait > 0 ? stepWait : seconds) * 1000);
             var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { AssertsOnly = assertsOnly, TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
             var diagnostics = stepping is not null || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
             if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
-            page = await context.NewPageAsync();
+            page = shared?.Page ?? await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;
             if (stepping is not null) stepping.WaitSeconds = stepWait;
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), Cancel = request.CancellationToken };
@@ -327,6 +398,14 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 result.Outputs["title"] = await page.TitleAsync();
                 result.Succeeded = true;
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
+                if (borrowed && shared is not null) shared.Page = page;   // the page the step ended on (it may have opened another) is the one the next step starts on
+                if (!borrowed && options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase))
+                {
+                    await BrowserSessions.OpenAsync(request.Context, request.Step.StepName, new SharedBrowser(playwright, browser, context, page, options.ShareMinutes));
+                    keepOpen = true;
+                    result.Outputs["sharedBrowser"] = request.Step.StepName;
+                }
+                if (borrowed && options.CloseSharedBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase)) await BrowserSessions.CloseAsync(request.Context, options.UseBrowserOf);
             }
             catch (Exception ex)
             {
@@ -337,6 +416,17 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     try { snapshotFolder = await diagnostics.CaptureAsync(context, page, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
                 result.ErrorMessage = BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
+            }
+            }
+            finally
+            {
+                // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it
+                if (!borrowed && !keepOpen)
+                {
+                    try { await context.DisposeAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+                    try { await browser.CloseAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+                    playwright.Dispose();
+                }
             }
         }
         catch (Exception ex) { result.ErrorMessage = BrowserInstaller.Explain(ex.Message); }

@@ -141,6 +141,29 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void A_later_browser_step_can_choose_the_browser_of_an_earlier_step_that_shares_it()
+    {
+        using var dir = new TempDir();
+        var (window, shell, first) = Open(dir);
+        var editor = shell.Current!;
+        first.Write("steptype", "Browser");
+        first.Write("stepconfig", "{\"ShareBrowser\":\"yes\"}");
+        var secondName = editor.AddStepOfType("Browser", afterStep: first.CurrentName)!;
+        Pump();
+        var second = editor.StepRows.Single(r => r.CurrentName == secondName);
+        var section = new StepTypeSection(second, browserTabsOnly: true);
+        window.Content = section;
+        Pump();
+        var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs"));
+        tabs.SelectedIndex = 1;
+        Pump();
+        var choice = section.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemsSource is IEnumerable<string> o && o.Contains(first.CurrentName));
+        Assert.Equal(["", first.CurrentName], ((IEnumerable<string>)choice.ItemsSource!).ToList());   // only the earlier step that shares, and "none"
+        Assert.Contains(section.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Work in the browser of step");
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Graphql_settings_use_the_runners_keys_and_keep_other_keys()
     {
         using var dir = new TempDir();

@@ -213,6 +213,14 @@ public sealed class BrowserStepOptions
     public string Viewport { get; set; } = "auto";
     public int ViewportWidth { get; set; } = 1280;
     public int ViewportHeight { get; set; } = 720;
+    /// <summary>"yes": the browser stays open when this step has run, for later Browser steps of the same testcase row that choose this step in UseBrowserOf.</summary>
+    public string ShareBrowser { get; set; } = "no";
+    /// <summary>The name of an earlier Browser step that shares its browser: this step works in that open browser (same page, same window) and starts none of its own.</summary>
+    public string? UseBrowserOf { get; set; }
+    /// <summary>"yes": after this step the shared browser it works in is closed.</summary>
+    public string CloseSharedBrowser { get; set; } = "no";
+    /// <summary>A shared browser nobody has used for this many minutes is closed.</summary>
+    public int ShareMinutes { get; set; } = 10;
     /// <summary>A name: when the script has run, the browser's login (cookies and storage) is kept in memory under it, for steps and rows that start with it (until the program is closed). May use _column_ values (one login per user).</summary>
     public string? SaveLogin { get; set; }
     /// <summary>A name: the browser starts with the login saved under it by an earlier step (or row) of this run, so the script does not log in again. Not found: it starts clean.</summary>

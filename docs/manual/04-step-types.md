@@ -313,3 +313,13 @@ The yes/no checks (visible, not visible, enabled, disabled, editable, read-only,
 ### Stepping through: waiting for an element
 
 While stepping through, an action waits for its element only **Wait for an element while stepping (s)** (default 10; 0 = the Timeout of the step, never longer than it), so a wrong locator fails soon and you can Retry, Edit or Pick. The panel's log shows *Working on it… N s* while an action is under way, and an element that was not there when the action came up (a slow frame) is looked for again every moment while the run waits for you: the log changes to *Finds 1 element* when it arrives.
+
+### Sharing one browser between Browser steps
+
+Case: step 1 (Browser) reads values from a page, step 2 (REST) uses them, step 3 (Browser) carries on in the same page. In the **Browser** tab, *Browser* inner tab:
+
+- Step 1: **Share this browser with later steps** = `yes`. When the script has run, its browser, window, page and everything in the page (typed text, open dialogs, script variables, session storage) stay open. If step 1 fails, its browser is closed.
+- Step 3: **Work in the browser of step** = step 1 (the list holds the earlier Browser steps of this testcase that share). Step 3 starts no browser of its own: `page`, `context` and `browser` of its script are the shared ones, so it continues on the page step 1 left (or the page the last step that used it ended on). The browser settings of step 3 do not apply. If the browser is not open (step 1 did not run, failed, was closed, or was idle too long), step 3 fails with a message that says so; it never starts another browser by itself.
+- **Close that browser after this step** = `yes` on the last step that needs it closes it right away.
+
+A shared browser belongs to one testcase row (one data row, one iteration, one environment): rows that run side by side each have their own. It is closed when the row ends (also when the run is stopped or a step fails), when a step closes it, or when nobody used it for **Close it when idle for (minutes)** (default 10), for example while a slow REST step runs. A step that runs again in a loop replaces its own shared browser. *Save the login* (above) only carries the cookies and storage into a new browser; a shared browser carries the whole page.

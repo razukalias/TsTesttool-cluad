@@ -525,7 +525,7 @@ public sealed class TestRunner
                     catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or System.FormatException or OverflowException) { return FailControl($"{control.StepType.WireName()} '{control.StepName}': {ex.Message}"); }
                 }
                 try { await RunSequenceAsync(testcase.Steps.Where(step => step.Parent.Length == 0 || !testcase.Steps.Any(p => p.TestcaseIndex == step.TestcaseIndex && p.StepName.Equals(step.Parent, StringComparison.OrdinalIgnoreCase)))); }
-                finally { await JoinBackgroundAsync(); }   // the row ends when its asynchronous steps have ended
+                finally { await JoinBackgroundAsync(); await BrowserSessions.CloseAsync(executionContext); }   // the row ends when its asynchronous steps have ended; the browsers its Browser steps shared are closed with it
                 RunValueMemory.Active?.SetRow(rowKey, rowState.Correlation);
                 testcaseResult.EndedAt = DateTimeOffset.Now;
                 lock (run.Testcases) run.Testcases.Add(testcaseResult);
