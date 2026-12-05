@@ -138,5 +138,52 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Every_button_of_the_panel_works_when_it_is_pressed_with_the_mouse()
+    {
+        if (_page is null) return;
+        await _context!.AddInitScriptAsync("window.__tstDbgOpen = true;");
+        var engine = new BrowserStepThrough("Browser1", TimeSpan.FromSeconds(60)) { Diagnostics = _diag, LogsRoot = _root, Page = _page };
+        await engine.AttachAsync(_context!, _browser!);
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly).AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Threading.Tasks", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page, context = _context!, browser = _browser! };
+        var task = Task.Run(() => engine.RunAsync("await page.Locator(\"#a\").ClickAsync();\nawait page.Locator(\"#b\").ClickAsync();\nawait page.Locator(\"#c\").ClickAsync();\nawait page.Locator(\"#d\").ClickAsync();", options, globals, CancellationToken.None));
+        async Task Wait(string mode, int current) { for (var i = 0; i < 200 && !(engine.Mode == mode && engine.Current == current); i++) await Task.Delay(50); Assert.Equal((mode, current), (engine.Mode, engine.Current)); }
+        await Wait("ready", 1);
+        await _page.GotoAsync("data:text/html,<button id=a>A</button><button id=b>B</button><button id=c>C</button><button id=d>D</button>");
+        async Task Press(string label) { var b = _page.GetByText(label, new() { Exact = true }); await b.WaitForAsync(); await Task.Delay(400); await b.ClickAsync(); }
+        await Press("Skip");
+        await Wait("ready", 2);
+        Assert.Equal("skipped", engine.Items[0].Status);
+        Assert.Contains("Skipped action 1.", engine.StateJson());   // the panel's log says what the button did
+        await Press("▶ Next");
+        await Wait("ready", 3);
+        Assert.Equal("done", engine.Items[1].Status);
+        await Press("Run to end");
+        await Wait("finished", 4);
+        Assert.Contains("Running all the remaining actions", engine.StateJson());
+        await Press("Close");
+        await task;
+        Assert.Equal("done", engine.Items[3].Status);
+    }
+
+    [Fact]
+    public async Task The_Stop_button_ends_the_run()
+    {
+        if (_page is null) return;
+        await _context!.AddInitScriptAsync("window.__tstDbgOpen = true;");
+        var engine = new BrowserStepThrough("Browser1", TimeSpan.FromSeconds(60)) { Diagnostics = _diag, LogsRoot = _root, Page = _page };
+        await engine.AttachAsync(_context!, _browser!);
+        var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly).AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+            .AddImports("System", "System.Threading.Tasks", "LoadTestingTool.Domain", "Microsoft.Playwright");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page, context = _context!, browser = _browser! };
+        var task = Task.Run(() => engine.RunAsync("await page.Locator(\"#a\").ClickAsync();\nawait page.Locator(\"#b\").ClickAsync();", options, globals, CancellationToken.None));
+        for (var i = 0; i < 200 && engine.Mode != "ready"; i++) await Task.Delay(50);
+        await _page.GotoAsync("data:text/html,<button id=a>A</button><button id=b>B</button>");
+        var stop = _page.GetByText("■ Stop", new() { Exact = true }); await stop.WaitForAsync(); await Task.Delay(400); await stop.ClickAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+    }
+
+    [Fact]
     public void The_diagnostic_log_setting_is_off_by_default() => Assert.Equal("no", new BrowserStepOptions().Diagnostics);
 }

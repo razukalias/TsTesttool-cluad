@@ -191,8 +191,8 @@ public sealed class BrowserStepThrough
         {
             lock (_lock) { _mode = "ready"; }
             var (name, _) = await WaitForCommandAsync(cancellationToken);
-            if (name == "runall") { _runToEnd = true; return; }
-            if (name is "next" or "skip" or "retry") return;
+            if (name == "runall") { Note("Running all the remaining actions without stopping…"); _runToEnd = true; return; }
+            if (name is "next" or "skip" or "retry") { Note(name == "skip" ? "Skipped." : "Going on…"); return; }
             if (name == "stop") throw new OperationCanceledException("The step-through run was stopped.");
             if (name == "snapshot") await SnapshotAsync(item, null);
             else if (name == "save") SaveChanges();
@@ -222,14 +222,14 @@ public sealed class BrowserStepThrough
                 var (name, arg) = await WaitForCommandAsync(cancellationToken);
                 switch (name)
                 {
-                    case "next": case "retry": go = true; break;
-                    case "runall": _runToEnd = true; go = true; break;
-                    case "skip": await ClearHighlightAsync(item); item.Status = "skipped"; item.Log.Add("Skipped."); go = false; index++; goto nextItem;
-                    case "stop": await ClearHighlightAsync(item); throw new OperationCanceledException("The step-through run was stopped.");
+                    case "next": case "retry": Note(item.Status == "failed" ? $"Trying action {item.Number} again…" : $"Running action {item.Number}…"); go = true; break;
+                    case "runall": Note("Running all the remaining actions without stopping…"); _runToEnd = true; go = true; break;
+                    case "skip": await ClearHighlightAsync(item); item.Status = "skipped"; item.Log.Add("Skipped."); Note($"Skipped action {item.Number}."); go = false; index++; goto nextItem;
+                    case "stop": Note("Stopping the run…"); await ClearHighlightAsync(item); throw new OperationCanceledException("The step-through run was stopped.");
                     case "edit": if (arg is not null) { lock (_lock) { _mode = "running"; } item.Code = arg; item.LocatorText = LocatorExpression(arg); item.Log.Add("Code changed."); await PreviewAsync(item, cancellationToken); } break;
                     case "use": lock (_lock) { _mode = "running"; } UsePicked(item, arg); await PreviewAsync(item, cancellationToken); break;
-                    case "pick": break;   // the page script has switched to its pick mode
-                    case "save": SaveChanges(); break;
+                    case "pick": Note("Click the element you want on the page."); break;   // the page script has switched to its pick mode
+                    case "save": SaveChanges(); Note("Changes saved to the Template."); break;
                     case "snapshot": await SnapshotAsync(item, null); break;
                 }
             }
@@ -266,7 +266,7 @@ public sealed class BrowserStepThrough
                 var (name, _) = await WaitForCommandAsync(cancellationToken);
                 if (name == "save") SaveChanges();
                 else if (name == "snapshot" && Items.Count > 0) await SnapshotAsync(Items[^1], null);
-                else if (name is "close" or "stop" or "next" or "runall") break;
+                else if (name is "close" or "stop" or "next" or "runall") { Note("Closing the step."); break; }
             }
         }
         lock (_lock) { _mode = "finished"; }
@@ -324,6 +324,8 @@ public sealed class BrowserStepThrough
         item.Log.Add("Locator changed to: " + code);
         lock (_lock) { _picked = null; }
     }
+
+    private void Note(string text) { lock (_lock) { _notes.Add(text); } }
 
     private void DrainCommands() { while (_commands.Reader.TryRead(out _)) { } }
 
@@ -453,6 +455,7 @@ public sealed class BrowserStepThrough
               els.list.append(r); if (it.n === st.current) setTimeout(() => { try { r.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
             }
             els.log.textContent = st.log.join('\n');
+            els.log.scrollTop = els.log.scrollHeight;
             const key = st.current + '|' + st.mode + '|' + st.code;
             if (key !== lastKey) { lastKey = key; els.code.value = st.code; }
             btn.copysnap.onclick = async () => {
