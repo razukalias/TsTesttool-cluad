@@ -1465,3 +1465,4 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Done: Browser steps have a top-level Browser tab (Recording / Browser / Debug inside); the Channel field is gone (Browser = chrome / msedge decides).
 - Done: login reuse (SaveLogin/UseLogin), yes/no asserts as response columns + fill every row option, step-through re-check / countdown / StepWaitSeconds.
 - Done: shared browser between Browser steps (ShareBrowser / UseBrowserOf / CloseSharedBrowser / ShareMinutes; BrowserSessions per row, closed at row end). Idea: the dropdown list is built when the step form opens, not live.
+- Done: new instance template 'Shared browser: Browser, REST, Browser…' (SampleInstance.BuildSharedBrowser).

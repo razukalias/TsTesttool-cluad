@@ -11,7 +11,7 @@ public sealed class InstanceBuilderWindow : Window
     private readonly TextBox _name = new() { Text = "DataEngine_" };
     private readonly string _defaultRoot;
     private readonly string _workbookName;
-    private readonly ComboBox _template = new() { ItemsSource = new[] { LoadTestingTool.MockServer.SampleInstance.SimpleTemplateName, LoadTestingTool.MockServer.SampleInstance.TemplateName }, SelectedIndex = 0 };
+    private readonly ComboBox _template = new() { ItemsSource = new[] { LoadTestingTool.MockServer.SampleInstance.SimpleTemplateName, LoadTestingTool.MockServer.SampleInstance.TemplateName, LoadTestingTool.MockServer.SampleInstance.SharedBrowserTemplateName }, SelectedIndex = 0 };
     private readonly TextBox _message = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly Button _create;
     public string? CreatedFolder { get; private set; }
@@ -74,6 +74,8 @@ public sealed class InstanceBuilderWindow : Window
             DataEditor.InstanceOperations.EnsureFolders(folder);
             if (_template.SelectedItem as string == LoadTestingTool.MockServer.SampleInstance.TemplateName)
                 LoadTestingTool.MockServer.SampleInstance.Build(folder, _workbookName, settingsFile: SettingsFile);
+            else if (_template.SelectedItem as string == LoadTestingTool.MockServer.SampleInstance.SharedBrowserTemplateName)
+                LoadTestingTool.MockServer.SampleInstance.BuildSharedBrowser(folder, _workbookName);
             else
                 LoadTestingTool.MockServer.SampleInstance.BuildSimple(folder, _workbookName);
             CreatedFolder = folder; Close();

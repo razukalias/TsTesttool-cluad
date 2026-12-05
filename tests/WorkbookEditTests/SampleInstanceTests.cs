@@ -90,6 +90,28 @@ public class SampleInstanceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_shared_browser_instance_reads_a_page_asks_the_rest_route_and_finishes_in_the_same_page()
+    {
+        var port = MockServerHost.FreePort();
+        var workbook = SampleInstance.BuildSharedBrowser(Path.Combine(_root, "Shared"), "DataEngine.xlsx", port);
+        var folder = Path.GetDirectoryName(workbook)!;
+        var config = MockServerConfig.Load(Path.Combine(folder, SampleInstance.MockConfigFile));
+        Assert.Empty(config.Validate());
+        var model = new WorkbookReader().Read(workbook);
+        Assert.Equal([StepType.Browser, StepType.Http, StepType.Browser], model.Testcases.Single().Steps.Select(r => r.StepType).ToArray());
+        if (!File.Exists("/opt/google/chrome/chrome")) return;   // the rest needs Chrome
+        _host = new MockServerHost(config); _host.Start();
+        var runner = new TestRunner(new HttpClient(), new AssertionEngine(), Path.Combine(folder, "Templates"), 60, features: new FeatureConfig { WorkspaceRoot = folder });
+        var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
+        foreach (var testcase in model.Testcases) await runner.RunAsync(testcase, model, run, CancellationToken.None, executionMode: "sequential");
+        var failures = run.Testcases.SelectMany(t => t.Requests).Where(r => r.Result != "PASS")
+            .Select(r => $"{r.Testcase}/{r.StepName}: {r.ErrorMessage} {string.Join("; ", r.Assertions.Where(a => a.Result == "FAIL").Select(a => $"{a.ResponsePath} expected '{a.ExpectedValue}' got '{a.ActualValue}'"))}").ToList();
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+        Assert.Equal(6, run.Testcases.SelectMany(t => t.Requests).Count());   // 3 steps, 2 data rows
+        Assert.Equal(["Approved: AP-O-100", "Approved: AP-O-200"], run.Testcases.SelectMany(t => t.Requests).Where(r => r.StepName == "UseApproval").Select(r => (System.Text.Json.Nodes.JsonNode.Parse(r.ResponseBody)!["result"]!).ToString()).ToArray());
+    }
+
+    [Fact]
     public void A_password_is_saved_encrypted_and_only_decrypts_with_the_same_key()
     {
         var keyFile = Path.Combine(Path.GetTempPath(), "dekey-" + Guid.NewGuid().ToString("N"), "secret.key");

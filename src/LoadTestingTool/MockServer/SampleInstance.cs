@@ -12,6 +12,7 @@ public static class SampleInstance
 {
     public const string TemplateName = "Complex: every step type, with files and a mock server (runs offline)";
     public const string SimpleTemplateName = "Simple: one HTTP step against a mock server (runs offline)";
+    public const string SharedBrowserTemplateName = "Shared browser: Browser, REST, Browser in the same page (runs offline)";
     public const string MockConfigFile = "MockServer.json";
     public const string ProfileName = "AllStepsSqlite";
     public const int DefaultPort = 8099;
@@ -93,6 +94,76 @@ public static class SampleInstance
             workbook.SaveAs(Path.Combine(folder, workbookName));
         }
         File.WriteAllText(Path.Combine(folder, "README.md"), $"# Simple instance\n\nOne HTTP step. Open the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run, then run the instance.\n");
+        return Path.Combine(folder, workbookName);
+    }
+
+    /// <summary>
+    /// Browser step 1 reads an order from a web page and leaves the browser open (shared); a REST step asks the mock server for an approval code
+    /// with those values; Browser step 3 carries on in the same page (the note typed in step 1 is still there), enters the code and closes the browser.
+    /// </summary>
+    public static string BuildSharedBrowser(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort)
+    {
+        folder = Path.GetFullPath(folder);
+        foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
+        var origin = $"http://127.0.0.1:{port}";
+        File.WriteAllText(Path.Combine(folder, "Templates", "empty.json"), "{}\n");
+        File.WriteAllText(Path.Combine(folder, "Templates", "read-order.csx"),
+            $"// Step 1: open the order page, report what it shows (a response column judges it), and type a note. The browser stays open: this step shares it.\n" +
+            $"await page.GotoAsync(\"{origin}/shop?order=_orderid_\");\n" +
+            "await Capture(\"orderId\", await page.Locator(\"#order-id\").InnerTextAsync(), page.Locator(\"#order-id\"));\n" +
+            "await Capture(\"total\", await page.Locator(\"#total\").InnerTextAsync(), page.Locator(\"#total\"));\n" +
+            "await page.Locator(\"#note\").FillAsync(\"written in step 1\");\n");
+        File.WriteAllText(Path.Combine(folder, "Templates", "use-approval.csx"),
+            "// Step 3: works in the browser of step 1, on the same page: the note typed there is still in the field.\n" +
+            "await page.Locator(\"#code\").FillAsync(\"_approvalCode_\");\n" +
+            "await page.GetByRole(AriaRole.Button, new() { Name = \"Approve\" }).ClickAsync();\n" +
+            "await Capture(\"result\", await page.Locator(\"#result\").InnerTextAsync(), page.Locator(\"#result\"));\n" +
+            "await Capture(\"note\", await page.Locator(\"#note\").InputValueAsync(), page.Locator(\"#note\"));\n");
+
+        const string page = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Order</title></head><body><h1>Order</h1>" +
+            "<p>Order: <b id=\"order-id\"></b></p><p>Total: <b id=\"total\"></b> EUR</p>" +
+            "<p><label>Note <input id=\"note\"></label></p><p><label>Approval code <input id=\"code\"></label> <button id=\"approve\">Approve</button></p><p id=\"result\"></p>" +
+            "<script>var totals={'O-100':'59.90','O-200':'120.00'};var order=new URLSearchParams(location.search).get('order')||'O-100';" +
+            "document.getElementById('order-id').textContent=order;document.getElementById('total').textContent=totals[order]||'0.00';" +
+            "document.getElementById('approve').onclick=function(){var c=document.getElementById('code').value;document.getElementById('result').textContent=c?'Approved: '+c:'Enter the code first';};</script></body></html>";
+        new MockServerConfig
+        {
+            Name = "SharedBrowserInstance", Port = port,
+            Routes =
+            [
+                new() { Name = "Order page", Method = "GET", Path = "/shop", Response = new MockResponse { ContentType = "text/html; charset=utf-8", Body = page } },
+                new() { Name = "Approve order", Method = "POST", Path = "/api/approvals", Response = new MockResponse { Body = "{\"order\":\"{{query.order}}\",\"total\":\"{{query.total}}\",\"approvalCode\":\"AP-{{query.order}}\",\"status\":\"APPROVED\"}" } },
+            ]
+        }.Save(Path.Combine(folder, MockConfigFile));
+
+        List<Step> steps =
+        [
+            new(1, "ApproveOrder", "ReadOrder", "Browser", "read-order.csx", Config: "{\"Browser\":\"chrome\",\"ShareBrowser\":\"yes\"}", Note: "Browser step 1: opens the order page, reports the order id and the total (response columns judge them) and types a note. 'Share this browser with later steps' is on, so the browser stays open. Window = visible in the Browser tab shows it."),
+            new(1, "ApproveOrder", "Approve", "HTTP", "empty.json", origin + "/api/approvals?order=<From_response_ReadOrder.orderId_r>&total=<From_response_ReadOrder.total_r>", "POST", Expected: "200", Config: "{\"outputs\":\"approvalCode=approvalCode\"}", Note: "REST step: sends the values step 1 read from the page and keeps the approval code it gets back as the variable approvalCode."),
+            new(1, "ApproveOrder", "UseApproval", "Browser", "use-approval.csx", Config: "{\"Browser\":\"chrome\",\"UseBrowserOf\":\"ReadOrder\",\"CloseSharedBrowser\":\"yes\"}", Note: "Browser step 3: 'Work in the browser of step' = ReadOrder, so it carries on in the same page (the note from step 1 is still in the field), enters the code from the REST step and closes that browser."),
+        ];
+        using (var workbook = new XLWorkbook())
+        {
+            WriteConfig(workbook, steps);
+            var request = workbook.Worksheets.Add("request");
+            string[] rh = ["testcaseindex", "testcase", "dataid", "orderid"];
+            for (var c = 0; c < rh.Length; c++) request.Cell(1, c + 1).Value = rh[c];
+            object[][] rows = [[1, "ApproveOrder", "O1", "O-100"], [1, "ApproveOrder", "O2", "O-200"]];
+            for (var r = 0; r < rows.Length; r++) for (var c = 0; c < rows[r].Length; c++) request.Cell(r + 2, c + 1).Value = XLCellValue.FromObject(rows[r][c]);
+            Style(request, rh.Length);
+            var response = workbook.Worksheets.Add("response");
+            string[] ph = ["testcaseindex", "testcase", "dataid", "{eq}ReadOrder.orderId", "{eq}ReadOrder.total", "{eq}Approve.statusCode", "{eq}Approve.status", "{eq}UseApproval.result", "{eq}UseApproval.note"];
+            for (var c = 0; c < ph.Length; c++) response.Cell(1, c + 1).Value = ph[c];
+            object[][] answers = [[1, "ApproveOrder", "O1", "O-100", "59.90", 200, "APPROVED", "Approved: AP-O-100", "written in step 1"], [1, "ApproveOrder", "O2", "O-200", "120.00", 200, "APPROVED", "Approved: AP-O-200", "written in step 1"]];
+            for (var r = 0; r < answers.Length; r++) for (var c = 0; c < answers[r].Length; c++) response.Cell(r + 2, c + 1).Value = XLCellValue.FromObject(answers[r][c]);
+            Style(response, ph.Length);
+            var readme = workbook.Worksheets.Add("README");
+            string[][] lines = [["Shared browser", "Browser, REST, Browser: the last step carries on in the page of the first."], ["Before you run", $"Start the mock server (editor: Mock server… > open {MockConfigFile} > Run). It serves the order page and the approval route on {origin}. The Browser steps need Chrome (or install browsers from the Browser tab)."], ["Try", "In step 1 (Browser tab) set Window to visible to watch. Turn 'Share this browser' off: step 3 then fails with 'the browser of step ReadOrder is not open'."]];
+            for (var r = 0; r < lines.Length; r++) { readme.Cell(r + 1, 1).Value = lines[r][0]; readme.Cell(r + 1, 2).Value = lines[r][1]; }
+            readme.Column(1).Width = 20; readme.Column(2).Width = 110;
+            workbook.SaveAs(Path.Combine(folder, workbookName));
+        }
+        File.WriteAllText(Path.Combine(folder, "README.md"), $"# Shared browser instance\n\nOne testcase, three steps, two data rows: **ReadOrder** (Browser, shares its browser) reads an order from a page, **Approve** (HTTP) sends it to the mock server and keeps the approval code, **UseApproval** (Browser, works in the browser of ReadOrder) enters the code on the same page and closes the browser.\n\nOpen the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run, then run the instance.\n");
         return Path.Combine(folder, workbookName);
     }
 
