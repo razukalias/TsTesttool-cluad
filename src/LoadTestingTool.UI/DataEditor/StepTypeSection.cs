@@ -34,9 +34,13 @@ public sealed class StepTypeSection : UserControl
     private string _lastWritten = string.Empty;
     private bool _raw;
 
-    public StepTypeSection(StepRowViewModel step)
+    /// <summary>True: for a Browser step only the Recording / Browser / Debug tabs (the step form shows them in a tab of its own).</summary>
+    private readonly bool _browserTabsOnly;
+
+    public StepTypeSection(StepRowViewModel step, bool browserTabsOnly = false)
     {
         _step = step;
+        _browserTabsOnly = browserTabsOnly;
         Content = _body;
         Rebuild();
         NotifyCollectionChangedEventHandler follow = (_, e) =>
@@ -93,8 +97,8 @@ public sealed class StepTypeSection : UserControl
         var description = Describe(type);
         var typeHelp = LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => ManualTarget(Type), "Open the manual: what this step type does, its settings, examples and use cases");
         typeHelp.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
-        _body.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Children = { typeHelp, new TextBlock { Text = "About this step type", FontSize = 11, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } });
-        if (description.Length > 0) _body.Children.Add(Note(description));
+        if (!(_browserTabsOnly && type == "browser")) _body.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Children = { typeHelp, new TextBlock { Text = "About this step type", FontSize = 11, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } });
+        if (description.Length > 0 && !(_browserTabsOnly && type == "browser")) _body.Children.Add(Note(description));
         if (type == "http") _body.Children.Add(ContentTypeField());
         if (type is "http" or "wcf" or "graphql" or "caseql") _body.Children.Add(AuthField());
         switch (type)
@@ -156,9 +160,8 @@ public sealed class StepTypeSection : UserControl
                 var browserPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 var debugPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 AddAll(browserPanel,
-                    new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit", "chrome", "msedge"], Hint: "chrome and msedge use the browser installed on this computer (the same as chromium with that Channel)"),
+                    new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit", "chrome", "msedge"], Hint: "chrome and msedge use the browser installed on this computer (no separate channel setting is needed)"),
                     new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
-                    new Spec("Channel", "Channel", Kind.Text, Hint: "Optional: chrome or msedge to use the browser installed on this computer instead of Playwright's (sites trust it more)"),
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
                     new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
                     new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
@@ -530,7 +533,7 @@ public sealed class StepTypeSection : UserControl
             var current = _step.Value("templetsource").Trim();
             var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
             string? old = existing && currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
-            var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "chromium", _config["Channel"]?.ToString(), old);
+            var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "chromium", null, old);
             if (int.TryParse(_config["SlowMoMs"]?.ToString(), out var pause) && pause > 0) window.ReplayPauseMs = pause;
             var stepName = _step.CurrentName;
             // asserts can be judged by a column of the response sheet: this is how the recorder reaches the sheet and the cell wizard
@@ -544,9 +547,7 @@ public sealed class StepTypeSection : UserControl
             var code = await window.ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;
             // the step runs in the same browser the script was recorded in
-            var (recordedBrowser, recordedChannel) = LoadTestingTool.Execution.BrowserRecorder.Resolve(window.Choice);
-            _config["Browser"] = recordedBrowser;
-            if (recordedChannel is null) _config.Remove("Channel"); else _config["Channel"] = recordedChannel;
+            _config["Browser"] = window.Choice;   // chrome and msedge mean the browser installed on this computer: no separate Channel
             Save();
             System.IO.Directory.CreateDirectory(folder);
             // an edited recording goes back to its own file; a new one gets a file named after the step

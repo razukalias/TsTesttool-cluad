@@ -85,6 +85,22 @@ public sealed class StepFormView : UserControl
     private bool _onTemplateTab, _onNotesTab;
     private readonly ToggleButton _notesTab = new();
     private Control? _notesPanel;
+    private readonly ToggleButton _browserTab = new();
+    private readonly Border _browserPanel = new() { IsVisible = false };
+    private bool _onBrowserTab;
+    private bool IsBrowserStep => _step.TypeText.Trim().Equals("browser", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A Browser step's settings have a tab of their own (when the form has tabs at all); the Config tab does not show them.</summary>
+    private bool BrowserHasOwnTab => IsBrowserStep && _step.Editor is not null;
+
+    /// <summary>The Browser tab is showing.</summary>
+    public bool ShowingBrowser => _onBrowserTab && _browserTab.IsVisible;
+
+    /// <summary>Shows the Browser tab (Recording, Browser and Debug settings of a Browser step).</summary>
+    public void ShowBrowser()
+    {
+        _onBrowserTab = true; _onTemplateTab = false; _onNotesTab = false;
+        ApplyTab();
+    }
 
     /// <summary>The template tab is showing (false: the config fields).</summary>
     public bool ShowingTemplate => _onTemplateTab && _templateTab.IsVisible;
@@ -92,7 +108,7 @@ public sealed class StepFormView : UserControl
     /// <summary>Switches between the config fields and the template.</summary>
     public void ShowTab(bool template)
     {
-        _onTemplateTab = template; _onNotesTab = false;
+        _onTemplateTab = template; _onNotesTab = false; _onBrowserTab = false;
         ApplyTab();
     }
 
@@ -102,7 +118,7 @@ public sealed class StepFormView : UserControl
     /// <summary>Shows the step's notes.</summary>
     public void ShowNotes()
     {
-        _onNotesTab = true; _onTemplateTab = false;
+        _onNotesTab = true; _onTemplateTab = false; _onBrowserTab = false;
         ApplyTab();
     }
 
@@ -111,13 +127,17 @@ public sealed class StepFormView : UserControl
         var usesTemplate = UsesTemplate(_step.TypeText);
         _templateTab.IsVisible = _templatePanel is not null && usesTemplate;
         var onNotes = _onNotesTab && _notesPanel is not null;
-        var onTemplate = _onTemplateTab && _templateTab.IsVisible && !onNotes;
-        _configTab.IsChecked = !onTemplate && !onNotes;
+        _browserTab.IsVisible = BrowserHasOwnTab;
+        var onBrowser = _onBrowserTab && _browserTab.IsVisible && !onNotes;
+        var onTemplate = _onTemplateTab && _templateTab.IsVisible && !onNotes && !onBrowser;
+        _browserTab.IsChecked = onBrowser;
+        _browserPanel.IsVisible = onBrowser;
+        _configTab.IsChecked = !onTemplate && !onNotes && !onBrowser;
         _templateTab.IsChecked = onTemplate;
         _notesTab.IsChecked = onNotes;
         if (_templatePanel is not null) _templatePanel.IsVisible = onTemplate;
         if (_notesPanel is not null) { if (onNotes && !_notesPanel.IsVisible && _notesPanel is StepNotesView entering) entering.Refresh(); _notesPanel.IsVisible = onNotes; if (!onNotes && _notesPanel is StepNotesView leaving) leaving.Flush(); }
-        LeftSide.IsVisible = !onTemplate && !onNotes;
+        LeftSide.IsVisible = !onTemplate && !onNotes && !onBrowser;
     }
 
     private Control LeftSide { get; set; } = new Border();
@@ -156,9 +176,12 @@ public sealed class StepFormView : UserControl
             host.Children.Add(_notesPanel);
             _notesTab.Content = "Notes"; _notesTab.Tag = "step-tab-notes"; _notesTab.Padding = new Thickness(14, 5);
             _notesTab.Click += (_, _) => ShowNotes();
+            host.Children.Add(_browserPanel);
+            _browserTab.Content = "Browser"; _browserTab.Tag = "step-tab-browser"; _browserTab.Padding = new Thickness(14, 5); _browserTab.IsVisible = false;
+            _browserTab.Click += (_, _) => ShowBrowser();
             _configTab.Click += (_, _) => ShowTab(false);
             _templateTab.Click += (_, _) => ShowTab(true);
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 10), Children = { _configTab, _templateTab, _notesTab, LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => ShowingTemplate ? "template-editor" : StepTypeSection.ManualTarget(_step.TypeText.Trim().ToLowerInvariant()), "Open the manual at this step type: its settings, examples and use cases") } };
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 0, 0, 10), Children = { _configTab, _templateTab, _browserTab, _notesTab, LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => ShowingTemplate ? "template-editor" : StepTypeSection.ManualTarget(_step.TypeText.Trim().ToLowerInvariant()), "Open the manual at this step type: its settings, examples and use cases") } };
             DockPanel.SetDock(bar, Dock.Top);
             Content = new DockPanel { Children = { bar, host } };
         }
@@ -726,7 +749,7 @@ public sealed class StepFormView : UserControl
             guided.IsChecked = !_stepConfigText; text.IsChecked = _stepConfigText;
             box.IsVisible = _stepConfigText;
             if (_loopView is not null) _loopView.IsVisible = !_stepConfigText;
-            _typeCard.IsVisible = (StepTypeSection.HasSettings(type) || type.Equals("ActionManual", StringComparison.OrdinalIgnoreCase)) && !_stepConfigText;
+            _typeCard.IsVisible = (StepTypeSection.HasSettings(type) || type.Equals("ActionManual", StringComparison.OrdinalIgnoreCase)) && !_stepConfigText && !BrowserHasOwnTab;
         }
         guided.Click += (_, _) => { _stepConfigText = false; Apply(); };
         text.Click += (_, _) => { _stepConfigText = true; Apply(); };
@@ -740,8 +763,15 @@ public sealed class StepFormView : UserControl
     {
         var type = _step.TypeText;
         var hasSection = StepTypeSection.HasSettings(type) || type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase);
-        _typeCard.IsVisible = hasSection && !_stepConfigText;
-        if (hasSection)
+        _typeCard.IsVisible = hasSection && !_stepConfigText && !BrowserHasOwnTab;
+        if (BrowserHasOwnTab)
+        {
+            var heading = new StackPanel { Orientation = Orientation.Horizontal, Children = { Text("BROWSER SETTINGS", 11, Muted, bold: true) } };
+            if (StepTypeGuide.Icon(type, () => _step.Value("stepconfig"), example => _step.Write("stepconfig", example)) is { } browserGuide) heading.Children.Add(browserGuide);
+            _browserPanel.Child = CardOf(new StackPanel { Spacing = 8, Children = { heading, new StepTypeSection(_step, browserTabsOnly: true) } });
+        }
+        else _browserPanel.Child = null;
+        if (hasSection && !BrowserHasOwnTab)
         {
             _typeCard.Child = null;
             var body = new StackPanel { Spacing = 8 };

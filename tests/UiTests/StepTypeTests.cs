@@ -108,13 +108,23 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
-    public void The_browser_step_panel_has_tabs_for_the_recording_the_browser_and_the_debugging()
+    public void A_browser_step_has_a_Browser_tab_with_tabs_for_the_recording_the_browser_and_the_debugging()
     {
         using var dir = new TempDir();
         var (window, shell, step) = Open(dir);
+        step.Write("steptype", "Http");
+        Pump();
+        var browserTab = window.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "step-tab-browser"));
+        Assert.False(browserTab.IsVisible);   // only a Browser step has the tab
         step.Write("steptype", "Browser");
         Pump();
-        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single();
+        Assert.True(browserTab.IsVisible);
+        var form = window.GetVisualDescendants().OfType<StepFormView>().Single();
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<StepTypeSection>().Where(x => x.IsEffectivelyVisible), x => true);   // the Config tab does not show the browser settings
+        browserTab.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Assert.True(form.ShowingBrowser);
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single(x => x.IsEffectivelyVisible);
         var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs"));
         Assert.Equal(["Recording", "Browser", "Debug"], tabs.Items.OfType<TabItem>().Select(t => (string?)t.Header));
         // the recording tab is open first: its buttons are there, the settings of the other tabs are not drawn yet
@@ -123,6 +133,10 @@ public class StepTypeTests
         tabs.SelectedIndex = 2;
         Pump();
         Assert.Contains(section.GetVisualDescendants().OfType<ComboBox>(), c => c.ItemsSource is IEnumerable<string> o && o.Contains("asserts only"));
+        tabs.SelectedIndex = 1;
+        Pump();
+        Assert.Contains(section.GetVisualDescendants().OfType<ComboBox>(), c => c.ItemsSource is IEnumerable<string> o && o.Contains("msedge"));   // chrome and msedge are chosen here
+        Assert.DoesNotContain(section.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Channel");   // no separate channel field
         window.Close();
     }
 

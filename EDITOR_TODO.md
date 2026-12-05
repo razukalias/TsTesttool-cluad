@@ -1462,3 +1462,4 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Done: `_name_` placeholders in Browser/script steps only count outside strings/comments or as a whole `"_name_"` string; unknown names stay text (no "Missing request variable"). HTTP/WCF bodies are still strict.
 - Done: Browser load-time checks (withinvisible / withingone / withinidle → Timed rows with measured ms, frame named) and a frame response time option for the Frameset site wizard.
 - Done: runs fall back to other saved locators (Pick/Found, 2.5 s) when the chosen one finds nothing; a row tells which was used. Ideas left: re-check the 0-elements note while the action waits; countdown while waiting; shorter step-through wait.
+- Done: Browser steps have a top-level Browser tab (Recording / Browser / Debug inside); the Channel field is gone (Browser = chrome / msedge decides).

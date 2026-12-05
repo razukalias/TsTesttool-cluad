@@ -139,14 +139,15 @@ Runs a C# script (trusted scripts must be enabled in the instance settings). The
 
 Drives a real browser (Chromium, Firefox or WebKit) with a Playwright C# script, for flows that need a page: log in, fill a form, check what the page shows. The script is the **Template** of the step.
 
+The settings of a Browser step are in the **Browser** tab at the top of the step form (next to Config, Template and Notes; it only shows for Browser steps), with the inner tabs *Recording*, *Browser* and *Debug*.
+
 **Record…** opens a browser. Do the flow by hand: every click, typed text, tick and choice is listed as an action you can reorder, delete or give a **request column** (the typed value then comes from the data row). **Add check** adds a check that the page shows some text or the address or title contains it. **Use this script** writes the script as the step's template. A password is never written into the script: it is read from a request column named `password`.
 
 | Setting | Meaning |
 |---|---|
 | Browser | chromium (default), firefox or webkit |
 | Window | headless (default) or visible |
-| Browser | `chromium`, `firefox`, `webkit`, or `chrome` / `msedge` for the browser installed on this computer (the same as `chromium` with that Channel). |
-| Channel | Optional: `chrome` or `msedge` to use the browser installed on this computer (overrides the Browser box); sites trust it more than Playwright's own Chromium. The recorder offers the same choice and the step uses it |
+| Browser | `chromium`, `firefox`, `webkit`, or `chrome` / `msedge` for the browser installed on this computer (sites trust it more than Playwright's own Chromium). There is no separate channel setting. |
 | NaturalBrowser (StepConfig) | `true` by default: the browser starts without the flags that announce "automated browser" |
 | Timeout (seconds) | Limit for each page action, default 60 |
 | Screenshot | onfailure (default), always or never; saved in the Screenshots folder |
