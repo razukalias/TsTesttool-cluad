@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LoadTestingTool.MockServer;
 
 namespace LoadTestingTool.UI;
@@ -130,13 +131,27 @@ public sealed partial class MockServerWindow
         if (row.Kind == 1)
         {
             _selectedGroup = row.GroupKey; _selected = 0;
-            if (!_collapsed.Remove(row.GroupKey)) _collapsed.Add(row.GroupKey);
-            RebuildRows(true);
+            RebuildRows(true);   // the group panel; opening and closing is a click on the line (OnRowTapped), also when it is already selected
             return;
         }
         _selectedGroup = null;
         _selected = row.Kind == 0 ? 0 : row.RouteIndex + 1;
         LoadSelected();
+    }
+
+    /// <summary>A click on a group line opens or closes it, also when the line is already selected (a selection does not change then).</summary>
+    private void OnRowReleased(Avalonia.Input.PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton != Avalonia.Input.MouseButton.Left) return;
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true)?.DataContext is not RouteRow { Kind: 1 } row) return;
+        ToggleGroup(row.GroupKey);
+    }
+
+    internal void ToggleGroup(string key)
+    {
+        if (!_collapsed.Remove(key)) _collapsed.Add(key);
+        _selectedGroup = key; _selected = 0;
+        RebuildRows(true);
     }
 
     internal void SelectGroup(string key) { _selectedGroup = key; _selected = 0; RebuildRows(true); }

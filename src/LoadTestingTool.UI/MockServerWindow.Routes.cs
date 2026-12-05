@@ -119,6 +119,7 @@ public sealed partial class MockServerWindow
         var tools = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Children = { add, graphQl, soap, wsdl, copy, remove, up, down, collapse, expand, reload } };
         foreach (var tool in tools.Children) tool.Margin = new Thickness(0, 0, 4, 4);
         _routeList.SelectionChanged += (_, _) => OnRowSelected();
+        _routeList.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent, (_, e) => OnRowReleased(e), Avalonia.Interactivity.RoutingStrategies.Bubble, true);
         var left = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 12, 0), Children = { tools, _routeList } };
         DockPanel.SetDock(tools, Dock.Top);
 

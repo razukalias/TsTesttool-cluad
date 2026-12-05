@@ -31,12 +31,33 @@ public class MockServerTreeTests
         Assert.Contains("/framesite/card", groups);
         Assert.Contains(window.Rows, r => r.Kind == 1 && r.Text.Contains("card/header") == false && r.GroupKey == "/framesite/card" && r.Text.Contains("▾"));
         var before = window.Rows.Count;
-        window.SelectGroup("/framesite");   // a click on the group closes it (and shows its panel)
-        window.SetCollapsed("/framesite", true);
+        window.SelectGroup("/framesite");
+        window.ToggleGroup("/framesite");   // a click on the group line closes it ...
         Assert.True(window.Rows.Count < before - 10);
         Assert.DoesNotContain(window.Rows, r => r.Kind == 1 && r.GroupKey == "/framesite/card");
-        window.SetCollapsed("/framesite", false);
+        window.ToggleGroup("/framesite");   // ... and the next click on the same line opens it again
         Assert.Equal(before, window.Rows.Count);
+    }
+
+    [AvaloniaFact]
+    public void Clicking_a_group_line_again_and_again_closes_and_opens_it()
+    {
+        using var dir = new TempDir();
+        var window = Open(dir);   // the sample server: /health and the group /orders with two routes
+        var all = window.Rows.Count;
+        void Click()
+        {
+            var item = window.RouteList.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.DataContext is MockServerWindow.RouteRow { Kind: 1 } r && r.GroupKey == "/orders");
+            var at = Avalonia.VisualExtensions.TranslatePoint(item, new Avalonia.Point(item.Bounds.Width / 2, item.Bounds.Height / 2), window)!.Value;
+            Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, at, Avalonia.Input.MouseButton.Left);
+            Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, at, Avalonia.Input.MouseButton.Left);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+        Click(); Assert.Equal(all - 2, window.Rows.Count);   // closed (and selected: its panel shows)
+        Assert.Equal("/orders", window.SelectedGroup);
+        Click(); Assert.Equal(all, window.Rows.Count);       // the group was already selected: the second click opens it again
+        Click(); Assert.Equal(all - 2, window.Rows.Count);
+        Click(); Assert.Equal(all, window.Rows.Count);
     }
 
     [AvaloniaFact]
