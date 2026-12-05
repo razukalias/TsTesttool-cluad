@@ -281,6 +281,25 @@ public static class BrowserCode
         return ChoicesMarker + " " + JsonSerializer.Serialize(list, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
     }
 
+    /// <summary>
+    /// Makes a statement that saved other ways to find its element try them when the chosen one finds nothing: <c>page.Locator("#a").ClickAsync()</c> becomes
+    /// <c>await Found(await Pick(page.Locator("#a"), page.GetByRole(…))).ClickAsync()</c>. Only ways that matched exactly one element when recorded and look in the same frame are used, the chosen one always first.
+    /// Statements that wait for an element to go away or count elements are left alone (finding nothing is their right answer). Returns the statement unchanged when there is nothing to try.
+    /// </summary>
+    public static string WithFallbacks(string code)
+    {
+        if (!code.Contains(ChoicesMarker, StringComparison.Ordinal)) return code;
+        var (statement, choices) = SplitChoices(code);
+        if (choices is null || statement.Contains("Hidden", StringComparison.Ordinal) || statement.Contains("ToHaveCountAsync", StringComparison.Ordinal) || statement.Contains("CountAsync", StringComparison.Ordinal)) return code;
+        var primary = BrowserStepThrough.LocatorExpression(statement);
+        if (primary is null || !choices.Any(c => c.Locator.Value == primary && c.Count == 1)) return code;   // changed by hand, or not one element: leave it as it is
+        var root = RootOf(primary);
+        var others = choices.Where(c => c.Count == 1 && c.Locator.Value != primary && RootOf(c.Locator.Value) == root).Select(c => c.Locator.Value).Distinct().Take(3).ToList();
+        return others.Count == 0 ? code : statement.Replace(primary, $"Found(await Pick({primary}, {string.Join(", ", others)}))");
+    }
+
+    private static string RootOf(string expression) => System.Text.RegularExpressions.Regex.Match(expression, @"^page\d*(?:\.FrameLocator\((?:""(?:[^""\\]|\\.)*"")\))*").Value;
+
     /// <summary>The statement with the element found another way: every place the old expression stands is replaced.</summary>
     public static string ApplyChoice(string statement, LocatorChoice choice)
     {

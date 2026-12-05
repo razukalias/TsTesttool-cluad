@@ -33,6 +33,38 @@ public sealed class BrowserGlobals
         if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, null, "read: " + (Captured[name]?.ToString() ?? "(nothing)"));
     }
 
+    /// <summary>How long <see cref="Pick"/> waits for the chosen way of finding an element before it looks for another way (ms).</summary>
+    public int FallbackWaitMs { get; set; } = 2500;
+
+    /// <summary>
+    /// Finds an element by the way that was chosen, or, when that finds nothing within a short time (a real site changes its ids and texts), by one of the other ways saved with the recording.
+    /// When none finds anything either, the chosen one is returned and the action fails or waits as it always did. A fallback that was used is a row in the response, so it is noticed.
+    /// </summary>
+    /// <summary>The locator as it is: a script statement cannot start <c>await (…)</c>, so the picked locator goes through this name.</summary>
+    public ILocator Found(ILocator locator) => locator;
+
+    public async Task<ILocator> Pick(ILocator chosen, params ILocator[] others)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                if (await chosen.CountAsync() > 0) return chosen;
+                if (watch.ElapsedMilliseconds >= FallbackWaitMs)
+                    foreach (var other in others)
+                        if (await other.CountAsync() > 0)
+                        {
+                            Checks.Add(new StepCheck("The chosen locator found nothing, another saved way was used", true, chosen.ToString() ?? string.Empty, other.ToString() ?? string.Empty, string.Empty));
+                            return other;
+                        }
+            }
+            catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { return chosen; }
+            if (watch.ElapsedMilliseconds >= FallbackWaitMs) return chosen;
+            await Task.Delay(100, Cancel);
+        }
+    }
+
     /// <summary>What <see cref="Check"/> found, in order; the step turns each into a pass/fail row of the response.</summary>
     public List<StepCheck> Checks { get; } = [];
 
@@ -193,6 +225,18 @@ public sealed class BrowserStepExecutor : IStepExecutor
 {
     public StepType StepType => StepType.Browser;
 
+    /// <summary>Every statement of the script that saved other ways to find its element tries them when the chosen way finds nothing (see <see cref="BrowserCode.WithFallbacks"/>).</summary>
+    internal static string ApplyFallbacks(string script)
+    {
+        if (!script.Contains("// tst-choices:", StringComparison.Ordinal)) return script;
+        foreach (var item in BrowserStepThrough.Split(script).Items)
+        {
+            var changed = BrowserCode.WithFallbacks(item.Code);
+            if (!ReferenceEquals(changed, item.Code) && changed != item.Code) script = script.Replace(item.Code, changed);
+        }
+        return script;
+    }
+
     public async Task<StepResult> ExecuteAsync(StepExecutionRequest request)
     {
         var started = Stopwatch.GetTimestamp();
@@ -213,6 +257,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             result.LogMethod = $"Browser ({options.Browser})";
             result.LogBody = code;
             var scriptCode = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
+            if (!(assertsOnly || stepThrough)) scriptCode = ApplyFallbacks(scriptCode);   // a step-through run does it per action, when the action runs
 
             using var playwright = await Playwright.CreateAsync();
             var browserType = BrowserLaunch.TypeFor(playwright, options.Browser);

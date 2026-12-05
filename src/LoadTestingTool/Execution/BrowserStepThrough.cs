@@ -248,7 +248,7 @@ public sealed class BrowserStepThrough
             var capturedBefore = globals.Captured.ToDictionary(c => c.Key, c => c.Value);
             try
             {
-                var running = _state!.ContinueWithAsync(item.Code, null, cancellationToken);
+                var running = _state!.ContinueWithAsync(BrowserCode.WithFallbacks(item.Code), null, cancellationToken);
                 if (await Task.WhenAny(running, Task.Delay(Timeout.Infinite, _stopCts.Token)) != running)   // Stop while the action is under way: do not wait for it
                 {
                     _ = running.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
@@ -370,11 +370,36 @@ public sealed class BrowserStepThrough
             var found = await _state.ContinueWithAsync<object?>(item.LocatorText, null, cancellationToken);
             if (found.ReturnValue is not ILocator locator) { item.Log.Add("Cannot look for the element: it is " + (found.ReturnValue?.GetType().Name ?? "nothing")); return; }
             var count = await locator.CountAsync();
-            if (count == 0) { item.Log.Add("Finds 0 elements now. The action waits for it to appear (and fails if it does not)."); return; }
+            if (count == 0)
+            {
+                // another way saved with the recording may find it: the action will use that one when the chosen one finds nothing
+                var other = await FirstOtherWayAsync(item, cancellationToken);
+                item.Log.Add(other is null ? "Finds 0 elements now. The action waits for it to appear (and fails if it does not)." : $"The chosen locator finds 0 elements now, but another saved way finds 1: {other}. The action will use it when the chosen one still finds nothing.");
+                return;
+            }
             var info = await locator.First.EvaluateAsync<string>(Describe, null, new LocatorEvaluateOptions { Timeout = 2000 });
             item.Log.Add(count == 1 ? "Finds 1 element: " + info : $"Finds {count} elements, the first is: {info}. An action on several fails (strict mode): choose a more exact locator or add .First / .Nth(n).");
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { item.Log.Add("Cannot look for the element: " + FirstLines(ex.Message, 1)); }
+    }
+
+    private async Task<string?> FirstOtherWayAsync(StepThroughItem item, CancellationToken cancellationToken)
+    {
+        var changed = BrowserCode.WithFallbacks(item.Code);
+        if (changed == item.Code) return null;
+        var (statement, choices) = BrowserCode.SplitChoices(item.Code);
+        var primary = LocatorExpression(statement);
+        foreach (var choice in choices ?? [])
+        {
+            if (choice.Count != 1 || choice.Locator.Value == primary || !changed.Contains(choice.Locator.Value, StringComparison.Ordinal)) continue;
+            try
+            {
+                var found = await _state!.ContinueWithAsync<object?>(choice.Locator.Value, null, cancellationToken);
+                if (found.ReturnValue is ILocator locator && await locator.CountAsync() > 0) return choice.Label;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { }
+        }
+        return null;
     }
 
     private async Task ClearHighlightAsync(StepThroughItem item)
