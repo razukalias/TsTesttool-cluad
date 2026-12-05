@@ -278,3 +278,7 @@ Drag the panel by its title bar to move it out of the way. The **?** next to the
 ### Browser step: page size
 
 **Page size** (Browser tab): *fill the window* makes the page follow the browser window (a visible Chrome or Edge opens maximized), *fixed size* uses Viewport width and height, and *auto* (default) uses the window for visible runs unless you set a size other than 1280 x 720. Headless runs always have a fixed size.
+
+### `_name_` in Browser and script code
+
+`_name_` reads the variable (or data column) `name`, but only where it is code. Inside an ordinary string, a character or a comment it is plain text, so ids and attributes of real pages such as `"#_ctl00_main_"` or `[id='_ngcontent_abc_']` are left alone. A string that is exactly `"_name_"` (what *Add variable…* writes: `var user = "_user_";`) is a variable: its value, or the text itself when there is none. A name that is no variable in a Browser or script step is never an error.

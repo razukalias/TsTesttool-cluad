@@ -75,17 +75,20 @@ public static class ScriptTemplates
     }
 
     /// <summary>Same expansion the runner does: <c>_name_</c> reads the variable <c>name</c>.</summary>
-    public static string ExpandPlaceholders(string code)
-        => Regex.Replace(code, @"_([\p{L}\p{N}._-]+)_", m => $"Runtime.Get(\"{m.Groups[1].Value}\")?.ToString() ?? string.Empty");
+    public static string ExpandPlaceholders(string code) => LoadTestingTool.Execution.CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code, asText: true);
 
     private static readonly Regex Placeholder = new(@"(?<![\p{L}\p{N}])_([\p{L}][\p{L}\p{N}._-]*)_(?![\p{L}\p{N}])", RegexOptions.Compiled);
     private static readonly Regex GetCall = new(@"Runtime\s*\.\s*Get\s*\(\s*""([^""]+)""\s*\)", RegexOptions.Compiled);
 
     /// <summary>The variable names a template reads (<c>_name_</c> and <c>Runtime.Get("name")</c>), so the parameter list can start filled.</summary>
     public static IReadOnlyList<string> ParametersUsed(string code)
-        => Placeholder.Matches(code).Select(m => m.Groups[1].Value).Concat(GetCall.Matches(code).Select(m => m.Groups[1].Value))
+    {
+        var names = new List<string>();
+        LoadTestingTool.Execution.CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code, true, names.Add);   // only where _name_ is code, not text of a page
+        return names.Concat(GetCall.Matches(code).Select(m => m.Groups[1].Value))
             .Where(n => !n.Equals("data", StringComparison.OrdinalIgnoreCase) && !n.Equals("data1", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     /// <summary>The text of a new template, with comments that show how to read a parameter and return the value.</summary>
     public static string Starter(string name) => """

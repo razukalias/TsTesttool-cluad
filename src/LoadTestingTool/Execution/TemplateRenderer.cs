@@ -17,7 +17,8 @@ public static class TemplateRenderer
         WriteIndented = true
     };
 
-    public static string Render(string raw, string contentType, IReadOnlyDictionary<string, string> variables)
+    /// <param name="ignoreUnknown">Code (a Browser or C# script) has names like <c>_ctl00_main_</c> of its own: a name that is no variable stays as text instead of being an error.</param>
+    public static string Render(string raw, string contentType, IReadOnlyDictionary<string, string> variables, bool ignoreUnknown = false)
     {
         var value = raw ?? string.Empty;
         foreach (var pair in variables.Where(x => string.IsNullOrEmpty(x.Value)))
@@ -32,7 +33,7 @@ public static class TemplateRenderer
         var rendered = Regex.Replace(value, $@"_(?:\*({Name})\*|({Name}))_", match =>
             variables.TryGetValue(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value, out var replacement)
                 ? replacement
-                : throw new InvalidDataException($"Missing request variable '{(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value)}'."));
+                : ignoreUnknown ? match.Value : throw new InvalidDataException($"Missing request variable '{(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value)}'."));
         return IsJsonContentType(contentType)
             ? RemoveEmptyJsonObjects(rendered)
             : rendered;

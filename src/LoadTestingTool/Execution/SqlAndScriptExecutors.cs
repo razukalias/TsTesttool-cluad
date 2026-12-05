@@ -159,7 +159,14 @@ public sealed class CSharpScriptStepExecutor : IStepExecutor
         return result;
     }
 
-    internal static string ExpandRuntimePlaceholders(string code)
+    private static readonly System.Text.RegularExpressions.Regex WholeStringPlaceholder = new("\\G\"_(?<n>[\\p{L}\\p{N}._-]+)_\"", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// <c>_name_</c> in the code reads the variable <c>name</c>, but only where it is code: not inside a string, a character or a comment (ids and attributes of a web page, like
+    /// <c>"#_ctl00_main_"</c>, are text), except a string that is exactly <c>"_name_"</c> (the "Add variable…" lines), which is the value or, when there is none, that text.
+    /// <paramref name="asText"/> gives the value as a string; <paramref name="found"/> is told every name that is read.
+    /// </summary>
+    internal static string ExpandRuntimePlaceholders(string code, bool asText = false, Action<string>? found = null)
     {
         var output = new System.Text.StringBuilder(code.Length + 32);
         var i = 0;
@@ -204,6 +211,12 @@ public sealed class CSharpScriptStepExecutor : IStepExecutor
             }
             if (c == '/' && i + 1 < code.Length && code[i + 1] == '/') { output.Append("//"); i += 2; lineComment = true; continue; }
             if (c == '/' && i + 1 < code.Length && code[i + 1] == '*') { output.Append("/*"); i += 2; blockComment = true; continue; }
+            if (c == '"' && (i == 0 || code[i - 1] is not ('@' or '$')) && WholeStringPlaceholder.Match(code, i) is { Success: true } whole)
+            {
+                var wholeName = whole.Groups["n"].Value;
+                found?.Invoke(wholeName);
+                output.Append("(Runtime.Get(\"").Append(wholeName).Append("\")?.ToString() ?? \"_").Append(wholeName).Append("_\")"); i += whole.Length; continue;
+            }
             if (c == '"') { output.Append(c); i++; stringLiteral = true; verbatimString = i >= 2 && code[i - 2] == '@'; continue; }
             if (c == '\'') { output.Append(c); i++; charLiteral = true; continue; }
             if (c == '_')
@@ -214,7 +227,8 @@ public sealed class CSharpScriptStepExecutor : IStepExecutor
                     var name = code[(i + 1)..end];
                     if (name.All(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-'))
                     {
-                        output.Append("Runtime.Get(\"").Append(name).Append("\")"); i = end + 1; continue;
+                        found?.Invoke(name);
+                        output.Append("Runtime.Get(\"").Append(name).Append(asText ? "\")?.ToString() ?? string.Empty" : "\")"); i = end + 1; continue;
                     }
                 }
             }

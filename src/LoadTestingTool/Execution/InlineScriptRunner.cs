@@ -182,8 +182,5 @@ internal static class InlineScriptRunner
         return result.Where(x => x.Length > 0).ToList();
     }
 
-    private static string ExpandRuntimePlaceholders(string code)
-    {
-        return Regex.Replace(code, @"_([\p{L}\p{N}._-]+)_", match => $"Runtime.Get(\"{match.Groups[1].Value}\")?.ToString() ?? string.Empty");
-    }
+    private static string ExpandRuntimePlaceholders(string code) => CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code, asText: true);
 }
