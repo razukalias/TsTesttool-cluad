@@ -12,6 +12,8 @@ namespace LoadTestingTool.Execution;
 /// <summary>A browser that a Browser step keeps open for the later steps of its testcase row.</summary>
 public sealed class SharedBrowser(IPlaywright playwright, IBrowser browser, IBrowserContext context, IPage page, int idleMinutes) : IAsyncDisposable
 {
+    /// <summary>The window is shown (a step that works in this browser can be stepped through or answer a manual check).</summary>
+    public bool Visible { get; init; }
     private Timer? _clock;
     public IPlaywright Playwright { get; } = playwright;
     public IBrowser Browser { get; } = browser;
@@ -323,8 +325,6 @@ public sealed class BrowserStepExecutor : IStepExecutor
             if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException("A Browser step needs a script (the Template, or Inline in the step settings).");
             var assertsOnly = options.StepThrough.Trim().Equals("asserts only", StringComparison.OrdinalIgnoreCase);
             var stepThrough = assertsOnly || options.StepThrough.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
-            if (stepThrough && !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Step through needs the Window setting 'visible' (the actions are shown and run in the page). Set Step through to 'no' for an unattended run.");
             result.RequestText = code;
             result.LogMethod = $"Browser ({options.Browser})";
             result.LogBody = code;
@@ -336,7 +336,11 @@ public sealed class BrowserStepExecutor : IStepExecutor
             if (!string.IsNullOrWhiteSpace(options.UseBrowserOf))
                 shared = BrowserSessions.Find(request.Context, options.UseBrowserOf)
                     ?? throw new InvalidOperationException($"The browser of step '{options.UseBrowserOf.Trim()}' is not open. That step must run before this one in the same row, have 'Share this browser with later steps' on, and have succeeded; a shared browser is also closed when it is idle for {options.ShareMinutes} minutes or a step closed it.");
-            var headless = !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase);
+            // stepping through shows the actions in the page, so it needs a window: the step's own browser is then visible whatever Window says; a shared browser is as visible as its first step made it
+            var visible = shared is not null ? shared.Visible : stepThrough || options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase);
+            if (stepThrough && !visible)
+                throw new InvalidOperationException($"Step through needs a visible browser, and the browser of step '{options.UseBrowserOf?.Trim()}' that this step works in is headless. Set Window to 'visible' on that step.");
+            var headless = !visible;
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             if (shared is null)
             {
@@ -360,7 +364,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             page = shared?.Page ?? await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;
             if (stepping is not null) stepping.WaitSeconds = stepWait;
-            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), Cancel = request.CancellationToken };
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = visible, Cancel = request.CancellationToken };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
@@ -401,7 +405,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (borrowed && shared is not null) shared.Page = page;   // the page the step ended on (it may have opened another) is the one the next step starts on
                 if (!borrowed && options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase))
                 {
-                    await BrowserSessions.OpenAsync(request.Context, request.Step.StepName, new SharedBrowser(playwright, browser, context, page, options.ShareMinutes));
+                    await BrowserSessions.OpenAsync(request.Context, request.Step.StepName, new SharedBrowser(playwright, browser, context, page, options.ShareMinutes) { Visible = visible });
                     keepOpen = true;
                     result.Outputs["sharedBrowser"] = request.Step.StepName;
                 }

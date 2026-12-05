@@ -196,12 +196,17 @@ public class StepThroughRunTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_step_setting_needs_a_visible_window()
+    public async Task A_step_that_works_in_a_headless_shared_browser_cannot_be_stepped_through_and_the_message_names_the_first_step()
     {
-        var step = new RequestStep { StepName = "Web", StepType = StepType.Browser, StepConfig = "{\"StepThrough\":\"yes\",\"Window\":\"headless\"}" };
-        var result = await new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest { Step = step, Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), TemplateText = "await page.GotoAsync(\"about:blank\");", CancellationToken = CancellationToken.None });
-        Assert.False(result.Succeeded);
-        Assert.Contains("Step through needs the Window setting 'visible'", result.ErrorMessage);
+        if (!File.Exists("/opt/google/chrome/chrome")) return;
+        var row = new LoadTestingTool.Domain.ExecutionContext();
+        Task<StepResult> Run(string name, string config, string script) => new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest
+        { Step = new RequestStep { StepName = name, StepType = StepType.Browser, StepConfig = config }, Context = row, WorkspaceRoot = Path.GetTempPath(), TemplateText = script, CancellationToken = CancellationToken.None });
+        Assert.True((await Run("Browser1", "{\"Channel\":\"chrome\",\"ShareBrowser\":\"yes\"}", "return 1;")).Succeeded);   // headless
+        var stepped = await Run("Browser3", "{\"UseBrowserOf\":\"Browser1\",\"StepThrough\":\"yes\"}", "return 2;");
+        Assert.False(stepped.Succeeded);
+        Assert.Contains("the browser of step 'Browser1' that this step works in is headless", stepped.ErrorMessage);
+        await BrowserSessions.CloseAsync(row);
     }
 }
 
