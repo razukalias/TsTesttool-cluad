@@ -211,6 +211,47 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
     }
 
+    private static Microsoft.CodeAnalysis.Scripting.ScriptOptions StepOptions() => ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly).AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+        .AddImports("System", "System.Threading.Tasks", "LoadTestingTool.Domain", "Microsoft.Playwright");
+
+    [Fact]
+    public async Task An_element_that_was_missing_when_the_action_came_up_is_looked_for_again_while_the_run_waits()
+    {
+        if (_page is null) return;
+        var engine = new BrowserStepThrough("Browser1", TimeSpan.FromSeconds(60)) { Diagnostics = _diag, LogsRoot = _root, Page = _page };
+        await engine.AttachAsync(_context!, _browser!);
+        await _page.GotoAsync("data:text/html,<body><script>setTimeout(()=>{document.body.insertAdjacentHTML('beforeend','<button id=late>L</button>')},2500)</script></body>");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page, context = _context!, browser = _browser! };
+        var task = Task.Run(() => engine.RunAsync("await page.Locator(\"#late\").ClickAsync();", StepOptions(), globals, CancellationToken.None));
+        for (var i = 0; i < 200 && engine.Mode != "ready"; i++) await Task.Delay(50);
+        Assert.Contains("Finds 0", engine.StateJson());
+        for (var i = 0; i < 160 && !engine.StateJson().Contains("Finds 1 element"); i++) await Task.Delay(50);   // the panel looks again on its own
+        Assert.Contains("Finds 1 element", engine.StateJson());
+        engine.Command("stop");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+    }
+
+    [Fact]
+    public async Task An_action_that_waits_for_a_missing_element_says_how_long_it_has_been_working_and_then_fails()
+    {
+        if (_page is null) return;
+        _context!.SetDefaultTimeout(4000);
+        var engine = new BrowserStepThrough("Browser1", TimeSpan.FromSeconds(60)) { Diagnostics = _diag, LogsRoot = _root, Page = _page, WaitSeconds = 4 };
+        await engine.AttachAsync(_context!, _browser!);
+        await _page.GotoAsync("data:text/html,<button id=a>A</button>");
+        var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = _page, context = _context!, browser = _browser! };
+        var task = Task.Run(() => engine.RunAsync("await page.Locator(\"#nope\").ClickAsync();", StepOptions(), globals, CancellationToken.None));
+        for (var i = 0; i < 200 && engine.Mode != "ready"; i++) await Task.Delay(50);
+        engine.Command("next");
+        for (var i = 0; i < 100 && !engine.StateJson().Contains("Working on it"); i++) await Task.Delay(50);
+        Assert.Contains("Working on it", engine.StateJson());
+        Assert.Contains("up to 4 s", engine.StateJson());
+        for (var i = 0; i < 200 && engine.Mode != "failed"; i++) await Task.Delay(50);
+        Assert.Equal("failed", engine.Mode);
+        engine.Command("stop");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+    }
+
     [Fact]
     public void The_diagnostic_log_setting_is_off_by_default() => Assert.Equal("no", new BrowserStepOptions().Diagnostics);
 }

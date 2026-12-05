@@ -42,3 +42,21 @@ public class LocatorFallbackTests
         Assert.Contains(result.Checks, c => c.Passed && c.Name.Contains("another saved way", StringComparison.Ordinal));
     }
 }
+
+public class BooleanCaptureTests
+{
+    [Fact]
+    public void A_yes_no_check_judged_by_a_column_reports_true_or_false_and_expects_true()
+    {
+        foreach (var (kind, read) in new[] { ("expectvisible", "IsVisibleAsync"), ("expecthidden", "IsHiddenAsync"), ("expectenabled", "IsEnabledAsync"), ("expectdisabled", "IsDisabledAsync"), ("expecteditable", "IsEditableAsync"), ("expectreadonly", "!(await"), ("expectchecked", "IsCheckedAsync"), ("expectunchecked", "!(await"), ("expectempty", "Length == 0") })
+        {
+            var action = new RecordedAction(kind, new RecordedLocator("css", "#x"), "", Output: "Flag");
+            var line = BrowserCode.Line(action);
+            Assert.StartsWith("await Capture(\"Flag\", ", line);
+            Assert.Contains(read, line);
+            Assert.Equal("eq", BrowserCode.ColumnVerb(kind));
+            Assert.Equal("true", BrowserCode.ExpectedFor(action));
+        }
+        Assert.Equal("5", BrowserCode.ExpectedFor(new RecordedAction("expecttext", null, "5")));
+    }
+}

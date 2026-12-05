@@ -285,7 +285,8 @@ public class ManualCheckWindowTests
         Assert.Contains("response column Total", a.Describe());
         Assert.Equal("eq", BrowserCode.ColumnVerb("expecttext"));
         Assert.Equal("contains", BrowserCode.ColumnVerb("expectcontains"));
-        Assert.Null(BrowserCode.ColumnVerb("expectvisible"));
+        Assert.Equal("eq", BrowserCode.ColumnVerb("expectvisible"));   // yes/no checks can be judged by a column too
+        Assert.Null(BrowserCode.ColumnVerb("click"));
         Assert.StartsWith("await Assertions.Expect(", BrowserCode.Line(a with { Output = "" }));
         Assert.Equal("await Capture(\"Title\", await page.TitleAsync());", BrowserCode.Line(new RecordedAction("expecttitleis", null, "x", Output: "Title")));
     }

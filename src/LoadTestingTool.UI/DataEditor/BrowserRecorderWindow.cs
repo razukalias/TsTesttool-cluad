@@ -18,6 +18,8 @@ public sealed class RecorderWorkbook
     public required Func<IReadOnlyList<string>> ResponsePaths { get; init; }
     /// <summary>(verb, path, expected value) → true when the column was added.</summary>
     public required Func<string, string, string, bool> EnsureColumn { get; init; }
+    /// <summary>Like <see cref="EnsureColumn"/>, and the expected value goes into every data row of the testcase that has an empty cell there (null: only the first row).</summary>
+    public Func<string, string, string, bool>? EnsureColumnEveryRow { get; init; }
     /// <summary>(anchor, path): opens the cell wizard on that column's first data row.</summary>
     public required Action<Control, string> OpenWizard { get; init; }
 }
@@ -115,7 +117,8 @@ public sealed class BrowserRecorderWindow : Window
         panel.Children.Add(Label("Actions"));
         panel.Children.Add(new Border { BorderBrush = Palette.Brush("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8), MinHeight = 120, Child = _list });
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkKind, checkValue, addCheck } });
-        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _columnLimitLabel, _columnLimit, new TextBlock { Text = "fields (more: the values stay in the script)", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") } } });
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _columnLimitLabel, _columnLimit, new TextBlock { Text = "fields (more: the values stay in the script)", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") }, _fillEveryRow } });
+        ToolTip.SetTip(_fillEveryRow, "A new response column gets the recorded value in the first data row only; tick this to put it in every data row (rows that already have a value keep it)");
         panel.Children.Add(Label("The script"));
         panel.Children.Add(_code);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { install, cancel, use } });
@@ -137,10 +140,15 @@ public sealed class BrowserRecorderWindow : Window
     private int? _insertAt;
 
     private RecorderWorkbook? _workbook;
+    private readonly CheckBox _fillEveryRow = new() { Content = "Put the expected value in every data row", Tag = "rec-fill-all", IsVisible = false, FontSize = 12 };
+
+    private bool Ensure(string verb, string path, string expected)
+        => (_fillEveryRow.IsChecked == true && _workbook?.EnsureColumnEveryRow is { } every ? every : _workbook!.EnsureColumn)(verb, path, expected);
+
     private readonly TextBox _columnLimit = new() { Text = "15", Width = 60, MinHeight = 28, Tag = "rec-columns-limit", IsVisible = false };
 
     /// <summary>The workbook the step belongs to (null in tests and when the recorder is opened without one): then a value assert can be judged by a response column.</summary>
-    public RecorderWorkbook? Workbook { get => _workbook; set { _workbook = value; _columnLimit.IsVisible = value is not null; _columnLimitLabel.IsVisible = value is not null; Render(); } }
+    public RecorderWorkbook? Workbook { get => _workbook; set { _workbook = value; _columnLimit.IsVisible = value is not null; _columnLimitLabel.IsVisible = value is not null; _fillEveryRow.IsVisible = value?.EnsureColumnEveryRow is not null; Render(); } }
     private readonly TextBlock _columnLimitLabel = new() { Text = "Form fields get a response column each up to", IsVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") };
 
     /// <summary>How many fields "Assert all fields of this form" may turn into response columns of their own; above it the values stay in the script.</summary>
@@ -169,7 +177,7 @@ public sealed class BrowserRecorderWindow : Window
     {
         if (_workbook is null || index < 0 || index >= _actions.Count || BrowserCode.ColumnVerb(_actions[index].Kind) is not { } verb) return;
         path = Sanitize(path);
-        _workbook.EnsureColumn(verb, path, _actions[index].Value);
+        Ensure(verb, path, BrowserCode.ExpectedFor(_actions[index]));
         _actions[index] = _actions[index] with { Output = path };
     }
     private readonly Dictionary<RecordedAction, string> _tried = new(ReferenceEqualityComparer.Instance as IEqualityComparer<RecordedAction> ?? EqualityComparer<RecordedAction>.Default);
@@ -204,7 +212,7 @@ public sealed class BrowserRecorderWindow : Window
             if (action.Batch > 0 && _workbook is not null && action.Batch <= NewColumnLimit && BrowserCode.ColumnVerb(action.Kind) is { } verb)
             {
                 var path = UniquePath(action.Label.Length > 0 ? action.Label : action.Kind);
-                _workbook.EnsureColumn(verb, path, action.Value);
+                Ensure(verb, path, BrowserCode.ExpectedFor(action));
                 action = action with { Output = path };
             }
             AddAction(action);

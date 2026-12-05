@@ -213,6 +213,12 @@ public sealed class BrowserStepOptions
     public string Viewport { get; set; } = "auto";
     public int ViewportWidth { get; set; } = 1280;
     public int ViewportHeight { get; set; } = 720;
+    /// <summary>A name: when the script has run, the browser's login (cookies and storage) is kept in memory under it, for steps and rows that start with it (until the program is closed). May use _column_ values (one login per user).</summary>
+    public string? SaveLogin { get; set; }
+    /// <summary>A name: the browser starts with the login saved under it by an earlier step (or row) of this run, so the script does not log in again. Not found: it starts clean.</summary>
+    public string? UseLogin { get; set; }
+    /// <summary>While stepping through, an action waits this many seconds for its element (0 = the Timeout of the step): a wrong locator then fails quickly and Retry / Edit / Pick follow.</summary>
+    public int StepWaitSeconds { get; set; } = 10;
     public string? Source { get; set; }
     public string? Inline { get; set; }
 }

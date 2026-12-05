@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
@@ -167,6 +168,12 @@ public sealed class BrowserStepThrough
         lock (_lock) { _picked = action; _notes.Add("Picked: " + (action.Locator?.Code ?? "")); }
     }
 
+    /// <summary>When the action that is running began (null: none is running).</summary>
+    private long? _runBegun;
+
+    /// <summary>How many seconds an action waits for its element while stepping (shown in the "working on it" line); 0 = not shown.</summary>
+    public int WaitSeconds { get; set; }
+
     public string StateJson()
     {
         lock (_lock)
@@ -174,6 +181,8 @@ public sealed class BrowserStepThrough
             var item = Items.Count >= _current && _current >= 1 ? Items[_current - 1] : null;
             var log = new List<string>(_notes.TakeLast(4));
             if (item is not null) log.AddRange(item.Log);
+            if (_mode == "running" && _runBegun is { } begun && Stopwatch.GetElapsedTime(begun).TotalSeconds >= 2)
+                log.Add($"Working on it… {(int)Stopwatch.GetElapsedTime(begun).TotalSeconds} s" + (WaitSeconds > 0 ? $" (it waits up to {WaitSeconds} s for its element)" : string.Empty));
             var picks = _picked?.Choices?.Take(10).Select(c => c.Text).ToList() ?? [];
             return JsonSerializer.Serialize(new
             {
@@ -226,7 +235,8 @@ public sealed class BrowserStepThrough
             while (!go)
             {
                 lock (_lock) { _mode = item.Status == "failed" ? "failed" : "ready"; }
-                var (name, arg) = await WaitForCommandAsync(cancellationToken);
+                // an element that was not there when the action came up (a slow frame) is looked for again while the person thinks
+                var (name, arg) = await WaitForCommandAsync(cancellationToken, item.Log.Any(l => l.StartsWith("Finds 0", StringComparison.Ordinal) || l.StartsWith("The chosen locator finds 0", StringComparison.Ordinal)) ? () => PreviewAsync(item, cancellationToken) : null);
                 switch (name)
                 {
                     case "next": case "retry": Note(item.Status == "failed" ? $"Trying action {item.Number} again…" : $"Running action {item.Number}…"); go = true; break;
@@ -244,6 +254,7 @@ public sealed class BrowserStepThrough
             lock (_lock) { _mode = "running"; }
             DrainCommands();
             var begun = System.Diagnostics.Stopwatch.GetTimestamp();
+            lock (_lock) { _runBegun = begun; }
             var checksBefore = globals.Checks.Count;
             var capturedBefore = globals.Captured.ToDictionary(c => c.Key, c => c.Value);
             try
@@ -273,6 +284,7 @@ public sealed class BrowserStepThrough
                 await SnapshotAsync(item, ex.ToString());   // what the browser shows at the failure, to send to whoever helps
                 _runToEnd = false;   // stop at the failure
             }
+            lock (_lock) { _runBegun = null; }
             nextItem:;
         }
         // all actions are through: keep the page open for a look until the person closes the step (unless they asked to run straight to the end)
@@ -347,15 +359,17 @@ public sealed class BrowserStepThrough
 
     private void DrainCommands() { while (_commands.Reader.TryRead(out _)) { } }   // a stop is not lost: it is held by _stopCts
 
-    private async Task<(string Name, string? Arg)> WaitForCommandAsync(CancellationToken cancellationToken)
+    private async Task<(string Name, string? Arg)> WaitForCommandAsync(CancellationToken cancellationToken, Func<Task>? every = null)
     {
         var started = DateTime.UtcNow;
+        var lastTick = DateTime.UtcNow;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (_commands.Reader.TryRead(out var command)) return command;
             if (_browser is { IsConnected: false }) throw new OperationCanceledException("The browser was closed during the step-through run.");
             if (DateTime.UtcNow - started > _idle) throw new TimeoutException($"The step-through run waited {_idle.TotalMinutes:0} minutes for a button; the step was ended.");
+            if (every is not null && DateTime.UtcNow - lastTick > TimeSpan.FromMilliseconds(1500)) { lastTick = DateTime.UtcNow; try { await every(); } catch (Exception ex) when (ex is not OperationCanceledException) { } }
             await Task.Delay(100, cancellationToken);
         }
     }
@@ -363,7 +377,7 @@ public sealed class BrowserStepThrough
     // ---------------------------------------------------------------- what an action will do
     private async Task PreviewAsync(StepThroughItem item, CancellationToken cancellationToken)
     {
-        item.Log.RemoveAll(l => l.StartsWith("Finds ", StringComparison.Ordinal) || l.StartsWith("Cannot look", StringComparison.Ordinal));
+        item.Log.RemoveAll(l => l.StartsWith("Finds ", StringComparison.Ordinal) || l.StartsWith("The chosen locator finds 0", StringComparison.Ordinal) || l.StartsWith("Cannot look", StringComparison.Ordinal));
         if (item.LocatorText is null || _state is null) return;
         try
         {

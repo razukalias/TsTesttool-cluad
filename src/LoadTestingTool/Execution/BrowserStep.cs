@@ -9,6 +9,17 @@ using Microsoft.Playwright;
 namespace LoadTestingTool.Execution;
 
 /// <summary>What a Browser step's script can use: <c>page</c> (a new tab), <c>context</c>, <c>browser</c> and <c>Runtime</c> (the run's variables, <c>Runtime.Get("name")</c> or <c>_name_</c>).</summary>
+/// <summary>Logins (cookies and storage of a browser context) that Browser steps keep in memory for the run, by name. Never written to a file.</summary>
+public static class BrowserLogins
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Saved = new(StringComparer.OrdinalIgnoreCase);
+    public static void Save(string name, string state) => Saved[name] = state;
+    public static string? Find(string name) => Saved.TryGetValue(name, out var state) ? state : null;
+    public static void Clear() => Saved.Clear();
+    /// <summary>The name with its _column_ parts filled in from the row (one login per user).</summary>
+    public static string NameFor(string name, ScriptRuntime runtime) => Regex.Replace(name.Trim(), @"_([\p{L}\p{N}._-]+)_", m => runtime.Get(m.Groups[1].Value)?.ToString() ?? m.Value);
+}
+
 public sealed class BrowserGlobals
 {
     public required ScriptRuntime Runtime { get; init; }
@@ -28,7 +39,7 @@ public sealed class BrowserGlobals
     /// <summary>Reports a value the page shows under a name (a recorded assert that a response column judges): the column <c>{verb}Step.name</c> holds what is expected, with all the cell's functions.</summary>
     public async Task Capture(string name, object? value, ILocator? element = null)
     {
-        Captured[name] = value is string text ? System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim() : value;
+        Captured[name] = value is string text ? System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim() : value is bool yes ? (yes ? "true" : "false") : value;   // a yes/no is the text true or false, so a cell holding true judges it
         // a person watching sees what was read, next to the element (the judging against the sheet comes later, so the mark is neutral)
         if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, null, "read: " + (Captured[name]?.ToString() ?? "(nothing)"));
     }
@@ -264,14 +275,20 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var headless = !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase);
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             await using var browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize));
-            await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport });
+            var runtimeForNames = new ScriptRuntime(request.Context, null);
+            var useLogin = string.IsNullOrWhiteSpace(options.UseLogin) ? null : BrowserLogins.NameFor(options.UseLogin, runtimeForNames);
+            var startState = useLogin is null ? null : BrowserLogins.Find(useLogin);
+            if (useLogin is not null) result.Outputs["login"] = startState is null ? $"no login saved as '{useLogin}': started clean" : $"started with the login saved as '{useLogin}'";
+            await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport, StorageState = startState });
             var seconds = Math.Max(1, options.TimeoutSeconds);
-            context.SetDefaultTimeout(seconds * 1000);
+            var stepWait = stepThrough && options.StepWaitSeconds > 0 ? Math.Min(options.StepWaitSeconds, seconds) : 0;   // stepping: a wrong locator fails soon, Retry / Edit / Pick follow
+            context.SetDefaultTimeout((stepWait > 0 ? stepWait : seconds) * 1000);
             var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { AssertsOnly = assertsOnly, TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
             var diagnostics = stepping is not null || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
             if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
             page = await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;
+            if (stepping is not null) stepping.WaitSeconds = stepWait;
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase), Cancel = request.CancellationToken };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
@@ -282,6 +299,12 @@ public sealed class BrowserStepExecutor : IStepExecutor
             {
                 var value = stepping is not null ? await stepping.RunAsync(scriptCode, scriptOptions, globals, timeout.Token) : await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
                 result.Outputs["result"] = value;
+                if (!string.IsNullOrWhiteSpace(options.SaveLogin))
+                {
+                    var saveAs = BrowserLogins.NameFor(options.SaveLogin, runtimeForNames);
+                    BrowserLogins.Save(saveAs, await context.StorageStateAsync());
+                    result.Outputs["loginSaved"] = saveAs;
+                }
                 result.Checks.AddRange(globals.Checks);
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
                 if (options.SettleSeconds > 0) { try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = options.SettleSeconds * 1000 }); } catch (Exception ex) when (ex is TimeoutException or PlaywrightException) { } }

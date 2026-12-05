@@ -199,8 +199,54 @@ public class AssertColumnTests
     }
 }
 
+public class BooleanAssertColumnTests
+{
+    [AvaloniaFact]
+    public void A_yes_no_assert_can_be_judged_by_a_response_column_that_expects_true()
+    {
+        var made = new List<(string Verb, string Path, string Expected)>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => made.Select(m => m.Path).ToList(), EnsureColumn = (v, p, e) => { made.Add((v, p, e)); return true; }, OpenWizard = (_, _) => { } } };
+        window.Show();
+        window.AddAction(new RecordedAction("expectchecked", new RecordedLocator("css", "#agree"), "", Label: "Agree"));
+        window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-judge").SelectedIndex = 1;
+        Assert.Equal([("eq", "Agree", "true")], made);
+        Assert.Contains("Capture(\"Agree\", await page.Locator(\"#agree\").IsCheckedAsync()", window.Code);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_expected_value_goes_into_every_data_row_when_that_is_ticked()
+    {
+        var plain = new List<string>(); var every = new List<string>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => [], EnsureColumn = (v, p, e) => { plain.Add(p); return true; }, EnsureColumnEveryRow = (v, p, e) => { every.Add(p); return true; }, OpenWizard = (_, _) => { } } };
+        window.Show();
+        window.AddAction(new RecordedAction("expecttext", new RecordedLocator("css", "#a"), "1", Label: "A"));
+        window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-judge").SelectedIndex = 1;
+        window.GetVisualDescendants().OfType<CheckBox>().First(c => (c.Tag as string) == "rec-fill-all").IsChecked = true;
+        window.AddAction(new RecordedAction("expecttext", new RecordedLocator("css", "#b"), "2", Label: "B"));
+        window.GetVisualDescendants().OfType<ComboBox>().Last(c => (c.Tag as string) == "rec-judge").SelectedIndex = 1;
+        Assert.Equal(["A"], plain);
+        Assert.Equal(["B"], every);
+        window.Close();
+    }
+}
+
 public class AssertColumnWorkbookTests
 {
+    [Fact]
+    public void Every_data_row_of_the_testcase_can_get_the_expected_value()
+    {
+        using var dir = new TempDir();
+        var vm = new DataEditorViewModel(Samples.Copy(dir, "DataEngine-all-parameters.xlsx"));
+        vm.SelectedTestcase = vm.Testcases[0];
+        var step = vm.StepRows[0].CurrentName;
+        vm.EnsureAssertColumn(step, "eq", "Ready", "true", everyRow: true);
+        var column = vm.ResponseColumnOf(step, "Ready")!;
+        var rows = vm.VisibleRows.Where(r => r.TestcaseIndex == vm.SelectedTestcase!.Index).ToList();
+        Assert.True(rows.Count > 0);
+        Assert.All(rows, r => Assert.Equal("true", r.Cells[column.CellIndex]));
+    }
+
     [Fact]
     public void A_column_is_added_with_the_expected_value_in_the_first_row_and_an_existing_cell_is_kept()
     {

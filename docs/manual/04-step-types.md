@@ -296,3 +296,20 @@ The check waits for the element (or the network) and measures. It is a result ro
 ### When the chosen locator finds nothing (saved fallbacks)
 
 The recorder saves, for every element, the other ways to find it (role, label, text, id…) in a comment line above the action (`// tst-choices:`). When a run reaches an action and the chosen way finds nothing for about 2.5 seconds (real sites change ids and texts), it tries the other saved ways that matched exactly one element when they were recorded and look in the same frame, and uses the first that finds the element. The response then has a row *The chosen locator found nothing, another saved way was used* with both ways, so you notice and can pick the better one in the recorder. If nothing is found, the action waits and fails as before. Waits for an element to go away and element counts are left alone, because finding nothing is their right answer. While stepping through, the log of the action says when another saved way finds the element.
+
+### Reusing a login between steps and rows
+
+Logging in on every row is slow. In the **Browser** tab, *Browser* inner tab:
+
+- **Save the login as** (a name): when the script has run, the browser's cookies and local storage are kept in memory under that name (never written to a file) while the program is open.
+- **Start with the login saved as** (the same name): the browser starts with that login, so the script of this step does not log in again. If nothing is saved under the name, the browser starts clean and the result's `login` output says so.
+
+The names may use `_column_`, so each user gets a login of their own (`login_user_`). Put the login in its own Browser step (with *Save the login as*), and let the steps after it start with it.
+
+### Yes/no checks judged by a response column
+
+The yes/no checks (visible, not visible, enabled, disabled, editable, read-only, ticked, not ticked, empty) can be judged by a response column like the value checks: the script reports `true` or `false`, the column `{eq}Step.name` holds `true` as the expected value. The recorder window has **Put the expected value in every data row**: ticked, a new response column gets the recorded value in every data row of the testcase that has an empty cell there (rows that already have a value keep it); not ticked, only the first row gets it.
+
+### Stepping through: waiting for an element
+
+While stepping through, an action waits for its element only **Wait for an element while stepping (s)** (default 10; 0 = the Timeout of the step, never longer than it), so a wrong locator fails soon and you can Retry, Edit or Pick. The panel's log shows *Working on it… N s* while an action is under way, and an element that was not there when the action came up (a slow frame) is looked for again every moment while the run waits for you: the log changes to *Finds 1 element* when it arrives.

@@ -165,10 +165,13 @@ public sealed class StepTypeSection : UserControl
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
                     new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
                     new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
+                    new Spec("SaveLogin", "Save the login as", Kind.Text, Hint: "A name. When the script has run, the browser's login (cookies, local storage) is kept in memory under it while the program is open. May use _column_ (one login per user). Not written to a file"),
+                    new Spec("UseLogin", "Start with the login saved as", Kind.Text, Hint: "The name an earlier step (or row) saved the login under: the browser starts logged in, so the script does not log in again. Not found: it starts clean (the result's login output says so)"),
                     new Spec("Viewport", "Page size", Kind.Combo, ["auto", "fill the window", "fixed size"], Hint: "fill the window: the page follows the browser window (it opens maximized). fixed size: the width and height below. auto: the window when visible, unless a size other than 1280 x 720 is set; headless always has a fixed size"),
                     new Spec("ViewportWidth", "Viewport width", Kind.Number), new Spec("ViewportHeight", "Viewport height", Kind.Number));
                 AddAll(debugPanel,
                     new Spec("StepThrough", "Step through (debug)", Kind.Combo, ["no", "yes", "asserts only"], Hint: "asserts only: the run goes at its own speed and waits (Next) only at the checks, showing ✓/✗ and the values next to the element. yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs"),
+                    new Spec("StepWaitSeconds", "Wait for an element while stepping (s)", Kind.Number, Hint: "Default 10, 0 = the Timeout of the step. While stepping through, an action waits this long for its element, so a wrong locator fails soon and you can Retry, Edit or Pick. The panel shows how long an action has been working"),
                     new Spec("Diagnostics", "Diagnostic log", Kind.Combo, ["no", "on failure"], Hint: "on failure: a failed run saves a snapshot in the Logs folder next to the workbook: every page and frame (address, text, HTML), the browser console, failed requests and screenshots. Step through always takes one when an action fails and has a Snapshot button. Password values are left out"),
                     new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]));
                 _body.Children.Add(new TabControl { Tag = "browser-tabs", Items = { new TabItem { Header = "Recording", Tag = "tab-recording", Content = recordPanel }, new TabItem { Header = "Browser", Tag = "tab-browser", Content = browserPanel }, new TabItem { Header = "Debug", Tag = "tab-debug", Content = debugPanel } } });
@@ -542,6 +545,7 @@ public sealed class StepTypeSection : UserControl
                 Step = stepName,
                 ResponsePaths = () => editor.ResponsePathsOf(stepName),
                 EnsureColumn = (verb, path, expected) => editor.EnsureAssertColumn(stepName, verb, path, expected),
+                EnsureColumnEveryRow = (verb, path, expected) => editor.EnsureAssertColumn(stepName, verb, path, expected, everyRow: true),
                 OpenWizard = (anchor, path) => DataEditorWindow.OpenExpectedWizard(editor, anchor, stepName, path),
             };
             var code = await window.ShowDialog<string?>(owner);

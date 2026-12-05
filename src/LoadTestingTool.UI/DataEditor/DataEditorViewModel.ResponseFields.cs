@@ -59,12 +59,15 @@ public sealed partial class DataEditorViewModel
     /// Makes sure the response sheet has <c>{verb}Step.path</c> and that its first data row holds the expected value (an existing cell that has a value is left alone).
     /// Returns true when the column was added.
     /// </summary>
-    public bool EnsureAssertColumn(string step, string verb, string path, string expected)
+    public bool EnsureAssertColumn(string step, string verb, string path, string expected, bool everyRow = false)
     {
         var row = FirstDataRow();
         var existed = ResponseColumnExists(step, path);
         if (!existed) AddResponseBodyColumns(step, [(verb, path)], ResponseFill.None, row?.CurrentDataId, _ => null, row is null || expected.Length == 0 ? null : new Dictionary<string, string> { [path] = expected });
         else if (row is not null && expected.Length > 0 && ResponseColumnOf(step, path) is { } column && string.IsNullOrWhiteSpace(row.Cells[column.CellIndex])) ApplyCell(row, column.CellIndex, expected);
+        if (everyRow && expected.Length > 0 && SelectedTestcase is { } testcase && ResponseColumnOf(step, path) is { } own)
+            foreach (var other in _allRows.Where(r => r.TestcaseIndex == testcase.Index && !ReferenceEquals(r, row)))
+                if (string.IsNullOrWhiteSpace(other.Cells[own.CellIndex])) ApplyCell(other, own.CellIndex, expected);
         return !existed;
     }
 

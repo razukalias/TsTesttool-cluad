@@ -145,16 +145,32 @@ public static class BrowserCode
     /// <summary>The checks that compare a value: they can be judged by a response column instead of by the script (the verb the column's header gets).</summary>
     public static string? ColumnVerb(string kind) => kind switch
     {
+        _ when IsBoolean(kind) => "eq",
         "expectvalue" or "expecttext" or "expectattr" or "expectcount" or "expecturlis" or "expecttitleis" => "eq",
         "expectcontains" or "seetext" or "seeurl" or "seetitle" => "contains",
         _ => null,
     };
+
+    /// <summary>The yes/no checks (visible, enabled, ticked…): as a response column they report true or false and the column's cell holds the expected one.</summary>
+    public static bool IsBoolean(string kind) => kind is "expectvisible" or "expecthidden" or "expectenabled" or "expectdisabled" or "expecteditable" or "expectreadonly" or "expectchecked" or "expectunchecked" or "expectempty";
+
+    /// <summary>What a response column should hold for this check: the recorded value, or true for a yes/no check.</summary>
+    public static string ExpectedFor(RecordedAction a) => IsBoolean(a.Kind) ? "true" : a.Value;
 
     /// <summary>The line that reports what the page shows (instead of checking it) under the name of a response column.</summary>
     private static string CaptureLine(RecordedAction a, string loc, string pv)
     {
         var read = a.Kind switch
         {
+            "expectvisible" => $"await {loc}.IsVisibleAsync()",
+            "expecthidden" => $"await {loc}.IsHiddenAsync()",
+            "expectenabled" => $"await {loc}.IsEnabledAsync()",
+            "expectdisabled" => $"await {loc}.IsDisabledAsync()",
+            "expecteditable" => $"await {loc}.IsEditableAsync()",
+            "expectreadonly" => $"!(await {loc}.IsEditableAsync())",
+            "expectchecked" => $"await {loc}.IsCheckedAsync()",
+            "expectunchecked" => $"!(await {loc}.IsCheckedAsync())",
+            "expectempty" => $"(await {loc}.EvaluateAsync<string>(\"e => ((e.value !== undefined ? e.value : e.textContent) ?? '').trim()\")).Length == 0",
             "expectvalue" => $"await {loc}.InputValueAsync()",
             "expecttext" or "expectcontains" => $"await {loc}.InnerTextAsync()",
             "expectattr" => $"await {loc}.GetAttributeAsync({Literal(a.Extra)})",
