@@ -332,6 +332,8 @@ The **New instance** window has a ready-made example of this case: **Shared brow
 
 **Going on from a sharing step.** When a stepped step shares its browser (or works in one and does not close it), the finished panel has **Go to next step** next to **Close browser**. *Go to next step* keeps the browser for the next step. *Close browser* closes it: the later steps that want it report that it is not open. A step that does not share has the usual **Close**.
 
+**A chain of steps.** A step that works in a shared browser can share it on as well (*Work in the browser of step* and *Share this browser* both set). The next step then names that step, and it is the same browser and the same page all the way. *Close that browser after this step* closes it for every step of the chain.
+
 **Stepping through shared browsers.** *Step through* shows the actions in the page, so it needs a window: a step that starts its own browser opens it visible whatever *Window* says. A step that works in a shared browser can only be stepped through when the browser is visible, and that is decided by the step that started it: set *Window* to `visible` (or turn *Step through* on) there; otherwise the message names that step.
 
 When several steps of a testcase are stepped through in the same shared browser, the panel on the page that is already open belongs to the step that runs now: its title, its buttons and its picked elements follow the step, not the one that started the browser.

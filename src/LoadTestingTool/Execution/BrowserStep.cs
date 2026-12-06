@@ -55,15 +55,28 @@ public static class BrowserSessions
         var all = Of(row);
         if (all.TryRemove(step, out var old)) await old.DisposeAsync();   // the step ran again (a loop): its new browser replaces the old one
         all[step] = shared;
-        shared.StartClock(idle => { if (all.TryGetValue(step, out var now) && ReferenceEquals(now, idle) && all.TryRemove(step, out _)) _ = idle.DisposeAsync().AsTask(); });
+        shared.StartClock(idle =>
+        {
+            var names = all.Where(p => ReferenceEquals(p.Value, idle)).Select(p => p.Key).ToList();   // the step that started it and the steps that handed it on
+            if (names.Count == 0) return;
+            foreach (var name in names) all.TryRemove(name, out _);
+            _ = idle.DisposeAsync().AsTask();
+        });
     }
+
+    /// <summary>Another step names the same open browser as its own (a step that works in a shared browser and shares it on).</summary>
+    public static void Alias(LoadTestingTool.Domain.ExecutionContext row, string step, SharedBrowser shared) => Of(row)[step.Trim()] = shared;
 
     /// <summary>Closes one shared browser (step given) or all of the row.</summary>
     public static async Task CloseAsync(LoadTestingTool.Domain.ExecutionContext row, string? step = null)
     {
         if (!Rows.TryGetValue(row, out var all)) return;
+        var closing = new List<SharedBrowser>();
         foreach (var name in step is null ? all.Keys.ToList() : [step.Trim()])
-            if (all.TryRemove(name, out var shared)) await shared.DisposeAsync();
+            if (all.TryRemove(name, out var shared) && !closing.Contains(shared)) closing.Add(shared);
+        foreach (var shared in closing)   // one browser, however many step names reach it
+            foreach (var other in all.Where(p => ReferenceEquals(p.Value, shared)).Select(p => p.Key).ToList()) all.TryRemove(other, out _);
+        foreach (var shared in closing) await shared.DisposeAsync();
     }
 
     public static int OpenCount(LoadTestingTool.Domain.ExecutionContext row) => Rows.TryGetValue(row, out var all) ? all.Count : 0;
@@ -449,6 +462,12 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     result.Outputs["sharedBrowser"] = request.Step.StepName;
                 }
                 if (borrowed && (options.CloseSharedBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) || stepping is { BrowserClosed: true })) await BrowserSessions.CloseAsync(request.Context, options.UseBrowserOf);
+                else if (borrowed && shared is not null && options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase))
+                {
+                    // a step that works in a shared browser and shares it as well: the next step can name this step, it gets the same browser (a chain)
+                    BrowserSessions.Alias(request.Context, request.Step.StepName, shared);
+                    result.Outputs["sharedBrowser"] = request.Step.StepName;
+                }
             }
             catch (Exception ex)
             {

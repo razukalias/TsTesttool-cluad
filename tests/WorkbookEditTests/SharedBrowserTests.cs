@@ -58,6 +58,22 @@ public class SharedBrowserTests
     }
 
     [Fact]
+    public async Task A_step_can_work_in_a_shared_browser_and_share_it_on_so_the_next_step_names_that_step()
+    {
+        if (!HasChrome) return;
+        var row = new LoadTestingTool.Domain.ExecutionContext();
+        var first = await Run(row, "Browser1", "{\"Channel\":\"chrome\",\"ShareBrowser\":\"yes\"}", "await page.SetContentAsync(\"<input id='q'>\");\nawait page.Locator(\"#q\").FillAsync(\"one\");");
+        Assert.True(first.Succeeded, first.ErrorMessage);
+        var second = await Run(row, "Browser3", "{\"UseBrowserOf\":\"Browser1\",\"ShareBrowser\":\"yes\"}", "await page.Locator(\"#q\").FillAsync(await page.Locator(\"#q\").InputValueAsync() + \"-two\");");
+        Assert.True(second.Succeeded, second.ErrorMessage);
+        Assert.Equal("Browser3", second.Outputs["sharedBrowser"]);
+        var third = await Run(row, "Browser4", "{\"UseBrowserOf\":\"Browser3\",\"CloseSharedBrowser\":\"yes\"}", "return await page.Locator(\"#q\").InputValueAsync();");
+        Assert.True(third.Succeeded, third.ErrorMessage);
+        Assert.Equal("\"one-two\"", third.ResponseText);   // the same page all the way
+        Assert.Equal(0, BrowserSessions.OpenCount(row));    // closing it closed every name that reached it
+    }
+
+    [Fact]
     public async Task A_step_that_chooses_a_browser_that_is_not_open_fails_and_starts_none_of_its_own()
     {
         if (!HasChrome) return;
