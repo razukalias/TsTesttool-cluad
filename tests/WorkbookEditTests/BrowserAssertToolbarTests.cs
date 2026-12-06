@@ -97,18 +97,21 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
             <label for=c>Country</label><select id=c><option value=se>Sweden</option><option value=no>Norway</option></select>
             <label><input type=checkbox id=k checked> Subscribe</label>
             <button id=b>Create</button><ul id=l><li>a</li><li>b</li><li>c</li></ul>
+            <div id=g><label><input type=radio name=r value=x> Small</label> <label><input type=radio name=r value=y checked> Large</label></div>
+            <table id=t><thead><tr><th>Name</th><th>Qty</th></tr></thead><tbody><tr><td>Pen</td><td>3</td></tr><tr><td>Ink</td><td>7</td></tr></tbody></table>
             """));
     }
 
     public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
 
-    private async Task Choose(string elementSelector, string option, string? newValue = null, bool viaParent = false)
+    private async Task Choose(string elementSelector, string option, string? newValue = null, bool viaParent = false, string? up = null)
     {
         await _page!.EvaluateAsync("m => window.__tstHook.setMode(m)", "assert");
         var box = await _page.Locator(elementSelector).BoundingBoxAsync();
         await _page.Mouse.ClickAsync(box!.X + box.Width / 2, box.Y + box.Height / 2);
         await _page.WaitForFunctionAsync("() => window.__tstHook.ui().pop.style.display === 'block'");
         if (viaParent) await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Select the parent')).click()");
+        if (up is not null) await _page.EvaluateAsync("label => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith(label)).click()", up);
         int before; lock (_seen) before = _seen.Count;
         await _page.EvaluateAsync("""
             ([label, value]) => {
@@ -238,6 +241,44 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         Assert.Equal("expectcount", a.Kind); Assert.Equal("2", a.Value); Assert.Equal("option", a.Extra);
         await Choose("#c", "Selected value equals");
         Assert.Equal("se", Last().Value);
+    }
+
+    [Fact]
+    public async Task A_dropdown_offers_its_item_names_values_and_selected_one()
+    {
+        if (_page is null) return;
+        await Choose("#c", "Item names");
+        var names = Last();
+        Assert.Equal("expectitems", names.Kind); Assert.Equal("Sweden|Norway", names.Value); Assert.Equal("option", names.Extra);
+        await Choose("#c", "Item values");
+        Assert.Equal("expectvalues", Last().Kind); Assert.Equal("se|no", Last().Value);
+        await Choose("#c", "Selected item");
+        Assert.Equal("expectselected", Last().Kind); Assert.Equal("Sweden", Last().Value);
+    }
+
+    [Fact]
+    public async Task A_list_a_radio_group_and_a_table_offer_their_items_and_columns()
+    {
+        if (_page is null) return;
+        await Choose("#l li:nth-child(2)", "Item names", null, viaParent: true);
+        Assert.Equal("a|b|c", Last().Value); Assert.Equal(":scope > li", Last().Extra);
+        await Choose("#g", "Selected item");   // the radio group: its label is the name
+        Assert.Equal("Large", Last().Value); Assert.Equal("input[type=radio], [role=radio]", Last().Extra);
+        await Choose("#t td >> nth=0", "Column \"Qty\"", null, up: "Select the whole table");
+        Assert.Equal("3|7", Last().Value); Assert.Equal("tbody tr > :nth-child(2)", Last().Extra);
+        await Choose("#t th >> nth=0", "Column titles", null, up: "Select the whole table");
+        Assert.Equal("Name|Qty", Last().Value);
+    }
+
+    [Fact]
+    public async Task All_of_the_above_adds_names_values_selected_and_the_number_in_one_click()
+    {
+        if (_page is null) return;
+        int before; lock (_seen) before = _seen.Count;
+        await Choose("#c", "All of the above");
+        for (var i = 0; i < 100; i++) { lock (_seen) { if (_seen.Count >= before + 4) break; } await Task.Delay(50); }
+        List<string> kinds; lock (_seen) kinds = _seen.Skip(before).Select(x => x.Kind).ToList();
+        Assert.Equal(["expectitems", "expectvalues", "expectselected", "expectcount"], kinds);
     }
 
     [Fact]

@@ -333,6 +333,7 @@ public sealed partial class MockServerWindow : Window
             _status.Text = "Starting…";
             var failed = await _process.StartAsync(_path!, _config.Port);
             if (failed is not null) { _status.Text = failed; return; }
+            while (_polling) await Task.Delay(20);   // a poll that started before the server answered would make this one return at once and leave "Starting…" on screen
             await PollAsync();
         }
         finally { _runButton.IsEnabled = true; UpdateRunUi(); }

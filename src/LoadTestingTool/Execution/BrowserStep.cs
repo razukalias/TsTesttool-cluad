@@ -130,6 +130,38 @@ public sealed class BrowserGlobals
         if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, null, "read: " + (Captured[name]?.ToString() ?? "(nothing)"));
     }
 
+    private const string ItemNameJs = "e => { const t = (e.innerText ?? e.textContent ?? '').replace(/\\s+/g, ' ').trim(); if (t) return t; const l = e.labels && e.labels[0]; return ((l && l.innerText) || e.getAttribute('aria-label') || e.value || '').replace(/\\s+/g, ' ').trim(); }";
+    private const string ItemValueJs = "e => typeof e.value === 'string' ? e.value : (e.getAttribute('value') ?? e.getAttribute('data-value') ?? e.id ?? '')";
+    private const string ItemSelectedJs = "e => e.selected === true || e.checked === true || e.getAttribute('aria-selected') === 'true' || e.getAttribute('aria-checked') === 'true' || e.getAttribute('aria-current') === 'true'";
+
+    /// <summary>
+    /// What a list shows: the names (what is written on the items), the values or the selected items, in order, joined with <c>|</c>. <paramref name="container"/> is the drop-down, list, menu, radio group or table;
+    /// <paramref name="itemSelector"/> finds the items inside it (empty: the container's children).
+    /// </summary>
+    public async Task<string> Items(ILocator container, string itemSelector, string what)
+    {
+        var items = string.IsNullOrWhiteSpace(itemSelector) ? container.Locator(":scope > *") : container.Locator(itemSelector);
+        var js = $"(els, what) => {{ const sel = {ItemSelectedJs}; const name = {ItemNameJs}; const value = {ItemValueJs}; return (what === 'selected' ? els.filter(sel) : els).map(what === 'values' ? value : name).join('|'); }}";
+        return await items.EvaluateAllAsync<string>(js, what);
+    }
+
+    /// <summary>A check on a list: waits (like Playwright's own checks) until the list reads as expected, otherwise it fails with what was expected and what was found.</summary>
+    public async Task ExpectItems(ILocator container, string itemSelector, string what, string expected, int timeoutMs = 5000)
+    {
+        static string Norm(string text) => string.Join("|", (text ?? string.Empty).Split('|').Select(part => Regex.Replace(part, @"\s+", " ").Trim()));
+        var want = Norm(expected);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string got;
+        while (true)
+        {
+            got = Norm(await Items(container, itemSelector, what));
+            if (got == want) return;
+            if (watch.ElapsedMilliseconds >= timeoutMs) break;
+            await Task.Delay(100, Cancel);
+        }
+        throw new PlaywrightException($"The {what} of the list differ: expected {want}\nReceived: {got}");
+    }
+
     /// <summary>How long <see cref="Pick"/> waits for the chosen way of finding an element before it looks for another way (ms).</summary>
     public int FallbackWaitMs { get; set; } = 2500;
 

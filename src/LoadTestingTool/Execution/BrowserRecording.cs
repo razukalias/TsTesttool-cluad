@@ -48,13 +48,15 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
 
     /// <summary>The checks the toolbar in the recorded page adds (<c>expectvisible</c>, <c>expectvalue</c>, …): they take an element, and some a value.</summary>
-    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expecturlis", "expecttitleis"];
+    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expectitems", "expectvalues", "expectselected", "expecturlis", "expecttitleis"];
 
     /// <summary>Waits: until an element shows or goes away, until the address has changed, until the network is quiet (value: at most this many seconds) and a plain pause (value: milliseconds).</summary>
     public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause", "withinvisible", "withingone", "withinidle"];
 
     /// <summary>True for a check whose expected value can come from a request column.</summary>
-    public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
+    public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
+
+    private string ItemsIn(string target) => Extra.Length > 0 && Extra != ":scope > *" ? $"'{Extra}' in {target}" : target;
 
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
     public string Describe() => Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? DescribeCore() + $" → judged by response column {Output.Trim()}" : DescribeCore();
@@ -77,7 +79,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
             "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
             "expectempty" => $"Check {target} is empty", "expectvalue" => $"Check {target} has the value {shown}", "expecttext" => $"Check {target} has the text {shown}", "expectcontains" => $"Check {target} contains {shown}",
-            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "popup" => $"A new tab opened (tab {Value})",
+            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "expectitems" => $"Check the names of {ItemsIn(target)} are {shown}", "expectvalues" => $"Check the values of {ItemsIn(target)} are {shown}", "expectselected" => $"Check the selected of {ItemsIn(target)} is {shown}", "popup" => $"A new tab opened (tab {Value})",
             "waitvisible" => $"Wait until {target} is visible", "waithidden" => $"Wait until {target} is gone", "waiturl" => $"Wait until the address contains {shown}",
             "withinvisible" => $"Check {target}{InFrame} shows up within {Value} ms", "withingone" => $"Check {target}{InFrame} is gone within {Value} ms", "withinidle" => $"Check the network is quiet within {Value} ms",
             "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
@@ -146,7 +148,7 @@ public static class BrowserCode
     public static string? ColumnVerb(string kind) => kind switch
     {
         _ when IsBoolean(kind) => "eq",
-        "expectvalue" or "expecttext" or "expectattr" or "expectcount" or "expecturlis" or "expecttitleis" => "eq",
+        "expectvalue" or "expecttext" or "expectattr" or "expectcount" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" => "eq",
         "expectcontains" or "seetext" or "seeurl" or "seetitle" => "contains",
         _ => null,
     };
@@ -175,6 +177,7 @@ public static class BrowserCode
             "expecttext" or "expectcontains" => $"await {loc}.InnerTextAsync()",
             "expectattr" => $"await {loc}.GetAttributeAsync({Literal(a.Extra)})",
             "expectcount" => $"await {(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}.CountAsync()",
+            "expectitems" or "expectvalues" or "expectselected" => $"await Items({loc}, {Literal(a.Extra)}, {Literal(ItemsWhat(a.Kind))})",
             "expecturlis" or "seeurl" => $"{pv}.Url",
             "expecttitleis" or "seetitle" => $"await {pv}.TitleAsync()",
             _ => $"await {pv}.Locator(\"body\").InnerTextAsync()",   // seetext
@@ -183,6 +186,9 @@ public static class BrowserCode
         var element = a.Kind is "expecturlis" or "seeurl" or "expecttitleis" or "seetitle" or "seetext" ? string.Empty : ", " + (a.Kind == "expectcount" && a.Extra.Length > 0 ? loc : loc);
         return $"await Capture({Literal(a.Output.Trim())}, {read}{element});";
     }
+
+    /// <summary>What a list check reads: the names, the values or the selected ones (see <c>BrowserGlobals.Items</c>).</summary>
+    private static string ItemsWhat(string kind) => kind switch { "expectvalues" => "values", "expectselected" => "selected", _ => "names" };
 
     private static int LimitMs(RecordedAction a) => int.TryParse(a.Value, out var ms) && ms > 0 ? ms : 2000;
 
@@ -234,6 +240,7 @@ public static class BrowserCode
             "expectcontains" => $"await Assertions.Expect({loc}).ToContainTextAsync({ValueOf(a)});",
             "expectattr" => $"await Assertions.Expect({loc}).ToHaveAttributeAsync({Literal(a.Extra)}, {ValueOf(a)});",
             "expectcount" => $"await Assertions.Expect({(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}).ToHaveCountAsync({(int.TryParse(a.Value, out var count) ? count : 0)});",
+            "expectitems" or "expectvalues" or "expectselected" => $"await ExpectItems({loc}, {Literal(a.Extra)}, {Literal(ItemsWhat(a.Kind))}, {ValueOf(a)});",
             "expecturlis" => $"await Assertions.Expect({pv}).ToHaveURLAsync({ValueOf(a)});",
             "expecttitleis" => $"await Assertions.Expect({pv}).ToHaveTitleAsync({ValueOf(a)});",
             "seetext" => $"await Assertions.Expect({pv}.GetByText({ValueOf(a)})).ToBeVisibleAsync();",
@@ -992,6 +999,39 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const rows = options.map((o, i) => ({ t: 'opt', i, label: o.label, val: o.val }));
             showSpec({ title, rows: rows.concat(extra || []) }, rect, a => { if (a.i !== undefined) done(options[a.i], a.v); else if (onExtra) onExtra(a); });
           };
+          // lists: what the items of a drop-down, list, menu, radio group or table column are called, what values they have, which one is selected
+          const itemName = e => { const t = clean(e.innerText ?? e.textContent ?? ''); if (t) return t; const l = e.labels && e.labels[0]; return clean((l && l.innerText) || e.getAttribute('aria-label') || e.value || ''); };
+          const itemValue = e => typeof e.value === 'string' ? e.value : (e.getAttribute('value') ?? e.getAttribute('data-value') ?? e.id ?? '');
+          const itemSelected = e => e.selected === true || e.checked === true || e.getAttribute('aria-selected') === 'true' || e.getAttribute('aria-checked') === 'true' || e.getAttribute('aria-current') === 'true';
+          const itemsOf = (el, sel, what) => { let list; try { list = [...el.querySelectorAll(sel)]; } catch (e) { return ''; } if (what === 'selected') list = list.filter(itemSelected); return list.map(what === 'values' ? itemValue : itemName).join('|'); };
+          const listSelectorOf = el => {
+            const role = roleOf(el);
+            if (role === 'listbox') return '[role=option]';
+            if (role === 'menu' || role === 'menubar') return '[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]';
+            if (role === 'radiogroup' || el.querySelector('input[type=radio], [role=radio]')) return 'input[type=radio], [role=radio]';
+            if (role === 'tablist') return '[role=tab]';
+            if (role === 'tree') return '[role=treeitem]';
+            return '';
+          };
+          const addList = (out, el, sel) => {
+            const names = itemsOf(el, sel, 'names'); if (!names) return;
+            const values = itemsOf(el, sel, 'values'), selected = itemsOf(el, sel, 'selected');
+            out.push({ label: 'Item names (all, in order)', kind: 'expectitems', val: names, extra: sel });
+            if (values && values !== names) out.push({ label: 'Item values (all, in order)', kind: 'expectvalues', val: values, extra: sel });
+            const canSelect = el.querySelector(sel) && [...el.querySelectorAll(sel)].some(e => e.selected !== undefined || e.checked !== undefined || e.hasAttribute('aria-selected') || e.hasAttribute('aria-checked'));
+            if (canSelect) out.push({ label: 'Selected item(s)' + (selected ? '' : ' (none now)'), kind: 'expectselected', val: selected, extra: sel });
+            out.push({ label: 'All of the above (names, values, number, selected)', kind: 'itemsall', val: '', extra: sel });
+          };
+          const addTable = (out, el) => {
+            const head = el.tHead ? [...el.tHead.querySelectorAll('th, td')] : [...(el.rows[0] ? el.rows[0].cells : [])];
+            const headSel = el.tHead ? 'thead th, thead td' : 'tr:first-child > *';
+            if (head.length) out.push({ label: 'Column titles', kind: 'expectitems', val: head.map(itemName).join('|'), extra: headSel });
+            head.slice(0, 12).forEach((h, i) => {
+              const sel = (el.tHead ? 'tbody tr > :nth-child(' : 'tr:not(:first-child) > :nth-child(') + (i + 1) + ')';
+              const names = itemsOf(el, sel, 'names');
+              if (names) out.push({ label: 'Column "' + itemName(h).slice(0, 25) + '": all cells', kind: 'expectitems', val: names, extra: sel });
+            });
+          };
           const optionsFor = el => {
             const role = roleOf(el), tag = el.tagName.toLowerCase(), type = (el.getAttribute('type') || '').toLowerCase();
             const out = [], add = (label, kind, val, extra) => out.push({ label, kind, val, extra: extra || '' });
@@ -1008,6 +1048,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             } else if (tag === 'select') {
               add('Selected value equals', 'expectvalue', el.value);
               add('Number of options', 'expectcount', String(el.options.length), 'option');
+              addList(out, el, 'option');
             } else if (role === 'checkbox' || role === 'radio') {
               add(el.checked ? 'Is ticked' : 'Is not ticked', el.checked ? 'expectchecked' : 'expectunchecked');
             } else if (tag === 'img') {
@@ -1018,8 +1059,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
             } else {
               if (text) { add('Text equals', 'expecttext', text.slice(0, 300)); add('Text contains', 'expectcontains', picked || text.slice(0, 60)); }
               if (tag === 'a' && el.getAttribute('href') !== null) add('Link target equals', 'expectattr', el.getAttribute('href'), 'href');
-              if (tag === 'ul' || tag === 'ol') add('Number of items', 'expectcount', String(el.children.length), ':scope > li');
-              if (tag === 'table') add('Number of rows', 'expectcount', String(el.rows.length), 'tr');
+              if (tag === 'ul' || tag === 'ol') { add('Number of items', 'expectcount', String(el.children.length), ':scope > li'); addList(out, el, ':scope > li'); }
+              if (tag === 'table') { add('Number of rows', 'expectcount', String(el.rows.length), 'tr'); addTable(out, el); }
+              const group = listSelectorOf(el); if (group && tag !== 'ul' && tag !== 'ol') addList(out, el, group);
             }
             if (['input','textarea','select','button'].includes(tag) || role === 'button') add(el.disabled ? 'Is disabled' : 'Is enabled', el.disabled ? 'expectdisabled' : 'expectenabled');
             // what a container holds: how many links, buttons, images … are inside, and how many items sit directly in it
@@ -1086,11 +1128,18 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const options = mode === 'wait' ? waitOptionsFor(el) : optionsFor(el);
             const parent = el.parentElement;
             if (parent && !['BODY', 'HTML'].includes(parent.tagName)) options.push({ label: 'Select the parent element (' + (roleOf(parent) || parent.tagName.toLowerCase()) + ')', up: parent });
+            const table = el.closest('table'); if (table && el !== table && mode !== 'wait') options.push({ label: 'Select the whole table (for its columns and rows)', up: table });
             showPop((mode === 'wait' ? 'Wait for ' : 'Check ') + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
               if (o.up) { openFor(o.up); return; }
               if (o.kind === 'countselector') {
                 let n; try { n = el.querySelectorAll(v).length; } catch (e) { return; }   // not a selector: the popup stays open
                 const uid = ++uidN; added.push({ uid, text: 'Count of ' + v.slice(0, 30) + ' = ' + n }); send({ kind: 'expectcount', ...withAlts(el), text: String(n), extra: v, label: nameOf(el).slice(0, 40), uid }); openFor(el); return;
+              }
+              if (o.kind === 'itemsall') {
+                const sel = o.extra, all = [['expectitems', 'names'], ['expectvalues', 'values'], ['expectselected', 'selected']];
+                for (const [kind, what] of all) { const val = itemsOf(el, sel, what); if (what === 'values' && val === itemsOf(el, sel, 'names')) continue; if (what === 'selected' && !val) continue; const uid = ++uidN; added.push({ uid, text: 'Item ' + what + ': ' + val.slice(0, 30) }); send({ kind, ...withAlts(el), text: val, extra: sel, label: nameOf(el).slice(0, 40), uid }); }
+                const n = el.querySelectorAll(sel).length; const uid = ++uidN; added.push({ uid, text: 'Count of items = ' + n }); send({ kind: 'expectcount', ...withAlts(el), text: String(n), extra: sel, label: nameOf(el).slice(0, 40), uid });
+                openFor(el); return;
               }
               if (o.kind === 'formfields') { showFormFields(el.closest('form') || el); return; }
               // the popup stays open: more can be added to this element, and what was added is listed below with a way to take it back

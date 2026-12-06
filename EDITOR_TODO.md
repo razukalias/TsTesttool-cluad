@@ -1406,7 +1406,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Per action: choose whether it is saved in the same step or becomes a new step (a split point in the action list; each new step gets its own Template and response cells).
 - [x] DONE 2026-12-06 (✦ expected value… on every value check, moves it to a response column and opens the cell wizard): Wizard to assert a value against a `<from …>` reference or an `{or}` / `{eq}` / `{contains}` … expression (the same cell wizard as in the response cells), instead of only a typed value.
 - [ ] Unique identifier chooser: when the clicked item has no id, let the engine find the best unique identifier itself (name, attribute, label, text, position) and show the alternatives so the user can choose another one (name vs attribute vs css path).
-- [ ] Assert lists and containers (drop-down, listbox, radio group, menu, table column): choose to assert the item names, the ids/values, the count, the selected one, or all of them.
+- [x] DONE 2026-12-06 (item names / values / selected / number / all of them for drop-down, ul/ol, listbox, menu, radio group, tabs and table columns; limits: only items present in the page, no per-item attributes): Assert lists and containers (drop-down, listbox, radio group, menu, table column): choose to assert the item names, the ids/values, the count, the selected one, or all of them.
 - [ ] Snapshot assert: capture the whole page or a chosen section, including nested iframes, shadow DOM and scripts' output, and assert it in one click, with or without the values. Decide: what happens at run time when something in the snapshot is missing (a warning, a failure, or wait until it appears — and whether the engine waits for everything to be loaded by itself).
 - [ ] Pauses: a default pause between all actions plus an individual pause per action (today: one "Pause between actions (ms)" step setting and a Pause action).
 - [ ] Run view for checks: while a Browser step with checks runs, mark each check passed or failed next to its item; reflect every result in its column of the response; choose to continue to the next action automatically or manually with a Next button.
@@ -1482,6 +1482,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Progress panel with step through `no`: shows step, row name and actions; assert placeholders turn green or red and clear at step end.
 - [ ] Recorder: typed address, back/forward and new tabs are recorded.
 - [ ] Recorder: page checks (text / address / title) create response columns; ✦ wizard fills expected values.
+- [ ] Recorder: list asserts (drop-down, list, radio group, table column via *Select the whole table*, All of the above) on a real page, then run and check the cells.
 - [ ] Recorder: ✂ split point cuts a recording into chained steps; check that a column made during recording moves to the right step.
 - [ ] Split where an earlier tab was closed: the later step still uses the right tab (`Tab(n)`).
 - [ ] Split with a value typed from a request column: each data row types its own value in every part.
