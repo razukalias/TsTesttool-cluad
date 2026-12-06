@@ -41,9 +41,9 @@ public sealed record LocatorChoice(RecordedLocator Locator, string Label, int Co
 }
 
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0)
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0)
 {
-    // Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
+    // PauseMs: wait this long after the action (0 = none; the step setting "Pause between actions" comes on top); Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
     /// <summary>This action with another way of finding the element (the frames and tab it was recorded in are kept).</summary>
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
 
@@ -59,7 +59,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     private string ItemsIn(string target) => Extra.Length > 0 && Extra != ":scope > *" ? $"'{Extra}' in {target}" : target;
 
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
-    public string Describe() => Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? DescribeCore() + $" → judged by response column {Output.Trim()}" : DescribeCore();
+    public string Describe() => (Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? DescribeCore() + $" → judged by response column {Output.Trim()}" : DescribeCore()) + (PauseMs > 0 ? $" · then pause {PauseMs} ms" : string.Empty);
 
     /// <summary>" (in frame X)" for an element inside frames, so a slow frame is named in the result.</summary>
     private string InFrame => Locator?.Frames is { Count: > 0 } frames ? " (in frame " + string.Join(" > ", frames.Select(f => System.Text.RegularExpressions.Regex.Match(f, "name=\"([^\"]+)\"") is { Success: true } m ? m.Groups[1].Value : f)) + ")" : string.Empty;
@@ -380,6 +380,7 @@ public static class BrowserCode
                 else lines.Add(($"var {tab} = context.Pages[{a.Value}];", index, null));
             }
             else lines.Add((Line(a, checks), index, ChoicesComment(a)));
+            if (a.PauseMs > 0) lines.Add(($"await Task.Delay({a.PauseMs});", index, null));   // the pause after this action
             previous = a;
         }
         return lines;
@@ -602,7 +603,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 _replayState = await run;
             }
             catch (Exception ex) { return new ReplayOutcome(false, steps[at].Action, string.Join(" ", ex.Message.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l != "Call log:").Take(2)), false); }
-            if (ReplayPauseMs > 0 && at < steps.Count - 1) await Task.WhenAny(Task.Delay(ReplayPauseMs), _replayStop.Task);
+            if (ReplayPauseMs > 0 && at < steps.Count - 1) await Task.WhenAny(Task.Delay(ReplayPauseMs), _replayStop.Task);   // an action's own pause is a line of its own (Task.Delay) and runs with the rest
         }
         _context.SetDefaultTimeout(30000);
         _replayState = null; _replaying = false;

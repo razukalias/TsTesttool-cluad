@@ -400,7 +400,7 @@ public sealed class BrowserRecorderWindow : Window
                 _list.Children.Add(divider);
                 continue;
             }
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
             row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
             var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
             Grid.SetColumn(text, 1);
@@ -418,6 +418,13 @@ public sealed class BrowserRecorderWindow : Window
                 ToolTip.SetTip(column, "Take this value from a request column of the data row (e.g. customer) instead of the recorded text");
                 column.LostFocus += (_, _) => { var value = (column.Text ?? string.Empty).Trim(); if (value != action.Column) { _actions[index] = action with { Column = value }; Render(); } };
                 Grid.SetColumn(column, 2); row.Children.Add(column);
+            }
+            if (action.Kind is not ("code" or "pause" or "popup"))
+            {
+                var pause = new TextBox { Text = action.PauseMs > 0 ? action.PauseMs.ToString() : string.Empty, Watermark = "pause ms", Width = 78, MinHeight = 26, Tag = "rec-pause", Margin = new Thickness(4, 0, 0, 0) };
+                ToolTip.SetTip(pause, "Wait this many milliseconds after this action (empty = no pause; the step setting \"Pause between actions\" comes on top)");
+                pause.LostFocus += (_, _) => { var ms = int.TryParse((pause.Text ?? string.Empty).Trim(), out var n) && n > 0 ? n : 0; if (ms != action.PauseMs) { _actions[index] = action with { PauseMs = ms }; Render(); } };
+                Grid.SetColumn(pause, 10); row.Children.Add(pause);
             }
             Button Tool(string content, string tag, Action act) { var b = new Button { Content = content, MinHeight = 26, MinWidth = 28, Padding = new Thickness(6, 0), Margin = new Thickness(4, 0, 0, 0), Tag = tag }; b.Click += (_, _) => act(); return b; }
             var up = Tool("↑", "rec-up", () => { if (index > 0) { (_actions[index - 1], _actions[index]) = (_actions[index], _actions[index - 1]); Render(); } });

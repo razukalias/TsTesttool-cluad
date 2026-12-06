@@ -122,6 +122,24 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
+    public void An_action_can_get_its_own_pause_that_is_saved_in_the_script()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        window.OnRecorded(new RecordedAction("click", new RecordedLocator("role", "Go", "button")));
+        window.OnRecorded(new RecordedAction("goto", null, "https://example.test/"));
+        var boxes = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-pause").ToList();
+        Assert.Equal(2, boxes.Count);
+        Assert.DoesNotContain("Task.Delay", window.Code);   // no pause unless one is typed
+        boxes[0].Text = "500";
+        boxes[0].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        Assert.Equal(500, window.Actions[0].PauseMs);
+        Assert.Equal(0, window.Actions[1].PauseMs);
+        Assert.Contains("await Task.Delay(500);", window.Code);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_toolbar_check_can_take_its_value_from_a_request_column_and_a_pick_is_not_a_step()
     {
         var window = new BrowserRecorderWindow();

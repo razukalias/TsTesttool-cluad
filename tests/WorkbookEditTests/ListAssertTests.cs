@@ -79,4 +79,18 @@ public class ListAssertTests
         Assert.Contains("names", Act("expectitems", "#u", "One|Two", ":scope > li").Describe());
         Assert.Contains("selected", Act("expectselected", "#s", "Banana", "option").Describe());
     }
+
+    [Fact]
+    public void A_pause_on_an_action_becomes_a_delay_line_right_after_it_and_shows_in_the_list()
+    {
+        var click = new RecordedAction("click", new RecordedLocator("css", "#go"), PauseMs: 750);
+        var script = BrowserCode.GenerateMapped([click, new RecordedAction("click", new RecordedLocator("css", "#next"))]);
+        Assert.Equal(3, script.Count);
+        Assert.Contains("ClickAsync", script[0].Code);
+        Assert.Equal("await Task.Delay(750);", script[1].Code);
+        Assert.Equal(script[0].Action, script[1].Action);   // it belongs to the same action (the step-through shows them together)
+        Assert.Equal(1, script[2].Action);
+        Assert.Contains("pause 750 ms", click.Describe());
+        Assert.DoesNotContain("Delay", string.Join("\n", BrowserCode.GenerateMapped([click with { PauseMs = 0 }]).Select(l => l.Code)));
+    }
 }
