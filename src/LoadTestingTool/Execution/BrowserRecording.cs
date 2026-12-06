@@ -409,7 +409,39 @@ public sealed class BrowserRecorder : IAsyncDisposable
     internal IBrowserContext? Context => _context;
 
     /// <summary>Reports an action, except while an earlier part of the script is being replayed (that is not new recording).</summary>
-    private void Emit(RecordedAction action) { if (!_replaying) Recorded?.Invoke(action); }
+    private void Emit(RecordedAction action) { if (!_replaying) { _lastActionTick = Environment.TickCount64; Recorded?.Invoke(action); } }
+
+    // ---- address changes the person makes outside the page (typed in the address bar, back, forward)
+    /// <summary>Record an address typed in the address bar (and back / forward) as an "Open …" action, in the tab it happened in.</summary>
+    public bool RecordAddressChanges { get; set; } = true;
+    /// <summary>How long after a recorded action a new address counts as its consequence (a click that loads a page, a redirect) and is not recorded again (ms).</summary>
+    public int AddressQuietMs { get; set; } = 2500;
+    private long _lastActionTick = Environment.TickCount64;
+    private volatile bool _ownNavigation;
+    private readonly Dictionary<IPage, string> _lastAddress = [];
+
+    private static string WithoutFragment(string url) { var i = url.IndexOf('#'); return i < 0 ? url : url[..i]; }
+
+    private void HookAddress(IPage page)
+    {
+        page.FrameNavigated += async (_, frame) =>
+        {
+            if (frame.ParentFrame is not null) return;
+            var url = frame.Url ?? string.Empty;
+            if (url.Length == 0 || url.StartsWith("about:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("chrome-error:", StringComparison.OrdinalIgnoreCase)) return;
+            string? before; bool seen;
+            lock (_lastAddress) { seen = _lastAddress.TryGetValue(page, out before); _lastAddress[page] = url; }
+            if (!RecordAddressChanges || _replaying || _ownNavigation) return;
+            if (seen && string.Equals(WithoutFragment(before!), WithoutFragment(url), StringComparison.Ordinal)) return;   // only a #fragment or the same address again
+            if (Environment.TickCount64 - _lastActionTick < AddressQuietMs) return;   // the result of what was just recorded (a click, a redirect)
+            if (!seen && TabOf(page) > 0)
+            {
+                // the first address of a tab: one a page opened (a link, window.open) is covered by "a new tab opened"; one the person typed into a new tab is recorded
+                try { if (await page.OpenerAsync() is not null) return; } catch (PlaywrightException) { return; }
+            }
+            Emit(new RecordedAction("goto", null, url, Tab: TabOf(page)));
+        };
+    }
 
     /// <summary>Raised for each action, on a background thread.</summary>
     public event Action<RecordedAction>? Recorded;
@@ -451,6 +483,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
         {
             int index;
             lock (_tabs) { _tabs.Add(opened); index = _tabs.Count - 1; }
+            if (!pickOnly) HookAddress(opened);
             if (index == 0) return;   // the first page is the start, not a popup
             IPage? opener = null;
             try { opener = await opened.OpenerAsync(); } catch (PlaywrightException) { }
@@ -470,7 +503,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
         if (url.Trim().Length > 0)
         {
             Emit(new RecordedAction("goto", null, url.Trim()));
-            await page.GotoAsync(url.Trim());
+            _ownNavigation = true;
+            try { await page.GotoAsync(url.Trim()); } finally { _ownNavigation = false; }
         }
     }
 
@@ -492,7 +526,12 @@ public sealed class BrowserRecorder : IAsyncDisposable
         _replayPage = page;
         if (steps.Count == 0)
         {
-            if (url.Trim().Length > 0) { Emit(new RecordedAction("goto", null, url.Trim())); await page.GotoAsync(url.Trim()); }
+            if (url.Trim().Length > 0)
+            {
+                Emit(new RecordedAction("goto", null, url.Trim()));
+                _ownNavigation = true;
+                try { await page.GotoAsync(url.Trim()); } finally { _ownNavigation = false; }
+            }
             return new ReplayOutcome(true, 0, null, false);
         }
         return await ResumeReplayAsync(steps, 0);
