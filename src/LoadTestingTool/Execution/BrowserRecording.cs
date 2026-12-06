@@ -747,17 +747,36 @@ public sealed class BrowserRecorder : IAsyncDisposable
               return all(c.value);
             } catch (e) { return []; }
           };
+          // a value that looks made up by a framework or a build (a run of digits, a hash, a uuid, :r1:, css-1x9f3a): it changes with the next release, so it is not trusted
+          const generated = v => /\d{3,}/.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v) || /^:[a-z0-9]+:$/i.test(v) || /^(css|sc|jss|mui|radix|ember|ext-gen|j_id|yui_)[-_]?[a-z0-9]{4,}/i.test(v) || /(?:^|[-_])(?=[a-z0-9]{6,}(?:$|[-_]))(?=[a-z0-9]*[a-z]\d[a-z])[a-z0-9]+/i.test(v);
+          // what tells this element apart by an attribute that is meant to stay (a field's name, an aria-label, a data-* of the application), as css; the unique ones win later
+          const stableAttrs = el => {
+            const tag = el.tagName.toLowerCase(), out = [];
+            const names = ['name', 'aria-label', 'formcontrolname', ...[...el.attributes].map(a => a.name).filter(n => n.startsWith('data-') && !['data-testid', 'data-test', 'data-qa', 'data-cy'].includes(n) && !/(reactid|reactroot|radix|state|index|key|rowid)/.test(n))];
+            for (const n of names) {
+              const v = el.getAttribute(n); if (!v || v.length > 60 || generated(v)) continue;
+              out.push({ strategy: 'css', value: tag + '[' + n + '="' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]' });
+            }
+            return out;
+          };
           const locate = el => {
             const role = roleOf(el);
             const candidates = [];
             const t = testAttr(el); if (t) candidates.push({ strategy: 'testid', value: t.v });
-            // a stable id comes first (an id with a run of digits looks generated and is left for later)
-            if (el.id && !/\d{3,}/.test(el.id)) candidates.push({ strategy: 'css', value: '#' + CSS.escape(el.id) });
-            if (['button','link','heading','checkbox','radio'].includes(role)) { const name = nameOf(el); if (name && name.length <= 80) candidates.push({ strategy: 'role', role, value: name }); }
+            // a stable id comes first (one that looks generated is left for later, or never)
+            if (el.id && !generated(el.id)) candidates.push({ strategy: 'css', value: '#' + CSS.escape(el.id) });
+            // the name a button or link shows is the best way to find it, unless it changes by itself (a counter, a date, a long text): then an attribute that stays is tried first
+            let nameLate = null;
+            if (['button','link','heading','checkbox','radio'].includes(role)) {
+              const name = nameOf(el);
+              if (name && name.length <= 80) { const c = { strategy: 'role', role, value: name }; if (/\d/.test(name) && stableAttrs(el).length > 0) nameLate = c; else candidates.push(c); }
+            }
             if (['textbox','combobox','checkbox','radio'].includes(role)) {
               const label = labelOf(el); if (label) candidates.push({ strategy: 'label', value: label });
               if (el.placeholder) candidates.push({ strategy: 'placeholder', value: el.placeholder });
             }
+            for (const c of stableAttrs(el)) candidates.push(c);
+            if (nameLate) candidates.push(nameLate);
             if (!role) { const text = clean(el.innerText); if (text && text.length <= 60 && el.children.length === 0) candidates.push({ strategy: 'text', value: text }); }
             candidates.push({ strategy: 'css', value: cssPath(el) });
             let fallback = null;

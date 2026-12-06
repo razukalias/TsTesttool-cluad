@@ -243,6 +243,37 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         Assert.Equal("se", Last().Value);
     }
 
+    private async Task<RecordedAction> PickAsync(string html, string selector)
+    {
+        await _page!.GotoAsync("data:text/html;charset=utf-8," + Uri.EscapeDataString(html));
+        await _page.EvaluateAsync("m => window.__tstHook.setMode(m)", "pick");
+        var box = await _page.Locator(selector).BoundingBoxAsync();
+        int before; lock (_seen) before = _seen.Count;
+        await _page.Mouse.ClickAsync(box!.X + box.Width / 2, box.Y + box.Height / 2);
+        await WaitForNew(before);
+        return Last();
+    }
+
+    [Fact]
+    public async Task A_button_whose_name_changes_is_found_by_an_attribute_that_stays_and_a_stable_name_still_wins()
+    {
+        if (_page is null) return;
+        var counter = await PickAsync("<button data-action='open-cart'>Cart (3)</button><button>Other</button>", "button >> nth=0");
+        Assert.Equal("css", counter.Locator!.Strategy); Assert.Equal("button[data-action=\"open-cart\"]", counter.Locator.Value);
+        var plain = await PickAsync("<button data-action='save'>Save</button>", "button");
+        Assert.Equal("role", plain.Locator!.Strategy); Assert.Equal("Save", plain.Locator.Value);   // a name that stays is still the first choice
+    }
+
+    [Fact]
+    public async Task A_generated_id_is_not_trusted_and_the_name_attribute_is_used()
+    {
+        if (_page is null) return;
+        var action = await PickAsync("<div><input id='css-1x9f3a' name='zip' type='text'><input id='other' name='city'></div>", "input >> nth=0");
+        Assert.Equal("css", action.Locator!.Strategy); Assert.Equal("input[name=\"zip\"]", action.Locator.Value);
+        var stable = await PickAsync("<input id='address2' type='text'>", "input");
+        Assert.Equal("#address2", stable.Locator!.Value);   // a plain id with a digit is fine
+    }
+
     [Fact]
     public async Task A_dropdown_offers_its_item_names_values_and_selected_one()
     {
