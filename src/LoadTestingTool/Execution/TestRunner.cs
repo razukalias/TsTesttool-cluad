@@ -812,7 +812,7 @@ public sealed class TestRunner
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(StepTimeout(step));
+            if (!IsSteppedBrowserStep(step)) timeout.CancelAfter(StepTimeout(step));   // somebody who steps through takes the time he needs; the step's own limits apply to each action
             var templateText = string.Empty;
             var originalTemplate = string.Empty;
             result.TargetUrl = context.ResolveUrl(step.TargetUrl);
@@ -887,6 +887,14 @@ public sealed class TestRunner
         }
         Publish(result); return result;
     }
+    /// <summary>A Browser step that is stepped through (or whose checks are): it waits for a person, so the step timeout does not run out while he reads the page.</summary>
+    private static bool IsSteppedBrowserStep(RequestStep step)
+    {
+        if (step.StepType != StepType.Browser) return false;
+        try { return !StepConfig.Read<BrowserStepOptions>(step).StepThrough.Trim().Equals("no", StringComparison.OrdinalIgnoreCase); }
+        catch (Exception) { return false; }
+    }
+
     /// <summary>How long a step may wait: its <c>responsetimeout</c>, else its <c>timeout</c> seconds, else the application default.</summary>
     internal TimeSpan StepTimeout(RequestStep step)
         => step.ResponseTimeoutMs > 0 ? TimeSpan.FromMilliseconds(step.ResponseTimeoutMs)

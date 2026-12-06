@@ -143,3 +143,21 @@ public class BrowserProgressPanelTests
         finally { await browser.CloseAsync(); pw.Dispose(); }
     }
 }
+
+public class SteppedBrowserTimeoutTests
+{
+    private static bool Stepped(string config, StepType type = StepType.Browser)
+        => (bool)typeof(TestRunner).GetMethod("IsSteppedBrowserStep", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .Invoke(null, [new RequestStep { StepName = "S", StepType = type, StepConfig = config }])!;
+
+    [Theory]
+    [InlineData("{\"StepThrough\":\"yes\"}", true)]
+    [InlineData("{\"StepThrough\":\"asserts only\"}", true)]
+    [InlineData("{\"StepThrough\":\"no\"}", false)]
+    [InlineData("{}", false)]
+    public void A_step_that_waits_for_a_person_is_not_cut_off_by_the_step_timeout(string config, bool expected)
+        => Assert.Equal(expected, Stepped(config));
+
+    [Fact]
+    public void Other_step_types_keep_their_timeout() => Assert.False(Stepped("{\"StepThrough\":\"yes\"}", StepType.Http));
+}
