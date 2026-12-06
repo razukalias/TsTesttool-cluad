@@ -101,7 +101,7 @@ public static class SampleInstance
     /// Browser step 1 reads an order from a web page and leaves the browser open (shared); a REST step asks the mock server for an approval code
     /// with those values; Browser step 3 carries on in the same page (the note typed in step 1 is still there), enters the code and closes the browser.
     /// </summary>
-    public static string BuildSharedBrowser(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort)
+    public static string BuildSharedBrowser(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort, bool chain = false, string browserOptions = "")
     {
         folder = Path.GetFullPath(folder);
         foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
@@ -138,10 +138,12 @@ public static class SampleInstance
 
         List<Step> steps =
         [
-            new(1, "ApproveOrder", "ReadOrder", "Browser", "read-order.csx", Config: "{\"Browser\":\"chrome\",\"ShareBrowser\":\"yes\"}", Note: "Browser step 1: opens the order page, reports the order id and the total (response columns judge them) and types a note. 'Share this browser with later steps' is on, so the browser stays open. Window = visible in the Browser tab shows it."),
+            new(1, "ApproveOrder", "ReadOrder", "Browser", "read-order.csx", Config: "{\"Browser\":\"chrome\",\"ShareBrowser\":\"yes\"" + browserOptions + "}", Note: "Browser step 1: opens the order page, reports the order id and the total (response columns judge them) and types a note. 'Share this browser with later steps' is on, so the browser stays open. Window = visible in the Browser tab shows it."),
             new(1, "ApproveOrder", "Approve", "HTTP", "empty.json", origin + "/api/approvals?order=<From_response_ReadOrder.orderId_r>&total=<From_response_ReadOrder.total_r>", "POST", Expected: "200", Config: "{\"outputs\":\"approvalCode=approvalCode\"}", Note: "REST step: sends the values step 1 read from the page and keeps the approval code it gets back as the variable approvalCode."),
-            new(1, "ApproveOrder", "UseApproval", "Browser", "use-approval.csx", Config: "{\"Browser\":\"chrome\",\"UseBrowserOf\":\"ReadOrder\",\"CloseSharedBrowser\":\"yes\"}", Note: "Browser step 3: 'Work in the browser of step' = ReadOrder, so it carries on in the same page (the note from step 1 is still in the field), enters the code from the REST step and closes that browser."),
+            new(1, "ApproveOrder", "UseApproval", "Browser", "use-approval.csx", Config: "{\"Browser\":\"chrome\",\"UseBrowserOf\":\"ReadOrder\"," + (chain ? "\"ShareBrowser\":\"yes\"" : "\"CloseSharedBrowser\":\"yes\"") + browserOptions + "}", Note: "Browser step 3: 'Work in the browser of step' = ReadOrder, so it carries on in the same page (the note from step 1 is still in the field), enters the code from the REST step and closes that browser."),
         ];
+        // a chain: a step that works in a shared browser shares it on, and the next step names that step
+        if (chain) steps.Add(new(1, "ApproveOrder", "UseApprovalCopy", "Browser", "use-approval.csx", Config: "{\"Browser\":\"chrome\",\"UseBrowserOf\":\"UseApproval\",\"CloseSharedBrowser\":\"yes\"" + browserOptions + "}", Note: "Browser step 4: works in the browser of UseApproval, which shared it on."));
         using (var workbook = new XLWorkbook())
         {
             WriteConfig(workbook, steps);

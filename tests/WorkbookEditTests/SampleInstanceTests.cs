@@ -111,6 +111,30 @@ public class SampleInstanceTests : IDisposable
         Assert.Equal(["Approved: AP-O-100", "Approved: AP-O-200"], run.Testcases.SelectMany(t => t.Requests).Where(r => r.StepName == "UseApproval").Select(r => (System.Text.Json.Nodes.JsonNode.Parse(r.ResponseBody)!["result"]!).ToString()).ToArray());
     }
 
+    [Theory]
+    [InlineData("")]                                // headless
+    [InlineData(",\"Window\":\"visible\"")]       // needs a screen (xvfb-run); skipped without
+    public async Task A_chain_of_shared_browser_steps_runs_through_with_step_through_no(string options)
+    {
+        if (!File.Exists("/opt/google/chrome/chrome")) return;
+        if (options.Length > 0 && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))) return;
+        var port = MockServerHost.FreePort();
+        var workbook = SampleInstance.BuildSharedBrowser(Path.Combine(_root, "Chain" + (options.Length > 0 ? "V" : "H")), "DataEngine.xlsx", port, chain: true, browserOptions: options);
+        var folder = Path.GetDirectoryName(workbook)!;
+        var config = MockServerConfig.Load(Path.Combine(folder, SampleInstance.MockConfigFile));
+        var model = new WorkbookReader().Read(workbook);
+        Assert.Equal(["ReadOrder", "Approve", "UseApproval", "UseApprovalCopy"], model.Testcases.Single().Steps.Select(r => r.StepName).ToArray());
+        _host = new MockServerHost(config); _host.Start();
+        var runner = new TestRunner(new HttpClient(), new AssertionEngine(), Path.Combine(folder, "Templates"), 60, features: new FeatureConfig { WorkspaceRoot = folder });
+        var run = new RunResult { RunId = "r", StartedAt = DateTimeOffset.Now };
+        foreach (var testcase in model.Testcases) await runner.RunAsync(testcase, model, run, CancellationToken.None, executionMode: "sequential");
+        var requests = run.Testcases.SelectMany(t => t.Requests).ToList();
+        Assert.Equal(8, requests.Count);   // 4 steps, 2 data rows
+        var failed = requests.Where(r => r.Result != "PASS").Select(r => $"{r.StepName}: {r.Result} {r.ErrorMessage} {string.Join("; ", r.Assertions.Where(x => x.Result == "FAIL").Select(x => x.ResponsePath))}").ToList();
+        Assert.True(failed.Count == 0, string.Join("\n", failed));
+        Assert.All(requests.Where(r => r.StepName == "UseApprovalCopy"), r => Assert.Contains("Approved: AP-", System.Text.Json.Nodes.JsonNode.Parse(r.ResponseBody)!["result"]!.ToString()));
+    }
+
     /// <summary>REGENERATE_SAMPLES=1 writes the ready-made copy of the shared browser instance into the repository's Instances folder.</summary>
     [Fact]
     public void The_ready_made_shared_browser_instance_is_written_to_the_repository_when_asked()
