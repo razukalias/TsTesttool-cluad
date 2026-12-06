@@ -19,6 +19,8 @@ public sealed class SharedBrowser(IPlaywright playwright, IBrowser browser, IBro
     public IBrowser Browser { get; } = browser;
     public IBrowserContext Context { get; } = context;
     public IPage Page { get; set; } = page;
+    /// <summary>Every tab the browser opened, in the order it opened them (a tab that was closed keeps its number): the steps after the first ask for tab <c>n</c> by that number, however many tabs were closed on the way.</summary>
+    public List<IPage> Tabs { get; init; } = [];
 
     private TimeSpan Idle => TimeSpan.FromMinutes(Math.Max(1, idleMinutes));
     /// <summary>Starts the idle clock: a browser nobody uses for the set time is closed (<paramref name="onIdle"/>).</summary>
@@ -99,6 +101,17 @@ public sealed class BrowserGlobals
     public required IPage page { get; init; }
     public required IBrowserContext context { get; init; }
     public required IBrowser browser { get; init; }
+
+    /// <summary>Every tab the browser opened, in order (the first one is 0); a closed tab keeps its number.</summary>
+    public List<IPage> Tabs { get; init; } = [];
+
+    /// <summary>The tab with this number (0 is the first page): what a step that goes on in a shared browser uses for the tabs the step before opened.</summary>
+    public IPage Tab(int number)
+    {
+        lock (Tabs) if (number >= 0 && number < Tabs.Count) return Tabs[number];
+        var pages = context.Pages;
+        return number >= 0 && number < pages.Count ? pages[number] : throw new InvalidOperationException($"The browser has not opened a tab number {number} (it opened {Math.Max(Tabs.Count, pages.Count)}).");
+    }
 
     /// <summary>True when the browser window is visible (a person can see it): notes are drawn next to their element, manual checks ask, checks leave a ✓ or ✗ mark. In a hidden window a manual check is reported as not answered.</summary>
     public bool Visual { get; set; }
@@ -362,6 +375,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
         var started = Stopwatch.GetTimestamp();
         var result = new StepResult { StepType = StepType, StepName = request.Step.StepName };
         IPage? page = null;
+        var tabs = new List<IPage>();
         var options = new BrowserStepOptions();
         IPlaywright playwright = null!; IBrowser browser = null!; IBrowserContext context = null!;
         var keepOpen = false;   // true: this step's browser is shared and stays open for the later steps of the row
@@ -403,7 +417,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (useLogin is not null) result.Outputs["login"] = startState is null ? $"no login saved as '{useLogin}': started clean" : $"started with the login saved as '{useLogin}'";
                 context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport, StorageState = startState });
             }
-            else { borrowed = true; playwright = shared.Playwright; browser = shared.Browser; context = shared.Context; result.Outputs["sharedBrowserOf"] = options.UseBrowserOf!.Trim(); }
+            else { borrowed = true; playwright = shared.Playwright; browser = shared.Browser; context = shared.Context; tabs = shared.Tabs; result.Outputs["sharedBrowserOf"] = options.UseBrowserOf!.Trim(); }
             try
             {
             var seconds = Math.Max(1, options.TimeoutSeconds);
@@ -413,10 +427,11 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var stepping = stepThrough || passive ? new BrowserStepThrough(request.Step.StepName) { Passive = passive, RowLabel = request.RowLabel, Shares = sharesBrowser, AssertsOnly = assertsOnly, TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
             var diagnostics = stepThrough || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
             if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
+            if (!borrowed) context.Page += (_, opened) => { lock (tabs) tabs.Add(opened); };   // every tab gets its number when it opens
             page = shared?.Page ?? await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;
             if (stepping is not null) stepping.WaitSeconds = stepWait;
-            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = visible, Cancel = request.CancellationToken };
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null || stepping.Passive) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
@@ -457,7 +472,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (borrowed && shared is not null) shared.Page = page;   // the page the step ended on (it may have opened another) is the one the next step starts on
                 if (!borrowed && options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) && stepping is not { BrowserClosed: true })
                 {
-                    await BrowserSessions.OpenAsync(request.Context, request.Step.StepName, new SharedBrowser(playwright, browser, context, page, options.ShareMinutes) { Visible = visible });
+                    await BrowserSessions.OpenAsync(request.Context, request.Step.StepName, new SharedBrowser(playwright, browser, context, page, options.ShareMinutes) { Visible = visible, Tabs = tabs });
                     keepOpen = true;
                     result.Outputs["sharedBrowser"] = request.Step.StepName;
                 }

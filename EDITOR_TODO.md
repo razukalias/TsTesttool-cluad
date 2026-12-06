@@ -1471,3 +1471,5 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Done: new instance template 'Shared browser: Browser, REST, Browser…' (SampleInstance.BuildSharedBrowser).
 
 - Browser step panel: progress panel for visible runs without stepping (row, step, actions), check placeholders and green/red marks on the page, "Go to next step" / "Close browser" on the finished panel of a sharing step. Done.
+
+- [x] DONE split limits: column made by the recording moves with its assert; tab numbers stay stable (`Tab(n)`); typed request-column values work across parts. Left: undo of a split is one Undo per new step.

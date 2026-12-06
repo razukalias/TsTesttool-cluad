@@ -351,7 +351,7 @@ public static class BrowserCode
         var defined = actions.Where(a => a.Kind == "popup").Select(a => int.TryParse(a.Value, out var n) ? n : 1).ToHashSet();
         var used = actions.SelectMany(a => new[] { a.Tab, a.Locator?.Tab ?? 0 }).Where(t => t > 0).Distinct().Where(t => !defined.Contains(t)).OrderBy(t => t).ToList();
         if (used.Count == 0) return body;
-        return string.Join(Environment.NewLine, used.Select(t => $"var {PageVar(t)} = context.Pages[{t}];")) + Environment.NewLine + body;
+        return string.Join(Environment.NewLine, used.Select(t => $"var {PageVar(t)} = Tab({t});")) + Environment.NewLine + body;
     }
 
     /// <summary>The script as statements, each with the number of the action it belongs to (a popup is joined to the click that opened it) and the comment that saves the ways to find its element.</summary>

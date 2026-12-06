@@ -71,6 +71,22 @@ public sealed partial class DataEditorViewModel
         return !existed;
     }
 
+    /// <summary>Moves a response column of one step to another step (an assert whose script moved to a step of its own): the header changes to the other step, the cells (the expected values, also the ones built in the wizard) stay. False when the column is not there or the other step already has one of that name.</summary>
+    public bool MoveResponseColumn(string fromStep, string toStep, string path)
+    {
+        var headers = _document.Response.Headers;
+        var at = -1;
+        for (var i = 0; i < headers.Count; i++) if (SamePath(headers[i], fromStep, path)) { at = i; break; }
+        if (at < 0 || ResponseColumnExists(toStep, path)) return false;
+        var header = headers[at];
+        var verb = header.StartsWith('{') && header.IndexOf('}') is > 0 and var close ? header[..(close + 1)] : string.Empty;
+        Record($"move response column {fromStep}.{path} to {toStep}");
+        _document.Response.RenameColumn(at, $"{verb}{toStep}.{path}");
+        MarkChanged();
+        BuildRows();
+        return true;
+    }
+
     public bool ResponseColumnExists(string step, string path) => _document.Response.Headers.Any(h => SamePath(h, step, path));
 
     /// <summary>

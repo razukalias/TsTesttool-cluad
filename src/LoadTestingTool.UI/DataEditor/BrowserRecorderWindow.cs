@@ -191,7 +191,15 @@ public sealed class BrowserRecorderWindow : Window
     private readonly CheckBox _fillEveryRow = new() { Content = "Put the expected value in every data row", Tag = "rec-fill-all", IsVisible = false, FontSize = 12 };
 
     private bool Ensure(string verb, string path, string expected)
-        => (_fillEveryRow.IsChecked == true && _workbook?.EnsureColumnEveryRow is { } every ? every : _workbook!.EnsureColumn)(verb, path, expected);
+    {
+        var added = (_fillEveryRow.IsChecked == true && _workbook?.EnsureColumnEveryRow is { } every ? every : _workbook!.EnsureColumn)(verb, path, expected);
+        if (added) _createdColumns.Add(path);
+        return added;
+    }
+
+    /// <summary>The response columns this recording added to the sheet (not the ones that were there before): when their action ends up in a step of its own, the column moves with it.</summary>
+    private readonly HashSet<string> _createdColumns = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyCollection<string> CreatedColumns => _createdColumns;
 
     private readonly TextBox _columnLimit = new() { Text = "15", Width = 60, MinHeight = 28, Tag = "rec-columns-limit", IsVisible = false };
 

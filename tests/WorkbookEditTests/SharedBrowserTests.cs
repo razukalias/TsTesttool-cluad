@@ -89,6 +89,37 @@ public class SharedBrowserTests
     }
 
     [Fact]
+    public async Task The_tabs_keep_their_numbers_when_one_of_them_was_closed_in_the_step_before()
+    {
+        if (!HasChrome) return;
+        var row = new LoadTestingTool.Domain.ExecutionContext();
+        var first = await Run(row, "Part1", "{\"Channel\":\"chrome\",\"ShareBrowser\":\"yes\"}",
+            "await context.RouteAsync(\"http://t.test/**\", r => r.FulfillAsync(new() { ContentType = \"text/html\", Body = r.Request.Url.EndsWith(\"/a\") ? \"<title>Tab A</title>\" : r.Request.Url.EndsWith(\"/b\") ? \"<title>Tab B</title><p id=t>b</p>\" : \"<button id=a onclick=\\\"window.open('/a')\\\">a</button><button id=b onclick=\\\"window.open('/b')\\\">b</button>\" }));\n"
+            + "await page.GotoAsync(\"http://t.test/\");\n"
+            + "var a = await page.RunAndWaitForPopupAsync(async () => await page.Locator(\"#a\").ClickAsync());\n"
+            + "var b = await page.RunAndWaitForPopupAsync(async () => await page.Locator(\"#b\").ClickAsync());\nawait a.CloseAsync();");   // the first popup is gone: the second is the page at position 1 now, but still tab 2
+        Assert.True(first.Succeeded, first.ErrorMessage);
+        var action = new RecordedAction("expecttext", new RecordedLocator("css", "#t", null, null, null, 2), "b", Tab: 2);
+        var second = await Run(row, "Part2", "{\"UseBrowserOf\":\"Part1\",\"CloseSharedBrowser\":\"yes\"}", BrowserCode.GeneratePart([action], false, true) + "\nreturn await page3.TitleAsync();");
+        Assert.True(second.Succeeded, second.ErrorMessage);
+        Assert.Equal("\"Tab B\"", second.ResponseText);
+    }
+
+    [Fact]
+    public async Task A_typed_value_from_a_request_column_reaches_a_step_that_goes_on_in_the_shared_browser()
+    {
+        if (!HasChrome) return;
+        var row = new LoadTestingTool.Domain.ExecutionContext();
+        row.Set("customer", "ACME Ltd");   // the request column of the data row
+        var first = await Run(row, "Part1", "{\"Channel\":\"chrome\",\"ShareBrowser\":\"yes\"}", "await page.SetContentAsync(\"<input id='q'>\");");
+        Assert.True(first.Succeeded, first.ErrorMessage);
+        var fill = new RecordedAction("fill", new RecordedLocator("css", "#q"), "recorded value", Column: "customer");
+        var second = await Run(row, "Part2", "{\"UseBrowserOf\":\"Part1\",\"CloseSharedBrowser\":\"yes\"}", BrowserCode.GeneratePart([fill], false, true) + "\nreturn await page.Locator(\"#q\").InputValueAsync();");
+        Assert.True(second.Succeeded, second.ErrorMessage);
+        Assert.Equal("\"ACME Ltd\"", second.ResponseText);
+    }
+
+    [Fact]
     public async Task A_step_that_chooses_a_browser_that_is_not_open_fails_and_starts_none_of_its_own()
     {
         if (!HasChrome) return;

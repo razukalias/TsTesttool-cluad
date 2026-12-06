@@ -582,7 +582,7 @@ public sealed class StepTypeSection : UserControl
             var name = old is not null ? current : $"{(_step.CurrentName is { Length: > 0 } n ? n : "browser")}-recorded.csx";
             System.IO.File.WriteAllText(System.IO.Path.Combine(folder, name), code);
             _step.Write("templetsource", name);
-            if (parts.Count > 1) CreateSplitSteps(editor, folder, stepName, parts, original, window.FillEveryRow, _config);
+            if (parts.Count > 1) CreateSplitSteps(editor, folder, stepName, parts, original, window.FillEveryRow, _config, window.CreatedColumns);
         }
         record.Click += async (_, _) => await OpenRecorderAsync(false);
         editRecording.Click += async (_, _) => await OpenRecorderAsync(true);
@@ -594,7 +594,7 @@ public sealed class StepTypeSection : UserControl
     }
 
     /// <summary>The parts of a recording that was cut with ✂ become Browser steps after this one: each works in the browser of the step before it (and shares it on), the last one closes it; their asserts get their columns in their own step.</summary>
-    internal static void CreateSplitSteps(DataEditorViewModel editor, string folder, string firstStep, IReadOnlyList<RecordedPart> parts, (bool Share, bool Close, bool Borrows) original, bool everyRow, System.Text.Json.Nodes.JsonObject baseConfig)
+    internal static void CreateSplitSteps(DataEditorViewModel editor, string folder, string firstStep, IReadOnlyList<RecordedPart> parts, (bool Share, bool Close, bool Borrows) original, bool everyRow, System.Text.Json.Nodes.JsonObject baseConfig, IReadOnlyCollection<string>? createdColumns = null)
     {
         var previous = firstStep;
         for (var i = 1; i < parts.Count; i++)
@@ -617,7 +617,8 @@ public sealed class StepTypeSection : UserControl
             }
             foreach (var action in parts[i].Actions)
                 if (action.Output.Length > 0 && LoadTestingTool.Execution.BrowserCode.ColumnVerb(action.Kind) is { } verb)
-                    editor.EnsureAssertColumn(name, verb, action.Output, LoadTestingTool.Execution.BrowserCode.ExpectedFor(action), everyRow);
+                    if (createdColumns is null || !createdColumns.Contains(action.Output, StringComparer.OrdinalIgnoreCase) || !editor.MoveResponseColumn(firstStep, name, action.Output))
+                        editor.EnsureAssertColumn(name, verb, action.Output, LoadTestingTool.Execution.BrowserCode.ExpectedFor(action), everyRow);
             previous = name;
         }
     }
