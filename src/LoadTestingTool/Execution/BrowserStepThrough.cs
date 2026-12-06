@@ -137,19 +137,42 @@ public sealed class BrowserStepThrough
 
     // ---------------------------------------------------------------- page side
     /// <summary>Sets up a browser context: the panel in every page, its two bindings, and the pick-a-locator script of the recorder (without its bar).</summary>
+    /// <summary>The step-through engine a browser context currently serves. A context (a shared browser) can be stepped through by one step after the other, and its bindings can be set up only once.</summary>
+    private sealed class Slot { public BrowserStepThrough? Current; public bool Attached; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IBrowserContext, Slot> Slots = new();
+
     public async Task AttachAsync(IBrowserContext context, IBrowser browser)
     {
         _browser = browser;
         _context = context;
-        await context.ExposeBindingAsync("__tstDbgText", (BindingSource _) => Diagnostics?.LastText ?? string.Empty);
-        await context.ExposeBindingAsync("__tstDbgState", (BindingSource _) => StateJson());
+        var slot = Slots.GetOrCreateValue(context);
+        slot.Current = this;
+        if (slot.Attached)
+        {
+            // a shared browser: the panel's channel already exists and now talks to this step; the pages that are open were loaded before and get the page scripts now
+            foreach (var page in context.Pages)
+                foreach (var frame in page.Frames)
+                {
+                    try
+                    {
+                        await frame.EvaluateAsync("window.__tstPickOnly = true;");
+                        await frame.EvaluateAsync(BrowserRecorder.RecorderScript);
+                        await frame.EvaluateAsync(OverlayScript);
+                    }
+                    catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }   // a frame that is just going away
+                }
+            return;
+        }
+        slot.Attached = true;
+        await context.ExposeBindingAsync("__tstDbgText", (BindingSource _) => slot.Current?.Diagnostics?.LastText ?? string.Empty);
+        await context.ExposeBindingAsync("__tstDbgState", (BindingSource _) => slot.Current?.StateJson() ?? "{}");
         await context.ExposeBindingAsync("__tstDbgCmd", (BindingSource _, string json) =>
         {
-            try { using var doc = JsonDocument.Parse(json); var name = doc.RootElement.GetProperty("name").GetString() ?? ""; var arg = doc.RootElement.TryGetProperty("arg", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null; Command(name, arg); }
+            try { using var doc = JsonDocument.Parse(json); var name = doc.RootElement.GetProperty("name").GetString() ?? ""; var arg = doc.RootElement.TryGetProperty("arg", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null; slot.Current?.Command(name, arg); }
             catch (JsonException) { }
         });
         var recorder = new BrowserRecorder();
-        recorder.Recorded += action => { if (action.Kind == "pick") OnPicked(action); };
+        recorder.Recorded += action => { if (action.Kind == "pick") slot.Current?.OnPicked(action); };
         await recorder.AttachAsync(context, pickOnly: true);
         await context.AddInitScriptAsync(OverlayScript);
     }

@@ -253,5 +253,23 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_second_step_through_run_in_the_same_browser_gets_the_panel_on_the_page_that_is_already_open()
+    {
+        if (_page is null) return;
+        var first = new BrowserStepThrough("Browser1", TimeSpan.FromSeconds(60)) { Diagnostics = _diag, LogsRoot = _root, Page = _page };
+        await first.AttachAsync(_context!, _browser!);
+        await _page.GotoAsync("data:text/html,<body><button id=a>A</button></body>");
+        await _page.WaitForFunctionAsync("() => window.__tstDbgOn === true");
+        // a later step works in this browser: its engine is attached to the same context, with the page already loaded
+        var second = new BrowserStepThrough("Browser3", TimeSpan.FromSeconds(60)) { Diagnostics = _diag, LogsRoot = _root, Page = _page };
+        await second.AttachAsync(_context!, _browser!);   // used to fail: the panel's channel was registered twice
+        var state = await _page.EvaluateAsync<string>("() => window.__tstDbgState()");
+        Assert.Contains("\"title\":\"Browser3\"", state);   // the panel on the page now talks to the second step
+        await _page.EvaluateAsync("() => window.__tstDbgCmd(JSON.stringify({ name: 'stop' }))");
+        Assert.Contains("Stopping the run", second.StateJson());   // and its buttons reach the second step
+        Assert.DoesNotContain("Stopping the run", first.StateJson());
+    }
+
+    [Fact]
     public void The_diagnostic_log_setting_is_off_by_default() => Assert.Equal("no", new BrowserStepOptions().Diagnostics);
 }
