@@ -38,6 +38,25 @@ public class SharedBrowserTests
         Assert.False(shared.Browser.IsConnected);
     }
 
+    /// <summary>Needs a screen: run it under xvfb-run (it is skipped when there is no DISPLAY).</summary>
+    [Fact]
+    public async Task A_visible_shared_browser_works_the_same_and_the_later_step_sees_the_window()
+    {
+        if (!HasChrome || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))) return;
+        var row = new LoadTestingTool.Domain.ExecutionContext();
+        var first = await Run(row, "Browser1", "{\"Channel\":\"chrome\",\"Window\":\"visible\",\"ShareBrowser\":\"yes\"}",
+            "await page.SetContentAsync(\"<input id='q'>\");\nawait page.Locator(\"#q\").FillAsync(\"visible\");");
+        Assert.True(first.Succeeded, first.ErrorMessage);
+        var shared = BrowserSessions.Find(row, "Browser1")!;
+        Assert.True(shared.Visible);
+        var second = await Run(row, "Browser3", "{\"UseBrowserOf\":\"Browser1\",\"CloseSharedBrowser\":\"yes\"}",
+            "return (await page.Locator(\"#q\").InputValueAsync()) + \"|\" + (await page.EvaluateAsync<bool>(\"() => window.outerWidth > 0 && document.visibilityState === 'visible'\"));");
+        Assert.True(second.Succeeded, second.ErrorMessage);
+        Assert.Equal("\"visible|True\"", second.ResponseText);
+        Assert.Equal(0, BrowserSessions.OpenCount(row));
+        Assert.False(shared.Browser.IsConnected);
+    }
+
     [Fact]
     public async Task A_step_that_chooses_a_browser_that_is_not_open_fails_and_starts_none_of_its_own()
     {
