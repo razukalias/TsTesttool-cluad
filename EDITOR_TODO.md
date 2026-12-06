@@ -1473,3 +1473,16 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Browser step panel: progress panel for visible runs without stepping (row, step, actions), check placeholders and green/red marks on the page, "Go to next step" / "Close browser" on the finished panel of a sharing step. Done.
 
 - [x] DONE split limits: column made by the recording moves with its assert; tab numbers stay stable (`Tab(n)`); typed request-column values work across parts. Left: undo of a split is one Undo per new step.
+
+## To test on the real PC (not yet seen there)
+- [ ] Rebuild, then run the shared-browser sample with step through `yes`: the 30 s step-timeout no longer cuts a stepped Browser step.
+- [ ] Step 1 shares its browser: the finished panel shows **Go to next step ▶** and **Close browser**; Go to next step hands the panel to step 2.
+- [ ] Step 1 `yes` and step 2 `no` (and the reverse): the panel follows into the next step (progress panel when `no`).
+- [ ] Chain of three steps (A shares, B uses A and shares, C uses B): stepping works across all three, the browser closes only at the end.
+- [ ] Progress panel with step through `no`: shows step, row name and actions; assert placeholders turn green or red and clear at step end.
+- [ ] Recorder: typed address, back/forward and new tabs are recorded.
+- [ ] Recorder: page checks (text / address / title) create response columns; ✦ wizard fills expected values.
+- [ ] Recorder: ✂ split point cuts a recording into chained steps; check that a column made during recording moves to the right step.
+- [ ] Split where an earlier tab was closed: the later step still uses the right tab (`Tab(n)`).
+- [ ] Split with a value typed from a request column: each data row types its own value in every part.
+- [ ] Unconfirmed bug: the window opens 3 times (watch for it during all of the above).
