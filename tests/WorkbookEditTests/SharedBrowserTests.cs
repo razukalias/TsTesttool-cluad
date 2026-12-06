@@ -74,6 +74,21 @@ public class SharedBrowserTests
     }
 
     [Fact]
+    public async Task A_split_recording_carries_on_in_the_tab_the_step_before_opened()
+    {
+        if (!HasChrome) return;
+        var row = new LoadTestingTool.Domain.ExecutionContext();
+        var first = await Run(row, "Part1", "{\"Channel\":\"chrome\",\"ShareBrowser\":\"yes\"}",
+            "await context.RouteAsync(\"http://t.test/**\", r => r.FulfillAsync(new() { ContentType = \"text/html\", Body = r.Request.Url.EndsWith(\"/p\") ? \"<title>Second tab</title><p id=t>hello</p>\" : \"<button id=o onclick=\\\"window.open('/p')\\\">open</button>\" }));\nawait page.GotoAsync(\"http://t.test/\");\n"
+            + BrowserCode.GeneratePart([new RecordedAction("click", new RecordedLocator("css", "#o")), new RecordedAction("popup", null, "1")], false, false));
+        Assert.True(first.Succeeded, first.ErrorMessage);
+        var second = await Run(row, "Part2", "{\"UseBrowserOf\":\"Part1\",\"CloseSharedBrowser\":\"yes\"}",
+            BrowserCode.GeneratePart([new RecordedAction("expecttext", new RecordedLocator("css", "#t", null, null, null, 1), "hello", Tab: 1)], false, true) + "\nreturn await page2.TitleAsync();");
+        Assert.True(second.Succeeded, second.ErrorMessage + "\n" + BrowserCode.GeneratePart([new RecordedAction("expecttext", new RecordedLocator("css", "#t", null, null, null, 1), "hello", Tab: 1)], false, true));
+        Assert.Equal("\"Second tab\"", second.ResponseText);
+    }
+
+    [Fact]
     public async Task A_step_that_chooses_a_browser_that_is_not_open_fails_and_starts_none_of_its_own()
     {
         if (!HasChrome) return;

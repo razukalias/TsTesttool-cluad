@@ -24,6 +24,9 @@ public sealed class RecorderWorkbook
     public required Action<Control, string> OpenWizard { get; init; }
 }
 
+/// <summary>One step of a recording that was cut with ✂: its name (empty for the first), its script and the actions in it.</summary>
+public sealed record RecordedPart(string Name, string Code, IReadOnlyList<RecordedAction> Actions);
+
 public sealed class BrowserRecorderWindow : Window
 {
     private readonly List<RecordedAction> _actions = [];
@@ -54,6 +57,41 @@ public sealed class BrowserRecorderWindow : Window
 
     /// <summary>The script as it stands.</summary>
     public string Code => BrowserCode.Generate(_actions, ChecksAsRows);
+
+    /// <summary>The recording cut into steps at its split markers (✂): the first part is the step the recorder was opened for, the others become new Browser steps after it, each carrying on in the browser the one before left. Empty parts are left out.</summary>
+    public IReadOnlyList<RecordedPart> Parts
+    {
+        get
+        {
+            var parts = BrowserCode.Parts(_actions);
+            var result = new List<RecordedPart>();
+            for (var i = 0; i < parts.Count; i++)
+            {
+                if (i > 0 && parts[i].Actions.Count == 0) continue;
+                result.Add(new RecordedPart(parts[i].Name, BrowserCode.GeneratePart(parts[i].Actions, ChecksAsRows, result.Count > 0), parts[i].Actions));
+            }
+            return result;
+        }
+    }
+
+    /// <summary>"Put the expected value in every data row" is ticked: the columns of the later parts are filled the same way.</summary>
+    public bool FillEveryRow => _fillEveryRow.IsChecked == true;
+
+    private string NextPartName()
+    {
+        var taken = new HashSet<string>(_actions.Where(a => a.Kind == "split").Select(a => a.Value), StringComparer.OrdinalIgnoreCase);
+        var baseName = _workbook?.Step is { Length: > 0 } step ? step : "Browser";
+        for (var n = 2; ; n++) if (!taken.Contains(baseName + n)) return baseName + n;
+    }
+
+    /// <summary>Makes the actions after <paramref name="index"/> a step of their own.</summary>
+    public void SplitAfter(int index)
+    {
+        if (index < 0 || index >= _actions.Count - 1 || _actions[index].Kind == "split" || _actions[index + 1].Kind == "split") return;
+        _actions.Insert(index + 1, new RecordedAction("split", Value: NextPartName()));
+        if (_insertAt is { } at && at > index) _insertAt = at + 1;
+        Render();
+    }
 
     /// <summary>Recorded asserts report a pass/fail row in the response and let the script go on (else a failed assert stops the step).</summary>
     public bool ChecksAsRows { get; set; } = true;
@@ -90,7 +128,7 @@ public sealed class BrowserRecorderWindow : Window
         };
         var use = new Button { Content = "Use this script", Classes = { "primary" }, MinHeight = 34, MinWidth = 130, Tag = "rec-use" };
         var cancel = new Button { Content = "Cancel", MinHeight = 34, Tag = "rec-cancel", IsCancel = true };
-        use.Click += async (_, _) => { await StopAsync(); if (_actions.Count == 0) { _status.Text = "Nothing is recorded yet."; return; } Result = Code; Close(Result); };
+        use.Click += async (_, _) => { await StopAsync(); if (_actions.Count == 0) { _status.Text = "Nothing is recorded yet."; return; } Result = BrowserCode.GeneratePart(BrowserCode.Parts(_actions)[0].Actions, ChecksAsRows, false); Close(Result); };
         cancel.Click += async (_, _) => { await StopAsync(); Close((string?)null); };
         Closing += (_, _) => { _ = StopAsync(); };
 
@@ -340,7 +378,21 @@ public sealed class BrowserRecorderWindow : Window
         for (var i = 0; i < _actions.Count; i++)
         {
             var index = i; var action = _actions[i];
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
+            if (action.Kind == "split")
+            {
+                var divider = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4), Tag = "rec-split" };
+                divider.Children.Add(new TextBlock { Text = "✂ From here a new step:", VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") });
+                var partName = new TextBox { Text = action.Value, MinWidth = 180, MinHeight = 28, Tag = "rec-split-name" };
+                ToolTip.SetTip(partName, "The name of the new step; it works in the browser the step before leaves open");
+                partName.LostFocus += (_, _) => { var value = (partName.Text ?? string.Empty).Trim(); if (value.Length > 0 && value != action.Value) { _actions[index] = action with { Value = value }; Render(); } };
+                var remove = new Button { Content = "✕", MinHeight = 26, MinWidth = 28, Tag = "rec-split-remove" };
+                ToolTip.SetTip(remove, "Take the split away: the actions below stay in the step above");
+                remove.Click += (_, _) => { _actions.RemoveAt(index); Render(); };
+                divider.Children.Add(partName); divider.Children.Add(remove);
+                _list.Children.Add(divider);
+                continue;
+            }
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
             row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
             var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
             Grid.SetColumn(text, 1);
@@ -363,6 +415,8 @@ public sealed class BrowserRecorderWindow : Window
             var up = Tool("↑", "rec-up", () => { if (index > 0) { (_actions[index - 1], _actions[index]) = (_actions[index], _actions[index - 1]); Render(); } });
             var down = Tool("↓", "rec-down", () => { if (index < _actions.Count - 1) { (_actions[index + 1], _actions[index]) = (_actions[index], _actions[index + 1]); Render(); } });
             var del = Tool("✕", "rec-delete", () => { _actions.RemoveAt(index); Render(); });
+            var cut = Tool("✂", "rec-split-here", () => SplitAfter(index));
+            ToolTip.SetTip(cut, "Start a new step after this action: the actions below become a step of their own in the same browser");
             var from = Tool("●", "rec-from-here", () => RecordAfter(index));
             ToolTip.SetTip(from, "Go on recording after this action (the browser does the actions up to here first)");
             var look = Tool("🔍", "rec-test", () => _ = TryAsync(action, false));
@@ -370,6 +424,7 @@ public sealed class BrowserRecorderWindow : Window
             var play = Tool("▶", "rec-run", () => _ = TryAsync(action, true));
             ToolTip.SetTip(play, "Do this action now in the open browser (it is not recorded)");
             Grid.SetColumn(look, 3); row.Children.Add(look); Grid.SetColumn(play, 4); row.Children.Add(play);
+            if (index < _actions.Count - 1 && _actions[index + 1].Kind != "split") { Grid.SetColumn(cut, 9); row.Children.Add(cut); }
             Grid.SetColumn(from, 5); row.Children.Add(from); Grid.SetColumn(up, 6); row.Children.Add(up); Grid.SetColumn(down, 7); row.Children.Add(down); Grid.SetColumn(del, 8); row.Children.Add(del);
             if (_workbook is not null && BrowserCode.ColumnVerb(action.Kind) is not null)
             {

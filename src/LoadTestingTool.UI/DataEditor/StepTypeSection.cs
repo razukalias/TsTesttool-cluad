@@ -571,12 +571,18 @@ public sealed class StepTypeSection : UserControl
             if (string.IsNullOrWhiteSpace(code)) return;
             // the step runs in the same browser the script was recorded in
             _config["Browser"] = window.Choice;   // chrome and msedge mean the browser installed on this computer: no separate Channel
+            var parts = window.Parts;
+            var original = (Share: (_config["ShareBrowser"]?.ToString() ?? "").Trim().Equals("yes", StringComparison.OrdinalIgnoreCase),
+                            Close: (_config["CloseSharedBrowser"]?.ToString() ?? "").Trim().Equals("yes", StringComparison.OrdinalIgnoreCase),
+                            Borrows: (_config["UseBrowserOf"]?.ToString() ?? "").Trim().Length > 0);
+            if (parts.Count > 1) { _config["ShareBrowser"] = "yes"; _config.Remove("CloseSharedBrowser"); }   // the parts after this one go on in this browser
             Save();
             System.IO.Directory.CreateDirectory(folder);
             // an edited recording goes back to its own file; a new one gets a file named after the step
             var name = old is not null ? current : $"{(_step.CurrentName is { Length: > 0 } n ? n : "browser")}-recorded.csx";
             System.IO.File.WriteAllText(System.IO.Path.Combine(folder, name), code);
             _step.Write("templetsource", name);
+            if (parts.Count > 1) CreateSplitSteps(editor, folder, stepName, parts, original, window.FillEveryRow, _config);
         }
         record.Click += async (_, _) => await OpenRecorderAsync(false);
         editRecording.Click += async (_, _) => await OpenRecorderAsync(true);
@@ -585,6 +591,35 @@ public sealed class StepTypeSection : UserControl
         ToolTip.SetTip(install, "Download Chromium for Playwright (once per computer, about 150 MB); other browsers: use the recorder's Install button");
         install.Click += async (_, _) => { install.IsEnabled = false; await Task.Run(() => { try { LoadTestingTool.Execution.BrowserInstaller.Install("chromium"); } catch { } }); install.IsEnabled = true; };
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { record, editRecording, edit, install } };
+    }
+
+    /// <summary>The parts of a recording that was cut with ✂ become Browser steps after this one: each works in the browser of the step before it (and shares it on), the last one closes it; their asserts get their columns in their own step.</summary>
+    internal static void CreateSplitSteps(DataEditorViewModel editor, string folder, string firstStep, IReadOnlyList<RecordedPart> parts, (bool Share, bool Close, bool Borrows) original, bool everyRow, System.Text.Json.Nodes.JsonObject baseConfig)
+    {
+        var previous = firstStep;
+        for (var i = 1; i < parts.Count; i++)
+        {
+            var name = editor.AddStepOfType("Browser", afterStep: previous);
+            if (name is null) return;
+            if (parts[i].Name.Trim().Length > 0 && !editor.StepNameTaken(parts[i].Name.Trim())) { editor.RenameStepNamed(name, parts[i].Name.Trim()); name = parts[i].Name.Trim(); }
+            var config = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(baseConfig.ToJsonString())!;
+            config.Remove("ShareBrowser"); config.Remove("CloseSharedBrowser");
+            config["UseBrowserOf"] = previous;
+            var last = i == parts.Count - 1;
+            if (!last || original.Share) config["ShareBrowser"] = "yes";
+            else if (original.Close || !original.Borrows) config["CloseSharedBrowser"] = "yes";
+            var file = $"{name}-recorded.csx";
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, file), parts[i].Code);
+            if (editor.StepRows.FirstOrDefault(r => string.Equals(r.CurrentName, name, StringComparison.OrdinalIgnoreCase)) is { } row)
+            {
+                row.Write("templetsource", file);
+                row.Write("stepconfig", config.ToJsonString());
+            }
+            foreach (var action in parts[i].Actions)
+                if (action.Output.Length > 0 && LoadTestingTool.Execution.BrowserCode.ColumnVerb(action.Kind) is { } verb)
+                    editor.EnsureAssertColumn(name, verb, action.Output, LoadTestingTool.Execution.BrowserCode.ExpectedFor(action), everyRow);
+            previous = name;
+        }
     }
 
     private Control WsdlButton()

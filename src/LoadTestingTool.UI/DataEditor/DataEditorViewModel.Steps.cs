@@ -190,7 +190,7 @@ public sealed partial class DataEditorViewModel
         ShowStatus(message, isError: true);
     }
 
-    private bool StepNameTaken(string name, TableRow? except = null)
+    internal bool StepNameTaken(string name, TableRow? except = null)
         => _document.Config.Rows.Any(r => !ReferenceEquals(r, except) && !r.IsBlank && string.Equals(r.Get("stepname").Trim(), name, StringComparison.OrdinalIgnoreCase));
 
     [RelayCommand]

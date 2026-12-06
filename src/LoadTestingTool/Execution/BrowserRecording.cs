@@ -331,6 +331,29 @@ public static class BrowserCode
         return lines.Count == 0 ? "// Nothing recorded yet." : string.Join(Environment.NewLine, lines.Select(l => (l.Comment is null ? string.Empty : l.Comment + Environment.NewLine) + l.Code));
     }
 
+    /// <summary>The actions of a recording cut into steps at its "split" markers: (the name the marker gives, the actions after it); the first part has no name.</summary>
+    public static List<(string Name, List<RecordedAction> Actions)> Parts(IEnumerable<RecordedAction> actions)
+    {
+        var parts = new List<(string Name, List<RecordedAction> Actions)> { (string.Empty, []) };
+        foreach (var a in actions)
+        {
+            if (a.Kind == "split") parts.Add((a.Value, []));
+            else parts[^1].Actions.Add(a);
+        }
+        return parts;
+    }
+
+    /// <summary>The script of one part of a recording. A part after the first goes on in the browser the step before left: it starts by taking the tabs (<c>page2</c> …) that were opened there, as far as it uses them.</summary>
+    public static string GeneratePart(IReadOnlyList<RecordedAction> actions, bool checks, bool continued)
+    {
+        var body = Generate(actions, checks);
+        if (!continued || actions.Count == 0) return body;
+        var defined = actions.Where(a => a.Kind == "popup").Select(a => int.TryParse(a.Value, out var n) ? n : 1).ToHashSet();
+        var used = actions.SelectMany(a => new[] { a.Tab, a.Locator?.Tab ?? 0 }).Where(t => t > 0).Distinct().Where(t => !defined.Contains(t)).OrderBy(t => t).ToList();
+        if (used.Count == 0) return body;
+        return string.Join(Environment.NewLine, used.Select(t => $"var {PageVar(t)} = context.Pages[{t}];")) + Environment.NewLine + body;
+    }
+
     /// <summary>The script as statements, each with the number of the action it belongs to (a popup is joined to the click that opened it) and the comment that saves the ways to find its element.</summary>
     public static List<(string Code, int Action, string? Comment)> GenerateMapped(IEnumerable<RecordedAction> actions, bool checks = false)
     {
@@ -340,6 +363,7 @@ public static class BrowserCode
         foreach (var a in actions)
         {
             index++;
+            if (a.Kind == "split") continue;   // where the recording becomes the next step: no line of its own
             if (a.Kind == "popup")
             {
                 // the click (or key) that opened the tab waits for it; a tab that opened by itself is picked up by its position
