@@ -118,6 +118,8 @@ public sealed class BrowserRecorderWindow : Window
         panel.Children.Add(new Border { BorderBrush = Palette.Brush("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8), MinHeight = 120, Child = _list });
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkKind, checkValue, addCheck } });
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _columnLimitLabel, _columnLimit, new TextBlock { Text = "fields (more: the values stay in the script)", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") }, _fillEveryRow } });
+        panel.Children.Add(_pageColumns);
+        ToolTip.SetTip(_pageColumns, "\"The page shows\", \"The address contains\" and \"The title contains\" write their expected text into a response column of the step (header contains…, the page text, address or title is read into it), where the cell wizard, {or}, <from …> and per-row values work. Untick to keep them in the script.");
         ToolTip.SetTip(_fillEveryRow, "A new response column gets the recorded value in the first data row only; tick this to put it in every data row (rows that already have a value keep it)");
         panel.Children.Add(Label("The script"));
         panel.Children.Add(_code);
@@ -132,6 +134,13 @@ public sealed class BrowserRecorderWindow : Window
     /// <summary>Adds an action to the end (used by the recorder and by tests).</summary>
     public void AddAction(RecordedAction action)
     {
+        // a check of the page itself: its expected text lives in a column of the response sheet right away
+        if (_workbook is not null && _pageColumns.IsChecked == true && action.Output.Length == 0 && action.Batch == 0 && action.Kind is "seetext" or "seeurl" or "seetitle" && BrowserCode.ColumnVerb(action.Kind) is { } pageVerb)
+        {
+            var path = UniquePath(action.Kind switch { "seeurl" => "address", "seetitle" => "title", _ => "page text" });
+            Ensure(pageVerb, path, BrowserCode.ExpectedFor(action));
+            action = action with { Output = path };
+        }
         // recording goes on after the action the person chose (else at the end)
         if (_insertAt is { } at && at <= _actions.Count) { _actions.Insert(at, action); _insertAt = at + 1; } else _actions.Add(action);
         Render();
@@ -140,6 +149,7 @@ public sealed class BrowserRecorderWindow : Window
     private int? _insertAt;
 
     private RecorderWorkbook? _workbook;
+    private readonly CheckBox _pageColumns = new() { Content = "Page checks (text, address, title) get a response column", Tag = "rec-page-columns", IsChecked = true, IsVisible = false, FontSize = 12 };
     private readonly CheckBox _fillEveryRow = new() { Content = "Put the expected value in every data row", Tag = "rec-fill-all", IsVisible = false, FontSize = 12 };
 
     private bool Ensure(string verb, string path, string expected)
@@ -148,7 +158,7 @@ public sealed class BrowserRecorderWindow : Window
     private readonly TextBox _columnLimit = new() { Text = "15", Width = 60, MinHeight = 28, Tag = "rec-columns-limit", IsVisible = false };
 
     /// <summary>The workbook the step belongs to (null in tests and when the recorder is opened without one): then a value assert can be judged by a response column.</summary>
-    public RecorderWorkbook? Workbook { get => _workbook; set { _workbook = value; _columnLimit.IsVisible = value is not null; _columnLimitLabel.IsVisible = value is not null; _fillEveryRow.IsVisible = value?.EnsureColumnEveryRow is not null; Render(); } }
+    public RecorderWorkbook? Workbook { get => _workbook; set { _workbook = value; _columnLimit.IsVisible = value is not null; _columnLimitLabel.IsVisible = value is not null; _fillEveryRow.IsVisible = value?.EnsureColumnEveryRow is not null; _pageColumns.IsVisible = value is not null; Render(); } }
     private readonly TextBlock _columnLimitLabel = new() { Text = "Form fields get a response column each up to", IsVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") };
 
     /// <summary>How many fields "Assert all fields of this form" may turn into response columns of their own; above it the values stay in the script.</summary>
@@ -382,6 +392,20 @@ public sealed class BrowserRecorderWindow : Window
                     wizard.Click += (_, _) => _workbook.OpenWizard(wizard, action.Output);
                     judgeRow.Children.Add(new TextBlock { Text = $"{_workbook.Step}.", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12 });
                     judgeRow.Children.Add(name); judgeRow.Children.Add(wizard);
+                }
+                else
+                {
+                    // a typed value in the script: the wizard moves the expected value into a response column and opens there ({or}, {eq}, {contains}, <from …>, per-row values)
+                    var wizard = new Button { Content = "✦ expected value…", MinHeight = 28, Tag = "rec-wizard" };
+                    ToolTip.SetTip(wizard, "Build the expected value with the cell wizard: a response column takes over (verbs, {or}, <from …> references, a value per data row)");
+                    wizard.Click += (_, _) =>
+                    {
+                        var path = UniquePath(action.Label.Length > 0 ? action.Label : action.Kind);
+                        BindToColumn(index, path);
+                        _workbook.OpenWizard(wizard, path);
+                        Render();
+                    };
+                    judgeRow.Children.Add(wizard);
                 }
                 Grid.SetRow(judgeRow, 3); Grid.SetColumn(judgeRow, 1); Grid.SetColumnSpan(judgeRow, 8); row.Children.Add(judgeRow);
             }

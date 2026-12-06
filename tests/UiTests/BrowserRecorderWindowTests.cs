@@ -181,6 +181,46 @@ public class AssertColumnTests
     }
 
     [AvaloniaFact]
+    public void Page_checks_get_a_response_column_each_and_the_setting_keeps_them_in_the_script()
+    {
+        var made = new List<(string Verb, string Path, string Expected)>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => made.Select(m => m.Path).ToList(), EnsureColumn = (v, p, e) => { made.Add((v, p, e)); return true; }, OpenWizard = (_, _) => { } } };
+        window.Show();
+        window.OnRecorded(new RecordedAction("seetext", null, "Welcome back"));
+        window.OnRecorded(new RecordedAction("seeurl", null, "/home"));
+        window.OnRecorded(new RecordedAction("seetitle", null, "Shop"));
+        window.OnRecorded(new RecordedAction("seetext", null, "Another text"));
+        Assert.Equal([("contains", "page text", "Welcome back"), ("contains", "address", "/home"), ("contains", "title", "Shop"), ("contains", "page text 2", "Another text")], made);
+        Assert.Contains("Capture(\"address\", Page.Url", window.Code.Replace("page.Url", "Page.Url"));
+        Assert.DoesNotContain("Assertions", window.Code);
+        // an element check keeps the script unless the person chooses a column
+        window.OnRecorded(new RecordedAction("expectvisible", new RecordedLocator("css", "#a")));
+        Assert.Equal(4, made.Count);
+        // switched off: they stay in the script
+        window.GetVisualDescendants().OfType<CheckBox>().First(c => (c.Tag as string) == "rec-page-columns").IsChecked = false;
+        window.OnRecorded(new RecordedAction("seetitle", null, "Other title"));
+        Assert.Equal(4, made.Count);
+        Assert.Contains("Assertions.Expect", window.Code);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_wizard_button_of_a_value_that_the_script_judges_moves_it_to_a_column_and_opens_the_cell_wizard()
+    {
+        var made = new List<(string Verb, string Path, string Expected)>();
+        var opened = new List<string>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => made.Select(m => m.Path).ToList(), EnsureColumn = (v, p, e) => { made.Add((v, p, e)); return true; }, OpenWizard = (_, p) => opened.Add(p) } };
+        window.Show();
+        window.AddAction(new RecordedAction("expecttext", new RecordedLocator("css", "#t"), "120", Label: "Total"));
+        var wizard = window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "rec-wizard");
+        wizard.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal([("eq", "Total", "120")], made);
+        Assert.Equal(["Total"], opened);
+        Assert.Contains("Capture(\"Total\"", window.Code);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Form_fields_get_a_column_each_up_to_the_limit_and_stay_in_the_script_above_it()
     {
         var made = new List<string>();
