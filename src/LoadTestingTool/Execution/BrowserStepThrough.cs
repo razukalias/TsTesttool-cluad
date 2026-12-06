@@ -57,6 +57,18 @@ public sealed class BrowserStepThrough
     /// <summary>Whether a statement is a check a person wants to see the result of: a recorded assert, a captured value, a note or a manual check.</summary>
     public static bool IsCheckStatement(string code) => Regex.IsMatch(code, @"(^|\n)\s*(await\s+)?(Check|Manual|Capture|Note)\(|Assertions\.Expect\(");
 
+    /// <summary>Only shows the progress (step, row, actions with their results): nothing waits for a button and a failure ends the run as it does without the panel.</summary>
+    public bool Passive { get; init; }
+
+    /// <summary>The testcase and data row the step runs for; shown in the panel.</summary>
+    public string RowLabel { get; init; } = string.Empty;
+
+    /// <summary>The step keeps its browser for the next steps: the finished panel offers "Go to next step" next to "Close browser".</summary>
+    public bool Shares { get; init; }
+
+    /// <summary>The person closed the browser from the finished panel: the later steps do not get it.</summary>
+    public bool BrowserClosed { get; private set; }
+
     private IBrowserContext? _context;
 
     /// <summary>Takes the snapshots (set by the step; null: none).</summary>
@@ -147,22 +159,7 @@ public sealed class BrowserStepThrough
         _context = context;
         var slot = Slots.GetOrCreateValue(context);
         slot.Current = this;
-        if (slot.Attached)
-        {
-            // a shared browser: the panel's channel already exists and now talks to this step; the pages that are open were loaded before and get the page scripts now
-            foreach (var page in context.Pages)
-                foreach (var frame in page.Frames)
-                {
-                    try
-                    {
-                        await frame.EvaluateAsync("window.__tstPickOnly = true;");
-                        await frame.EvaluateAsync(BrowserRecorder.RecorderScript);
-                        await frame.EvaluateAsync(OverlayScript);
-                    }
-                    catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }   // a frame that is just going away
-                }
-            return;
-        }
+        if (slot.Attached) { await InjectIntoOpenPagesAsync(context); return; }   // a shared browser: the panel's channel exists and now talks to this step
         slot.Attached = true;
         await context.ExposeBindingAsync("__tstDbgText", (BindingSource _) => slot.Current?.Diagnostics?.LastText ?? string.Empty);
         await context.ExposeBindingAsync("__tstDbgState", (BindingSource _) => slot.Current?.StateJson() ?? "{}");
@@ -175,6 +172,23 @@ public sealed class BrowserStepThrough
         recorder.Recorded += action => { if (action.Kind == "pick") slot.Current?.OnPicked(action); };
         await recorder.AttachAsync(context, pickOnly: true);
         await context.AddInitScriptAsync(OverlayScript);
+        await InjectIntoOpenPagesAsync(context);
+    }
+
+    private static async Task InjectIntoOpenPagesAsync(IBrowserContext context)
+    {
+        // the pages that are open were loaded before: they get the page scripts now (the init scripts only reach pages loaded afterwards)
+        foreach (var page in context.Pages)
+            foreach (var frame in page.Frames)
+            {
+                try
+                {
+                    await frame.EvaluateAsync("window.__tstPickOnly = true;");
+                    await frame.EvaluateAsync(BrowserRecorder.RecorderScript);
+                    await frame.EvaluateAsync(OverlayScript);
+                }
+                catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }   // a frame that is just going away
+            }
     }
 
     /// <summary>A button of the panel (or a test) asks for something: next, runall, skip, retry, stop, close, edit (arg: the new code), pick, use (arg: the number of a picked choice).</summary>
@@ -210,7 +224,7 @@ public sealed class BrowserStepThrough
             return JsonSerializer.Serialize(new
             {
                 title = _title, mode = _mode, current = _current, code = item?.Code ?? "",
-                changes = Items.Count(i => i.Changed), canSave = TemplatePath.Length > 0, snapshot = Diagnostics is { LastText.Length: > 0 }, canSnap = Diagnostics is not null, assertsOnly = AssertsOnly,
+                changes = Items.Count(i => i.Changed), canSave = TemplatePath.Length > 0, snapshot = Diagnostics is { LastText.Length: > 0 }, canSnap = Diagnostics is not null, assertsOnly = AssertsOnly, passive = Passive, row = RowLabel, shares = Shares,
                 items = Items.Select(i => new { n = i.Number, title = i.Title, status = i.Status }),
                 log, picks,
             });
@@ -220,10 +234,7 @@ public sealed class BrowserStepThrough
     /// <summary>"Asserts only": after a check has run, its result (the same ✓/✗ and values as are drawn next to the element) is in the panel's log and the run waits for Next.</summary>
     private async Task WaitAfterCheckAsync(StepThroughItem item, BrowserGlobals globals, int checksBefore, Dictionary<string, object?> capturedBefore, CancellationToken cancellationToken)
     {
-        foreach (var c in globals.Checks.Skip(checksBefore))
-            item.Log.Add(c.Manual ? $"{(c.Passed ? "✓" : "✗")} {c.Name}: {c.Actual}" : c.Passed ? $"✓ {c.Name}" : $"✗ {c.Name}: expected {c.Expected}, found {(c.Actual.Length > 0 ? c.Actual : c.Message)}");
-        foreach (var c in globals.Captured.Where(c => !capturedBefore.TryGetValue(c.Key, out var old) || !Equals(old, c.Value)))
-            item.Log.Add($"read {c.Key} = {c.Value}");
+        LogResults(item, globals, checksBefore, capturedBefore);
         if (item.Code.Contains("Manual(", StringComparison.Ordinal) || _runToEnd) return;   // a manual check was answered by hand: nothing more to ask
         while (true)
         {
@@ -235,6 +246,20 @@ public sealed class BrowserStepThrough
             if (name == "snapshot") await SnapshotAsync(item, null);
             else if (name == "save") SaveChanges();
         }
+    }
+
+    /// <summary>What the checks and captures of an action found, in the log of the action (the same ✓/✗ and values that are drawn next to the element). Returns whether a check failed.</summary>
+    private static bool LogResults(StepThroughItem item, BrowserGlobals globals, int checksBefore, Dictionary<string, object?> capturedBefore)
+    {
+        var failed = false;
+        foreach (var c in globals.Checks.Skip(checksBefore))
+        {
+            if (!c.Passed) failed = true;
+            item.Log.Add(c.Manual ? $"{(c.Passed ? "✓" : "✗")} {c.Name}: {c.Actual}" : c.Passed ? $"✓ {c.Name}" : $"✗ {c.Name}: expected {c.Expected}, found {(c.Actual.Length > 0 ? c.Actual : c.Message)}");
+        }
+        foreach (var c in globals.Captured.Where(c => !capturedBefore.TryGetValue(c.Key, out var old) || !Equals(old, c.Value)))
+            item.Log.Add($"read {c.Key} = {c.Value}");
+        return failed;
     }
 
     // ---------------------------------------------------------------- running
@@ -251,8 +276,8 @@ public sealed class BrowserStepThrough
             var item = items[index];
             lock (_lock) { _current = item.Number; _mode = "running"; }   // not ready until the element it will use has been looked at
             // "asserts only": the other actions run at once; a check runs first and then waits, with its result drawn next to the element
-            var quick = AssertsOnly && !_runToEnd && item.Status != "failed";
-            var checkItem = quick && IsCheckStatement(item.Code);
+            var quick = (AssertsOnly || Passive) && !_runToEnd && item.Status != "failed";
+            var checkItem = quick && !Passive && IsCheckStatement(item.Code);
             if (!quick) await PreviewAsync(item, cancellationToken);
             var go = _runToEnd || quick;
             while (!go)
@@ -290,6 +315,7 @@ public sealed class BrowserStepThrough
                 }
                 _state = await running;
                 item.Status = "done";
+                if (Passive && LogResults(item, globals, checksBefore, capturedBefore)) item.Status = "failed";   // a check that did not hold is shown, the run goes on
                 item.Log.Add($"Done in {(long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds} ms.");
                 if (checkItem) await WaitAfterCheckAsync(item, globals, checksBefore, capturedBefore, cancellationToken);
                 index++;
@@ -299,6 +325,14 @@ public sealed class BrowserStepThrough
             {
                 await ClearHighlightAsync(item);
                 throw new OperationCanceledException("The step-through run was stopped.");
+            }
+            catch (Exception ex) when (Passive && (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
+            {
+                // nobody steps: the action failed as it would without the panel, which shows where
+                item.Status = "failed";
+                item.Log.Add("Failed: " + FirstLines(ex.Message, 3));
+                lock (_lock) { _mode = "finished"; _runBegun = null; }
+                throw;
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -311,15 +345,17 @@ public sealed class BrowserStepThrough
             nextItem:;
         }
         // all actions are through: keep the page open for a look until the person closes the step (unless they asked to run straight to the end)
-        if (!_runToEnd)
+        if (!_runToEnd && !Passive)
         {
-            lock (_lock) { _mode = "finished"; _notes.Add("All actions are done. Press Close to end the step."); }
+            lock (_lock) { _mode = "finished"; _notes.Add(Shares ? "All actions are done. Press Go to next step to carry on in this browser, or Close browser to end it." : "All actions are done. Press Close to end the step."); }
             while (true)
             {
                 var (name, _) = await WaitForCommandAsync(cancellationToken);
                 if (name == "save") SaveChanges();
                 else if (name == "snapshot" && Items.Count > 0) await SnapshotAsync(Items[^1], null);
-                else if (name is "close" or "stop" or "next" or "runall") { Note("Closing the step."); break; }
+                else if (name is "continue" or "next" or "runall") { Note("Going on to the next step."); break; }
+                else if (name == "close") { if (Shares) BrowserClosed = true; Note(Shares ? "Closing the browser." : "Closing the step."); break; }
+                else if (name == "stop") { Note("Closing the step."); break; }
             }
         }
         lock (_lock) { _mode = "finished"; }
@@ -497,7 +533,7 @@ public sealed class BrowserStepThrough
             const row = mk('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px');
             const btn = {};
             const add = (key, label, primary) => { const b = mk('button', 'cursor:pointer;border-radius:6px;padding:4px 10px;border:1px solid ' + (primary ? '#3b82f6' : '#33557f') + ';background:' + (primary ? '#2563eb' : '#16263d') + ';color:#fff;font:inherit', label); b.onclick = () => click(key); btn[key] = b; row.append(b); };
-            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('save', '💾 Save changes to the Template'); add('snapshot', '📸 Snapshot'); add('copysnap', '📋 Copy snapshot'); add('stop', '■ Stop'); add('close', 'Close', true);
+            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('save', '💾 Save changes to the Template'); add('snapshot', '📸 Snapshot'); add('copysnap', '📋 Copy snapshot'); add('stop', '■ Stop'); add('close', 'Close', true); add('continue', 'Go to next step ▶', true);
             const helpBox = mk('div', 'display:none;background:#0a1322;border:1px solid #223a5a;border-radius:6px;padding:6px;margin-bottom:6px;color:#cfe0f3;white-space:pre-wrap', [
               '▶ Next: run this step, then stop at the next one.', 'Run to end: run all the remaining steps without stopping.', 'Skip: leave this step out and go on.',
               '↻ Retry / Try again: run the same step once more.', '⌖ Pick element: click the right element on the page to replace the step\'s locator.',
@@ -518,7 +554,7 @@ public sealed class BrowserStepThrough
               addEventListener('mousemove', move, true); addEventListener('mouseup', up, true); e.preventDefault();
             };
             fold.onclick = () => { hidden = !hidden; body.style.display = hidden ? 'none' : ''; fold.textContent = hidden ? '+' : '–'; };
-            els = { panel, title, list, log, code, picks, btn, body };
+            els = { panel, help, title, list, log, code, picks, btn, body };
             document.documentElement.appendChild(host);
             return true;
           };
@@ -530,7 +566,7 @@ public sealed class BrowserStepThrough
             else cmd(key);
           };
           const render = st => {
-            els.title.textContent = '▶ Step through: ' + st.title;
+            els.title.textContent = (st.passive ? '● ' : '▶ Step through: ') + st.title + (st.row ? '  ·  ' + st.row : '');
             els.list.textContent = '';
             for (const it of st.items) {
               const r = mk('div', 'padding:1px 4px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + colours[it.status] + (it.n === st.current ? ';background:#1d3557;font-weight:600' : ''), icons[it.status] + ' ' + it.n + '. ' + it.title);
@@ -551,9 +587,13 @@ public sealed class BrowserStepThrough
             els.btn.next.textContent = m === 'failed' ? '▶ Try again' : '▶ Next';
             els.btn.retry.style.display = 'none';
             els.btn.close.style.display = m === 'finished' ? '' : 'none';
+            els.btn.close.textContent = st.shares ? 'Close browser' : 'Close';
+            els.btn.close.style.background = st.shares ? '#16263d' : '#2563eb';
+            els.btn.continue.style.display = m === 'finished' && st.shares ? '' : 'none';
             els.code.disabled = !idle;
             els.picks.textContent = '';
             st.picks.forEach((p, i) => { const b = mk('div', 'cursor:pointer;padding:2px 6px;border-radius:4px;background:#16263d;margin:2px 0;color:#9ad1ff', 'Use: ' + p); b.onclick = () => cmd('use', String(i)); els.picks.append(b); });
+            if (st.passive) { for (const k of Object.keys(els.btn)) els.btn[k].style.display = 'none'; els.code.style.display = 'none'; els.picks.style.display = 'none'; els.help.style.display = 'none'; }
           };
           const tick = async () => {
             try {
@@ -569,7 +609,7 @@ public sealed class BrowserStepThrough
           window.__tstDbg = {
             // for tests: where a button is, and what the panel says
             button: name => { const b = els && els.btn[name]; if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, disabled: b.disabled, visible: b.style.display !== 'none' && r.width > 0 }; },
-            state: () => last.slice(0, 120), pending: () => pendingState === null ? 'none' : 'pending', error: () => lastError,
+            title: () => els ? els.title.textContent : '', state: () => last.slice(0, 120), pending: () => pendingState === null ? 'none' : 'pending', error: () => lastError,
             log: () => els ? els.log.textContent : '', code: () => els ? els.code.value : '', list: () => els ? els.list.textContent : '', setCode: v => { els.code.value = v; },
           };
         })();

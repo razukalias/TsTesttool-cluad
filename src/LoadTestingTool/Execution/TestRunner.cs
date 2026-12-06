@@ -827,7 +827,7 @@ public sealed class TestRunner
                 templateText = TemplateRenderer.Render(templateText, result.ContentType, variables, ignoreUnknown: step.StepType is StepType.Browser or StepType.Script);
             }
             _logger.Info($"STEP RESOLUTION [{requestId}]\nSTEP TYPE: {step.StepType.WireName()}\nORIGINAL TARGET: {step.TargetUrl}\nRESOLVED TARGET: {result.TargetUrl}\nORIGINAL TEMPLATE:\n{originalTemplate}\nRESOLVED TEMPLATE:\n{InternalLogger.RedactVariableValues(templateText, redactedVariables, variables)}\nVARIABLES:\n{FormatVariables(variables, redactedVariables)}");
-            var execution = await _pipeline.ExecuteAsync(new StepExecutionRequest { Step = step, Context = context, WorkspaceRoot = _features.WorkspaceRoot, TemplateText = templateText, TemplatePath = templatePath, CancellationToken = timeout.Token });
+            var execution = await _pipeline.ExecuteAsync(new StepExecutionRequest { Step = step, Context = context, WorkspaceRoot = _features.WorkspaceRoot, TemplateText = templateText, TemplatePath = templatePath, RowLabel = $"{testcase.Testcase} · {dataId}", CancellationToken = timeout.Token });
             StepExecutionResultMapper.PublishOutputs(execution, context);
             if (step.StepType is StepType.File or StepType.Script && execution.Outputs.Count > 0)
             {

@@ -1466,3 +1466,5 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Done: login reuse (SaveLogin/UseLogin), yes/no asserts as response columns + fill every row option, step-through re-check / countdown / StepWaitSeconds.
 - Done: shared browser between Browser steps (ShareBrowser / UseBrowserOf / CloseSharedBrowser / ShareMinutes; BrowserSessions per row, closed at row end). Idea: the dropdown list is built when the step form opens, not live.
 - Done: new instance template 'Shared browser: Browser, REST, Browser…' (SampleInstance.BuildSharedBrowser).
+
+- Browser step panel: progress panel for visible runs without stepping (row, step, actions), check placeholders and green/red marks on the page, "Go to next step" / "Close browser" on the finished panel of a sharing step. Done.

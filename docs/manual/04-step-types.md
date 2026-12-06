@@ -326,6 +326,12 @@ A shared browser belongs to one testcase row (one data row, one iteration, one e
 
 The **New instance** window has a ready-made example of this case: **Shared browser: Browser, REST, Browser in the same page (runs offline)**. It comes with its own mock server (the order page and an approval route): *ReadOrder* (Browser, shares its browser) reads the order id and total from the page and types a note, *Approve* (HTTP) sends them and keeps the approval code, *UseApproval* (Browser, works in the browser of ReadOrder) enters the code on the same page and closes the browser. The note typed in step 1 is still in the field in step 3, which shows it is the same page.
 
+**The panel without stepping.** A Browser step with a visible window and *Step through* `no` runs on its own but still shows a small panel in the page: the step, the testcase and data row it runs for, and its actions with ○ (waiting), ✓ (done) and ✗ (failed or a check that did not hold). It has no buttons and never waits. A failing action fails the step as it always did. A headless run shows nothing.
+
+**Checks on the page.** In a visible window every check (assert, timing) first draws a dashed blue placeholder with its name on its element, right before it runs. The result replaces it: a green outline and ✓ when it held, a red outline and ✗ with what was expected and found when it did not. The marks stay until the step ends; a step that hands its browser on leaves a clean page.
+
+**Going on from a sharing step.** When a stepped step shares its browser (or works in one and does not close it), the finished panel has **Go to next step** next to **Close browser**. *Go to next step* keeps the browser for the next step. *Close browser* closes it: the later steps that want it report that it is not open. A step that does not share has the usual **Close**.
+
 **Stepping through shared browsers.** *Step through* shows the actions in the page, so it needs a window: a step that starts its own browser opens it visible whatever *Window* says. A step that works in a shared browser can only be stepped through when the browser is visible, and that is decided by the step that started it: set *Window* to `visible` (or turn *Step through* on) there; otherwise the message names that step.
 
 When several steps of a testcase are stepped through in the same shared browser, the panel on the page that is already open belongs to the step that runs now: its title, its buttons and its picked elements follow the step, not the one that started the browser.

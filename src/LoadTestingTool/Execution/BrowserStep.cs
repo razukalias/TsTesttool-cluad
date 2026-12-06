@@ -142,6 +142,7 @@ public sealed class BrowserGlobals
     /// <summary>Runs one check (a recorded assert). A failure is kept as a FAIL row with what was expected and what was found, and the script goes on; Playwright's wait for the page to settle still applies. With <paramref name="element"/> a stepping run marks the element ✓ or ✗.</summary>
     public async Task Check(string name, Func<Task> check, ILocator? element = null)
     {
+        await PendingAsync(element, name);
         try { await check(); Checks.Add(new StepCheck(name, true, string.Empty, string.Empty, string.Empty)); await MarkAsync(element, true, name, string.Empty); }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
         {
@@ -160,6 +161,7 @@ public sealed class BrowserGlobals
     /// </summary>
     public async Task Timed(string name, int limitMs, Func<Task> wait, ILocator? element = null)
     {
+        await PendingAsync(element, name);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         string? problem = null;
         try { await wait(); }
@@ -192,6 +194,12 @@ public sealed class BrowserGlobals
         Checks.Add(new StepCheck(text, passed, "Pass", passed ? (comment.Length > 0 ? comment : "Pass") : (comment.Length > 0 ? comment : "Fail"), passed ? string.Empty : "Answered Fail by hand" + (comment.Length > 0 ? ": " + comment : string.Empty), Manual: true));
     }
 
+    /// <summary>The placeholder of a check on its element, drawn before the check runs; the result replaces it (green when it held, red when it did not).</summary>
+    private async Task PendingAsync(ILocator? element, string name)
+    {
+        if (Visual && element is not null) await PageNotes.RunAsync(element, "pending", name, null, null, waitMs: 1500);
+    }
+
     private async Task MarkAsync(ILocator? element, bool passed, string name, string detail)
     {
         if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, passed, detail);
@@ -206,17 +214,33 @@ internal static class PageNotes
           if (a.kind !== 'mark') el.scrollIntoView({ block: 'center', inline: 'center' });
           const host = document.createElement('div');
           host.style.cssText = 'all:initial;position:fixed;top:0;left:0;width:0;height:0;z-index:2147483646';
+          host.setAttribute('data-tst-note', a.kind === 'pending' ? 'pending:' + a.text : a.kind);
           const root = host.attachShadow({ mode: 'closed' });
           const font = 'font:12px/1.4 system-ui,Segoe UI,sans-serif;';
           const mk = (css, text) => { const n = document.createElement('div'); n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; };
           const keep = (node, place) => { root.append(node); const tick = () => { if (!el.isConnected) { node.remove(); clearInterval(t); return; } place(el.getBoundingClientRect()); }; const t = setInterval(tick, 250); tick(); };
           document.documentElement.appendChild(host);
+          if (a.kind === 'pending' || a.kind === 'mark') {
+            // the placeholder of a check is replaced by its result
+            if (a.kind === 'mark') document.querySelectorAll('[data-tst-note="pending:' + a.text.replace(/"/g, '') + '"]').forEach(n => n.remove());
+          }
+          if (a.kind === 'pending') {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            const frame = mk('position:fixed;pointer-events:none;box-sizing:border-box;border:2px dashed #1a73e8;border-radius:3px');
+            const tag = mk('position:fixed;max-width:320px;border-radius:6px;padding:2px 8px;pointer-events:none;color:#fff;background:#1a73e8;' + font, '◔ check: ' + a.text.slice(0, 120));
+            root.append(frame);
+            keep(frame, r => { frame.style.left = r.left + 'px'; frame.style.top = r.top + 'px'; frame.style.width = r.width + 'px'; frame.style.height = r.height + 'px'; });
+            keep(tag, r => { tag.style.left = Math.max(4, Math.min(r.left, innerWidth - 330)) + 'px'; tag.style.top = (r.bottom + 4 + 26 > innerHeight ? Math.max(4, r.top - 30) : r.bottom + 4) + 'px'; });
+            resolve('shown'); return;
+          }
           if (a.kind === 'mark') {
             const ok = a.passed, neutral = a.neutral;
             const color = neutral ? '#1a73e8' : ok ? '#1e8e3e' : '#d93025';
             const badge = mk('position:fixed;width:22px;height:22px;border-radius:11px;text-align:center;line-height:22px;color:#fff;font:bold 13px system-ui;pointer-events:none;background:' + color, neutral ? 'i' : ok ? '✓' : '✗');
             badge.title = a.text + (a.detail ? ' — ' + a.detail : ''); (window.__tstMarks = window.__tstMarks || []).push({ text: a.text, passed: ok, detail: a.detail });
             keep(badge, r => { badge.style.left = Math.max(0, r.right - 11) + 'px'; badge.style.top = Math.max(0, r.top - 11) + 'px'; });
+            const ring = mk('position:fixed;pointer-events:none;box-sizing:border-box;border:2px solid ' + color + ';border-radius:3px');
+            root.append(ring); keep(ring, r => { ring.style.left = r.left + 'px'; ring.style.top = r.top + 'px'; ring.style.width = r.width + 'px'; ring.style.height = r.height + 'px'; });
             // what the check was and what the page had (a failure: expected and found), in a chip under the element
             const shown = (neutral ? a.detail : (ok ? a.text : a.text + ' — ' + a.detail)).slice(0, 140);
             if (shown) {
@@ -256,12 +280,24 @@ internal static class PageNotes
         })
         """;
 
-    /// <summary>Shows a note, a mark or a manual check next to the element; for a manual check it waits for the answer ("pass|comment" or "fail|comment"), else it answers "shown". Null when it could not be shown.</summary>
-    public static async Task<string?> RunAsync(ILocator element, string kind, string text, bool? passed, string? detail)
+    /// <summary>Takes every note, mark and placeholder off the pages of the browser (the step is over).</summary>
+    public static async Task ClearAsync(IPage page)
     {
         try
         {
-            await element.First.WaitForAsync(new() { Timeout = 5000 });
+            foreach (var frame in page.Frames)
+                try { await frame.EvaluateAsync("() => document.querySelectorAll('[data-tst-note]').forEach(n => n.remove())"); }
+                catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }
+        }
+        catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+    }
+
+    /// <summary>Shows a note, a mark or a manual check next to the element; for a manual check it waits for the answer ("pass|comment" or "fail|comment"), else it answers "shown". Null when it could not be shown.</summary>
+    public static async Task<string?> RunAsync(ILocator element, string kind, string text, bool? passed, string? detail, int waitMs = 5000)
+    {
+        try
+        {
+            await element.First.WaitForAsync(new() { Timeout = waitMs });
             // a manual check waits for the person as long as it takes
             return await element.First.EvaluateAsync<string>(Script, new { kind, text, passed = passed ?? false, neutral = passed is null, detail = detail ?? string.Empty }, new() { Timeout = 0 });
         }
@@ -329,7 +365,6 @@ public sealed class BrowserStepExecutor : IStepExecutor
             result.LogMethod = $"Browser ({options.Browser})";
             result.LogBody = code;
             var scriptCode = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
-            if (!(assertsOnly || stepThrough)) scriptCode = ApplyFallbacks(scriptCode);   // a step-through run does it per action, when the action runs
 
             var runtimeForNames = new ScriptRuntime(request.Context, null);
             SharedBrowser? shared = null;
@@ -340,6 +375,9 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var visible = shared is not null ? shared.Visible : stepThrough || options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase);
             if (stepThrough && !visible)
                 throw new InvalidOperationException($"Step through needs a visible browser, and the browser of step '{options.UseBrowserOf?.Trim()}' that this step works in is headless. Set Window to 'visible' on that step.");
+            // a visible run that is not stepped through still shows a panel with the progress: it runs the actions one by one, without waiting for a button
+            var passive = visible && !stepThrough;
+            if (!(stepThrough || passive)) scriptCode = ApplyFallbacks(scriptCode);   // a stepped (or shown) run does it per action, when the action runs
             var headless = !visible;
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             if (shared is null)
@@ -358,15 +396,16 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var seconds = Math.Max(1, options.TimeoutSeconds);
             var stepWait = stepThrough && options.StepWaitSeconds > 0 ? Math.Min(options.StepWaitSeconds, seconds) : 0;   // stepping: a wrong locator fails soon, Retry / Edit / Pick follow
             context.SetDefaultTimeout((stepWait > 0 ? stepWait : seconds) * 1000);
-            var stepping = stepThrough ? new BrowserStepThrough(request.Step.StepName) { AssertsOnly = assertsOnly, TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
-            var diagnostics = stepping is not null || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
+            var sharesBrowser = options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) || (borrowed && !options.CloseSharedBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase));
+            var stepping = stepThrough || passive ? new BrowserStepThrough(request.Step.StepName) { Passive = passive, RowLabel = request.RowLabel, Shares = sharesBrowser, AssertsOnly = assertsOnly, TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
+            var diagnostics = stepThrough || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
             if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
             page = shared?.Page ?? await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;
             if (stepping is not null) stepping.WaitSeconds = stepWait;
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Visual = visible, Cancel = request.CancellationToken };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
-            if (stepping is null) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
+            if (stepping is null || stepping.Passive) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
                 .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
                 .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
@@ -403,20 +442,20 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 result.Succeeded = true;
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
                 if (borrowed && shared is not null) shared.Page = page;   // the page the step ended on (it may have opened another) is the one the next step starts on
-                if (!borrowed && options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase))
+                if (!borrowed && options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) && stepping is not { BrowserClosed: true })
                 {
                     await BrowserSessions.OpenAsync(request.Context, request.Step.StepName, new SharedBrowser(playwright, browser, context, page, options.ShareMinutes) { Visible = visible });
                     keepOpen = true;
                     result.Outputs["sharedBrowser"] = request.Step.StepName;
                 }
-                if (borrowed && options.CloseSharedBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase)) await BrowserSessions.CloseAsync(request.Context, options.UseBrowserOf);
+                if (borrowed && (options.CloseSharedBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) || stepping is { BrowserClosed: true })) await BrowserSessions.CloseAsync(request.Context, options.UseBrowserOf);
             }
             catch (Exception ex)
             {
                 result.Checks.AddRange(globals.Checks);
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
                 string? snapshotFolder = null;
-                if (diagnostics is not null && stepping is null && !request.CancellationToken.IsCancellationRequested)
+                if (diagnostics is not null && (stepping is null || stepping.Passive) && !request.CancellationToken.IsCancellationRequested)
                     try { snapshotFolder = await diagnostics.CaptureAsync(context, page, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
                 result.ErrorMessage = BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
@@ -424,6 +463,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
             }
             finally
             {
+                // the marks of this step's checks stay on the page until the step ends; a browser that goes on to the next step gets a clean page
+                if ((borrowed || keepOpen) && page is not null) await PageNotes.ClearAsync(page);
                 // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it
                 if (!borrowed && !keepOpen)
                 {
