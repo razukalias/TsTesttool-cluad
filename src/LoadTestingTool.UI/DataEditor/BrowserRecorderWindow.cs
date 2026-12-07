@@ -273,6 +273,8 @@ public sealed class BrowserRecorderWindow : Window
                 Ensure(verb, path, BrowserCode.ExpectedFor(action));
                 action = action with { Output = path };
             }
+            // a pop-up comes while the click that opened it is still running: its answer has to be given before that click when the script runs again
+            if (action.Kind == "dialog" && _actions.Count > 0 && _actions[^1].Kind is "click" or "press" or "check" or "uncheck" && _insertAt is null) { _actions.Insert(_actions.Count - 1, action); Render(); return; }
             AddAction(action);
             return;
         }
@@ -491,6 +493,13 @@ public sealed class BrowserRecorderWindow : Window
                     judgeRow.Children.Add(wizard);
                 }
                 Grid.SetRow(judgeRow, 3); Grid.SetColumn(judgeRow, 1); Grid.SetColumnSpan(judgeRow, 8); row.Children.Add(judgeRow);
+            }
+            if (action.Kind == "dialog")
+            {
+                var answer = new ComboBox { ItemsSource = new[] { "press OK", "press Cancel" }, SelectedIndex = action.Extra == "dismiss" ? 1 : 0, MinHeight = 28, Tag = "rec-dialog", Margin = new Thickness(0, 2, 0, 0) };
+                ToolTip.SetTip(answer, "How the script answers this pop-up (alert, confirm or prompt) when it runs again");
+                answer.SelectionChanged += (_, _) => { var now = answer.SelectedIndex == 1 ? "dismiss" : "accept"; if (now != action.Extra) { _actions[index] = action with { Extra = now }; Render(); } };
+                Grid.SetRow(answer, 3); Grid.SetColumn(answer, 1); Grid.SetColumnSpan(answer, 4); row.Children.Add(answer);
             }
             if (_stoppedAt == index)
             {

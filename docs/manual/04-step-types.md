@@ -357,6 +357,10 @@ When several steps of a testcase are stepped through in the same shared browser,
 
 Under every check in the action list a drop-down says where its expected value lives: **the script judges it**, **a new response column judges it** (a column is added to the response sheet with the recorded value), or **an existing response column judges it** (pick one the sheet already has from the list; nothing is added).
 
+### Pop-ups (alert, confirm, prompt)
+
+A page that asks "Are you sure?" opens a browser pop-up. While recording, OK is pressed for you and the pop-up becomes an action "OK the pop-up '…'" placed before the click that opened it; change it to **press Cancel** in the action's drop-down if the test should cancel. In the script it is the line `AnswerDialog(true);` (or `false` for Cancel), which answers the next pop-up. A pop-up with no such line is answered OK, so a script written by hand also gets through confirm questions.
+
 ### Dragging
 
 While recording, pressing the mouse on one element, moving it and releasing it on another is recorded as one action, "Drag A to B". This covers moving a node on a canvas and drawing a line from one connection point to the next in a flow editor. The script finds both ends with the same locators as a click (and the "Find by" list works for the start). It remembers where inside each element the mouse was, so a drop on empty canvas lands in the same place. When the step runs, the mouse moves in small steps and rests a moment over the target before it is released, so editors that follow the pointer notice it. The click the browser would send after the drag is not recorded. Pause after the action and names work as for any action; check the result with a count (for example the number of line elements) or a text check.

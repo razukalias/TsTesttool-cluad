@@ -1501,3 +1501,5 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 - DONE: drag recording (press, move, release = one "Drag A to B" action, real stepped mouse on replay).
 - Test on the real PC: drag a line between two nodes in the flow editor page and replay it; send the HTML of one node and its connection point if the locator needs tuning.
+- DONE: browser pop-ups (alert/confirm/prompt) are answered OK by default; recorder records them as an action before the click (OK or Cancel).
+- Test on the real PC: record "Initiera ärende" with the "Är du säker på att du vill skapa ett nytt ärende?" pop-up and replay it (OK and Cancel).

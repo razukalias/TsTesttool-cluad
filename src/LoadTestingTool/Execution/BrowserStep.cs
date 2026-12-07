@@ -107,6 +107,9 @@ public sealed class BrowserGlobals
 
     public void At(string name) => CurrentAction = name;
 
+    /// <summary>How the next pop-up (alert, confirm, prompt) is answered: <c>AnswerDialog(true);</c> presses OK, <c>AnswerDialog(false);</c> Cancel. Put it before the action that opens the pop-up.</summary>
+    public void AnswerDialog(bool accept = true, string? text = null) => BrowserDialogs.Answer(context, accept, text);
+
     /// <summary>Every tab the browser opened, in order (the first one is 0); a closed tab keeps its number.</summary>
     public List<IPage> Tabs { get; init; } = [];
 
@@ -484,6 +487,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var stepping = stepThrough || passive ? new BrowserStepThrough(request.Step.StepName) { Passive = passive, RowLabel = request.RowLabel, Shares = sharesBrowser, AssertsOnly = assertsOnly, TemplatePath = string.IsNullOrWhiteSpace(options.Source) && !string.IsNullOrWhiteSpace(request.TemplateText) ? request.TemplatePath : string.Empty } : null;
             var diagnostics = stepThrough || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
             if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
+            BrowserDialogs.Install(context);
             if (!borrowed) context.Page += (_, opened) => { lock (tabs) tabs.Add(opened); };   // every tab gets its number when it opens
             page = shared?.Page ?? await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;

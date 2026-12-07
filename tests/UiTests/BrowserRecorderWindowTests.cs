@@ -378,4 +378,18 @@ public class AssertColumnWorkbookTests
         Assert.Contains("Capture(\"Title\"", window.Code);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void A_popup_comes_before_the_click_that_opened_it_and_can_be_answered_Cancel()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        window.AddAction(new RecordedAction("click", new RecordedLocator("css", "#b")));
+        window.OnRecorded(new RecordedAction("dialog", null, "Sure?", Extra: "accept", Label: "confirm"));
+        Assert.Contains("AnswerDialog(true);", window.Code);
+        Assert.True(window.Code.IndexOf("AnswerDialog", StringComparison.Ordinal) < window.Code.IndexOf("ClickAsync", StringComparison.Ordinal));
+        window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-dialog").SelectedIndex = 1;
+        Assert.Contains("AnswerDialog(false);", window.Code);
+        window.Close();
+    }
 }

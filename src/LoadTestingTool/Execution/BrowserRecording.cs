@@ -78,7 +78,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
         var shown = Column.Length > 0 ? $"_{Column}_" : $"'{Value}'";
         return Kind switch
         {
-            "drag" => $"Drag {target} to {(To is null ? "…" : Words(To))}", "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
+            "dialog" => $"{(Extra == "dismiss" ? "Cancel" : "OK")} the pop-up \"{Value}\"", "drag" => $"Drag {target} to {(To is null ? "…" : Words(To))}", "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
             "select" => $"Choose {shown} in {target}", "press" => $"Press {Value} in {target}",
             "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
             "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
@@ -262,6 +262,7 @@ public static class BrowserCode
         {
             "code" => a.Value,
             "goto" => $"await {pv}.GotoAsync({ValueOf(a)});",
+            "dialog" => a.Extra == "dismiss" ? "AnswerDialog(false);" : "AnswerDialog(true);",
             "click" => $"await {loc}.ClickAsync();",
             "drag" => $"await Drag({loc}, {a.To?.Code ?? loc}, {DragSpots(a.Value)});",
             "fill" => $"await {loc}.FillAsync({ValueOf(a)});",
@@ -647,6 +648,14 @@ public sealed class BrowserRecorder : IAsyncDisposable
         // pickOnly: the page script only serves to pick a locator (its toolbar stays hidden; the step-through panel starts the picking)
         if (pickOnly) await context.AddInitScriptAsync("window.__tstPickOnly = true;");
         await context.AddInitScriptAsync(RecorderScript);
+        // a pop-up (alert, confirm, prompt): OK is pressed for the person and it becomes an action before the click that opened it, where OK can be changed to Cancel
+        if (!pickOnly)
+            BrowserDialogs.Install(context, (dialog, accepted) =>
+            {
+                if (_replaying) return;
+                var seen = new RecordedAction("dialog", null, dialog.Message, Extra: "accept", Label: dialog.Type);
+                _ = Task.Delay(300).ContinueWith(_ => Emit(seen));   // the click that opened it is reported first
+            });
         // a link or script that opens a tab or a popup window (also one without an address bar): it is recorded in too, and the script waits for it
         context.Page += async (_, opened) =>
         {
