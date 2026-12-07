@@ -1495,3 +1495,6 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 - [x] DONE 2026-12-07 Panel in the browser for Edit recording: list with ✓ ▶ ✗ ○, Retry / Skip / Stop replay, Record from here / Replay the rest, ✎ rename + value, ⌖ pick the right element, ✕ remove; two views of one list with the recorder window. Left: Edge as default browser (setting + fallback); name in the step-through/progress panel.
 - [ ] Test on the real PC: Edit recording on a step whose locator no longer works: panel shows ✗, ⌖ Pick the right element, Retry goes on; Record from here at a stop point, click through, Replay the rest.
+
+- [x] DONE 2026-12-07 Edge as default browser: Browser `default` = Edge, else Chrome, else Playwright's Chromium (TST_DEFAULT_BROWSER to change); the recorder, new Browser steps and an empty value use it; an explicit browser is used as written. Action name leads the title in the step-through / progress panel. Validation no longer flags chrome/msedge.
+- [ ] Test on the real PC: record and edit recordings open Edge; a step without a Browser value runs in Edge; an old step with `chromium` still opens Chromium.

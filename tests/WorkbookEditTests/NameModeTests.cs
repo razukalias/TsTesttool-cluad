@@ -130,3 +130,46 @@ public class NameModeTests : IAsyncLifetime
         Assert.StartsWith("Action \"Login button\": ", result.ErrorMessage);
     }
 }
+
+/// <summary>"default" for the browser: Edge when it is installed, else Chrome, else the Chromium Playwright installs; the name of an action shows in the step-through panel.</summary>
+public class DefaultBrowserTests
+{
+    [Fact]
+    public void Default_means_Edge_then_Chrome_then_the_bundled_Chromium_and_anything_else_is_kept()
+    {
+        var before = Environment.GetEnvironmentVariable("TST_DEFAULT_BROWSER");
+        try
+        {
+            Environment.SetEnvironmentVariable("TST_DEFAULT_BROWSER", null);
+            var expected = BrowserLaunch.IsInstalled("msedge") ? "msedge" : BrowserLaunch.IsInstalled("chrome") ? "chrome" : "chromium";
+            Assert.Equal(expected, BrowserLaunch.ResolveDefault("default"));
+            Assert.Equal(expected, BrowserLaunch.ResolveDefault(""));
+            Assert.Equal(expected, BrowserLaunch.ResolveDefault(null));
+            Assert.Equal("firefox", BrowserLaunch.ResolveDefault("Firefox"));
+            Assert.Equal("chrome", BrowserLaunch.ResolveDefault("chrome"));   // a browser that is written down is used as it is (and fails when it is missing)
+            Environment.SetEnvironmentVariable("TST_DEFAULT_BROWSER", "firefox");
+            Assert.Equal("firefox", BrowserLaunch.ResolveDefault("default"));
+            Assert.Equal(("chromium", "chrome"), BrowserRecorder.Resolve("chrome"));
+            Assert.Equal(new BrowserStepOptions().Browser, "default");
+        }
+        finally { Environment.SetEnvironmentVariable("TST_DEFAULT_BROWSER", before); }
+    }
+
+    [Fact]
+    public void The_launch_options_of_default_use_the_installed_browser_as_channel()
+    {
+        Environment.SetEnvironmentVariable("TST_DEFAULT_BROWSER", null);
+        var options = BrowserLaunch.Options("default", true, null, false);
+        var installed = BrowserLaunch.ResolveDefault("default");
+        Assert.Equal(installed is "msedge" or "chrome" ? installed : null, options.Channel);
+    }
+
+    [Fact]
+    public void An_action_name_leads_the_title_in_the_step_through_panel()
+    {
+        var script = BrowserCode.Generate([new RecordedAction("click", new RecordedLocator("css", "#go"), Name: "Start the order"), new RecordedAction("click", new RecordedLocator("css", "#x"))]);
+        var items = BrowserStepThrough.Split(script).Items;
+        Assert.StartsWith("Start the order  ·  ", items[0].Title);
+        Assert.DoesNotContain("·", items[1].Title);
+    }
+}

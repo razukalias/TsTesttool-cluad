@@ -192,7 +192,7 @@ public sealed class SqlStepOptions
 public sealed class BrowserStepOptions
 {
     /// <summary>chromium, firefox, webkit, or chrome / msedge for the browser installed on this computer.</summary>
-    public string Browser { get; set; } = "chromium";
+    public string Browser { get; set; } = "default";
     /// <summary>yes: the actions wait in a panel in the page and run one at a time (needs a visible window); for the person at the keyboard, not for unattended runs.</summary>
     public string StepThrough { get; set; } = "no";
 

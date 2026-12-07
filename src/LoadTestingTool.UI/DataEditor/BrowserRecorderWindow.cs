@@ -50,10 +50,10 @@ public sealed class BrowserRecorderWindow : Window
     private string _stoppedWhy = string.Empty;
 
     /// <summary>The Playwright browsers, and the Chrome or Edge already installed on the computer (less likely to be treated as a robot).</summary>
-    public static readonly string[] Choices = ["chromium", "firefox", "webkit", "chrome", "msedge"];
+    public static readonly string[] Choices = ["default", "msedge", "chrome", "chromium", "firefox", "webkit"];
 
     /// <summary>The choice in the box, e.g. "msedge".</summary>
-    public string Choice => _browser.SelectedItem as string ?? "chromium";
+    public string Choice => _browser.SelectedItem as string ?? "default";
 
     /// <summary>The script as it stands.</summary>
     public string Code => BrowserCode.Generate(_actions, ChecksAsRows);
@@ -98,7 +98,7 @@ public sealed class BrowserRecorderWindow : Window
     public IReadOnlyList<RecordedAction> Actions => _actions;
     public string? Result { get; private set; }
 
-    public BrowserRecorderWindow(string? startUrl = null, string browser = "chromium", string? channel = null, string? existingCode = null)
+    public BrowserRecorderWindow(string? startUrl = null, string browser = "default", string? channel = null, string? existingCode = null)
     {
         if (!string.IsNullOrWhiteSpace(existingCode)) _actions.AddRange(BrowserCode.ParseScript(existingCode));
         Title = existingCode is null ? "Record a Browser step" : "Edit a recorded Browser step"; Width = 940; Height = 720; MinWidth = 700; MinHeight = 520;
@@ -106,7 +106,7 @@ public sealed class BrowserRecorderWindow : Window
         Background = Palette.Brush("#0B1626");
         _url.Text = startUrl ?? string.Empty;
         var wanted = string.IsNullOrWhiteSpace(channel) ? browser : channel;
-        _browser.SelectedItem = Choices.FirstOrDefault(b => b.Equals(wanted, StringComparison.OrdinalIgnoreCase)) ?? "chromium";
+        _browser.SelectedItem = Choices.FirstOrDefault(b => b.Equals(wanted, StringComparison.OrdinalIgnoreCase)) ?? "default";
 
         _start.Click += async (_, _) => await StartAsync();
         _stop.Click += async (_, _) => await StopAsync();

@@ -149,8 +149,8 @@ internal static class GlobalValidationService
                     ValidateSource(issues, item, location, browser.Source, "Browser script source");
                     if (string.IsNullOrWhiteSpace(browser.Source) && string.IsNullOrWhiteSpace(browser.Inline) && string.IsNullOrWhiteSpace(step.TemplateSource))
                         issues.Add(Issue("ERROR", location, "Browser step has no script.", "Record or write the script as the step's Template (Record… in the step's settings)."));
-                    if (browser.Browser.Trim().ToLowerInvariant() is not ("chromium" or "firefox" or "webkit"))
-                        issues.Add(Issue("ERROR", location, $"Unknown browser '{browser.Browser}'.", "Use chromium, firefox or webkit."));
+                    if (browser.Browser.Trim().ToLowerInvariant() is not ("default" or "" or "chromium" or "firefox" or "webkit" or "chrome" or "msedge"))
+                        issues.Add(Issue("ERROR", location, $"Unknown browser '{browser.Browser}'.", "Use default, msedge, chrome, chromium, firefox or webkit."));
                     break;
                 case StepType.File:
                     var file = StepConfig.Read<FileStepOptions>(step);

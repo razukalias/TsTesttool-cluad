@@ -96,7 +96,46 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
 /// <summary>How the browser is started, shared by the recorder and the step: a visible or headless browser, the installed Chrome or Edge when a channel is set, and without the flags that announce "automated browser" to sites.</summary>
 public static class BrowserLaunch
 {
-    public static IBrowserType TypeFor(IPlaywright playwright, string browser) => browser.Trim().ToLowerInvariant() switch { "firefox" => playwright.Firefox, "webkit" => playwright.Webkit, _ => playwright.Chromium };
+    /// <summary>
+    /// What <c>default</c> (or an empty Browser) means: the browser installed on this computer, Edge first, then Chrome, then the Chromium that Playwright installs. The environment variable
+    /// <c>TST_DEFAULT_BROWSER</c> (msedge, chrome, chromium, firefox or webkit) puts another one first. Any other value is returned as it is.
+    /// </summary>
+    public static string ResolveDefault(string? browser)
+    {
+        var wanted = (browser ?? string.Empty).Trim().ToLowerInvariant();
+        if (wanted.Length > 0 && wanted != "default") return wanted;
+        var order = new List<string>();
+        if (Environment.GetEnvironmentVariable("TST_DEFAULT_BROWSER")?.Trim().ToLowerInvariant() is { Length: > 0 } preferred) order.Add(preferred);
+        order.AddRange(["msedge", "chrome"]);
+        foreach (var choice in order.Distinct())
+            if (choice is "chromium" or "firefox" or "webkit" || IsInstalled(choice)) return choice;
+        return "chromium";
+    }
+
+    /// <summary>Whether Edge (<c>msedge</c>) or Chrome (<c>chrome</c>) is installed on this computer (in the places the installers use).</summary>
+    public static bool IsInstalled(string channel)
+    {
+        static string Folder(Environment.SpecialFolder f) => Environment.GetFolderPath(f);
+        var paths = channel switch
+        {
+            "msedge" => new[]
+            {
+                Path.Combine(Folder(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"), Path.Combine(Folder(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(Folder(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Edge", "Application", "msedge.exe"),
+                "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/opt/microsoft/msedge/msedge", "/usr/bin/microsoft-edge",
+            },
+            "chrome" => new[]
+            {
+                Path.Combine(Folder(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe"), Path.Combine(Folder(Environment.SpecialFolder.ProgramFilesX86), "Google", "Chrome", "Application", "chrome.exe"),
+                Path.Combine(Folder(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "Application", "chrome.exe"),
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/opt/google/chrome/chrome", "/usr/bin/google-chrome",
+            },
+            _ => [],
+        };
+        return paths.Any(File.Exists);
+    }
+
+    public static IBrowserType TypeFor(IPlaywright playwright, string browser) => ResolveDefault(browser) switch { "firefox" => playwright.Firefox, "webkit" => playwright.Webkit, _ => playwright.Chromium };
 
     /// <summary>True when the page gets a fixed size (Viewport width x height); false when it follows the browser window. "auto": fixed for headless runs and when a size other than the 1280 x 720 default was set, otherwise the window.</summary>
     public static bool FixedViewport(string viewport, bool headless, int width, int height) => viewport.Trim().ToLowerInvariant() switch
@@ -108,6 +147,7 @@ public static class BrowserLaunch
 
     public static BrowserTypeLaunchOptions Options(string browser, bool headless, string? channel, bool natural, int slowMoMs = 0, bool maximized = false)
     {
+        browser = ResolveDefault(browser);
         // "chrome" and "msedge" in the Browser box mean the browser installed on this computer (Chromium with that channel); a Channel written in the settings wins
         var installed = browser.Trim().ToLowerInvariant() is "chrome" or "msedge" ? browser.Trim().ToLowerInvariant() : null;
         var options = new BrowserTypeLaunchOptions { Headless = headless, Channel = string.IsNullOrWhiteSpace(channel) ? installed : channel.Trim() };
@@ -519,7 +559,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
     public event Action? Closed;
 
     /// <summary>"chrome" and "msedge" mean the installed browser (Chromium with that channel); anything else is a Playwright browser.</summary>
-    public static (string Browser, string? Channel) Resolve(string choice) => choice.Trim().ToLowerInvariant() switch { "chrome" => ("chromium", "chrome"), "msedge" => ("chromium", "msedge"), var other => (other.Length == 0 ? "chromium" : other, null) };
+    public static (string Browser, string? Channel) Resolve(string choice) => BrowserLaunch.ResolveDefault(choice) switch { "chrome" => ("chromium", "chrome"), "msedge" => ("chromium", "msedge"), var other => (other.Length == 0 ? "chromium" : other, null) };
 
     /// <summary>The action the page script reported, with the chain of iframes (outermost first) it happened in.</summary>
     public static RecordedAction? ActionFromFrame(IFrame? from, string json, Func<IPage, int>? tabOf = null)

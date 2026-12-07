@@ -108,8 +108,11 @@ public class BrowserLocatorTests
         => Assert.Equal(3, BrowserCode.Parse("{\"kind\":\"click\",\"strategy\":\"role\",\"role\":\"link\",\"value\":\"A\",\"index\":3}")!.Locator!.Index);
 
     [Theory]
-    [InlineData("chrome", "chromium", "chrome")] [InlineData("msedge", "chromium", "msedge")] [InlineData("firefox", "firefox", null)] [InlineData("", "chromium", null)]
+    [InlineData("chrome", "chromium", "chrome")] [InlineData("msedge", "chromium", "msedge")] [InlineData("firefox", "firefox", null)] 
     public void Installed_browsers_are_chromium_with_a_channel(string choice, string browser, string? channel) => Assert.Equal((browser, channel), BrowserRecorder.Resolve(choice));
+
+    [Fact]
+    public void An_empty_choice_is_the_default_browser() => Assert.Equal(BrowserRecorder.Resolve("default"), BrowserRecorder.Resolve(""));
 
     [Fact]
     public void Automation_flags_are_dropped_for_chromium_only()

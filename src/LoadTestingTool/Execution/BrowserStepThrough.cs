@@ -19,7 +19,7 @@ public sealed class StepThroughItem
     /// <summary>The code as the run started (or as it was last saved): what a change is measured against.</summary>
     public string Initial { get; set; } = "";
     public bool Changed => !string.Equals(Code.Trim(), Initial.Trim(), StringComparison.Ordinal);
-    public string Title => Short(Code);
+    public string Title { get { var name = BrowserCode.SplitName(Code).Name; return name.Length > 0 ? $"{name}  ·  {Short(Code)}" : Short(Code); } }
     /// <summary>pending, done, failed or skipped.</summary>
     public string Status { get; set; } = "pending";
     /// <summary>The expression in the code that finds the element (e.g. <c>page.GetByRole(...)</c>), when there is one.</summary>

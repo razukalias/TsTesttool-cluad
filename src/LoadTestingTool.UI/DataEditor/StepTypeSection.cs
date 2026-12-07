@@ -19,7 +19,7 @@ namespace LoadTestingTool.UI.DataEditor;
 public sealed class StepTypeSection : UserControl
 {
     /// <summary>What an empty choice box shows for settings that have a default (nothing is written until the person picks).</summary>
-    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "chromium", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no", ["Diagnostics"] = "no" };
+    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "default", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no", ["Diagnostics"] = "no" };
     /// <summary>"" and the names of the Browser steps before this one (in the same testcase) that share their browser.</summary>
     private string[] SharingStepNames()
     {
@@ -175,7 +175,7 @@ public sealed class StepTypeSection : UserControl
                 var browserPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 var debugPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 AddAll(browserPanel,
-                    new Spec("Browser", "Browser", Kind.Combo, ["chromium", "firefox", "webkit", "chrome", "msedge"], Hint: "chrome and msedge use the browser installed on this computer (no separate channel setting is needed)"),
+                    new Spec("Browser", "Browser", Kind.Combo, ["default", "msedge", "chrome", "chromium", "firefox", "webkit"], Hint: "default: Edge if it is installed, else Chrome, else the browser Playwright installs (TST_DEFAULT_BROWSER puts another one first). msedge and chrome use the browser installed on this computer (no separate channel setting is needed)"),
                     new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
                     new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
                     new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
@@ -555,7 +555,7 @@ public sealed class StepTypeSection : UserControl
             var current = _step.Value("templetsource").Trim();
             var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
             string? old = existing && currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
-            var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "chromium", null, old);
+            var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "default", null, old);
             if (int.TryParse(_config["SlowMoMs"]?.ToString(), out var pause) && pause > 0) window.ReplayPauseMs = pause;
             var stepName = _step.CurrentName;
             // asserts can be judged by a column of the response sheet: this is how the recorder reaches the sheet and the cell wizard

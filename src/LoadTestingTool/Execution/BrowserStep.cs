@@ -426,7 +426,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var assertsOnly = options.StepThrough.Trim().Equals("asserts only", StringComparison.OrdinalIgnoreCase);
             var stepThrough = assertsOnly || options.StepThrough.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
             result.RequestText = code;
-            result.LogMethod = $"Browser ({options.Browser})";
+            result.LogMethod = $"Browser ({BrowserLaunch.ResolveDefault(options.Browser)})";
             result.LogBody = code;
             var scriptCode = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
 
