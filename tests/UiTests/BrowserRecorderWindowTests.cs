@@ -361,4 +361,21 @@ public class AssertColumnWorkbookTests
         Assert.False(vm.EnsureAssertColumn(step, "eq", "Total", "999"));
         Assert.Equal("120", vm.FirstDataRow()!.Cells[column.CellIndex]);
     }
+
+    [AvaloniaFact]
+    public void A_check_can_be_judged_by_a_response_column_the_sheet_already_has()
+    {
+        var made = new List<(string Verb, string Path, string Expected)>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => ["Status", "Title"], EnsureColumn = (v, p, e) => { made.Add((v, p, e)); return true; }, OpenWizard = (_, _) => { } } };
+        window.Show();
+        window.AddAction(new RecordedAction("expecttext", new RecordedLocator("css", "#a"), "1", Label: "A"));
+        window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-judge").SelectedIndex = 2;
+        Assert.Empty(made);   // nothing is added until a column is chosen
+        var box = window.GetVisualDescendants().OfType<AutoCompleteBox>().First(c => (c.Tag as string) == "rec-output");
+        box.Text = "Title";
+        box.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        Assert.Equal([("eq", "Title", "1")], made);
+        Assert.Contains("Capture(\"Title\"", window.Code);
+        window.Close();
+    }
 }

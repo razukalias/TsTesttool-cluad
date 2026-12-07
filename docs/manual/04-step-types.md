@@ -355,6 +355,8 @@ The **New instance** window has a ready-made example of this case: **Shared brow
 
 When several steps of a testcase are stepped through in the same shared browser, the panel on the page that is already open belongs to the step that runs now: its title, its buttons and its picked elements follow the step, not the one that started the browser.
 
+Under every check in the action list a drop-down says where its expected value lives: **the script judges it**, **a new response column judges it** (a column is added to the response sheet with the recorded value), or **an existing response column judges it** (pick one the sheet already has from the list; nothing is added).
+
 ### Dragging
 
 While recording, pressing the mouse on one element, moving it and releasing it on another is recorded as one action, "Drag A to B". This covers moving a node on a canvas and drawing a line from one connection point to the next in a flow editor. The script finds both ends with the same locators as a click (and the "Find by" list works for the start). It remembers where inside each element the mouse was, so a drop on empty canvas lands in the same place. When the step runs, the mouse moves in small steps and rests a moment over the target before it is released, so editors that follow the pointer notice it. The click the browser would send after the drag is not recorded. Pause after the action and names work as for any action; check the result with a count (for example the number of line elements) or a text check.

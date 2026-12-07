@@ -236,6 +236,8 @@ public sealed class BrowserRecorderWindow : Window
         Ensure(verb, path, BrowserCode.ExpectedFor(_actions[index]));
         _actions[index] = _actions[index] with { Output = path };
     }
+    /// <summary>The action whose column is being chosen from the ones the sheet already has (-1: none).</summary>
+    private int _pickExisting = -1;
     private readonly Dictionary<RecordedAction, string> _tried = new(ReferenceEqualityComparer.Instance as IEqualityComparer<RecordedAction> ?? EqualityComparer<RecordedAction>.Default);
 
     /// <summary>Tries one action on the open page (look only, or do it) and shows what came of it under the action.</summary>
@@ -452,20 +454,22 @@ public sealed class BrowserRecorderWindow : Window
             Grid.SetColumn(from, 5); row.Children.Add(from); Grid.SetColumn(up, 6); row.Children.Add(up); Grid.SetColumn(down, 7); row.Children.Add(down); Grid.SetColumn(del, 8); row.Children.Add(del);
             if (_workbook is not null && BrowserCode.ColumnVerb(action.Kind) is not null)
             {
-                var judge = new ComboBox { ItemsSource = new[] { "the script judges it", "a response column judges it" }, SelectedIndex = action.Output.Length > 0 ? 1 : 0, MinHeight = 28, Tag = "rec-judge" };
+                var judge = new ComboBox { ItemsSource = new[] { "the script judges it", "a new response column judges it", "an existing response column judges it" }, SelectedIndex = action.Output.Length > 0 ? 1 : _pickExisting == index ? 2 : 0, MinHeight = 28, Tag = "rec-judge" };
                 ToolTip.SetTip(judge, "Where the expected value lives: in the script, or in a column of the response sheet (then the cell wizard, {or}, <from …> and per-row values all work)");
                 judge.SelectionChanged += (_, _) =>
                 {
-                    if (judge.SelectedIndex == 1 && action.Output.Length == 0) { BindToColumn(index, UniquePath(action.Label.Length > 0 ? action.Label : action.Kind)); Render(); }
-                    else if (judge.SelectedIndex == 0 && action.Output.Length > 0) { _actions[index] = action with { Output = string.Empty }; Render(); }
+                    if (judge.SelectedIndex == 1 && action.Output.Length == 0) { _pickExisting = -1; BindToColumn(index, UniquePath(action.Label.Length > 0 ? action.Label : action.Kind)); Render(); }
+                    else if (judge.SelectedIndex == 2 && _pickExisting != index) { _pickExisting = index; if (action.Output.Length > 0) _actions[index] = action with { Output = string.Empty }; Render(); }
+                    else if (judge.SelectedIndex == 0 && (action.Output.Length > 0 || _pickExisting == index)) { _pickExisting = -1; _actions[index] = action with { Output = string.Empty }; Render(); }
                 };
                 var judgeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
                 judgeRow.Children.Add(judge);
-                if (action.Output.Length > 0)
+                if (action.Output.Length > 0 || _pickExisting == index)
                 {
-                    var name = new AutoCompleteBox { Text = action.Output, ItemsSource = _workbook.ResponsePaths(), MinWidth = 180, MinHeight = 28, Tag = "rec-output", FilterMode = AutoCompleteFilterMode.Contains };
+                    var name = new AutoCompleteBox { Text = action.Output, Watermark = "choose a column", MinimumPrefixLength = 0, ItemsSource = _workbook.ResponsePaths(), MinWidth = 180, MinHeight = 28, Tag = "rec-output", FilterMode = AutoCompleteFilterMode.Contains };
                     ToolTip.SetTip(name, "The response column (Step.name): choose one the sheet has, or type a new name to add one");
-                    name.LostFocus += (_, _) => { var value = Sanitize(name.Text ?? string.Empty); if (value != action.Output) { BindToColumn(index, value); Render(); } };
+                    name.LostFocus += (_, _) => { var value = Sanitize(name.Text ?? string.Empty); if (value.Length > 0 && value != action.Output) { _pickExisting = -1; BindToColumn(index, value); Render(); } };
+                    if (_pickExisting == index && action.Output.Length == 0) Avalonia.Threading.Dispatcher.UIThread.Post(() => { name.Focus(); name.IsDropDownOpen = true; });
                     var wizard = new Button { Content = "✦", MinHeight = 28, MinWidth = 30, Tag = "rec-wizard" };
                     ToolTip.SetTip(wizard, "Edit the expected value of this column's first row in the cell wizard (verbs, {or}, <from …>)");
                     wizard.Click += (_, _) => _workbook.OpenWizard(wizard, action.Output);
