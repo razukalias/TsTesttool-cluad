@@ -150,4 +150,23 @@ public class ReplayPanelTests : IAsyncLifetime
         lock (_commands) n = _commands.Count; await ClickAsync("Run all"); Assert.Equal("runall", (await NextCommandAsync(n)).Command);
         lock (_commands) n = _commands.Count; await ClickAsync("📷 Snapshot"); Assert.Equal("snapshot", (await NextCommandAsync(n)).Command);
     }
+
+    [Fact]
+    public async Task The_panel_marks_checks_and_actions_and_offers_the_column_choice_for_a_check()
+    {
+        if (_page is null) return;
+        const string state = """{"mode":"recording","message":"","cols":["Status","Title"],"canReplayRest":false,"rows":[{"i":0,"t":"1. Click button 'Go'","s":"done","edit":true,"pick":true,"value":false,"n":"","v":"","k":"action","col":"","colable":false},{"i":1,"t":"2. Check the text","s":"done","edit":true,"pick":true,"value":true,"n":"","v":"x","k":"check","col":"Title","colable":true}]}""";
+        await _recorder!.SetPanelAsync(state);
+        await _page.WaitForFunctionAsync("() => window.__tstHook.panel() && window.__tstHook.panel().style.display === 'flex'");
+        var text = await _page.EvaluateAsync<string>("() => window.__tstHook.panel().textContent");
+        Assert.Contains("✓ check", text); Assert.Contains("action", text); Assert.Contains("▦ Title", text);
+        // ✎ on the check opens the choice; Save sends it
+        await _page.EvaluateAsync("() => [...window.__tstHook.panel().querySelectorAll('span')].filter(d => d.textContent === '✎')[1].click()");
+        var options = await _page.EvaluateAsync<string>("() => [...window.__tstHook.panel().querySelectorAll('select option')].map(o => o.value).join(',')");
+        Assert.Equal("script,new,existing", options);
+        int n; lock (_commands) n = _commands.Count;
+        await ClickAsync("Save");
+        var (command, arg) = await NextCommandAsync(n);
+        Assert.Equal("edit", command); Assert.Contains("\"judge\":\"existing\"", arg); Assert.Contains("\"col\":\"Title\"", arg);
+    }
 }

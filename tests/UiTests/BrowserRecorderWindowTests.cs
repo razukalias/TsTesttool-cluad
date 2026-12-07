@@ -405,4 +405,32 @@ public class AssertColumnWorkbookTests
         Assert.Contains("Start recording first", window.GetVisualDescendants().OfType<TextBlock>().First(t => (t.Tag as string) == "rec-status").Text);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task The_browser_panel_marks_checks_and_actions_and_can_choose_the_judging_column()
+    {
+        var made = new List<(string Verb, string Path, string Expected)>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => ["Status", "Title"], EnsureColumn = (v, p, e) => { made.Add((v, p, e)); return true; }, OpenWizard = (_, _) => { } } };
+        window.Show();
+        window.AddAction(new RecordedAction("click", new RecordedLocator("css", "#b")));
+        window.AddAction(new RecordedAction("expecttext", new RecordedLocator("css", "#a"), "1", Label: "A"));
+        var json = System.Text.Json.JsonDocument.Parse(window.PanelJson(true)).RootElement;
+        var rows = json.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal("action", rows[0].GetProperty("k").GetString());
+        Assert.Equal("check", rows[1].GetProperty("k").GetString());
+        Assert.False(rows[0].GetProperty("colable").GetBoolean());
+        Assert.True(rows[1].GetProperty("colable").GetBoolean());
+        Assert.Equal(["Status", "Title"], json.GetProperty("cols").EnumerateArray().Select(c => c.GetString()).ToList());
+        // the panel's Save with "an existing response column"
+        await window.OnPanelCommandAsync("edit", "{\"i\":1,\"name\":\"\",\"value\":\"1\",\"judge\":\"existing\",\"col\":\"Title\"}");
+        Assert.Equal([("eq", "Title", "1")], made);
+        rows = System.Text.Json.JsonDocument.Parse(window.PanelJson(true)).RootElement.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal("Title", rows[1].GetProperty("col").GetString());
+        // and back to the script, then to a new column
+        await window.OnPanelCommandAsync("edit", "{\"i\":1,\"name\":\"\",\"value\":\"1\",\"judge\":\"script\",\"col\":\"\"}");
+        Assert.Equal(string.Empty, System.Text.Json.JsonDocument.Parse(window.PanelJson(true)).RootElement.GetProperty("rows")[1].GetProperty("col").GetString());
+        await window.OnPanelCommandAsync("edit", "{\"i\":1,\"name\":\"\",\"value\":\"1\",\"judge\":\"new\",\"col\":\"\"}");
+        Assert.Equal(2, made.Count);
+        window.Close();
+    }
 }

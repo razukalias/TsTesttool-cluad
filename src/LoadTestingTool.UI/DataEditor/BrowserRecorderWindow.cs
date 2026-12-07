@@ -429,7 +429,7 @@ public sealed class BrowserRecorderWindow : Window
             }
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
             row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
-            var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
+            var text = new TextBlock { Text = (BrowserCode.IsCheck(action.Kind) ? "✓ check · " : action.Kind is "note" or "manual" ? "note · " : string.Empty) + action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush(BrowserCode.IsCheck(action.Kind) ? "#A6E6B8" : action.Kind is "note" or "manual" ? "#F0D58A" : "#E3EDF9") };
             Grid.SetColumn(text, 1);
             if (action.Kind == "code")
             {
@@ -588,7 +588,7 @@ public sealed class BrowserRecorderWindow : Window
             var editable = a.Kind != "split";
             var hasValue = editable && a.Kind != "code" && (RecordedAction.TakesValue(a.Kind) || a.Kind is "fill" or "select" or "goto" or "press" or "seetext");
             var canPick = editable && (a.Locator is not null || (a.Kind == "code" && BrowserStepThrough.LocatorExpression(a.Value) is not null));
-            return new { i, t = text.Length > 90 ? text[..90] + "…" : text, s = state, edit = editable, pick = canPick, value = hasValue, n = a.Name, v = a.Value };
+            return new { i, t = text.Length > 90 ? text[..90] + "…" : text, s = state, edit = editable, pick = canPick, value = hasValue, n = a.Name, v = a.Value, k = BrowserCode.IsCheck(a.Kind) ? "check" : a.Kind is "note" or "manual" ? "note" : "action", col = a.Output, colable = _workbook is not null && BrowserCode.ColumnVerb(a.Kind) is not null };
         }).ToList();
         var message = mode switch
         {
@@ -597,7 +597,7 @@ public sealed class BrowserRecorderWindow : Window
             "stopped" => (_stoppedAt!.Value < _actions.Count ? $"Action {_stoppedAt + 1}: {_stoppedWhy}" : _stoppedWhy) + " Fix it (✎ rename or change the value, ⌖ pick the right element on this page) and press Retry.",
             _ => _insertAt is { } at && at < _actions.Count ? $"Recording before action {at + 1}: click through the page. Replay the rest when you are done." : "Recording: click through the page."
         };
-        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, canReplayRest = _insertAt is { } ins && ins < _actions.Count, paused = _paused });
+        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, cols = _workbook?.ResponsePaths() ?? [], canReplayRest = _insertAt is { } ins && ins < _actions.Count, paused = _paused });
     }
 
     private void PushPanel()
@@ -640,6 +640,17 @@ public sealed class BrowserRecorderWindow : Window
                 var name = data.TryGetProperty("name", out var nm) && nm.ValueKind == System.Text.Json.JsonValueKind.String ? nm.GetString()!.Trim() : action.Name;
                 var value = data.TryGetProperty("value", out var vl) && vl.ValueKind == System.Text.Json.JsonValueKind.String ? vl.GetString()! : action.Value;
                 _actions[edit] = action.Kind == "code" ? action with { Name = name } : action with { Name = name, Value = value };
+                // who judges the expected value: the script, a new response column, or one the sheet already has
+                if (_workbook is not null && BrowserCode.ColumnVerb(action.Kind) is not null && data.TryGetProperty("judge", out var jg) && jg.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    var column = data.TryGetProperty("col", out var cl) && cl.ValueKind == System.Text.Json.JsonValueKind.String ? Sanitize(cl.GetString()!) : string.Empty;
+                    switch (jg.GetString())
+                    {
+                        case "script" when _actions[edit].Output.Length > 0: _actions[edit] = _actions[edit] with { Output = string.Empty }; break;
+                        case "new" when _actions[edit].Output.Length == 0: BindToColumn(edit, UniquePath(action.Label.Length > 0 ? action.Label : action.Kind)); break;
+                        case "existing" when column.Length > 0 && column != _actions[edit].Output: BindToColumn(edit, column); break;
+                    }
+                }
                 Render();
                 break;
             }

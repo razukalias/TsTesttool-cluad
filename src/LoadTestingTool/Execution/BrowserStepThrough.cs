@@ -69,6 +69,9 @@ public sealed class BrowserStepThrough
     /// <summary>The person closed the browser from the finished panel: the later steps do not get it.</summary>
     public bool BrowserClosed { get; private set; }
 
+    /// <summary>"failed" when the person closed the finished step with Close · failed (the step then fails with that as the reason); empty otherwise.</summary>
+    public string Verdict { get; private set; } = string.Empty;
+
     private IBrowserContext? _context;
 
     /// <summary>Takes the snapshots (set by the step; null: none).</summary>
@@ -354,7 +357,8 @@ public sealed class BrowserStepThrough
                 if (name == "save") SaveChanges();
                 else if (name == "snapshot" && Items.Count > 0) await SnapshotAsync(Items[^1], null);
                 else if (name is "continue" or "next" or "runall") { Note("Going on to the next step."); break; }
-                else if (name == "close") { if (Shares) BrowserClosed = true; Note(Shares ? "Closing the browser." : "Closing the step."); break; }
+                else if (name == "close") { if (Shares) BrowserClosed = true; Note(Shares ? "Closing the browser: the step passed." : "Closing the step: it passed."); break; }
+                else if (name == "closefail") { Verdict = "failed"; if (Shares) BrowserClosed = true; Note("Closing the step: you marked it as failed."); break; }
                 else if (name == "stop") { Note("Closing the step."); break; }
             }
         }
@@ -533,7 +537,7 @@ public sealed class BrowserStepThrough
             const row = mk('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px');
             const btn = {};
             const add = (key, label, primary) => { const b = mk('button', 'cursor:pointer;border-radius:6px;padding:4px 10px;border:1px solid ' + (primary ? '#3b82f6' : '#33557f') + ';background:' + (primary ? '#2563eb' : '#16263d') + ';color:#fff;font:inherit', label); b.onclick = () => click(key); btn[key] = b; row.append(b); };
-            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('save', '💾 Save changes to the Template'); add('snapshot', '📸 Snapshot'); add('copysnap', '📋 Copy snapshot'); add('stop', '■ Stop'); add('close', 'Close', true); add('continue', 'Go to next step ▶', true);
+            add('next', '▶ Next', true); add('runall', 'Run to end'); add('skip', 'Skip'); add('retry', '↻ Retry'); add('pick', '⌖ Pick element'); add('edit', 'Apply code'); add('save', '💾 Save changes to the Template'); add('snapshot', '📸 Snapshot'); add('copysnap', '📋 Copy snapshot'); add('stop', '■ Stop'); add('close', 'Close', true); add('closefail', 'Close · failed'); add('continue', 'Go to next step ▶', true);
             const helpBox = mk('div', 'display:none;background:#0a1322;border:1px solid #223a5a;border-radius:6px;padding:6px;margin-bottom:6px;color:#cfe0f3;white-space:pre-wrap', [
               '▶ Next: run this step, then stop at the next one.', 'Run to end: run all the remaining steps without stopping.', 'Skip: leave this step out and go on.',
               '↻ Retry / Try again: run the same step once more.', '⌖ Pick element: click the right element on the page to replace the step\'s locator.',
@@ -587,7 +591,8 @@ public sealed class BrowserStepThrough
             els.btn.next.textContent = m === 'failed' ? '▶ Try again' : '▶ Next';
             els.btn.retry.style.display = 'none';
             els.btn.close.style.display = m === 'finished' ? '' : 'none';
-            els.btn.close.textContent = st.shares ? 'Close browser' : 'Close';
+            els.btn.close.textContent = st.shares ? 'Close browser · passed' : 'Close · passed';
+            els.btn.closefail.style.display = m === 'finished' ? '' : 'none'; els.btn.closefail.textContent = st.shares ? 'Close browser · failed' : 'Close · failed'; els.btn.closefail.style.background = '#8a1f1f';
             els.btn.close.style.background = st.shares ? '#16263d' : '#2563eb';
             els.btn.continue.style.display = m === 'finished' && st.shares ? '' : 'none';
             els.code.disabled = !idle;

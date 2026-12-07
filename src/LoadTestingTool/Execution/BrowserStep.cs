@@ -501,6 +501,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             try
             {
                 var value = stepping is not null ? await stepping.RunAsync(scriptCode, scriptOptions, globals, timeout.Token) : await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
+                if (stepping is { Verdict: "failed" }) throw new InvalidOperationException("The step was marked as failed in the step-through panel (Close · failed).");
                 result.Outputs["result"] = value;
                 if (!string.IsNullOrWhiteSpace(options.SaveLogin))
                 {

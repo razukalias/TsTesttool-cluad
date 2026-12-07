@@ -1160,7 +1160,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             (s.rows || []).forEach(r => {
               const [icon, color] = panelIcon[r.s] || panelIcon.pending;
               const row = mk('div', 'display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:4px;' + (r.s === 'current' || r.s === 'failed' || r.s === 'stopped' ? 'background:#f1f3f4;' : ''));
-              row.append(mk('span', 'width:14px;text-align:center;font-weight:700;color:' + color, icon), mk('span', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + (r.s === 'pending' ? '#5f6368' : '#1a1a1a'), r.t));
+              const pill = (text, fg, bg, tip) => { const p = mk('span', 'flex:none;font-size:10px;line-height:14px;padding:0 5px;border-radius:7px;white-space:nowrap;color:' + fg + ';background:' + bg, text); if (tip) p.title = tip; return p; };
+              row.append(mk('span', 'width:14px;text-align:center;font-weight:700;color:' + color, icon), r.k === 'check' ? pill('✓ check', '#0d652d', '#e6f4ea', 'An assertion: it checks something on the page') : r.k === 'note' ? pill('note', '#8a5a00', '#fef7e0', 'A note or a manual check') : pill('action', '#5f6368', '#eceff1', 'An action: it does something on the page'), r.col ? pill('▦ ' + r.col, '#174ea6', '#e8f0fe', 'Judged by the response column ' + r.col) : mk('span', 'display:none'), mk('span', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + (r.s === 'pending' ? '#5f6368' : '#1a1a1a'), r.t));
               if (r.s === 'current' || r.s === 'failed' || r.s === 'stopped') focusRow = row;
               row.title = r.t;
               if (s.mode !== 'running' && r.edit) {
@@ -1174,7 +1175,19 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 const form = mk('div', 'display:flex;flex-direction:column;gap:3px;padding:4px 4px 6px 24px');
                 const field = (label, value) => { const w = mk('div', ''); w.append(mk('div', 'color:#555;font-size:11px', label)); const i = mk('input', 'width:100%;height:24px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:5px;padding:0 6px;font:12px system-ui;background:#fff;color:#1a1a1a'); i.value = value || ''; i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') save(); if (e.key === 'Escape') { panelEdit = -1; renderPanel(); } }; w.append(i); form.append(w); return i; };
                 const nameIn = field('Name', r.n), valueIn = r.value ? field('Value', r.v) : null;
-                const save = () => { panelCmd('edit', { i: r.i, name: nameIn.value, value: valueIn ? valueIn.value : null }); panelEdit = -1; };
+                let judgeSel = null, colIn = null;
+                if (r.colable) {
+                  const w = mk('div', ''); w.append(mk('div', 'color:#555;font-size:11px', 'The expected value is judged by'));
+                  judgeSel = mk('select', 'width:100%;height:24px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:5px;font:12px system-ui;background:#fff;color:#1a1a1a');
+                  [['script', 'the script'], ['new', 'a new response column'], ['existing', 'an existing response column']].forEach(([v, t]) => { const o = mk('option', '', t); o.value = v; judgeSel.append(o); });
+                  judgeSel.value = r.col ? 'existing' : 'script';
+                  colIn = mk('input', 'width:100%;height:24px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:5px;padding:0 6px;font:12px system-ui;background:#fff;color:#1a1a1a;margin-top:3px'); colIn.value = r.col || ''; colIn.placeholder = 'response column (Step.name)';
+                  const listId = 'tstcols'; const dl = mk('datalist', ''); dl.id = listId; (s.cols || []).forEach(c => { const o = mk('option', ''); o.value = c; dl.append(o); }); colIn.setAttribute('list', listId);
+                  colIn.onkeydown = e => e.stopPropagation();
+                  const show = () => { colIn.style.display = judgeSel.value === 'existing' ? '' : 'none'; };
+                  judgeSel.onchange = show; show(); w.append(judgeSel, colIn, dl); form.append(w);
+                }
+                const save = () => { panelCmd('edit', { i: r.i, name: nameIn.value, value: valueIn ? valueIn.value : null, judge: judgeSel ? judgeSel.value : null, col: colIn ? colIn.value : null }); panelEdit = -1; };
                 form.append(btn('Save', '#1a73e8', save)); list.append(form);
               }
             });

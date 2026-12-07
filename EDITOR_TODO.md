@@ -1505,3 +1505,5 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Test on the real PC: record "Initiera ärende" with the "Är du säker på att du vill skapa ett nytt ärende?" pop-up and replay it (OK and Cancel).
 - DONE: recorder toolbar ⏸ Pause; Edit recording: step by step (Next / Run all) and 📷 Snapshot in the window and the browser panel.
 - Test on the real PC: Pause while recording and click around; Edit recording with Step by step ticked, Next, Snapshot (folder named in the status line).
+- DONE: ✓ check / note / action marks and the column choice (✎) in the browser panel and the recorder list; step-through finished panel: Close · passed / Close · failed.
+- Test on the real PC: ✎ on a check in the browser panel (new / existing column); finish a stepped run and use Close · failed.

@@ -156,7 +156,7 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
         await Wait("ready", 2);
         // the buttons follow the state: Retry (only after a failure) and Close (only at the end) are not there
         Assert.False(await _page.GetByText("↻ Retry", new() { Exact = true }).IsVisibleAsync());
-        Assert.False(await _page.GetByText("Close", new() { Exact = true }).IsVisibleAsync());
+        Assert.False(await _page.GetByText("Close · passed", new() { Exact = true }).IsVisibleAsync());
         Assert.Equal("", await _page.EvaluateAsync<string>("() => window.__tstDbg.error()"));
         Assert.Equal("skipped", engine.Items[0].Status);
         Assert.Contains("Skipped action 1.", engine.StateJson());   // the panel's log says what the button did
@@ -166,11 +166,11 @@ public class DiagnosticSnapshotTests : IAsyncLifetime
         await Press("Run to end");
         await Wait("finished", 4);
         Assert.Contains("Running all the remaining actions", engine.StateJson());
-        await _page.GetByText("Close", new() { Exact = true }).WaitForAsync();
+        await _page.GetByText("Close · passed", new() { Exact = true }).WaitForAsync();
         Assert.True(await _page.GetByText("▶ Next", new() { Exact = true }).IsDisabledAsync());   // nothing left to run
         Assert.True(await _page.GetByText("Skip", new() { Exact = true }).IsDisabledAsync());
         Assert.True(await _page.GetByText("■ Stop", new() { Exact = true }).IsDisabledAsync());
-        await Press("Close");
+        await Press("Close · passed");
         await task;
         Assert.Equal("done", engine.Items[3].Status);
     }

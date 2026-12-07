@@ -357,6 +357,14 @@ When several steps of a testcase are stepped through in the same shared browser,
 
 Under every check in the action list a drop-down says where its expected value lives: **the script judges it**, **a new response column judges it** (a column is added to the response sheet with the recorded value), or **an existing response column judges it** (pick one the sheet already has from the list; nothing is added).
 
+### Checks and actions, and the column choice in the browser panel
+
+In the panel inside the browser (while recording and in Edit recording) and in the recorder window every action carries a mark: **✓ check** (green) for an assertion, **note** (amber) for a note or manual check, **action** (grey) for everything else. A check judged by a response column also shows **▦ the column's name**. Press **✎** on a check in the browser panel to choose who judges its expected value: *the script*, *a new response column*, or *an existing response column* (pick one from the list or type its name), then Save; the recorder window follows.
+
+### Closing a stepped-through step as passed or failed
+
+When every action of a step-through run has finished, the panel offers **Close · passed** and **Close · failed** (for a step that shares its browser: **Close browser · passed / failed**). The first ends the step as passed. The second ends it as failed, with the reason "marked as failed in the step-through panel". Stop in the middle of the actions still ends the step as stopped.
+
 ### Saved logins
 
 A Browser step can keep its login for later steps: **Save the login as** (Browser tab) stores the browser's cookies and local storage in memory under that name when the script has run, and a later step's **Start with the login saved as** starts logged in with it, so the script does not log in again. The "Start with" field is a list of the names that other Browser steps of the instance save; pick one or type a name. A name may contain `_column_` parts (one login per user). Logins live only while the program is open and are never written to a file. A name nobody saved starts the browser clean, and the step's result says so.

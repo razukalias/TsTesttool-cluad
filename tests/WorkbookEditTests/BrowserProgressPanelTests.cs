@@ -139,6 +139,35 @@ public class BrowserProgressPanelTests
             Assert.False(await page.EvaluateAsync<bool>("() => window.__tstDbg.button('continue').visible"));
             engine.Command("close");
             await run;
+            Assert.Equal(string.Empty, engine.Verdict);   // Close · passed: the step passes
+        }
+        finally { await browser.CloseAsync(); pw.Dispose(); }
+    }
+
+    [Fact]
+    public async Task A_finished_step_can_be_closed_as_passed_or_as_failed()
+    {
+        if (!CanShow) return;
+        var pw = await Playwright.CreateAsync();
+        var browser = await pw.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = false, ExecutablePath = "/opt/google/chrome/chrome", Args = ["--no-sandbox"] });
+        try
+        {
+            var context = await browser.NewContextAsync();
+            await context.AddInitScriptAsync("window.__tstDbgOpen = true;");
+            var page = await context.NewPageAsync();
+            var engine = new BrowserStepThrough("Browser1", TimeSpan.FromSeconds(60)) { Page = page };
+            await engine.AttachAsync(context, browser);
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(null!, null), page = page, context = context, browser = browser };
+            var options = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly).AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
+                .AddImports("System", "System.Threading.Tasks", "Microsoft.Playwright");
+            var run = Task.Run(() => engine.RunAsync("await page.SetContentAsync(\"<p>x</p>\");", options, globals, CancellationToken.None));
+            engine.Command("next");
+            for (var i = 0; i < 100 && engine.Mode != "finished"; i++) await Task.Delay(100);
+            await page.WaitForFunctionAsync("() => window.__tstDbg && window.__tstDbg.button('closefail') && window.__tstDbg.button('closefail').visible");
+            Assert.True(await page.EvaluateAsync<bool>("() => window.__tstDbg.button('close').visible"));
+            engine.Command("closefail");
+            await run;
+            Assert.Equal("failed", engine.Verdict);
         }
         finally { await browser.CloseAsync(); pw.Dispose(); }
     }
