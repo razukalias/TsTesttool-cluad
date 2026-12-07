@@ -1519,3 +1519,17 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Pause: a page that was open before Pause shows ● Record again after a reload only if the host re-sets it (tested for new loads; verify on the real PC with a full page reload).
 - [ ] Flaky test: `FramesetSiteMockTests.A_case_link_opens_a_card_popup…` waited for a late frame (fixed once); keep an eye on it.
 - [ ] Earlier open items: snapshot assert, notes on page items while recording, per-column marks in run view, editing structured locators of old actions, live-refreshing "Work in the browser of step" list, checkbox for RecordAddressChanges, parallel rows with visible browsers, undo of split as one Undo per new step.
+
+## To discuss: drag and drop in the flow editor (2026-12-07)
+
+Problem: on the real flow-editor page the replayed drag draws lines outside the right nodes.
+
+Likely causes: (a) the dots (connection points) of all nodes look the same, so the recorded locator matches the wrong one; (b) the spot is stored as a fraction of the element, so a different zoom/pan/scroll on replay lands elsewhere; (c) the drop target found at record time is not the same element on replay.
+
+Options:
+1. [ ] Precise gesture (recommended first): locator = the dot inside the node with a given id/name (React Flow: node `data-id`, dot `data-nodeid` / `data-handlepos`); a drop on empty canvas = coordinates relative to the canvas container. Still tests the real drag.
+2. [ ] Record the final state instead: the flow as JSON (from the app's Save/Export, or its save request); replay loads it (app import or request) and checks the lines exist. Stable, but does not test the dragging.
+3. [ ] Both: one precise drag test, other tests start from the loaded JSON.
+4. [ ] Call the editor's own API from the script (e.g. an exposed flow instance). Least realistic.
+
+Needed from the user: what exactly goes wrong (wrong start node, wrong end, corner?), the HTML of one node and its round dot (Inspect), and whether the page has Save/Export/Import for the flow and what Save sends to the server.
