@@ -1538,7 +1538,8 @@ Needed from the user: what exactly goes wrong (wrong start node, wrong end, corn
 
 - [x] DONE: Desktop step type: C# script with `Launch`, `Window`, `Click`, `Fill`, `Type`, `Select`, `Tick`, `ExpectText/Enabled/Checked/Gone`, `WaitGone`, `Capture`, `Screenshot`; selectors `id= name= name~= class= type= index=`; every wait polls (no fixed sleeps) and says what it waited for; FAIL rows for checks; screenshot on failure; started programs closed at the end. Real driver = FlaUI (UI Automation), tested here only with a fake driver.
 - [ ] Test on the real PC: a script against Calculator and against one of your own programs (WPF/WinForms): Launch, Window, Click, ExpectText; check the FlaUI driver (Invoke vs mouse click, Fill, Select, screenshot).
-- [ ] Recorder for Desktop steps (Record… writes the script from what you click; locator picker "Pick control" with an Inspect view of the control tree).
+- [x] DONE (first version): Desktop Record… (clicks → selector lines, Window lines, Fill for typed text). Verify on the real PC (click watcher, window name, selector uniqueness).
+- [ ] Desktop recorder next: right/double click, drag, key presses (Enter/Tab), list/combo choice as Select, check boxes as Tick, "Pick control" with a control tree (Inspect) and edit-recording list like the Browser one.
 - [x] DONE: Viewport "frame": fixed place/size, frame window in the editor (managed positioning). Verify on the real PC (DPI scaling, multi-monitor, programs that refuse to resize).
 - [ ] Viewport: live picture of the program inside the frame (Windows Graphics Capture) so it is also visible while the PC is busy; optional SetParent for simple Win32 programs.
 - [ ] Run on an agent (VM or test PC): agent program + connection (port, key) + list of agents; the step's "Run on" chooses.

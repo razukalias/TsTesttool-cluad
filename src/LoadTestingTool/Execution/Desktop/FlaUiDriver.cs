@@ -29,7 +29,59 @@ public sealed class FlaUiDriver : IDesktopDriver
         catch (Exception) { return null; }
     }
 
+    public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, onClick);
+
     public void Dispose() => _automation.Dispose();
+
+    /// <summary>Looks 50 times a second whether the left mouse button went down, and names the control under the pointer (no hook, no message loop).</summary>
+    private sealed class ClickWatcher : IDisposable
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetCursorPos(out Pt point);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] private struct Pt { public int X, Y; }
+
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _loop;
+
+        public ClickWatcher(UIA3Automation automation, Action<DesktopClick> onClick)
+        {
+            _loop = Task.Run(async () =>
+            {
+                var down = false;
+                while (!_stop.IsCancellationRequested)
+                {
+                    var now = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+                    if (now && !down && GetCursorPos(out var p))
+                    {
+                        // the control is named before the click has an effect (the program may change it)
+                        try { if (Describe(automation, p.X, p.Y) is { } click) onClick(click); } catch (Exception) { }
+                    }
+                    down = now;
+                    try { await Task.Delay(20, _stop.Token); } catch (OperationCanceledException) { }
+                }
+            });
+        }
+
+        private static DesktopClick? Describe(UIA3Automation automation, int x, int y)
+        {
+            var element = automation.FromPoint(new System.Drawing.Point(x, y));
+            if (element is null) return null;
+            if (element.Properties.ProcessId.ValueOrDefault == Environment.ProcessId) return null;   // the recorder itself
+            var top = element;
+            while (top.Parent is { } parent && parent.Parent is not null) top = parent;   // the ancestor just below the desktop
+            var wrapped = new FlaUiElement(element);
+            return new DesktopClick(top.Properties.Name.ValueOrDefault ?? string.Empty, wrapped.AutomationId, wrapped.Name, wrapped.ClassName, wrapped.ControlType, wrapped.Text,
+                () => new FlaUiElement(element).Text,
+                selector =>
+                {
+                    var parsed = DesktopSelector.Parse(selector);
+                    var all = top.FindAllDescendants().Where(e => { var w = new FlaUiElement(e); return parsed.Matches(w.AutomationId, w.Name, w.ClassName, w.ControlType); }).ToList();
+                    return (all.Count, all.FindIndex(e => automation.Compare(e, element)));
+                });
+        }
+
+        public void Dispose() { _stop.Cancel(); try { _loop.Wait(500); } catch (Exception) { } _stop.Dispose(); }
+    }
 }
 
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]

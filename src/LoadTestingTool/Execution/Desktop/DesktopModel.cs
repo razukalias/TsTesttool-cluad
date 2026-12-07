@@ -100,6 +100,8 @@ public interface IDesktopDriver : IDisposable
     DesktopProcess Launch(string path, string arguments, string workingDirectory);
     IReadOnlyList<DesktopWindow> Windows();
     byte[]? CaptureScreen();
+    /// <summary>Reports every left click of the person on a control of a program (not of this tool) until disposed. Used by the recorder.</summary>
+    IDisposable WatchClicks(Action<DesktopClick> onClick) => throw new NotSupportedException("Recording is not available for this driver.");
 }
 
 /// <summary>The frame a program is shown in while the step runs: the window of the program is put exactly over the frame's client area.</summary>

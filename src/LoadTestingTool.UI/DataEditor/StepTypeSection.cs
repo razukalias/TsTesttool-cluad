@@ -186,7 +186,7 @@ public sealed class StepTypeSection : UserControl
                 break;
             case "desktop":
                 _body.Children.Add(Note("The C# script is the Template (Template tab); Edit script… opens it with suggestions and Validate. Launch(path) starts the program, Window(\"title\") picks its window, then Click(\"id=btnOk\"), Fill, Type, Select, ExpectText(...), WaitGone(...). A control is found by id=, name=, name~= (contains), class=, type= and index=; every wait stops after Wait (s) and says what it waited for."));
-                _body.Children.Add(ScriptTemplateButton(desktop: true));
+                _body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), ScriptTemplateButton(desktop: true) } });
                 AddAll(new Spec("RunOn", "Run on", Kind.Combo, ["this pc"], Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. (Agents on a VM or test PC come later.)"),
                     new Spec("WaitSeconds", "Wait for a window or control (s)", Kind.Number, Hint: "Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for."),
                     new Spec("TimeoutSeconds", "Whole script within (s)", Kind.Number, Hint: "Default 120."),
@@ -577,6 +577,28 @@ public sealed class StepTypeSection : UserControl
             if (saved is not null) _step.Write("templetsource", saved.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? saved : saved + ".csx");
         };
         return button;
+    }
+
+    private Control DesktopRecordButton()
+    {
+        var record = new Button { Content = "● Record…", Tag = "desktop-record" };
+        ToolTip.SetTip(record, "Start the program (or use one that is open), click through it by hand and get the script written for you. Windows only.");
+        record.Click += async (_, _) =>
+        {
+            if (_step.Editor is not { } editor || TopLevel.GetTopLevel(this) is not Window owner) return;
+            var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
+            var folder = System.IO.Path.Combine(root, "Templates");
+            var current = _step.Value("templetsource").Trim();
+            var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
+            var old = currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
+            var code = await new DesktopRecorderWindow(old).ShowDialog<string?>(owner);
+            if (string.IsNullOrWhiteSpace(code)) return;
+            System.IO.Directory.CreateDirectory(folder);
+            var name = old is not null ? current : $"{(_step.CurrentName is { Length: > 0 } n ? n : "desktop")}-recorded.csx";
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, name), code);
+            _step.Write("templetsource", name);
+        };
+        return record;
     }
 
     private Control BrowserButtons()

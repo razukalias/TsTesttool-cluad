@@ -226,3 +226,41 @@ public class DesktopViewportStepTests : IDisposable
         Assert.Equal(((int, int, int, int)?)(40, 40, 800, 600), (((int, int, int, int)?)window.GetType().GetField("Moved")!.GetValue(window)));
     }
 }
+
+public class DesktopRecorderTests
+{
+    private static DesktopClick Click(string window, string id, string name, string type, string text = "", Func<string>? reread = null, Func<string, (int, int)>? locate = null)
+        => new(window, id, name, string.Empty, type, text, reread, locate);
+
+    [Fact]
+    public void A_control_is_named_by_its_id_else_by_type_and_name_and_gets_an_index_when_several_match()
+    {
+        Assert.Equal("id=btnOk", DesktopRecorder.SelectorFor(Click("W", "btnOk", "OK", "Button")));
+        Assert.Equal("type=Button; name=OK", DesktopRecorder.SelectorFor(Click("W", "", "OK", "Button")));
+        Assert.Equal("type=Button; name=OK; index=1", DesktopRecorder.SelectorFor(Click("W", "", "OK", "Button", locate: _ => (2, 1))));
+    }
+
+    [Fact]
+    public void Clicks_become_a_script_with_a_window_line_and_one_fill_per_typed_text_box()
+    {
+        var box = "";
+        var r = new DesktopRecorder { Program = @"C:\app.exe" };
+        r.Add(Click("Calc", "name", "Name", "Edit", "", () => box));
+        box = "Ann";
+        r.Add(Click("Calc", "save", "Save", "Button"));
+        r.Add(Click("Other", "close", "Close", "Button"));
+        var script = r.Script();
+        Assert.Equal(new[] { "Launch(@\"C:\\app.exe\");", "await Window(\"Calc\");", "await Fill(\"id=name\", \"Ann\");", "await Click(\"id=save\");", "await Window(\"Other\");", "await Click(\"id=close\");" },
+            script.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Empty(LoadTestingTool.Editing.ScriptTemplates.Validate(script, desktop: true).Where(d => d.IsError));
+    }
+
+    [Fact]
+    public void A_text_box_that_was_only_clicked_writes_nothing_and_quotes_are_escaped()
+    {
+        var r = new DesktopRecorder();
+        r.Add(Click("W", "box", "", "Edit", "x", () => "x"));
+        Assert.Equal("await Window(\"W\");", r.Script().Trim());
+        Assert.Equal("\"a\\\"b\"", DesktopRecorder.Quote("a\"b"));
+    }
+}

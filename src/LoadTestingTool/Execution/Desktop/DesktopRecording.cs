@@ -1,0 +1,75 @@
+using System.Text;
+
+namespace LoadTestingTool.Execution.Desktop;
+
+/// <summary>One click of the person on a control of a program, as the recorder sees it.</summary>
+public sealed record DesktopClick(string WindowTitle, string AutomationId, string Name, string ClassName, string ControlType, string Text,
+    Func<string>? Reread = null, Func<string, (int Count, int Index)>? Locate = null);
+
+/// <summary>Writes the Desktop script from the clicks of the person: the selector that names the control best, a Window line when the window changes, Fill for text boxes that were typed into.</summary>
+public sealed class DesktopRecorder
+{
+    private readonly List<string> _lines = [];
+    private string? _window;
+    private (string Selector, string Before, Func<string>? Reread)? _pendingEdit;
+
+    public IReadOnlyList<string> Lines => _lines;
+
+    /// <summary>The program that was started first (written as the Launch line).</summary>
+    public string? Program { get; set; }
+
+    public static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    /// <summary>The shortest selector that names exactly this control: its id, else type + name, else type + class; index= is added when several controls match.</summary>
+    public static string SelectorFor(DesktopClick click)
+    {
+        var candidates = new List<string>();
+        if (click.AutomationId.Length > 0) candidates.Add("id=" + click.AutomationId);
+        if (click.Name.Length > 0) candidates.Add(click.ControlType.Length > 0 ? $"type={click.ControlType}; name={click.Name}" : "name=" + click.Name);
+        if (click.ClassName.Length > 0) candidates.Add(click.ControlType.Length > 0 ? $"type={click.ControlType}; class={click.ClassName}" : "class=" + click.ClassName);
+        if (click.ControlType.Length > 0) candidates.Add("type=" + click.ControlType);
+        if (candidates.Count == 0) return string.Empty;
+        if (click.Locate is null) return candidates[0];
+        foreach (var candidate in candidates) { var (count, _) = click.Locate(candidate); if (count == 1) return candidate; }
+        foreach (var candidate in candidates) { var (count, index) = click.Locate(candidate); if (count > 1 && index >= 0) return candidate + "; index=" + index; }
+        return candidates[0];
+    }
+
+    private static bool IsTextBox(string type) => type is "Edit" or "Document";
+
+    public void Add(DesktopClick click)
+    {
+        var selector = SelectorFor(click);
+        if (selector.Length == 0) return;
+        FlushEdit();
+        if (!string.Equals(_window, click.WindowTitle, StringComparison.Ordinal) && click.WindowTitle.Length > 0)
+        {
+            _window = click.WindowTitle;
+            _lines.Add($"await Window({Quote(click.WindowTitle)});");
+        }
+        if (IsTextBox(click.ControlType)) { _pendingEdit = (selector, click.Text, click.Reread); return; }   // what is typed becomes one Fill when the person goes on
+        _lines.Add($"await Click({Quote(selector)});");
+    }
+
+    /// <summary>Writes the Fill of a text box that was typed into, when its text changed.</summary>
+    public void FlushEdit()
+    {
+        if (_pendingEdit is not { } edit) return;
+        _pendingEdit = null;
+        string now; try { now = edit.Reread?.Invoke() ?? edit.Before; } catch (Exception) { return; }
+        if (now != edit.Before) _lines.Add($"await Fill({Quote(edit.Selector)}, {Quote(now)});");
+    }
+
+    public static string Verbatim(string text) => "@\"" + text.Replace("\"", "\"\"") + "\"";
+
+    /// <summary>The lines so far, without ending a text box that is still being typed into.</summary>
+    public string Preview()
+    {
+        var text = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(Program)) text.AppendLine($"Launch({Verbatim(Program!)});");
+        foreach (var line in _lines) text.AppendLine(line);
+        return text.ToString();
+    }
+
+    public string Script() { FlushEdit(); return Preview(); }
+}

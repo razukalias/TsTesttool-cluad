@@ -203,6 +203,19 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void The_desktop_recorder_window_says_why_it_cannot_record_here_and_keeps_an_existing_script()
+    {
+        var window = new LoadTestingTool.UI.DesktopRecorderWindow("await Click(\"id=a\");", () => throw new PlatformNotSupportedException("Windows only"));
+        window.Show();
+        var start = window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "desktop-start");
+        start.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var status = window.GetVisualDescendants().OfType<TextBlock>().First(t => (t.Tag as string) == "desktop-status");
+        Assert.Contains("Windows only", status.Text);
+        Assert.Equal("await Click(\"id=a\");", window.Script);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Graphql_settings_use_the_runners_keys_and_keep_other_keys()
     {
         using var dir = new TempDir();
