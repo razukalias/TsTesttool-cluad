@@ -1553,3 +1553,81 @@ Needed from the user: what exactly goes wrong (wrong start node, wrong end, corn
 - [x] DONE: OCR on picture files (ReadImageText, ExpectOcrInImage), regions (DesktopRegion), find/click words on the screen (FindText, ClickText, ExpectTextOnScreen). Logic tested with a fake reader; real Tesseract needs the real PC + eng.traineddata.
 - [ ] OCR next: word confidence threshold, preprocessing (scale up small text, contrast) for better reading, more languages in one call, text boxes drawn in the Desktop recorder preview.
 - [ ] Flaky: WorkbookEditTests host crashed 3 times in a row at random places (645/862/872 tests) while the Desktop tests were being changed, then passed (1031) twice after putting the Desktop test classes in one collection. If the "Test host process crashed" comes back, run with `--blame-crash` to find the test (suspects: the agent server's HttpListener threads, static DesktopDrivers.Factory/DesktopOcr.Engine).
+
+## Desktop step: test cases to run on the real Windows PC / VM (nothing of the real FlaUI driver, recorder, agent, pictures or OCR has run on Windows yet)
+
+Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms programs; for agent tests a VM or second PC with the same exe; `tessdata/eng.traineddata` next to the exe for the OCR cases.
+
+### A. Basics (Desktop step, this PC)
+- [ ] A1 Calculator script: `Launch("calc.exe"); await Window("Calculator"); Click 5, +, 3, =; ExpectText result "Display is 8" (contains)` → step passes, rows PASS.
+- [ ] A2 Same on Windows 11 new Calculator (UWP: `calc.exe` starts a different process): confirm `Window` still finds it, and CloseAtEnd closes it.
+- [ ] A3 Own program: Click by `id=` (automation id), by `name=`, by `type=Button; name=OK`, by `index=1` when two controls match.
+- [ ] A4 `Fill` into a text box (Value pattern) and `Type` (keyboard); `Select` in a combo box and list; `Tick` a check box on and off; `ExpectChecked`.
+- [ ] A5 `Click` on a control that has Invoke (mouse should not move) and `MouseClick` (mouse moves); `DoubleClick`, `RightClick` with a context menu.
+- [ ] A6 Waits: window that opens after 5 s, button that becomes enabled after 3 s, dialog that disappears (`WaitGone`) — no fixed sleeps, step passes; with Wait (s)=2 the timeout message names what it waited for and lists the controls that exist.
+- [ ] A7 Wrong control id → step fails with message + screenshot of the window in Screenshots.
+- [ ] A8 `ExpectText` that fails → FAIL row (expected / found) and the script goes on; `Capture("name", value)` → a response column `{eq}Step.name` can judge it.
+- [ ] A9 Settings: Screenshot (on failure / always / never), Close started programs at the end yes/no, Wait (s), Timeout (s); a step that hangs is stopped at Timeout and the program is closed.
+- [ ] A10 Program that needs to start with arguments / working folder; program already running (use `Window` without `Launch`).
+- [ ] A11 Failure category: a Desktop failure shows as category Desktop in the run result / history; response sheet judges work like Browser.
+- [ ] A12 Step on Linux/Mac runner → clear "Windows only" message (not a crash).
+- [ ] A13 Elevated program (run as administrator) while the runner is not → message/behaviour documented (UIPI); both elevated works.
+- [ ] A14 Program with poor accessibility (Electron without accessibility flag, custom-drawn): what is visible in the tree; note what needs picture/OCR instead.
+- [ ] A15 Step inside If / For / ForEach and with several test cases in a row (program started and closed each time, no left-over windows).
+
+### B. Script editor
+- [ ] B1 Edit script… opens with the Desktop names (Window, Click, Fill, …) and no Browser names; errors are underlined; Validate says OK for a good script and names the wrong word for a bad one.
+- [ ] B2 Desktop settings tab: Run on, Wait, Timeout, Screenshot, Viewport (+ width/height only when frame), Close at end, Inline script (old workbooks) shown only when present.
+- [ ] B3 The manual link "?" on the Desktop step opens the Desktop section; step type guide text is right.
+- [ ] B4 Save workbook, reopen: settings and template name survive; the template file is in Templates next to the workbook.
+
+### C. Recorder (Record…)
+- [ ] C1 Record Calculator 5 + 3 = : Start with program path, click, Stop → script has Launch, Window, Clicks; Use script → saved as `<step>-recorded.csx`; running it passes.
+- [ ] C2 Clicks inside the recorder window are ignored; clicks on other programs recorded.
+- [ ] C3 Text typed into a text box becomes one `Fill` when you click on; a clicked-but-untouched text box writes nothing.
+- [ ] C4 Selector quality: control with automation id → `id=`; without id → `type=; name=`; two identical buttons → `index=`; replayed script clicks the right one.
+- [ ] C5 Window title changes (dialog opens) → a new `Window` line; title with changing text (e.g. "Untitled - Notepad") still replays.
+- [ ] C6 Record with a program path empty (program already open); Record when editing an existing template (existing script kept and extended?) — decide behaviour.
+- [ ] C7 Not recorded yet (check what happens, then implement): right click, double click, drag, Enter/Tab keys, combo/list choice (`Select`), check box (`Tick`).
+- [ ] C8 Stop twice / close window while recording → no stuck mouse watcher (CPU stays low); recording on Linux shows "Windows only" in the status line.
+- [ ] C9 High-DPI (150 %) and two monitors: clicks are mapped to the right control.
+
+### D. Viewport frame
+- [ ] D1 Viewport: frame in the editor: frame window "Desktop step · name" appears, the program's window sits exactly over its client area at the chosen width × height; frame closes after the step.
+- [ ] D2 Same at 125 % / 150 % scaling and on a second monitor; the program lands inside the frame (check Bounds scaling).
+- [ ] D3 Program that refuses to resize (fixed-size dialog) → step still runs, note what happens to the picture checks.
+- [ ] D4 Viewport frame from a plain run (no editor): window at (40, 40) with the chosen size, no frame window.
+- [ ] D5 Two Window() calls in one script → each picked window is moved onto the frame.
+
+### E. Agent (VM / second PC)
+- [ ] E1 Start `LoadTestingTool --desktop-agent --port 7710 --key SECRET` on the VM (as administrator first time; also try the `netsh http add urlacl` way and the firewall rule); prints the agents.json line.
+- [ ] E2 `agents.json` next to the workbook: Run on lists `vm1`; run the Calculator script through it → passes; the VM's mouse moves, yours does not.
+- [ ] E3 Failing step on the agent → screenshot comes back and is saved in Screenshots here; checks (PASS/FAIL rows) and Captured values come back; variables of the run (`Runtime.Text("x")`) arrive on the agent.
+- [ ] E4 Wrong key → "refused the key"; wrong address / agent stopped → "cannot be reached… is the agent running"; unknown name → lists the known agents; broken agents.json → readable error.
+- [ ] E5 Two steps/test cases at once against the same agent → they queue (one at a time), no mixed-up clicks; Stop the run while a step is on the agent → what happens to the program there?
+- [ ] E6 VM session: console session logged in (works); RDP session minimised or disconnected (expected to fail — note the message); locked screen (expected to fail).
+- [ ] E7 Agent keeps running after many runs (memory, windows left open), restart agent while a run is in flight.
+- [ ] E8 Viewport: frame and picture checks through the agent (same size every run).
+- [ ] E9 Agent reachable over the real network (not localhost), key in plain HTTP is accepted only with the right key; port not reachable from outside the allowed network (security check).
+
+### F. Picture checks
+- [ ] F1 `ExpectImage("home")`: first run creates `Baselines/home.png` and passes; second run passes; change the program (text/colour) → FAIL row with % different, `home.actual.png` and `home.diff.png` created and show the difference in red.
+- [ ] F2 `ExpectImage` of a control (`"logo", "id=picLogo"`) and of the screen (no window); tolerance 0.01 vs 0.1; program still drawing (animation / slow load) → waits until it matches or Wait (s) ends.
+- [ ] F3 Same baseline on a second day/another PC with the same theme: passes; with another Windows theme, font smoothing (ClearType) or scaling: fails — note how big the difference is and whether the default tolerance and the 8-level colour tolerance are right.
+- [ ] F4 `FindImage` / `ClickImage` with a cropped icon from a screenshot (PNG saved by Windows/Snipping tool: check that its PNG type is read — 8-bit RGB/RGBA/palette; 16-bit or interlaced gives the "not supported" message); score and place correct; threshold 0.95 vs a slightly different icon.
+- [ ] F5 `ClickImage` on a high-DPI screen / second monitor: the click lands on the icon (screen vs capture scaling).
+- [ ] F6 Speed: `FindImage` on a 4K screen (needs < ~1 s?) and on two monitors.
+- [ ] F7 `ExpectImageOnScreen` passes/fails with the right message (best match score and place).
+
+### G. OCR
+- [ ] G1 Put `tessdata/eng.traineddata` next to the exe: `ReadText()` returns text of the window; without the file the message says what to install; Tesseract native library loads on Windows x64 (and on the agent).
+- [ ] G2 `ExpectOcr("Total 42")` on a clear label; on small text (9 pt), on light-grey text, on dark theme — note which fail.
+- [ ] G3 `ExpectOcr` with a region, with a control selector; `ReadImageText("invoice.png")` and `ExpectOcrInImage` on a saved picture.
+- [ ] G4 `FindText("Save as")` / `ClickText` / `ExpectTextOnScreen` on a normal program: finds the words, the click lands on them; text that appears twice (first match is taken — decide if an index option is needed); phrase across two lines is not found (expected).
+- [ ] G5 A failed text search shows "The screen reads: …" with what OCR saw (useful for tuning); speed of a full-screen OCR (seconds?) and with a region.
+- [ ] G6 Other language (e.g. `sv` with swe.traineddata): `language:` argument works.
+
+### H. Docs / editor checks
+- [ ] H1 Manual chapter "Desktop" reads right against what really happens (selector syntax, Run on setup, Viewport, picture/OCR, limits); fix anything that differs.
+- [ ] H2 Desktop step in the other editor parts: Excel import/export of the step (StepType "Desktop", config JSON), the global validation (script required), search/replace, copy/paste of the step, history/compare, the run log and the results sheet show checks and the screenshot path.
+- [ ] H3 Both full test suites pass on the Windows PC too (`dotnet test` for WorkbookEditTests and UiTests) — Linux-only assumptions would show here.
