@@ -118,4 +118,36 @@ public class ReplayPanelTests : IAsyncLifetime
         Assert.Equal("Anna", await _page.Locator("#n").InputValueAsync());
         Assert.Equal("clicked", await _page.Locator("#b").TextContentAsync());
     }
+
+    [Fact]
+    public async Task A_replay_that_goes_step_by_step_waits_before_each_action_and_a_snapshot_can_be_taken()
+    {
+        if (_page is null) return;
+        _recorder!.UseBrowser(_browser!, _page);
+        _recorder.StepByStep = true;
+        var steps = new List<ReplayStep> { new("await page.EvaluateAsync(\"document.title = 'a'\");", 0), new("await page.EvaluateAsync(\"document.title += 'b'\");", 1), new("await page.EvaluateAsync(\"document.title += 'c'\");", 2) };
+        var first = await _recorder.ResumeReplayAsync(steps, 0);
+        Assert.False(first.Finished); Assert.True(first.Paused); Assert.Equal(1, first.At);
+        Assert.Equal("a", await _page.TitleAsync());
+        var second = await _recorder.ResumeReplayAsync(steps, 1);
+        Assert.True(second.Paused); Assert.Equal(2, second.At); Assert.Equal("ab", await _page.TitleAsync());
+        _recorder.StepByStep = false;
+        var last = await _recorder.ResumeReplayAsync(steps, 2);
+        Assert.True(last.Finished); Assert.Equal("abc", await _page.TitleAsync());
+        var root = Path.Combine(Path.GetTempPath(), "snap-" + Guid.NewGuid().ToString("N"));
+        var folder = await _recorder.SnapshotAsync(root, "after the replay");
+        Assert.True(Directory.Exists(folder)); Assert.True(File.Exists(Path.Combine(folder, "snapshot.txt")));
+    }
+
+    [Fact]
+    public async Task A_paused_panel_has_Next_Run_all_and_Snapshot_buttons()
+    {
+        if (_page is null) return;
+        await _recorder!.SetPanelAsync(Stopped.Replace("\"mode\":\"stopped\"", "\"mode\":\"stopped\",\"paused\":true"));
+        await _page.WaitForFunctionAsync("() => window.__tstHook.panel() && window.__tstHook.panel().style.display === 'flex'");
+        int n;
+        lock (_commands) n = _commands.Count; await ClickAsync("Next ▶"); Assert.Equal("next", (await NextCommandAsync(n)).Command);
+        lock (_commands) n = _commands.Count; await ClickAsync("Run all"); Assert.Equal("runall", (await NextCommandAsync(n)).Command);
+        lock (_commands) n = _commands.Count; await ClickAsync("📷 Snapshot"); Assert.Equal("snapshot", (await NextCommandAsync(n)).Command);
+    }
 }

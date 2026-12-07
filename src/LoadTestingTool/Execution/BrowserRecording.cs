@@ -509,7 +509,7 @@ public static class BrowserCode
 public sealed record ReplayStep(string Code, int Action);
 
 /// <summary>How a replay ended: it finished, or it stopped before <see cref="At"/> (the action's number, from 0) because that action failed (<see cref="Error"/>) or the person pressed Stop.</summary>
-public sealed record ReplayOutcome(bool Finished, int At, string? Error, bool ByPerson);
+public sealed record ReplayOutcome(bool Finished, int At, string? Error, bool ByPerson, bool Paused = false);
 
 /// <summary>
 /// Opens a visible browser and reports what the person does in it as <see cref="RecordedAction"/>s: clicks, typing, ticking, choosing and Enter. A small script in every page
@@ -531,7 +531,15 @@ public sealed class BrowserRecorder : IAsyncDisposable
     internal IBrowserContext? Context => _context;
 
     /// <summary>Reports an action, except while an earlier part of the script is being replayed (that is not new recording).</summary>
-    private void Emit(RecordedAction action) { if (!_replaying || action.Kind == "pick") { _lastActionTick = Environment.TickCount64; Recorded?.Invoke(action); } }
+    private bool _paused;
+
+    /// <summary>Recording is paused (the person pressed Pause in the toolbar to look at the page without recording what they do) or goes on.</summary>
+    public event Action<bool>? PausedChanged;
+
+    /// <summary>True while recording is paused.</summary>
+    public bool Paused => _paused;
+
+    private void Emit(RecordedAction action) { if (_paused && action.Kind is not ("pick" or "remove")) return; if (!_replaying || action.Kind == "pick") { _lastActionTick = Environment.TickCount64; Recorded?.Invoke(action); } }
 
     // ---- address changes the person makes outside the page (typed in the address bar, back, forward)
     /// <summary>Record an address typed in the address bar (and back / forward) as an "Open …" action, in the tab it happened in.</summary>
@@ -637,6 +645,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
                     _ = Task.Run(async () => { try { await clicked.Mouse.ClickAsync((float)cx, (float)cy); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { } });
                 return;
             }
+            if (action.Kind == "pausemode") { _paused = action.Value == "on"; PausedChanged?.Invoke(_paused); return; }
             if (action.Kind == "namemode") { await SetNamingAsync(action.Value == "on"); return; }
             if (action.Kind == "panel") { PanelCommand?.Invoke(action.Value, action.Extra); return; }
             // typing then Enter reports the same fill twice (the Enter and the later change): keep one
@@ -657,6 +666,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 _ = Task.Delay(300).ContinueWith(_ => Emit(seen));   // the click that opened it is reported first
             });
         // a link or script that opens a tab or a popup window (also one without an address bar): it is recorded in too, and the script waits for it
+        // a page that opens or loads while recording is paused starts paused too (its toolbar shows it)
+        void KeepPaused(IPage p) => p.DOMContentLoaded += async (_, loaded) => { if (_paused) { try { await loaded.EvaluateAsync("() => window.__tstHook && window.__tstHook.setMode('pause')"); } catch (PlaywrightException) { } } };
+        context.Page += (_, opened) => KeepPaused(opened);
         context.Page += async (_, opened) =>
         {
             int index;
@@ -715,10 +727,23 @@ public sealed class BrowserRecorder : IAsyncDisposable
         return await ResumeReplayAsync(steps, 0);
     }
 
-    internal void UseBrowser(IBrowser browser, IPage page) { _browser = browser; _replayPage = page; }
+    public void UseBrowser(IBrowser browser, IPage page) { _browser = browser; _replayPage = page; _context ??= page.Context; _diagnostics ??= BrowserDiagnostics.Attach(page.Context); }
 
     /// <summary>Asks a running replay to stop; it stops before the next action, or at once when the current one is waiting.</summary>
     public void StopReplay() => _replayStop?.TrySetResult();
+
+    /// <summary>Step by step: the replay stops before every action after the one it starts with, and goes on when told (Next).</summary>
+    public bool StepByStep { get; set; }
+
+    private BrowserDiagnostics? _diagnostics;
+
+    /// <summary>Saves a snapshot of everything the browser shows now (pages, frames, text, HTML, console, failed requests, screenshots) under <paramref name="root"/>/Logs and returns the folder (empty when there is no browser).</summary>
+    public async Task<string> SnapshotAsync(string root, string title, string? note = null)
+    {
+        if (_context is null || _diagnostics is null) return string.Empty;
+        try { return await _diagnostics.CaptureAsync(_context, _replayPage, root, "Recording", title, null, null, note is null ? null : [note], null); }
+        catch (Exception ex) when (ex is PlaywrightException or IOException) { return string.Empty; }
+    }
 
     /// <summary>Goes on with the replay from the action numbered <paramref name="fromAction"/> (the statements of earlier actions are not repeated).</summary>
     public async Task<ReplayOutcome> ResumeReplayAsync(IReadOnlyList<ReplayStep> steps, int fromAction)
@@ -734,8 +759,10 @@ public sealed class BrowserRecorder : IAsyncDisposable
         var globals = new BrowserGlobals { Runtime = new ScriptRuntime(new LoadTestingTool.Domain.ExecutionContext(), null), page = _replayPage, context = _context, browser = _browser };
         var at = steps.ToList().FindIndex(x => x.Action >= fromAction);
         if (at < 0) at = steps.Count;
+        var firstAction = at < steps.Count ? steps[at].Action : -1;
         for (; at < steps.Count; at++)
         {
+            if (StepByStep && steps[at].Action != firstAction && (at == 0 || steps[at - 1].Action != steps[at].Action)) return new ReplayOutcome(false, steps[at].Action, null, false, true);
             if (_replayStop.Task.IsCompleted) return new ReplayOutcome(false, steps[at].Action, null, true);
             ReplayAt?.Invoke(steps[at].Action);
             var code = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(steps[at].Code);
@@ -763,6 +790,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
         _browser = await BrowserLaunch.TypeFor(_playwright, browserName).LaunchAsync(BrowserLaunch.Options(browserName, false, channel, true));
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
         await AttachAsync(_context);
+        _diagnostics = BrowserDiagnostics.Attach(_context);
         _browser.Disconnected += (_, _) => { if (!_stopping) Closed?.Invoke(); };
         var page = await _context.NewPageAsync();
         lock (_tabs) { if (!_tabs.Contains(page)) _tabs.Add(page); }
@@ -1009,7 +1037,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
           const closePop = () => { if (ui) ui.pop.style.display = 'none'; popOpen = false; if (remoteId) { remoteId = null; try { window.parent.postMessage({ __tst: 'popclose' }, '*'); } catch (e) {} } };
           const syncBar = () => { if (ui && ui.nameButton) { ui.nameButton.style.background = nameEach ? '#81c995' : 'transparent'; ui.nameButton.style.color = nameEach ? '#202124' : '#e8eaed'; } if (ui && ui.buttons) for (const [m, b] of Object.entries(ui.buttons)) { b.style.background = m === mode ? '#8ab4f8' : 'transparent'; b.style.color = m === mode ? '#202124' : '#e8eaed'; } };
           const setNaming = on => { nameEach = on; syncBar(); send({ kind: 'namemode', text: on ? 'on' : 'off' }); kids().forEach(w => { try { w.postMessage({ __tst: 'naming', on }, '*'); } catch (e) {} }); };
-          const setMode = m => { mode = m; closePop(); hideBox(); syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
+          const setMode = m => { const was = mode; mode = m; if ((m === 'pause') !== (was === 'pause') && IS_TOP) send({ kind: 'pausemode', text: m === 'pause' ? 'on' : 'off' }); closePop(); hideBox(); syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
           const finish = () => { if (IS_TOP) setMode('record'); else { try { window.top.postMessage({ __tst: 'done' }, '*'); } catch (e) {} } };
           window.addEventListener('message', e => {
             if (document !== myDoc) return;   // (an instance of a document the window has left)
@@ -1091,7 +1119,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               const grip = mk('div', 'cursor:move;color:#9aa0a6;padding:5px 6px;user-select:none', '⠿'); grip.title = 'Drag the toolbar anywhere'; bar.append(grip); drag(bar, grip);
               ui.buttons = {};
               const item = (m, label) => { const b = mk('div', 'cursor:pointer;color:#e8eaed;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', label); b.onclick = () => { if (m === 'page') { toTop('record'); showPagePop(); } else toTop(m); }; if (m !== 'page') ui.buttons[m] = b; bar.append(b); return b; };
-              item('record', '● Record'); item('assert', '✓ Assert'); item('wait', '⏱ Wait'); item('pick', '⌖ Pick locator'); item('page', '🌐 Page');
+              item('record', '● Record'); item('pause', '⏸ Pause'); item('assert', '✓ Assert'); item('wait', '⏱ Wait'); item('pick', '⌖ Pick locator'); item('page', '🌐 Page');
               const nameBtn = mk('div', 'cursor:pointer;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', '✎ Name each'); nameBtn.title = 'Ask for a name before each action (the click happens after you press Save)';
               nameBtn.onclick = () => toTop('naming-toggle'); ui.nameButton = nameBtn; bar.append(nameBtn);
               const flip = mk('div', 'cursor:pointer;color:#9aa0a6;padding:5px 8px;border-radius:16px;user-select:none', '⇅'); flip.title = 'Move the toolbar to the other edge';
@@ -1122,6 +1150,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (s.message) body.append(mk('div', 'color:#333;white-space:normal', s.message));
             const buttons = mk('div', 'display:flex;flex-wrap:wrap;gap:4px');
             if (s.mode === 'running') buttons.append(btn('■ Stop replay', '#d93025', () => panelCmd('stop')));
+            if (s.mode === 'stopped' && s.paused) buttons.append(btn('Next ▶', '#188038', () => panelCmd('next'), 'Do this action, then wait again'), btn('Run all', '#1a73e8', () => panelCmd('runall'), 'Do all the actions that are left without stopping'));
+            if (s.mode !== 'running') buttons.append(btn('📷 Snapshot', '#5f6368', () => panelCmd('snapshot'), 'Save everything the browser shows now (text, HTML, console, screenshots) to a folder'));
             if (s.mode === 'stopped') buttons.append(btn('↻ Retry', '#1a73e8', () => panelCmd('retry'), 'Do this action again (after fixing it)'), btn('Skip', '#5f6368', () => panelCmd('skip'), 'Go on without this action'), btn('● Record from here', '#188038', () => panelCmd('recordhere'), 'Record new actions before this one: click through the page yourself'));
             if (s.mode === 'recording' && s.canReplayRest) buttons.append(btn('▶ Replay the rest', '#1a73e8', () => panelCmd('rest'), 'Do the actions that come after what you recorded'));
             if (buttons.childNodes.length) body.append(buttons);
@@ -1432,7 +1462,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (t === 'click' && !popOpen) { const r = target.getBoundingClientRect(); askName(target, e.detail === 0 ? r.left + r.width / 2 : e.clientX, e.detail === 0 ? r.top + r.height / 2 : e.clientY); }
               return;
             }
-            if (mode === 'record' || fromUi(e)) return;
+            if (mode === 'record' || mode === 'pause' || fromUi(e)) return;
             e.preventDefault(); e.stopImmediatePropagation();
             if (t !== 'click') return;
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
@@ -1452,7 +1482,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
             const el = target(raw); if (el !== hotEl) { hotEl = el; showBox(el); }
           }, true);
-          document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'record') { e.preventDefault(); closePop(); hideBox(); finish(); } }, true);
+          document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'record' && mode !== 'pause') { e.preventDefault(); closePop(); hideBox(); finish(); } }, true);
           const clickable = el => el.closest('a[href], button, input[type=button], input[type=submit], input[type=reset], [role=button], [role=link], [role=menuitem], [role=tab], summary') || el;
           const isField = el => ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
           document.addEventListener('click', e => {

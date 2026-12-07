@@ -160,6 +160,7 @@ public class FramesetSiteMockTests : IAsyncLifetime
         var popup = await popupTask;
         await popup.WaitForFunctionAsync("() => frames.length >= 4");
         for (var i = 0; i < 100 && popup.Frames.Any(f => f.Url.Length < 12 || f.Url == "about:blank"); i++) await Task.Delay(100);
+        for (var i = 0; i < 100 && !popup.Frames.Any(f => f.Name == "detailFrame"); i++) await Task.Delay(100);   // the last frame is made a moment later
         Assert.Contains("id=926", popup.Url);
         foreach (var name in new[] { "cardHeader", "cardForm", "cardNotes", "cardParties", "detailFrame" }) Assert.Contains(popup.Frames, f => f.Name == name);
         Assert.Contains("926", await popup.Frames.First(f => f.Name == "cardHeader").InnerTextAsync("#h-title"));

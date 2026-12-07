@@ -357,6 +357,12 @@ When several steps of a testcase are stepped through in the same shared browser,
 
 Under every check in the action list a drop-down says where its expected value lives: **the script judges it**, **a new response column judges it** (a column is added to the response sheet with the recorded value), or **an existing response column judges it** (pick one the sheet already has from the list; nothing is added).
 
+### Pause, step by step and snapshot while recording
+
+- **⏸ Pause** in the browser toolbar: click around, open things and check something in the page without recording any of it. Press **● Record** to go on. A page that opens or loads while paused starts paused too.
+- **Step by step** (box in the recorder window): when Edit recording does the recorded actions, it stops before each one. **Next ▶** does that action and waits again, **Run all** does the rest. The browser panel has the same buttons.
+- **📷 Snapshot** (recorder window and browser panel): saves everything the browser shows now (every page and frame with text and HTML, the console, failed requests, screenshots) in a Logs folder, and says where.
+
 ### Pop-ups (alert, confirm, prompt)
 
 A page that asks "Are you sure?" opens a browser pop-up. While recording, OK is pressed for you and the pop-up becomes an action "OK the pop-up '…'" placed before the click that opened it; change it to **press Cancel** in the action's drop-down if the test should cancel. In the script it is the line `AnswerDialog(true);` (or `false` for Cancel), which answers the next pop-up. A pop-up with no such line is answered OK, so a script written by hand also gets through confirm questions.

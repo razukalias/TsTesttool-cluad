@@ -42,6 +42,12 @@ public sealed class BrowserRecorderWindow : Window
     // the actions before the point recording goes on are replayed first: it stops where one does not work, so its way of finding the element can be changed
     private readonly Button _stopReplay = new() { Content = "⏸ Stop replay", MinHeight = 30, IsVisible = false, Tag = "rec-stop-replay" };
     private readonly Button _retry = new() { Content = "↻ Retry this action", MinHeight = 30, IsVisible = false, Tag = "rec-retry" };
+    private readonly Button _next = new() { Content = "Next ▶", MinHeight = 30, IsVisible = false, Tag = "rec-next" };
+    private readonly Button _snapshot = new() { Content = "📷 Snapshot", MinHeight = 30, Tag = "rec-snapshot" };
+    private readonly CheckBox _stepByStep = new() { Content = "Step by step (stop before each action, press Next)", Tag = "rec-stepbystep", FontSize = 12 };
+    private bool _paused;
+    /// <summary>Where snapshots go (a Logs folder is made under it).</summary>
+    public string SnapshotRoot { get; set; } = Path.Combine(Path.GetTempPath(), "TsTesttool");
     private readonly Button _skip = new() { Content = "Skip it", MinHeight = 30, IsVisible = false, Tag = "rec-skip" };
     /// <summary>The pause between the actions when the recorded ones are replayed (the step's "Pause between actions" when it has one).</summary>
     public int ReplayPauseMs { get; set; } = 300;
@@ -140,7 +146,11 @@ public sealed class BrowserRecorderWindow : Window
         panel.Children.Add(new TextBlock { Text = "Record a Browser step", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#E3EDF9") });
         panel.Children.Add(Note("Enter the address, press Start recording and use the page that opens: every click, typed text, tick and choice appears below as an action. The bar at the top of the recorded page adds checks: Assert (click an element and choose a check such as its value, text, ticked or enabled), Pick locator (copies the locator here) and Page (address and title). A password is never written into the script: it is read from a request column named password. Put a column name next to a typed value to make the step data-driven. To check something on the page, select its text in the browser and press Alt+A. Press Stop (or close the browser) when you are done."));
         panel.Children.Add(top);
-        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _stopReplay, _retry, _skip } });
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _stopReplay, _next, _retry, _skip, _snapshot } });
+        panel.Children.Add(_stepByStep);
+        _stepByStep.IsCheckedChanged += (_, _) => { if (_recorder is not null) _recorder.StepByStep = _stepByStep.IsChecked == true; };
+        _next.Click += async (_, _) => await ContinueReplayAsync(_stoppedAt ?? 0);
+        _snapshot.Click += async (_, _) => await TakeSnapshotAsync();
         _stopReplay.Click += (_, _) => { _recorder?.StopReplay(); _status.Text = "Stopping…"; };
         _retry.Click += async (_, _) => await ContinueReplayAsync(_stoppedAt ?? 0);
         _skip.Click += async (_, _) => await ContinueReplayAsync((_stoppedAt ?? 0) + 1);
@@ -312,7 +322,8 @@ public sealed class BrowserRecorderWindow : Window
         _status.Text = "Opening the browser…";
         try
         {
-            _recorder = new BrowserRecorder { ReplayPauseMs = ReplayPauseMs };
+            _recorder = new BrowserRecorder { ReplayPauseMs = ReplayPauseMs, StepByStep = _stepByStep.IsChecked == true };
+            _recorder.PausedChanged += paused => Dispatcher.UIThread.Post(() => { if (_recorder is not null) _status.Text = paused ? "Recording is paused: look around in the browser, nothing is recorded. Press ● Record in its toolbar to go on." : "Recording… use the browser window."; });
             _recorder.Recorded += action => Dispatcher.UIThread.Post(() => OnRecorded(action));
             _recorder.PanelCommand += (command, arg) => Dispatcher.UIThread.Post(async () => await OnPanelCommandAsync(command, arg));
             _recorder.ReplayAt += at => Dispatcher.UIThread.Post(() => { _replayAt = at; PushPanel(); });
@@ -343,7 +354,7 @@ public sealed class BrowserRecorderWindow : Window
         _stopReplay.IsVisible = false;
         if (outcome.Finished)
         {
-            _stoppedAt = null; _retry.IsVisible = false; _skip.IsVisible = false;
+            _stoppedAt = null; _paused = false; _retry.IsVisible = false; _skip.IsVisible = false; _next.IsVisible = false;
             _insertAt ??= _actions.Count;
             _stop.IsEnabled = true;
             _status.Text = _replayCount > 0 ? $"Recording after action {_replayCount}… use the browser window." : "Recording… use the browser window.";
@@ -351,16 +362,25 @@ public sealed class BrowserRecorderWindow : Window
             return;
         }
         _stoppedAt = outcome.At;
-        _stoppedWhy = outcome.ByPerson ? "You stopped the replay before this action." : "This action did not work: " + outcome.Error;
-        _retry.IsVisible = true; _skip.IsVisible = true; _stop.IsEnabled = true;
+        _paused = outcome.Paused;
+        _stoppedWhy = outcome.Paused ? "Step by step: waiting before this action." : outcome.ByPerson ? "You stopped the replay before this action." : "This action did not work: " + outcome.Error;
+        _next.IsVisible = outcome.Paused; _retry.IsVisible = !outcome.Paused; _skip.IsVisible = true; _stop.IsEnabled = true;
+        if (outcome.Paused) { _status.Text = $"Waiting before action {outcome.At + 1}. Next does it and waits again; Run all does the rest."; Render(); return; }
         _status.Text = $"Action {outcome.At + 1}: {_stoppedWhy} Choose another way to find its element in the list below (or fix the line), then press Retry. Skip goes on without it.";
         Render();
+    }
+
+    internal async Task TakeSnapshotAsync()
+    {
+        if (_recorder is null) { _status.Text = "Start recording first: a snapshot needs the open browser."; return; }
+        var folder = await _recorder.SnapshotAsync(SnapshotRoot, "Recording of " + (_actions.Count > 0 ? _actions[Math.Min(_stoppedAt ?? _actions.Count - 1, _actions.Count - 1)].Describe() : "a new step"));
+        _status.Text = folder.Length > 0 ? "Snapshot saved: " + folder : "The snapshot could not be taken.";
     }
 
     private async Task ContinueReplayAsync(int fromAction)
     {
         if (_recorder is null) return;
-        _retry.IsVisible = false; _skip.IsVisible = false; _stopReplay.IsVisible = true;
+        _retry.IsVisible = false; _skip.IsVisible = false; _next.IsVisible = false; _paused = false; _stopReplay.IsVisible = true;
         _stoppedAt = null;
         _status.Text = "Doing the recorded actions…";
         Render();
@@ -372,7 +392,7 @@ public sealed class BrowserRecorderWindow : Window
     {
         var recorder = _recorder; _recorder = null;
         if (recorder is not null) await recorder.DisposeAsync();
-        _start.IsEnabled = true; _stop.IsEnabled = false; _stopReplay.IsVisible = false; _retry.IsVisible = false; _skip.IsVisible = false; _stoppedAt = null;
+        _start.IsEnabled = true; _stop.IsEnabled = false; _stopReplay.IsVisible = false; _retry.IsVisible = false; _skip.IsVisible = false; _next.IsVisible = false; _paused = false; _stoppedAt = null;
         if (recorder is not null && _status.Text?.StartsWith("Recording") == true) _status.Text = "Stopped. Edit the actions if needed, then press Use this script.";
     }
 
@@ -573,10 +593,11 @@ public sealed class BrowserRecorderWindow : Window
         var message = mode switch
         {
             "running" => "Doing the recorded actions…",
+            "stopped" when _paused => $"Step by step: waiting before action {_stoppedAt + 1}. Next does it and waits again.",
             "stopped" => (_stoppedAt!.Value < _actions.Count ? $"Action {_stoppedAt + 1}: {_stoppedWhy}" : _stoppedWhy) + " Fix it (✎ rename or change the value, ⌖ pick the right element on this page) and press Retry.",
             _ => _insertAt is { } at && at < _actions.Count ? $"Recording before action {at + 1}: click through the page. Replay the rest when you are done." : "Recording: click through the page."
         };
-        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, canReplayRest = _insertAt is { } ins && ins < _actions.Count });
+        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, canReplayRest = _insertAt is { } ins && ins < _actions.Count, paused = _paused });
     }
 
     private void PushPanel()
@@ -594,6 +615,9 @@ public sealed class BrowserRecorderWindow : Window
         switch (command)
         {
             case "stop": _recorder?.StopReplay(); break;
+            case "next" when _stoppedAt is { } k: await ContinueReplayAsync(k); break;
+            case "runall" when _stoppedAt is { } k: _stepByStep.IsChecked = false; if (_recorder is not null) _recorder.StepByStep = false; await ContinueReplayAsync(k); break;
+            case "snapshot": await TakeSnapshotAsync(); break;
             case "retry" when _stoppedAt is { } k: await ContinueReplayAsync(k); break;
             case "skip" when _stoppedAt is { } k: await ContinueReplayAsync(k + 1); break;
             case "recordhere" when _stoppedAt is { } k && _recorder is not null:

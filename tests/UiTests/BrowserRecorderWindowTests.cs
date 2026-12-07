@@ -392,4 +392,17 @@ public class AssertColumnWorkbookTests
         Assert.Contains("AnswerDialog(false);", window.Code);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task The_window_has_a_step_by_step_box_and_a_snapshot_button_and_Next_comes_from_the_panel()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        Assert.NotNull(window.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => (c.Tag as string) == "rec-stepbystep"));
+        var snap = window.GetVisualDescendants().OfType<Button>().First(c => (c.Tag as string) == "rec-snapshot");
+        Assert.NotNull(snap);
+        await window.TakeSnapshotAsync();   // no browser yet: it says so
+        Assert.Contains("Start recording first", window.GetVisualDescendants().OfType<TextBlock>().First(t => (t.Tag as string) == "rec-status").Text);
+        window.Close();
+    }
 }

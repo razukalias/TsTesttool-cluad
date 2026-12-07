@@ -365,7 +365,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         Assert.Equal("css", Last().Locator!.Strategy);
 
         before = _seen.Count;
-        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[5].click()");   // Page
+        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[6].click()");   // Page
         await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Pause')).querySelector('input').value = '2500'");
         await _page.EvaluateAsync("() => { const row = [...window.__tstHook.ui().pop.children].find(r => r.textContent.startsWith('Pause')); [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop().click(); }");
         await WaitForNew(before);
@@ -417,7 +417,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     {
         if (_page is null) return;
         int before; lock (_seen) before = _seen.Count;
-        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[5].click()");
+        await _page.EvaluateAsync("window.__tstHook.ui().bar.children[6].click()");
         await _page.EvaluateAsync("""
             () => { const rows = [...window.__tstHook.ui().pop.children].slice(1); const row = rows.find(r => r.textContent.startsWith('Title equals')); [...row.querySelectorAll('div')].filter(d => d.textContent === 'Add').pop().click(); }
             """);

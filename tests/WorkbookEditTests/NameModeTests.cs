@@ -173,3 +173,58 @@ public class DefaultBrowserTests
         Assert.DoesNotContain("·", items[1].Title);
     }
 }
+
+/// <summary>⏸ Pause in the toolbar: the person looks around in the page and nothing is recorded until ● Record is pressed.</summary>
+public class PauseRecordingTests : IAsyncLifetime
+{
+    private IPlaywright? _pw;
+    private IBrowser? _browser;
+    private IPage? _page;
+    private BrowserRecorder? _recorder;
+    private readonly List<RecordedAction> _actions = [];
+    private static bool HasChrome => File.Exists("/opt/google/chrome/chrome");
+
+    public async Task InitializeAsync()
+    {
+        if (!HasChrome) return;
+        _pw = await Playwright.CreateAsync();
+        _browser = await _pw.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true, Args = ["--no-sandbox"] });
+        var context = await _browser.NewContextAsync();
+        _recorder = new BrowserRecorder();
+        _recorder.Recorded += a => { lock (_actions) _actions.Add(a); };
+        await _recorder.AttachAsync(context);
+        _page = await context.NewPageAsync();
+        await _page.GotoAsync("data:text/html;charset=utf-8," + Uri.EscapeDataString("<button id=a onclick=\"document.title+='a'\">A</button><button id=b>B</button><input id=t>"));
+        await _page.WaitForFunctionAsync("() => !!window.__tstHook && !!window.__tstHook.ui()");
+    }
+
+    public async Task DisposeAsync() { if (_recorder is not null) await _recorder.DisposeAsync(); if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }
+
+    [Fact]
+    public async Task While_paused_clicks_and_typing_work_in_the_page_but_are_not_recorded()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => window.__tstHook.setMode('pause')");
+        for (var i = 0; i < 50 && !_recorder!.Paused; i++) await Task.Delay(50);
+        Assert.True(_recorder!.Paused);
+        await _page.Locator("#a").ClickAsync();
+        await _page.Locator("#t").FillAsync("hello"); await _page.Keyboard.PressAsync("Enter");
+        await Task.Delay(500);
+        Assert.Equal("a", await _page.TitleAsync());   // the page still got the click
+        lock (_actions) Assert.Empty(_actions);
+        // ● Record: recording goes on
+        await _page.EvaluateAsync("() => window.__tstHook.setMode('record')");
+        for (var i = 0; i < 50 && _recorder.Paused; i++) await Task.Delay(50);
+        await _page.Locator("#b").ClickAsync();
+        for (var i = 0; i < 50; i++) { lock (_actions) if (_actions.Count > 0) break; await Task.Delay(50); }
+        lock (_actions) Assert.Contains(_actions, a => a.Kind == "click");
+    }
+
+    [Fact]
+    public async Task The_toolbar_has_a_Pause_button_that_pauses_and_Record_goes_on()
+    {
+        if (_page is null) return;
+        var bar = await _page.EvaluateAsync<string>("() => Object.keys(window.__tstHook.ui().buttons).join(',')");
+        Assert.Contains("pause", bar);
+    }
+}
