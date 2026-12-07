@@ -479,7 +479,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
     internal IBrowserContext? Context => _context;
 
     /// <summary>Reports an action, except while an earlier part of the script is being replayed (that is not new recording).</summary>
-    private void Emit(RecordedAction action) { if (!_replaying) { _lastActionTick = Environment.TickCount64; Recorded?.Invoke(action); } }
+    private void Emit(RecordedAction action) { if (!_replaying || action.Kind == "pick") { _lastActionTick = Environment.TickCount64; Recorded?.Invoke(action); } }
 
     // ---- address changes the person makes outside the page (typed in the address bar, back, forward)
     /// <summary>Record an address typed in the address bar (and back / forward) as an "Open …" action, in the tab it happened in.</summary>
@@ -533,6 +533,35 @@ public sealed class BrowserRecorder : IAsyncDisposable
     }
 
     /// <summary>Sets up a browser context for recording: the page script in every page and frame, the report channel, and tracking of new tabs and popup windows.</summary>
+    /// <summary>A button or field of the panel in the page was used: the command (<c>retry</c>, <c>skip</c>, <c>stop</c>, <c>recordhere</c>, <c>rest</c>, <c>edit</c>, <c>pickfor</c>, <c>delete</c> …) and its data as JSON.</summary>
+    public event Action<string, string>? PanelCommand;
+
+    /// <summary>The replay is about to do the action with this number.</summary>
+    public event Action<int>? ReplayAt;
+
+    private string _panelJson = string.Empty;
+
+    /// <summary>
+    /// Shows the panel in every open page (and in every page that loads later): the actions with where the replay is, and the buttons that fit. <paramref name="json"/> is what the page script draws
+    /// (<c>{"mode":"running|stopped|recording","message":…,"rows":[…]}</c>); an empty text takes the panel away.
+    /// </summary>
+    public async Task SetPanelAsync(string json)
+    {
+        _panelJson = json;
+        List<IPage> pages; lock (_tabs) pages = [.. _tabs];
+        foreach (var page in pages) await PushPanelAsync(page);
+    }
+
+    private async Task PushPanelAsync(IPage page)
+    {
+        if (page.IsClosed) return;
+        try { await page.EvaluateAsync("s => { window.__tstPanelState = s; if (window.__tstPanel) window.__tstPanel.set(s); }", _panelJson); }
+        catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }   // a page that is loading or closing gets it when it has loaded
+    }
+
+    /// <summary>The person takes over at the action where the replay stopped: recorded actions are kept again; what the replay did so far stays, so the rest can be replayed later.</summary>
+    public void TakeOver() => _replaying = false;
+
     /// <summary>Whether the page asks for a name before each action (the checkbox on the toolbar); a page that opens later starts the same way.</summary>
     public bool NameEach { get; private set; }
 
@@ -557,6 +586,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 return;
             }
             if (action.Kind == "namemode") { await SetNamingAsync(action.Value == "on"); return; }
+            if (action.Kind == "panel") { PanelCommand?.Invoke(action.Value, action.Extra); return; }
             // typing then Enter reports the same fill twice (the Enter and the later change): keep one
             var key = action.Kind == "fill" ? BrowserCode.Line(action) : null;
             if (key is not null && key == _lastFill) return;
@@ -571,7 +601,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
         {
             int index;
             lock (_tabs) { _tabs.Add(opened); index = _tabs.Count - 1; }
-            if (!pickOnly) HookAddress(opened);
+            if (!pickOnly) { HookAddress(opened); opened.DOMContentLoaded += async (_, p) => { if (_panelJson.Length > 0) await PushPanelAsync(p); }; }
             if (index == 0) return;   // the first page is the start, not a popup
             IPage? opener = null;
             try { opener = await opened.OpenerAsync(); } catch (PlaywrightException) { }
@@ -647,6 +677,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
         for (; at < steps.Count; at++)
         {
             if (_replayStop.Task.IsCompleted) return new ReplayOutcome(false, steps[at].Action, null, true);
+            ReplayAt?.Invoke(steps[at].Action);
             var code = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(steps[at].Code);
             var previous = _replayState;
             var run = previous is null
@@ -1010,7 +1041,59 @@ public sealed class BrowserRecorder : IAsyncDisposable
               syncBar();
             }
           };
-          window.__tstHook = { setMode: m => setMode(m), ui: () => ui, mode: () => mode, state: () => ({ framesetTop, topHosting, topFailed, barHere, sameDoc: myDoc === document, ready: document.readyState }) };
+          // the panel of the replay (Edit recording): the actions with where the replay is, and what can be done now; the recorder window shows the same list and drives the same replay
+          let panelState = null, panelEl = null, panelEdit = -1, panelCollapsed = false;
+          const panelCmd = (cmd, arg) => send({ kind: 'panel', text: cmd, extra: arg === undefined ? '' : JSON.stringify(arg) });
+          const panelIcon = { done: ['✓', '#188038'], current: ['▶', '#1a73e8'], failed: ['✗', '#d93025'], stopped: ['■', '#e37400'], pending: ['○', '#9aa0a6'] };
+          const renderPanel = () => {
+            if (!IS_TOP) return;
+            if (!panelState) { if (panelEl) panelEl.style.display = 'none'; return; }
+            if (!ensureUi()) { setTimeout(renderPanel, 50); return; }
+            const s = panelState, font = 'font:12px/1.4 system-ui,Segoe UI,sans-serif;';
+            const btn = (label, bg, fn, title) => { const b = mk('div', 'cursor:pointer;padding:4px 10px;border-radius:14px;user-select:none;white-space:nowrap;color:#fff;background:' + bg, label); if (title) b.title = title; b.onclick = fn; return b; };
+            if (!panelEl) { panelEl = mk('div', 'position:fixed;right:8px;bottom:8px;width:380px;max-width:calc(100vw - 16px);max-height:70vh;display:flex;flex-direction:column;background:#fff;color:#1a1a1a;border:1px solid #c9c9c9;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.3);' + font); ui.root.append(panelEl); }
+            panelEl.style.display = 'flex'; panelEl.textContent = '';
+            const head = mk('div', 'display:flex;align-items:center;gap:6px;padding:6px 10px;background:#202124;color:#e8eaed;border-radius:9px 9px 0 0;cursor:move;user-select:none;flex:none');
+            const fold = mk('span', 'cursor:pointer;padding:0 4px', panelCollapsed ? '▸' : '▾'); fold.title = 'Fold the panel';
+            fold.onmousedown = ev => ev.stopPropagation(); fold.onclick = ev => { ev.stopPropagation(); panelCollapsed = !panelCollapsed; renderPanel(); };
+            head.append(mk('span', 'flex:1;font-weight:600', s.mode === 'recording' ? 'Recording · actions' : 'Edit recording · replay'), fold); drag(panelEl, head); panelEl.append(head);
+            if (panelCollapsed) return;
+            const body = mk('div', 'padding:8px;overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:0');
+            if (s.message) body.append(mk('div', 'color:#333;white-space:normal', s.message));
+            const buttons = mk('div', 'display:flex;flex-wrap:wrap;gap:4px');
+            if (s.mode === 'running') buttons.append(btn('■ Stop replay', '#d93025', () => panelCmd('stop')));
+            if (s.mode === 'stopped') buttons.append(btn('↻ Retry', '#1a73e8', () => panelCmd('retry'), 'Do this action again (after fixing it)'), btn('Skip', '#5f6368', () => panelCmd('skip'), 'Go on without this action'), btn('● Record from here', '#188038', () => panelCmd('recordhere'), 'Record new actions before this one: click through the page yourself'));
+            if (s.mode === 'recording' && s.canReplayRest) buttons.append(btn('▶ Replay the rest', '#1a73e8', () => panelCmd('rest'), 'Do the actions that come after what you recorded'));
+            if (buttons.childNodes.length) body.append(buttons);
+            const list = mk('div', 'display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0;max-height:42vh');
+            let focusRow = null;
+            (s.rows || []).forEach(r => {
+              const [icon, color] = panelIcon[r.s] || panelIcon.pending;
+              const row = mk('div', 'display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:4px;' + (r.s === 'current' || r.s === 'failed' || r.s === 'stopped' ? 'background:#f1f3f4;' : ''));
+              row.append(mk('span', 'width:14px;text-align:center;font-weight:700;color:' + color, icon), mk('span', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + (r.s === 'pending' ? '#5f6368' : '#1a1a1a'), r.t));
+              if (r.s === 'current' || r.s === 'failed' || r.s === 'stopped') focusRow = row;
+              row.title = r.t;
+              if (s.mode !== 'running' && r.edit) {
+                const tool = (label, title, fn) => { const t = mk('span', 'cursor:pointer;padding:0 3px;color:#5f6368;user-select:none', label); t.title = title; t.onclick = fn; return t; };
+                row.append(tool('✎', 'Rename, or change the value', () => { panelEdit = panelEdit === r.i ? -1 : r.i; renderPanel(); }));
+                if (r.pick) row.append(tool('⌖', 'Pick another element on the page for this action', () => { panelCmd('pickfor', { i: r.i }); toTop('pick'); }));
+                row.append(tool('✕', 'Remove this action', () => panelCmd('delete', { i: r.i })));
+              }
+              list.append(row);
+              if (panelEdit === r.i && s.mode !== 'running') {
+                const form = mk('div', 'display:flex;flex-direction:column;gap:3px;padding:4px 4px 6px 24px');
+                const field = (label, value) => { const w = mk('div', ''); w.append(mk('div', 'color:#555;font-size:11px', label)); const i = mk('input', 'width:100%;height:24px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:5px;padding:0 6px;font:12px system-ui;background:#fff;color:#1a1a1a'); i.value = value || ''; i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') save(); if (e.key === 'Escape') { panelEdit = -1; renderPanel(); } }; w.append(i); form.append(w); return i; };
+                const nameIn = field('Name', r.n), valueIn = r.value ? field('Value', r.v) : null;
+                const save = () => { panelCmd('edit', { i: r.i, name: nameIn.value, value: valueIn ? valueIn.value : null }); panelEdit = -1; };
+                form.append(btn('Save', '#1a73e8', save)); list.append(form);
+              }
+            });
+            body.append(list); panelEl.append(body);
+            if (focusRow) setTimeout(() => { try { focusRow.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
+          };
+          window.__tstPanel = { set: json => { try { const next = json ? JSON.parse(json) : null; if (next && !panelState) panelCollapsed = next.mode === 'recording' && !(next.rows || []).some(r => r.s === 'done'); panelState = next; } catch (e) { panelState = null; } renderPanel(); } };
+          if (window.__tstPanelState) window.__tstPanel.set(window.__tstPanelState);
+          window.__tstHook = { setMode: m => setMode(m), ui: () => ui, panel: () => panelEl, mode: () => mode, state: () => ({ framesetTop, topHosting, topFailed, barHere, sameDoc: myDoc === document, ready: document.readyState }) };
           const boot = () => { if (!IS_TOP) return; if (!ensureUi()) setTimeout(boot, 25); };
           boot();
           // a page that rewrites its own document (document.open/write, a popup that fills a blank window) throws the bar away: it is put back at once, and every half second as a safety net

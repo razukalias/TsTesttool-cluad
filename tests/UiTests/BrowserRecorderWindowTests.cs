@@ -138,6 +138,29 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
+    public async Task The_panel_in_the_browser_can_rename_change_pick_for_and_remove_actions()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        window.OnRecorded(new RecordedAction("goto", null, "https://example.test/"));
+        window.OnRecorded(new RecordedAction("click", new RecordedLocator("css", "#old")));
+        window.OnRecorded(new RecordedAction("fill", new RecordedLocator("label", "Name"), "Anna"));
+        await window.OnPanelCommandAsync("edit", "{\"i\":2,\"name\":\"Customer\",\"value\":\"Berit\"}");
+        Assert.Equal("Customer", window.Actions[2].Name); Assert.Equal("Berit", window.Actions[2].Value);
+        await window.OnPanelCommandAsync("pickfor", "{\"i\":1}");
+        window.OnRecorded(new RecordedAction("pick", new RecordedLocator("role", "Go", "button")));   // the element the person clicked on the page
+        Assert.Equal("role", window.Actions[1].Locator!.Strategy); Assert.Equal("Go", window.Actions[1].Locator!.Value);
+        Assert.Equal(3, window.Actions.Count);   // a pick is not a new action
+        await window.OnPanelCommandAsync("delete", "{\"i\":0}");
+        Assert.Equal(["click", "fill"], window.Actions.Select(a => a.Kind).ToArray());
+        var json = System.Text.Json.JsonDocument.Parse(window.PanelJson(force: true)).RootElement;
+        Assert.Equal("recording", json.GetProperty("mode").GetString());
+        Assert.Equal(2, json.GetProperty("rows").GetArrayLength());
+        Assert.Contains("Customer", json.GetProperty("rows")[1].GetProperty("t").GetString());
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void An_action_can_get_its_own_pause_that_is_saved_in_the_script()
     {
         var window = new BrowserRecorderWindow();

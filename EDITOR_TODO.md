@@ -1492,3 +1492,6 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 - [x] DONE 2026-12-07 Name each action: ✎ Name each on the toolbar (click waits for a name, Save performs the click), name box in every list row, `// tst-name:` comment, `Action "name": …` in a failing run. Left: show the name in the step-through / progress panel; the panel for Edit recording in the browser (pick locator, retry, record from here); Edge as default browser (setting + fallback).
 - [ ] Test on the real PC: tick ✎ Name each, click a button that opens a new page, a custom drop-down, a native select and a text field; the page follows the recording after each Save, names show in the list and in a failing run's message.
+
+- [x] DONE 2026-12-07 Panel in the browser for Edit recording: list with ✓ ▶ ✗ ○, Retry / Skip / Stop replay, Record from here / Replay the rest, ✎ rename + value, ⌖ pick the right element, ✕ remove; two views of one list with the recorder window. Left: Edge as default browser (setting + fallback); name in the step-through/progress panel.
+- [ ] Test on the real PC: Edit recording on a step whose locator no longer works: panel shows ✗, ⌖ Pick the right element, Retry goes on; Record from here at a stop point, click through, Replay the rest.

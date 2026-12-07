@@ -274,6 +274,7 @@ public sealed class BrowserRecorderWindow : Window
             AddAction(action);
             return;
         }
+        if (_pickFor is { } target && target < _actions.Count) { _pickFor = null; ApplyPick(target, action); return; }
         await CopyLocatorAsync(action.Locator);
         // the other ways to find the picked element: choosing one copies its code instead
         _picked = action;
@@ -309,6 +310,8 @@ public sealed class BrowserRecorderWindow : Window
         {
             _recorder = new BrowserRecorder { ReplayPauseMs = ReplayPauseMs };
             _recorder.Recorded += action => Dispatcher.UIThread.Post(() => OnRecorded(action));
+            _recorder.PanelCommand += (command, arg) => Dispatcher.UIThread.Post(async () => await OnPanelCommandAsync(command, arg));
+            _recorder.ReplayAt += at => Dispatcher.UIThread.Post(() => { _replayAt = at; PushPanel(); });
             _recorder.Closed += () => Dispatcher.UIThread.Post(() => { _status.Text = "The browser was closed. Press Use this script, or Start recording to add more."; _start.IsEnabled = true; _stop.IsEnabled = false; });
             var (name, channel) = BrowserRecorder.Resolve(Choice);
             // the actions already in the list before the point recording goes on are done first, so the page is where that point leaves it
@@ -532,5 +535,97 @@ public sealed class BrowserRecorderWindow : Window
             _list.Children.Add(row);
         }
         _code.Text = Code;
+        PushPanel();
+    }
+
+    // ---- the panel in the browser page: the same list and the same replay, drivable from the page
+    private int _replayAt;
+    private int? _pickFor;
+
+    /// <summary>The JSON the page panel draws (mode, message, one row per action), or empty when no browser is open.</summary>
+    internal string PanelJson(bool force = false)
+    {
+        if (_recorder is null && !force) return string.Empty;
+        var mode = _stoppedAt is not null ? "stopped" : _stopReplay.IsVisible ? "running" : "recording";
+        var upTo = mode switch { "stopped" => _stoppedAt!.Value, "running" => _replayAt, _ => _insertAt ?? _actions.Count };
+        var rows = _actions.Select((a, i) =>
+        {
+            var state = i < upTo ? "done" : i == upTo ? (mode == "running" ? "current" : mode == "stopped" ? (_stoppedWhy.StartsWith("You") ? "stopped" : "failed") : "pending") : "pending";
+            var text = $"{i + 1}. {(a.Kind == "split" ? "✂ " + a.Value : a.Describe())}";
+            var editable = a.Kind != "split";
+            var hasValue = editable && a.Kind != "code" && (RecordedAction.TakesValue(a.Kind) || a.Kind is "fill" or "select" or "goto" or "press" or "seetext");
+            var canPick = editable && (a.Locator is not null || (a.Kind == "code" && BrowserStepThrough.LocatorExpression(a.Value) is not null));
+            return new { i, t = text.Length > 90 ? text[..90] + "…" : text, s = state, edit = editable, pick = canPick, value = hasValue, n = a.Name, v = a.Value };
+        }).ToList();
+        var message = mode switch
+        {
+            "running" => "Doing the recorded actions…",
+            "stopped" => (_stoppedAt!.Value < _actions.Count ? $"Action {_stoppedAt + 1}: {_stoppedWhy}" : _stoppedWhy) + " Fix it (✎ rename or change the value, ⌖ pick the right element on this page) and press Retry.",
+            _ => _insertAt is { } at && at < _actions.Count ? $"Recording before action {at + 1}: click through the page. Replay the rest when you are done." : "Recording: click through the page."
+        };
+        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, canReplayRest = _insertAt is { } ins && ins < _actions.Count });
+    }
+
+    private void PushPanel()
+    {
+        if (_recorder is not { } recorder) return;
+        var json = PanelJson();
+        _ = Task.Run(async () => { try { await recorder.SetPanelAsync(json); } catch (Exception) { } });
+    }
+
+    internal async Task OnPanelCommandAsync(string command, string arg)
+    {
+        System.Text.Json.JsonElement data = default;
+        try { if (arg.Length > 0) data = System.Text.Json.JsonDocument.Parse(arg).RootElement; } catch (System.Text.Json.JsonException) { }
+        int? at = data.ValueKind == System.Text.Json.JsonValueKind.Object && data.TryGetProperty("i", out var i) && i.TryGetInt32(out var n) && n >= 0 && n < _actions.Count ? n : null;
+        switch (command)
+        {
+            case "stop": _recorder?.StopReplay(); break;
+            case "retry" when _stoppedAt is { } k: await ContinueReplayAsync(k); break;
+            case "skip" when _stoppedAt is { } k: await ContinueReplayAsync(k + 1); break;
+            case "recordhere" when _stoppedAt is { } k && _recorder is not null:
+                _recorder.TakeOver();
+                _insertAt = k; _replayCount = k; _stoppedAt = null;
+                _retry.IsVisible = false; _skip.IsVisible = false; _stopReplay.IsVisible = false; _stop.IsEnabled = true;
+                _status.Text = $"Recording goes on after action {k}… use the browser window.";
+                Render();
+                break;
+            case "rest" when _stoppedAt is null && _recorder is not null:
+            {
+                var from = _insertAt ?? _actions.Count;
+                _replayCount = _actions.Count; _insertAt = null;
+                await ContinueReplayAsync(from);
+                break;
+            }
+            case "edit" when at is { } edit:
+            {
+                var action = _actions[edit];
+                var name = data.TryGetProperty("name", out var nm) && nm.ValueKind == System.Text.Json.JsonValueKind.String ? nm.GetString()!.Trim() : action.Name;
+                var value = data.TryGetProperty("value", out var vl) && vl.ValueKind == System.Text.Json.JsonValueKind.String ? vl.GetString()! : action.Value;
+                _actions[edit] = action.Kind == "code" ? action with { Name = name } : action with { Name = name, Value = value };
+                Render();
+                break;
+            }
+            case "delete" when at is { } del:
+                _actions.RemoveAt(del);
+                if (del < _replayCount) _replayCount--;
+                if (_insertAt is { } ins && del < ins) _insertAt = ins - 1;
+                if (_stoppedAt is { } st && del < st) _stoppedAt = st - 1;
+                Render();
+                break;
+            case "pickfor" when at is { } pick: _pickFor = pick; _status.Text = $"Click the right element for action {pick + 1} in the browser."; break;
+        }
+    }
+
+    /// <summary>The element the person picked in the page (⌖ in the panel) becomes how action <paramref name="index"/> finds its element; the other ways to find it come along.</summary>
+    private void ApplyPick(int index, RecordedAction picked)
+    {
+        if (picked.Locator is null) return;
+        var action = _actions[index];
+        _actions[index] = action.Kind == "code"
+            ? action with { Value = BrowserCode.ApplyChoice(action.Value, new LocatorChoice(new RecordedLocator("raw", picked.Locator.Code), "picked on the page", 1)), Choices = null }
+            : action with { Locator = picked.Locator, Choices = picked.Choices ?? action.Choices };
+        _status.Text = $"Action {index + 1} now finds its element by {picked.Locator.Strategy} {picked.Locator.Value}. Press Retry.";
+        Render();
     }
 }
