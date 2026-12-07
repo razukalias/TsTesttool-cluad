@@ -1540,6 +1540,18 @@ public sealed class BrowserRecorder : IAsyncDisposable
             dragFrom = { x: e.clientX, y: e.clientY, el: raw, moved: false };
           }, true);
           document.addEventListener('mousemove', e => { if (dragFrom && !dragFrom.moved && Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) > 8) dragFrom.moved = true; }, true);
+          // where in the element: the middle of a small one (a connection point: the spot is the dot, not where the mouse happened to be), pixels from the top left corner of a big one
+          // (a canvas: a fraction of it moves when the window has another size), a fraction of the rest
+          const spot = (el, x, y) => {
+            const r = el.getBoundingClientRect();
+            const axis = (size, pos) => !size ? '0.5' : size <= 30 ? '0.500' : size >= 400 ? String(Math.max(2, Math.round(pos))) : Math.max(0, Math.min(1, pos / size)).toFixed(3);
+            return [axis(r.width, x - r.left), axis(r.height, y - r.top)];
+          };
+          const sendDrag = (from, fx, fy, end, ex, ey) => {
+            dragSuppress = true; setTimeout(() => { dragSuppress = false; }, 300);
+            const to = locate(end);
+            send({ kind: 'drag', ...withAlts(from), tstrategy: to.strategy, trole: to.role || '', tvalue: to.value, ...(to.index !== undefined ? { tindex: to.index } : {}), text: [...spot(from, fx, fy), ...spot(end, ex, ey)].join(',') });
+          };
           document.addEventListener('mouseup', e => {
             const d = dragFrom; dragFrom = null;
             if (!d || !d.moved || mode !== 'record' || fromUi(e) || e.button !== 0) return;
@@ -1547,17 +1559,25 @@ public sealed class BrowserRecorder : IAsyncDisposable
             while (end && end.shadowRoot) { const inner = end.shadowRoot.elementFromPoint(e.clientX, e.clientY); if (!inner || inner === end) break; end = inner; }
             if (!end || (ui && end === ui.host)) return;
             if (String(window.getSelection()).length > 0 && (end === d.el || d.el.contains(end))) return;   // text marked with the mouse (it starts and ends in the same element) is no drag
-            // where in the element: the middle of a small one (a connection point: the spot is the dot, not where the mouse happened to be), pixels from the top left corner of a big one
-            // (a canvas: a fraction of it moves when the window has another size), a fraction of the rest
-            const spot = (el, x, y) => {
-              const r = el.getBoundingClientRect();
-              const axis = (size, pos) => !size ? '0.5' : size <= 30 ? '0.500' : size >= 400 ? String(Math.max(2, Math.round(pos))) : Math.max(0, Math.min(1, pos / size)).toFixed(3);
-              return [axis(r.width, x - r.left), axis(r.height, y - r.top)];
-            };
-            dragSuppress = true; setTimeout(() => { dragSuppress = false; }, 300);
-            const to = locate(end);
-            send({ kind: 'drag', ...withAlts(d.el), tstrategy: to.strategy, trole: to.role || '', tvalue: to.value, ...(to.index !== undefined ? { tindex: to.index } : {}), text: [...spot(d.el, d.x, d.y), ...spot(end, e.clientX, e.clientY)].join(',') });
+            sendDrag(d.el, d.x, d.y, end, e.clientX, e.clientY);
           }, true);
+          // a page that uses the browser's own drag and drop (an item of a palette that has draggable="true"): the browser then sends no mouse-move and no mouse-up, only dragstart and drop,
+          // so these two make the same one action
+          let nativeDrag = null;
+          document.addEventListener('dragstart', e => {
+            dragFrom = null;   // the mouse-up that would have ended this drag never comes
+            nativeDrag = null;
+            if (mode !== 'record' || fromUi(e)) return;
+            const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
+            nativeDrag = { el, x: e.clientX, y: e.clientY };
+          }, true);
+          document.addEventListener('drop', e => {
+            const d = nativeDrag; nativeDrag = null;
+            if (!d || mode !== 'record' || fromUi(e)) return;
+            const end = e.composedPath()[0]; if (!(end instanceof Element) || (ui && end === ui.host)) return;
+            sendDrag(d.el, d.x, d.y, end, e.clientX, e.clientY);
+          }, true);
+          document.addEventListener('dragend', () => { nativeDrag = null; }, true);
           const onChange = e => {
             if (fromUi(e)) return;
             const el = e.composedPath()[0]; if (!(el instanceof Element) || !isField(el)) return;

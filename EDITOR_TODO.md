@@ -1522,6 +1522,8 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 ## To discuss: drag and drop in the flow editor (2026-12-07)
 
+**Status 2026-12-08 (later): palette items (HTML5 drag and drop, `draggable="true"`) were not recorded at all because the browser sends no mouse-up for them; now recorded from dragstart + drop. Test on the real page: drag a node type from the left panel onto the canvas, replay.**
+
 **Status 2026-12-08: option 1 (precise gesture) is built.** The drag locator now combines all the dot's own identifying attributes (node id + handle id) and, failing that, anchors on the node that owns it, before it falls back to the position in the page; small elements are grabbed in their middle, big ones (canvas) are dropped at pixels from their corner; the drop is exactly on the spot. Tested on a React-Flow-like page whose nodes are reordered between recording and replay. **Still to do on the real flow editor:** record and replay a line again; if it is still off, send the HTML of one node and its dot (Inspect), and what Save sends. Not built: options 2/3 (start from a saved flow JSON), a pick-the-drop-target choice list (the end of a drag has no "Find by" list yet), zoom/pan of the canvas (spots in pixels assume the same zoom and pan).
 
 Problem: on the real flow-editor page the replayed drag draws lines outside the right nodes.

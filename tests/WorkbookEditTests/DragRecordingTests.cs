@@ -171,6 +171,44 @@ public class DragRecordingTests : IAsyncLifetime
         Assert.Equal("\"600,450\"", result.ResponseText);
     }
 
+    // a palette on the left with items that use the browser's own drag and drop (draggable="true"): the browser sends dragstart and drop, no mouse-move and no mouse-up
+    private const string Palette = """
+        <style>body{margin:0} #palette{position:absolute;left:0;top:0;width:160px} .item{margin:10px;padding:14px;border:1px solid #888;background:#eef;cursor:grab} #canvas{position:absolute;left:200px;top:0;width:600px;height:500px;background:#f3f3f3}</style>
+        <div id=palette><div class=item draggable=true data-type=message>Message</div><div class=item draggable=true data-type=condition>Condition</div></div>
+        <div id=canvas data-testid=canvas></div><div id=made></div>
+        <script>
+        document.querySelectorAll('.item').forEach(i => i.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', i.dataset.type)));
+        const c = document.getElementById('canvas');
+        c.addEventListener('dragover', e => e.preventDefault());
+        c.addEventListener('drop', e => { e.preventDefault(); const r = c.getBoundingClientRect(); document.getElementById('made').insertAdjacentHTML('beforeend', `<i data-type="${e.dataTransfer.getData('text/plain')}" data-at="${Math.round(e.clientX - r.left)},${Math.round(e.clientY - r.top)}"></i>`); });
+        </script>
+        """;
+
+    [Fact]
+    public async Task An_item_dragged_from_a_palette_with_the_browsers_own_drag_and_drop_is_one_drag_action_that_makes_the_node_again()
+    {
+        if (_page is null) return;
+        await _page.GotoAsync("data:text/html;charset=utf-8," + Uri.EscapeDataString(Palette));
+        await _page.WaitForFunctionAsync("() => !!window.__tstHook && !!window.__tstHook.ui()");
+        var a = await CenterAsync("[data-type=condition]");
+        await _page.Mouse.MoveAsync(a.X, a.Y); await _page.Mouse.DownAsync();
+        await _page.Mouse.MoveAsync(500, 200, new() { Steps = 12 }); await _page.Mouse.UpAsync();
+        Assert.Equal(1, await _page.Locator("#made i").CountAsync());   // the page really got the drop
+        var drag = await WaitDragAsync(1);
+        Assert.Contains("condition", drag.Locator!.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, _actions.Count(x => x.Kind == "drag"));
+        Assert.NotNull(drag.To);
+        var line = BrowserCode.Line(drag);
+        var result = await new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Palette", StepType = StepType.Browser, StepConfig = "{\"Channel\":\"chrome\"}" },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None,
+            TemplateText = "await page.GotoAsync(\"data:text/html;charset=utf-8,\" + Uri.EscapeDataString(" + BrowserCode.Literal(Palette) + "));\n" + line + "\nreturn await page.Locator(\"#made i\").First.GetAttributeAsync(\"data-type\") + \"@\" + await page.Locator(\"#made i\").First.GetAttributeAsync(\"data-at\");"
+        });
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.StartsWith("\"condition@", result.ResponseText);
+    }
+
     [Fact]
     public async Task A_node_dragged_to_a_new_place_is_one_drag_to_the_canvas_and_not_also_a_click()
     {
