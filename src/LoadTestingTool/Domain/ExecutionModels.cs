@@ -201,6 +201,10 @@ public sealed class DesktopStepOptions
     public int TimeoutSeconds { get; set; } = 120;
     /// <summary>on failure, always, never: a picture of the window (or screen).</summary>
     public string Screenshot { get; set; } = "on failure";
+    /// <summary>frame: the program is put at a fixed place and size, inside a frame window when the editor shows one (the same picture every run). none: the program keeps its own place.</summary>
+    public string Viewport { get; set; } = "none";
+    public int ViewportWidth { get; set; } = 1024;
+    public int ViewportHeight { get; set; } = 768;
     /// <summary>yes: the programs the script started are closed when the step ends.</summary>
     public string CloseAtEnd { get; set; } = "yes";
 }

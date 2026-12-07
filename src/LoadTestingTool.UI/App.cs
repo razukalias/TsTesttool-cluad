@@ -76,6 +76,7 @@ public sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         CrashGuard.Install();
+        LoadTestingTool.Execution.Desktop.DesktopViewports.Factory = DesktopViewportWindow.Open;
         HangMonitor.Start();
         Palette.Apply(Palette.Saved(), remember: false);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

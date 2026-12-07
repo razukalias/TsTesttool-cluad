@@ -176,7 +176,8 @@ public class DesktopStepTests : IDisposable
         public override string Text => Title; public override bool Enabled => true; public override bool Visible => true; public override bool? Checked => null;
         public override void Click() { } public override void MouseClick() { } public override void DoubleClick() { } public override void RightClick() { } public override void Focus() { }
         public override void SetText(string t) { } public override void Type(string t) { } public override void Select(string item) { } public override void SetChecked(bool on) { }
-        public override void Close() { } public override void BringToFront() { } public override void SetBounds(int x, int y, int width, int height) { }
+        public override void Close() { } public override void BringToFront() { } public override void SetBounds(int x, int y, int width, int height) { Moved = (x, y, width, height); }
+        public (int, int, int, int)? Moved;
         public override IReadOnlyList<DesktopElement> FindAll(DesktopSelector selector) => _controls.Where(c => selector.Matches(c.AutomationId, c.Name, c.ClassName, c.ControlType)).Cast<DesktopElement>().ToList();
         public override byte[]? Capture() => [137, 80, 78, 71];
     }
@@ -189,5 +190,39 @@ public class DesktopScriptEditorTests
     {
         Assert.Empty(LoadTestingTool.Editing.ScriptTemplates.Validate("Launch(\"calc.exe\"); await Window(\"Calculator\"); await Click(\"id=a\"); await ExpectText(\"id=b\", \"1\");", desktop: true).Where(d => d.IsError));
         Assert.NotEmpty(LoadTestingTool.Editing.ScriptTemplates.Validate("await page.GotoAsync(\"x\");", desktop: true).Where(d => d.IsError));
+    }
+}
+
+public class DesktopViewportTests
+{
+    [Fact]
+    public void Without_a_frame_window_the_program_is_still_put_at_the_same_place_and_size()
+    {
+        using var v = DesktopViewports.Factory("x", 800, 600) ?? new DesktopViewports.FixedViewport(800, 600);
+        Assert.Equal((40, 40, 800, 600), v.Bounds);
+    }
+}
+
+public class DesktopViewportStepTests : IDisposable
+{
+    private readonly Func<IDesktopDriver> _before = DesktopDrivers.Factory;
+    public DesktopViewportStepTests() { }
+    public void Dispose() { DesktopDrivers.Factory = _before; }
+
+    [Fact]
+    public async Task With_viewport_frame_the_picked_window_is_moved_over_the_frame()
+    {
+        var driver = typeof(DesktopStepTests).GetNestedType("FakeDriver", System.Reflection.BindingFlags.NonPublic)!;
+        var fake = Activator.CreateInstance(driver)!;
+        DesktopDrivers.Factory = () => (IDesktopDriver)fake;
+        var result = await new DesktopStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Calc", StepType = StepType.Desktop, StepConfig = "{\"Viewport\":\"frame\",\"ViewportWidth\":800,\"ViewportHeight\":600}" },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None,
+            TemplateText = "Launch(\"calc.exe\"); await Window(\"Calc\");",
+        });
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        var window = driver.GetProperty("Window")!.GetValue(fake)!;
+        Assert.Equal(((int, int, int, int)?)(40, 40, 800, 600), (((int, int, int, int)?)window.GetType().GetField("Moved")!.GetValue(window)));
     }
 }

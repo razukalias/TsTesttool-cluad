@@ -191,6 +191,9 @@ public sealed class StepTypeSection : UserControl
                     new Spec("WaitSeconds", "Wait for a window or control (s)", Kind.Number, Hint: "Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for."),
                     new Spec("TimeoutSeconds", "Whole script within (s)", Kind.Number, Hint: "Default 120."),
                     new Spec("Screenshot", "Screenshot", Kind.Combo, ["on failure", "always", "never"], Hint: "A picture of the window (or of the screen) kept in the Screenshots folder."),
+                    new Spec("Viewport", "Viewport", Kind.Combo, ["none", "frame"], Hint: "frame: every window the script picks is put at the same place and size, inside a frame window when the step runs from the editor, so the picture is the same every run. none: the program keeps its own place."),
+                    new Spec("ViewportWidth", "Viewport width (px)", Kind.Number, Hint: "Default 1024.", Visible: c => string.Equals(c["Viewport"]?.ToString(), "frame", StringComparison.OrdinalIgnoreCase)),
+                    new Spec("ViewportHeight", "Viewport height (px)", Kind.Number, Hint: "Default 768.", Visible: c => string.Equals(c["Viewport"]?.ToString(), "frame", StringComparison.OrdinalIgnoreCase)),
                     new Spec("CloseAtEnd", "Close started programs at the end", Kind.Combo, ["yes", "no"]),
                     new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
                 break;

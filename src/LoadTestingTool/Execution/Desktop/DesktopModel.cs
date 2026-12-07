@@ -102,6 +102,26 @@ public interface IDesktopDriver : IDisposable
     byte[]? CaptureScreen();
 }
 
+/// <summary>The frame a program is shown in while the step runs: the window of the program is put exactly over the frame's client area.</summary>
+public interface IDesktopViewport : IDisposable
+{
+    /// <summary>The client area of the frame, in screen pixels.</summary>
+    (int X, int Y, int Width, int Height) Bounds { get; }
+}
+
+public static class DesktopViewports
+{
+    /// <summary>Opens the frame. The editor sets this (a window); without it a fixed place on the screen is used. Tests replace it.</summary>
+    public static Func<string, int, int, IDesktopViewport?> Factory { get; set; } = (_, _, _) => null;
+
+    /// <summary>Used when no frame window can be shown: the program is still put at the same place and size every run.</summary>
+    public sealed class FixedViewport(int width, int height) : IDesktopViewport
+    {
+        public (int X, int Y, int Width, int Height) Bounds => (40, 40, width, height);
+        public void Dispose() { }
+    }
+}
+
 public static class DesktopDrivers
 {
     /// <summary>Makes the driver of this computer; tests replace it.</summary>

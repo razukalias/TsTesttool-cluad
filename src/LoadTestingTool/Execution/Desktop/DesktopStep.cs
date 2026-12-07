@@ -19,6 +19,7 @@ public sealed class DesktopStepExecutor : IStepExecutor
         var started = Stopwatch.GetTimestamp();
         var result = new StepResult { StepType = StepType, StepName = request.Step.StepName };
         DesktopGlobals? globals = null;
+        IDesktopViewport? viewport = null;
         IDesktopDriver? driver = null;
         var options = new DesktopStepOptions();
         try
@@ -35,6 +36,12 @@ public sealed class DesktopStepExecutor : IStepExecutor
             var script = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
             driver = DesktopDrivers.Factory();
             globals = new DesktopGlobals(driver, new ScriptRuntime(request.Context, null), request.CancellationToken) { TimeoutMs = Math.Max(1, options.WaitSeconds) * 1000 };
+            if (options.Viewport.Trim().Equals("frame", StringComparison.OrdinalIgnoreCase))
+            {
+                var w = Math.Clamp(options.ViewportWidth, 200, 7680); var h = Math.Clamp(options.ViewportHeight, 150, 4320);
+                viewport = DesktopViewports.Factory(request.Step.StepName, w, h) ?? new DesktopViewports.FixedViewport(w, h);
+                globals.Viewport = viewport;
+            }
             var seconds = Math.Max(1, options.TimeoutSeconds);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
@@ -68,7 +75,7 @@ public sealed class DesktopStepExecutor : IStepExecutor
             }
         }
         catch (Exception ex) { result.ErrorMessage = ex.Message; }
-        finally { try { driver?.Dispose(); } catch (Exception) { } }
+        finally { try { viewport?.Dispose(); } catch (Exception) { } try { driver?.Dispose(); } catch (Exception) { } }
         result.DurationMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         return result;
     }

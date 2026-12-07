@@ -30,6 +30,8 @@ public sealed class DesktopGlobals(IDesktopDriver driver, ScriptRuntime runtime,
     public Dictionary<string, object?> Captured { get; } = new(StringComparer.OrdinalIgnoreCase);
     internal IReadOnlyList<DesktopProcess> Started => _started;
     internal DesktopWindow? CurrentWindow => _window;
+    /// <summary>When set, every window picked with Window(...) is put over this frame.</summary>
+    internal IDesktopViewport? Viewport { get; set; }
 
     /// <summary>Starts a program. It is closed when the step ends, unless <paramref name="keepOpen"/>.</summary>
     public DesktopProcess Launch(string path, string arguments = "", string workingDirectory = "", bool keepOpen = false)
@@ -45,6 +47,7 @@ public sealed class DesktopGlobals(IDesktopDriver driver, ScriptRuntime runtime,
         var found = await WaitAsync(() => driver.Windows().FirstOrDefault(w => contains ? w.Title.Contains(title, StringComparison.OrdinalIgnoreCase) : string.Equals(w.Title, title, StringComparison.OrdinalIgnoreCase)),
             $"a window titled '{title}'", () => string.Join(", ", driver.Windows().Select(w => $"'{w.Title}'")));
         _window = found;
+        if (Viewport is { } frame) { var b = frame.Bounds; try { found.SetBounds(b.X, b.Y, b.Width, b.Height); } catch (Exception) { } }
         try { found.BringToFront(); } catch (Exception) { }
         return found;
     }

@@ -250,6 +250,7 @@ await ExpectText("id=CalculatorResults", "Display is 8", contains: true);
 - **Waiting:** nothing sleeps a fixed time. Every action waits for its window or control (and for it to be enabled), looking again every 100 ms, and fails after **Wait for a window or control (s)** (default 15) with what it waited for and, if it can, what the window does contain. `WaitGone` waits until a control has disappeared.
 - **Checks:** `ExpectText`, `ExpectEnabled`, `ExpectChecked` and `ExpectGone` are pass/FAIL rows (expected, found) and the script goes on. `Capture("name", value)` keeps a value that a response column `{eq}Step.name` can judge.
 - **Failures:** a step that fails keeps a screenshot of the window (Screenshot: on failure, always, never) and closes the programs it started (setting Close started programs at the end).
+- **Viewport:** *frame* puts every window the script picks at the same place and size (Viewport width/height, default 1024×768). When the step runs from the editor a frame window is shown and the program is put exactly over its client area; run without the editor the same place and size are used without the frame. This is managed positioning: the program is a normal window, so it still shares the PC's mouse and keyboard.
 - **Run on:** *this pc* (the runner's own desktop, sharing its mouse, keyboard and screen). Running on an agent on a VM or test PC is planned.
 
 ## If, For, ForEach, While

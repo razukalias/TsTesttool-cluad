@@ -1539,7 +1539,8 @@ Needed from the user: what exactly goes wrong (wrong start node, wrong end, corn
 - [x] DONE: Desktop step type: C# script with `Launch`, `Window`, `Click`, `Fill`, `Type`, `Select`, `Tick`, `ExpectText/Enabled/Checked/Gone`, `WaitGone`, `Capture`, `Screenshot`; selectors `id= name= name~= class= type= index=`; every wait polls (no fixed sleeps) and says what it waited for; FAIL rows for checks; screenshot on failure; started programs closed at the end. Real driver = FlaUI (UI Automation), tested here only with a fake driver.
 - [ ] Test on the real PC: a script against Calculator and against one of your own programs (WPF/WinForms): Launch, Window, Click, ExpectText; check the FlaUI driver (Invoke vs mouse click, Fill, Select, screenshot).
 - [ ] Recorder for Desktop steps (Record… writes the script from what you click; locator picker "Pick control" with an Inspect view of the control tree).
-- [ ] Viewport frame in the editor (managed positioning of the target window over a frame; live picture with Windows Graphics Capture).
+- [x] DONE: Viewport "frame": fixed place/size, frame window in the editor (managed positioning). Verify on the real PC (DPI scaling, multi-monitor, programs that refuse to resize).
+- [ ] Viewport: live picture of the program inside the frame (Windows Graphics Capture) so it is also visible while the PC is busy; optional SetParent for simple Win32 programs.
 - [ ] Run on an agent (VM or test PC): agent program + connection (port, key) + list of agents; the step's "Run on" chooses.
 - [ ] Picture checks (OpenCvSharp: template match, SSIM, histogram) and OCR (Tesseract).
 - [ ] Desktop step: response columns for checks (same ✎ / column choice as Browser), snapshot of the control tree on failure, `Timed` wait, mouse-free actions listed as "isolated friendly".
