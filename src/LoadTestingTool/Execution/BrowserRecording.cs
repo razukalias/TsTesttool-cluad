@@ -41,9 +41,9 @@ public sealed record LocatorChoice(RecordedLocator Locator, string Label, int Co
 }
 
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0, string Name = "")
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0, string Name = "", RecordedLocator? To = null)
 {
-    // Name: what the person called the action (shown in the list, saved as a comment, named in an error); PauseMs: wait this long after the action (0 = none; the step setting "Pause between actions" comes on top); Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
+    // To: where a drag ends (Locator is where it starts; Value holds the spots inside both as fractions "x,y,x,y"); Name: what the person called the action (shown in the list, saved as a comment, named in an error); PauseMs: wait this long after the action (0 = none; the step setting "Pause between actions" comes on top); Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
     /// <summary>This action with another way of finding the element (the frames and tab it was recorded in are kept).</summary>
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
 
@@ -66,17 +66,19 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     /// <summary>" (in frame X)" for an element inside frames, so a slow frame is named in the result.</summary>
     private string InFrame => Locator?.Frames is { Count: > 0 } frames ? " (in frame " + string.Join(" > ", frames.Select(f => System.Text.RegularExpressions.Regex.Match(f, "name=\"([^\"]+)\"") is { Success: true } m ? m.Groups[1].Value : f)) + ")" : string.Empty;
 
+    private static string Words(RecordedLocator? locator) => locator is null ? string.Empty : locator.Strategy switch
+    {
+        "role" => $"{locator.Role} '{locator.Value}'", "label" => $"field '{locator.Value}'", "placeholder" => $"field '{locator.Value}'",
+        "testid" => $"test id '{locator.Value}'", "text" => $"text '{locator.Value}'", _ => locator.Value,
+    };
+
     private string DescribeCore()
     {
-        var target = Locator is null ? string.Empty : Locator.Strategy switch
-        {
-            "role" => $"{Locator.Role} '{Locator.Value}'", "label" => $"field '{Locator.Value}'", "placeholder" => $"field '{Locator.Value}'",
-            "testid" => $"test id '{Locator.Value}'", "text" => $"text '{Locator.Value}'", _ => Locator.Value,
-        };
+        var target = Words(Locator);
         var shown = Column.Length > 0 ? $"_{Column}_" : $"'{Value}'";
         return Kind switch
         {
-            "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
+            "drag" => $"Drag {target} to {(To is null ? "…" : Words(To))}", "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
             "select" => $"Choose {shown} in {target}", "press" => $"Press {Value} in {target}",
             "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
             "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
@@ -237,6 +239,14 @@ public static class BrowserCode
     public static bool IsCheck(string kind) => kind.StartsWith("expect", StringComparison.Ordinal) || kind.StartsWith("see", StringComparison.Ordinal);
 
     /// <summary>The line of an action; with <paramref name="checks"/> a check becomes <c>await Check("name", async () =&gt; …)</c>: a failure is a FAIL row in the response and the script goes on.</summary>
+    /// <summary>The four numbers of a drag (where in the first element it starts, where in the second it ends, as fractions of their size) as the arguments of <c>Drag</c>; a missing one is the middle.</summary>
+    private static string DragSpots(string value)
+    {
+        var parts = value.Split(',').Select(p => double.TryParse(p, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? Math.Clamp(d, 0, 1) : 0.5).ToList();
+        while (parts.Count < 4) parts.Add(0.5);
+        return string.Join(", ", parts.Take(4).Select(d => d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
     public static string Line(RecordedAction a, bool checks)
     {
         var line = Line(a);
@@ -253,6 +263,7 @@ public static class BrowserCode
             "code" => a.Value,
             "goto" => $"await {pv}.GotoAsync({ValueOf(a)});",
             "click" => $"await {loc}.ClickAsync();",
+            "drag" => $"await Drag({loc}, {a.To?.Code ?? loc}, {DragSpots(a.Value)});",
             "fill" => $"await {loc}.FillAsync({ValueOf(a)});",
             "check" => $"await {loc}.CheckAsync();",
             "uncheck" => $"await {loc}.UncheckAsync();",
@@ -487,7 +498,7 @@ public static class BrowserCode
                 }
             // a password is never written into the script: its value is read from a request column (named password) when the step runs
             int batch = root.TryGetProperty("batch", out var bt) && bt.ValueKind == JsonValueKind.Number && bt.TryGetInt32(out var bn) ? bn : 0;
-            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, string.Empty, Get("label"), batch, root.TryGetProperty("uid", out var ud) && ud.ValueKind == JsonValueKind.Number && ud.TryGetInt32(out var un) ? un : 0, 0, Get("name").Trim());
+            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, string.Empty, Get("label"), batch, root.TryGetProperty("uid", out var ud) && ud.ValueKind == JsonValueKind.Number && ud.TryGetInt32(out var un) ? un : 0, 0, Get("name").Trim(), Get("tstrategy").Length == 0 ? null : new RecordedLocator(Get("tstrategy"), Get("tvalue"), Get("trole").Length == 0 ? null : Get("trole"), null, root.TryGetProperty("tindex", out var ti) && ti.ValueKind == JsonValueKind.Number && ti.TryGetInt32(out var tix) ? tix : null));
         }
         catch (JsonException) { return null; }
     }
@@ -566,10 +577,10 @@ public sealed class BrowserRecorder : IAsyncDisposable
     {
         if (BrowserCode.Parse(json) is not { } parsed) return null;
         var tab = from is not null && tabOf is not null ? tabOf(from.Page) : 0;
-        if (tab > 0) parsed = parsed with { Tab = tab, Locator = parsed.Locator is { } l ? l with { Tab = tab } : null };
+        if (tab > 0) parsed = parsed with { Tab = tab, Locator = parsed.Locator is { } l ? l with { Tab = tab } : null, To = parsed.To is { } t ? t with { Tab = tab } : null };
         var frames = new List<string>();
         for (var frame = from; frame is { ParentFrame: not null }; frame = frame.ParentFrame) frames.Insert(0, BrowserCode.FrameSelector(frame.Name, frame.Url));
-        return frames.Count > 0 && parsed.Locator is { } found ? parsed with { Locator = found with { Frames = frames } } : parsed;
+        return frames.Count > 0 && parsed.Locator is { } found ? parsed with { Locator = found with { Frames = frames }, To = parsed.To is { } end ? end with { Frames = frames } : null } : parsed;
     }
 
     /// <summary>Sets up a browser context for recording: the page script in every page and frame, the report channel, and tracking of new tabs and popup windows.</summary>
@@ -1437,12 +1448,36 @@ public sealed class BrowserRecorder : IAsyncDisposable
           const isField = el => ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
           document.addEventListener('click', e => {
             if (mode !== 'record' || fromUi(e)) return;
+            if (dragSuppress) { dragSuppress = false; return; }
             const el = e.composedPath()[0]; if (!(el instanceof Element)) return;
             const target = clickable(el);
             if (target === document.documentElement || target === document.body) return;   // a click on an empty area is no action worth recording
             if (target.tagName === 'SELECT' || target.tagName === 'OPTION' || (target.tagName === 'TEXTAREA')) return;
             if (target.tagName === 'INPUT' && !['button','submit','reset','image'].includes((target.type || '').toLowerCase())) return;   // fields are recorded by what is typed or ticked
             send({ kind: 'click', ...withAlts(target) });
+          }, true);
+          // a drag: press on one element, move, release on another (a node moved on its canvas, a line drawn from one connection point to the next): one action; the click that
+          // the browser still sends after a drag that began and ended on one element is left out
+          let dragFrom = null, dragSuppress = false;
+          document.addEventListener('mousedown', e => {
+            dragFrom = null;
+            if (mode !== 'record' || fromUi(e) || e.button !== 0) return;
+            const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
+            if (raw === document.documentElement || raw === document.body || ['INPUT', 'TEXTAREA', 'SELECT', 'OPTION'].includes(raw.tagName)) return;
+            dragFrom = { x: e.clientX, y: e.clientY, el: raw, moved: false };
+          }, true);
+          document.addEventListener('mousemove', e => { if (dragFrom && !dragFrom.moved && Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) > 8) dragFrom.moved = true; }, true);
+          document.addEventListener('mouseup', e => {
+            const d = dragFrom; dragFrom = null;
+            if (!d || !d.moved || mode !== 'record' || fromUi(e) || e.button !== 0) return;
+            let end = document.elementFromPoint(e.clientX, e.clientY);
+            while (end && end.shadowRoot) { const inner = end.shadowRoot.elementFromPoint(e.clientX, e.clientY); if (!inner || inner === end) break; end = inner; }
+            if (!end || (ui && end === ui.host)) return;
+            if (String(window.getSelection()).length > 0 && (end === d.el || d.el.contains(end))) return;   // text marked with the mouse (it starts and ends in the same element) is no drag
+            const spot = (el, x, y) => { const r = el.getBoundingClientRect(); return [r.width ? (x - r.left) / r.width : 0.5, r.height ? (y - r.top) / r.height : 0.5].map(v => Math.max(0, Math.min(1, v)).toFixed(3)); };
+            dragSuppress = true; setTimeout(() => { dragSuppress = false; }, 300);
+            const to = locate(end);
+            send({ kind: 'drag', ...withAlts(d.el), tstrategy: to.strategy, trole: to.role || '', tvalue: to.value, ...(to.index !== undefined ? { tindex: to.index } : {}), text: [...spot(d.el, d.x, d.y), ...spot(end, e.clientX, e.clientY)].join(',') });
           }, true);
           const onChange = e => {
             if (fromUi(e)) return;

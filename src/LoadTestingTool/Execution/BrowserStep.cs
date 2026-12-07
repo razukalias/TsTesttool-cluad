@@ -110,6 +110,26 @@ public sealed class BrowserGlobals
     /// <summary>Every tab the browser opened, in order (the first one is 0); a closed tab keeps its number.</summary>
     public List<IPage> Tabs { get; init; } = [];
 
+    /// <summary>
+    /// Drags from one element to another the way a person does: the mouse goes to the spot in <paramref name="from"/>, is pressed, moves over to the spot in <paramref name="to"/> in small steps
+    /// (editors that draw a line or move a node follow every move), rests a moment over the target, and is released. The spots are fractions of the element's size (0.5, 0.5 is the middle).
+    /// </summary>
+    public async Task Drag(ILocator from, ILocator to, double fromX = 0.5, double fromY = 0.5, double toX = 0.5, double toY = 0.5, int steps = 15)
+    {
+        await from.ScrollIntoViewIfNeededAsync();
+        var a = await from.BoundingBoxAsync() ?? throw new PlaywrightException("Drag: the element to drag from is not on the page.");
+        var b = await to.BoundingBoxAsync() ?? throw new PlaywrightException("Drag: the element to drop on is not on the page.");
+        var page = from.Page;
+        await page.Mouse.MoveAsync((float)(a.X + a.Width * fromX), (float)(a.Y + a.Height * fromY));
+        await page.Mouse.DownAsync();
+        await Task.Delay(60, Cancel);
+        var endX = (float)(b.X + b.Width * toX); var endY = (float)(b.Y + b.Height * toY);
+        await page.Mouse.MoveAsync(endX, endY, new() { Steps = Math.Max(2, steps) });
+        await page.Mouse.MoveAsync(endX + 1, endY + 1);   // a last small move: the target notices the pointer is over it
+        await Task.Delay(80, Cancel);
+        await page.Mouse.UpAsync();
+    }
+
     /// <summary>The tab with this number (0 is the first page): what a step that goes on in a shared browser uses for the tabs the step before opened.</summary>
     public IPage Tab(int number)
     {

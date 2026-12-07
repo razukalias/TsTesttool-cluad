@@ -1498,3 +1498,6 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 - [x] DONE 2026-12-07 Edge as default browser: Browser `default` = Edge, else Chrome, else Playwright's Chromium (TST_DEFAULT_BROWSER to change); the recorder, new Browser steps and an empty value use it; an explicit browser is used as written. Action name leads the title in the step-through / progress panel. Validation no longer flags chrome/msedge.
 - [ ] Test on the real PC: record and edit recordings open Edge; a step without a Browser value runs in Edge; an old step with `chromium` still opens Chromium.
+
+- DONE: drag recording (press, move, release = one "Drag A to B" action, real stepped mouse on replay).
+- Test on the real PC: drag a line between two nodes in the flow editor page and replay it; send the HTML of one node and its connection point if the locator needs tuning.
