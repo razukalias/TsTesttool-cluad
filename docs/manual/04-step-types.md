@@ -357,6 +357,10 @@ When several steps of a testcase are stepped through in the same shared browser,
 
 Under every check in the action list a drop-down says where its expected value lives: **the script judges it**, **a new response column judges it** (a column is added to the response sheet with the recorded value), or **an existing response column judges it** (pick one the sheet already has from the list; nothing is added).
 
+### Saved logins
+
+A Browser step can keep its login for later steps: **Save the login as** (Browser tab) stores the browser's cookies and local storage in memory under that name when the script has run, and a later step's **Start with the login saved as** starts logged in with it, so the script does not log in again. The "Start with" field is a list of the names that other Browser steps of the instance save; pick one or type a name. A name may contain `_column_` parts (one login per user). Logins live only while the program is open and are never written to a file. A name nobody saved starts the browser clean, and the step's result says so.
+
 ### Pause, step by step and snapshot while recording
 
 - **⏸ Pause** in the browser toolbar: click around, open things and check something in the page without recording any of it. Press **● Record** to go on. A page that opens or loads while paused starts paused too.

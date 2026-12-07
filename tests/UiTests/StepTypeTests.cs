@@ -164,6 +164,36 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void Start_with_the_login_lists_the_logins_other_browser_steps_save_and_still_takes_a_typed_name()
+    {
+        using var dir = new TempDir();
+        var (window, shell, first) = Open(dir);
+        var editor = shell.Current!;
+        first.Write("steptype", "Browser");
+        first.Write("stepconfig", "{\"SaveLogin\":\"admin_user_\"}");
+        var secondName = editor.AddStepOfType("Browser", afterStep: first.CurrentName)!;
+        Pump();
+        var second = editor.StepRows.Single(r => r.CurrentName == secondName);
+        second.Write("stepconfig", "{\"SaveLogin\":\"clerk\"}");
+        var thirdName = editor.AddStepOfType("Browser", afterStep: second.CurrentName)!;
+        Pump();
+        var third = editor.StepRows.Single(r => r.CurrentName == thirdName);
+        var section = new StepTypeSection(third, browserTabsOnly: true);
+        window.Content = section;
+        Pump();
+        var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs"));
+        tabs.SelectedIndex = 1;
+        Pump();
+        var box = section.GetVisualDescendants().OfType<AutoCompleteBox>().Single();
+        Assert.Equal(["admin_user_", "clerk"], ((IEnumerable<string>)box.ItemsSource!).ToList());
+        box.Text = "clerk";
+        box.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        Pump();
+        Assert.Contains("\"UseLogin\":\"clerk\"", third.Value("stepconfig").Replace(" ", string.Empty));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Graphql_settings_use_the_runners_keys_and_keep_other_keys()
     {
         using var dir = new TempDir();

@@ -35,7 +35,24 @@ public sealed class StepTypeSection : UserControl
         return [.. names];
     }
 
-    private enum Kind { Text, Multi, Combo, Json, Number, Path, Pairs }
+    /// <summary>The names other Browser steps save a login under ("Save the login as"), in the order of the steps: what "Start with the login saved as" can use. A name may hold _column_ parts, which are kept as written.</summary>
+    internal string[] SavedLoginNames()
+    {
+        var names = new List<string>();
+        if (_step.Editor is not { } editor) return [];
+        foreach (var other in editor.StepRows)
+        {
+            if (ReferenceEquals(other, _step) || !other.Value("steptype").Trim().Equals("browser", StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                if (System.Text.Json.Nodes.JsonNode.Parse(other.Value("stepconfig")) is System.Text.Json.Nodes.JsonObject c && c["SaveLogin"]?.ToString().Trim() is { Length: > 0 } login && !names.Contains(login, StringComparer.OrdinalIgnoreCase)) names.Add(login);
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return [.. names];
+    }
+
+    private enum Kind { Text, Multi, Combo, Json, Number, Path, Pairs, Suggest }
     private sealed record Spec(string Key, string Label, Kind Kind, string[]? Options = null, string? Hint = null, Func<JsonObject, bool>? Visible = null, string Folder = "Files", bool CSharp = false);
 
     private static readonly IBrush Muted = Palette.Brush("#8EA4BC");
@@ -185,7 +202,7 @@ public sealed class StepTypeSection : UserControl
                     new Spec("UseBrowserOf", "Work in the browser of step", Kind.Combo, SharingStepNames(), Hint: "Choose an earlier Browser step that shares its browser: this step then works in that open browser (same page and window) and starts none of its own, so the browser settings of this step do not apply. Empty: this step starts its own browser"),
                     new Spec("CloseSharedBrowser", "Close that browser after this step", Kind.Combo, ["no", "yes"], Visible: c => !string.IsNullOrWhiteSpace(c["UseBrowserOf"]?.ToString())),
                     new Spec("SaveLogin", "Save the login as", Kind.Text, Hint: "A name. When the script has run, the browser's login (cookies, local storage) is kept in memory under it while the program is open. May use _column_ (one login per user). Not written to a file"),
-                    new Spec("UseLogin", "Start with the login saved as", Kind.Text, Hint: "The name an earlier step (or row) saved the login under: the browser starts logged in, so the script does not log in again. Not found: it starts clean (the result's login output says so)"),
+                    new Spec("UseLogin", "Start with the login saved as", Kind.Suggest, SavedLoginNames(), Hint: "Choose a login another Browser step saves (the list), or type a name (a name with _column_ parts too). It is the name an earlier step (or row) saved the login under: the browser starts logged in, so the script does not log in again. Not found: it starts clean (the result's login output says so)"),
                     new Spec("Viewport", "Page size", Kind.Combo, ["auto", "fill the window", "fixed size"], Hint: "fill the window: the page follows the browser window (it opens maximized). fixed size: the width and height below. auto: the window when visible, unless a size other than 1280 x 720 is set; headless always has a fixed size"),
                     new Spec("ViewportWidth", "Viewport width", Kind.Number), new Spec("ViewportHeight", "Viewport height", Kind.Number));
                 AddAll(debugPanel,
@@ -272,6 +289,13 @@ public sealed class StepTypeSection : UserControl
                     if (spec.Key is "CommandType" or "Action") Dispatcher.UIThread.Post(Rebuild);
                 };
                 input = combo;
+                break;
+            case Kind.Suggest:
+                var suggest = new AutoCompleteBox { Text = text, ItemsSource = spec.Options, MinimumPrefixLength = 0, FilterMode = AutoCompleteFilterMode.Contains, HorizontalAlignment = HorizontalAlignment.Stretch, Watermark = "choose a saved login or type a name" };
+                suggest.LostFocus += (_, _) => Commit(spec, suggest.Text ?? string.Empty, error);
+                suggest.DropDownClosed += (_, _) => Commit(spec, suggest.Text ?? string.Empty, error);
+                suggest.GotFocus += (_, _) => Dispatcher.UIThread.Post(() => { if (string.IsNullOrEmpty(suggest.Text)) suggest.IsDropDownOpen = true; });
+                input = suggest;
                 break;
             case Kind.Pairs:
                 input = PairsField(spec, error);
