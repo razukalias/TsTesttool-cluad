@@ -32,7 +32,7 @@ public sealed class DesktopStepExecutor : IStepExecutor
             result.LogMethod = "Desktop (this PC)";
             result.LogBody = code;
             if (!options.RunOn.Trim().Equals("this pc", StringComparison.OrdinalIgnoreCase) && options.RunOn.Trim().Length > 0)
-                throw new NotSupportedException($"Run on '{options.RunOn}': running on an agent is not available yet. Use 'this pc'.");
+                return await RunOnAgentAsync(request, options, code, result, started);
             var script = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
             driver = DesktopDrivers.Factory();
             globals = new DesktopGlobals(driver, new ScriptRuntime(request.Context, null), request.CancellationToken) { TimeoutMs = Math.Max(1, options.WaitSeconds) * 1000 };
@@ -76,6 +76,32 @@ public sealed class DesktopStepExecutor : IStepExecutor
         }
         catch (Exception ex) { result.ErrorMessage = ex.Message; }
         finally { try { viewport?.Dispose(); } catch (Exception) { } try { driver?.Dispose(); } catch (Exception) { } }
+        result.DurationMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        return result;
+    }
+
+    /// <summary>Sends the script to the agent named in Run on and turns its answer into this step's result.</summary>
+    private static async Task<StepResult> RunOnAgentAsync(StepExecutionRequest request, DesktopStepOptions options, string code, StepResult result, long started)
+    {
+        var agent = DesktopAgents.Find(request.WorkspaceRoot, options.RunOn);
+        result.LogMethod = $"Desktop (agent {agent.Name})";
+        var variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in request.Context.Snapshot()) variables[pair.Key] = pair.Value switch { null => null, string s => s, _ => Convert.ToString(pair.Value, System.Globalization.CultureInfo.InvariantCulture) };
+        try
+        {
+            var answer = await DesktopAgentClient.RunAsync(agent, new AgentRunRequest { StepName = request.Step.StepName, Script = code, StepConfig = request.Step.StepConfig ?? "{}", Variables = variables }, options.TimeoutSeconds, request.CancellationToken);
+            result.Succeeded = answer.Succeeded; result.ErrorMessage = answer.ErrorMessage; result.ResponseText = answer.ResponseText;
+            result.Checks.AddRange(answer.Checks);
+            foreach (var output in answer.Outputs) result.Outputs[output.Key] = output.Value;
+            if (answer.ScreenshotPng.Length > 0)
+            {
+                var folder = Path.Combine(request.WorkspaceRoot, "Screenshots"); Directory.CreateDirectory(folder);
+                var file = Path.Combine(folder, $"{string.Concat(request.Step.StepName.Select(c => char.IsLetterOrDigit(c) ? c : '_'))}-{agent.Name}-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+                await File.WriteAllBytesAsync(file, Convert.FromBase64String(answer.ScreenshotPng));
+                result.Outputs["screenshot"] = file;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or InvalidDataException) { result.ErrorMessage = ex.Message; }
         result.DurationMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         return result;
     }

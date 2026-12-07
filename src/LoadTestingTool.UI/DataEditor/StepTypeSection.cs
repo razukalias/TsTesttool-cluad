@@ -187,7 +187,7 @@ public sealed class StepTypeSection : UserControl
             case "desktop":
                 _body.Children.Add(Note("The C# script is the Template (Template tab); Edit script… opens it with suggestions and Validate. Launch(path) starts the program, Window(\"title\") picks its window, then Click(\"id=btnOk\"), Fill, Type, Select, ExpectText(...), WaitGone(...). A control is found by id=, name=, name~= (contains), class=, type= and index=; every wait stops after Wait (s) and says what it waited for."));
                 _body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), ScriptTemplateButton(desktop: true) } });
-                AddAll(new Spec("RunOn", "Run on", Kind.Combo, ["this pc"], Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. (Agents on a VM or test PC come later.)"),
+                AddAll(new Spec("RunOn", "Run on", Kind.Combo, DesktopRunOnChoices(), Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  LoadTestingTool --desktop-agent --port 7710 --key SECRET"),
                     new Spec("WaitSeconds", "Wait for a window or control (s)", Kind.Number, Hint: "Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for."),
                     new Spec("TimeoutSeconds", "Whole script within (s)", Kind.Number, Hint: "Default 120."),
                     new Spec("Screenshot", "Screenshot", Kind.Combo, ["on failure", "always", "never"], Hint: "A picture of the window (or of the screen) kept in the Screenshots folder."),
@@ -577,6 +577,17 @@ public sealed class StepTypeSection : UserControl
             if (saved is not null) _step.Write("templetsource", saved.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? saved : saved + ".csx");
         };
         return button;
+    }
+
+    private string[] DesktopRunOnChoices()
+    {
+        var names = new List<string> { "this pc" };
+        try
+        {
+            if (_step.Editor is { } editor) names.AddRange(LoadTestingTool.Execution.Desktop.DesktopAgents.Load(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".").Select(a => a.Name));
+        }
+        catch (Exception) { /* a broken agents.json is reported when the step runs */ }
+        return names.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private Control DesktopRecordButton()

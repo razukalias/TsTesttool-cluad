@@ -23,6 +23,19 @@ internal static class Program
             var settingsPath = GetCommandLineValue(args, "--config", "--settings");
             var instanceKey = GetCommandLineValue(args, "--instance");
             var serveConfig = GetCommandLineValue(args, "--serve");
+            if (args.Any(x => x.Equals("--desktop-agent", StringComparison.OrdinalIgnoreCase)))
+            {
+                var agentKey = GetCommandLineValue(args, "--key") ?? Environment.GetEnvironmentVariable("TST_AGENT_KEY");
+                if (string.IsNullOrWhiteSpace(agentKey)) { agentKey = Guid.NewGuid().ToString("N"); Console.WriteLine($"No --key given: this run uses the key {agentKey}"); }
+                var agentPort = int.TryParse(GetCommandLineValue(args, "--port"), out var p) ? p : 7710;
+                using var agent = new LoadTestingTool.Execution.Desktop.DesktopAgentServer(agentPort, agentKey, GetCommandLineValue(args, "--name"));
+                agent.Start();
+                Console.WriteLine($"Desktop agent listening on port {agentPort}. Add it to agents.json as {{\"name\":\"{Environment.MachineName}\",\"url\":\"http://<this computer>:{agentPort}\",\"key\":\"…\"}}. Press Ctrl+C to stop.");
+                using var agentStop = new CancellationTokenSource();
+                Console.CancelKeyPress += (_, e) => { e.Cancel = true; agentStop.Cancel(); };
+                try { await Task.Delay(Timeout.Infinite, agentStop.Token); } catch (OperationCanceledException) { }
+                return 0;
+            }
             if (serveConfig is not null)
             {
                 using var stop = new CancellationTokenSource();

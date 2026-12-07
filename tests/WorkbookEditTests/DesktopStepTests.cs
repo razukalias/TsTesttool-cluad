@@ -264,3 +264,66 @@ public class DesktopRecorderTests
         Assert.Equal("\"a\\\"b\"", DesktopRecorder.Quote("a\"b"));
     }
 }
+
+public class DesktopAgentTests : IDisposable
+{
+    private readonly Func<IDesktopDriver> _before = DesktopDrivers.Factory;
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "agent-" + Guid.NewGuid().ToString("N"));
+    private readonly DesktopAgentServer _server;
+    private readonly int _port;
+
+    public DesktopAgentTests()
+    {
+        var fake = Activator.CreateInstance(typeof(DesktopStepTests).GetNestedType("FakeDriver", System.Reflection.BindingFlags.NonPublic)!)!;
+        DesktopDrivers.Factory = () => (IDesktopDriver)fake;
+        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); probe.Start(); _port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port; probe.Stop();
+        _server = new DesktopAgentServer(_port, "secret", "vm1", anyHost: false);
+        _server.Start();
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "agents.json"), $"[{{\"name\":\"vm1\",\"url\":\"http://127.0.0.1:{_port}\",\"key\":\"secret\"}},{{\"name\":\"bad\",\"url\":\"http://127.0.0.1:{_port}\",\"key\":\"wrong\"}},{{\"name\":\"gone\",\"url\":\"http://127.0.0.1:1\",\"key\":\"x\"}}]");
+    }
+
+    public void Dispose() { _server.Dispose(); DesktopDrivers.Factory = _before; try { Directory.Delete(_root, true); } catch (Exception) { } }
+
+    private Task<StepResult> RunAsync(string runOn, string script)
+        => new DesktopStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Calc", StepType = StepType.Desktop, StepConfig = $"{{\"RunOn\":\"{runOn}\",\"WaitSeconds\":2}}" },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = _root, CancellationToken = CancellationToken.None, TemplateText = script,
+        });
+
+    [Fact]
+    public async Task A_step_run_on_an_agent_runs_there_and_brings_back_checks_values_and_the_picture()
+    {
+        var ok = await RunAsync("vm1", "Launch(\"calc.exe\"); await Window(\"Calc\"); Capture(\"n\", 5); return 1;");
+        Assert.True(ok.Succeeded, ok.ErrorMessage);
+        Assert.Equal("Desktop (agent vm1)", ok.LogMethod);
+        Assert.Equal("5", ok.Outputs["n"]?.ToString());
+
+        var failed = await RunAsync("vm1", "await Window(\"Calc\"); await Click(\"id=nothing\");");
+        Assert.False(failed.Succeeded);
+        Assert.Contains("nothing", failed.ErrorMessage);
+        Assert.True(File.Exists(failed.Outputs["screenshot"]?.ToString()), "the agent's picture is saved next to the workbook");
+    }
+
+    [Fact]
+    public async Task Unknown_agent_wrong_key_and_unreachable_agent_say_what_is_wrong()
+    {
+        Assert.Contains("no agent with that name", (await RunAsync("nope", "return 1;")).ErrorMessage);
+        Assert.Contains("refused the key", (await RunAsync("bad", "return 1;")).ErrorMessage);
+        Assert.Contains("cannot be reached", (await RunAsync("gone", "return 1;")).ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Variables_of_the_run_go_to_the_agent()
+    {
+        var context = new LoadTestingTool.Domain.ExecutionContext(); context.Set("who", "Ann");
+        var result = await new DesktopStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Calc", StepType = StepType.Desktop, StepConfig = "{\"RunOn\":\"vm1\"}" },
+            Context = context, WorkspaceRoot = _root, CancellationToken = CancellationToken.None, TemplateText = "Capture(\"seen\", Runtime.Text(\"who\"));",
+        });
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal("Ann", result.Outputs["seen"]?.ToString());
+    }
+}

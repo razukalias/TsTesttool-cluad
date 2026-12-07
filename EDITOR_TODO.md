@@ -1542,7 +1542,9 @@ Needed from the user: what exactly goes wrong (wrong start node, wrong end, corn
 - [ ] Desktop recorder next: right/double click, drag, key presses (Enter/Tab), list/combo choice as Select, check boxes as Tick, "Pick control" with a control tree (Inspect) and edit-recording list like the Browser one.
 - [x] DONE: Viewport "frame": fixed place/size, frame window in the editor (managed positioning). Verify on the real PC (DPI scaling, multi-monitor, programs that refuse to resize).
 - [ ] Viewport: live picture of the program inside the frame (Windows Graphics Capture) so it is also visible while the PC is busy; optional SetParent for simple Win32 programs.
-- [ ] Run on an agent (VM or test PC): agent program + connection (port, key) + list of agents; the step's "Run on" chooses.
+- [x] DONE (first version): Run on an agent: `LoadTestingTool --desktop-agent --port --key`, agents.json (name, url, key), Run on drop-down lists the names; script, settings and variables go there, result/checks/values/screenshot come back; tested over real HTTP with the fake driver.
+- [ ] Agent next: HTTPS/TLS, "Test connection" button and agent list editor in the editor, agent installer/auto-start (Windows service or startup task) and auto-logon note, agent returns live progress, Browser steps on an agent, several steps on one agent in parallel = queue visible in the log.
+- [ ] Test on the real PC/VM: start the agent on a VM, run Calculator through it, see the screenshot come back.
 - [ ] Picture checks (OpenCvSharp: template match, SSIM, histogram) and OCR (Tesseract).
 - [ ] Desktop step: response columns for checks (same ✎ / column choice as Browser), snapshot of the control tree on failure, `Timed` wait, mouse-free actions listed as "isolated friendly".
 - [ ] Known limits: Windows only; coordinate/keyboard actions share the one mouse and keyboard; locked screen/RDP minimised breaks them; UIPI: runner must be as privileged as the program; Electron needs accessibility on; custom-drawn UIs expose little.
