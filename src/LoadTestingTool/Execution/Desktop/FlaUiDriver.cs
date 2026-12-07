@@ -29,6 +29,8 @@ public sealed class FlaUiDriver : IDesktopDriver
         catch (Exception) { return null; }
     }
 
+    public void MouseClickAt(int x, int y) => FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(x, y));
+
     public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, onClick);
 
     public void Dispose() => _automation.Dispose();

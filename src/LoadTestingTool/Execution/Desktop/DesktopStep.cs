@@ -35,7 +35,7 @@ public sealed class DesktopStepExecutor : IStepExecutor
                 return await RunOnAgentAsync(request, options, code, result, started);
             var script = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
             driver = DesktopDrivers.Factory();
-            globals = new DesktopGlobals(driver, new ScriptRuntime(request.Context, null), request.CancellationToken) { TimeoutMs = Math.Max(1, options.WaitSeconds) * 1000 };
+            globals = new DesktopGlobals(driver, new ScriptRuntime(request.Context, null), request.CancellationToken) { TimeoutMs = Math.Max(1, options.WaitSeconds) * 1000, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines") };
             if (options.Viewport.Trim().Equals("frame", StringComparison.OrdinalIgnoreCase))
             {
                 var w = Math.Clamp(options.ViewportWidth, 200, 7680); var h = Math.Clamp(options.ViewportHeight, 150, 4320);

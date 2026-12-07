@@ -327,3 +327,103 @@ public class DesktopAgentTests : IDisposable
         Assert.Equal("Ann", result.Outputs["seen"]?.ToString());
     }
 }
+
+public class DesktopPictureTests : IDisposable
+{
+    private readonly Func<IDesktopDriver> _before = DesktopDrivers.Factory;
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "pic-" + Guid.NewGuid().ToString("N"));
+    private PngImage _screen = Paint(200, 120, 255, 255, 255);
+    public DesktopPictureTests() { DesktopDrivers.Factory = () => new ScreenDriver(() => _screen.Encode(), (x, y) => Clicked = (x, y)); }
+    public void Dispose() { DesktopDrivers.Factory = _before; try { Directory.Delete(_root, true); } catch (Exception) { } }
+    private (int, int)? Clicked;
+
+    private static PngImage Paint(int w, int h, byte r, byte g, byte b)
+    {
+        var rgba = new byte[w * h * 4];
+        for (var i = 0; i < w * h; i++) { rgba[i * 4] = r; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = b; rgba[i * 4 + 3] = 255; }
+        return new PngImage(w, h, rgba);
+    }
+    private static void Fill(PngImage image, int x0, int y0, int w, int h, byte r, byte g, byte b)
+    {
+        for (var y = y0; y < y0 + h; y++) for (var x = x0; x < x0 + w; x++) { var o = (y * image.Width + x) * 4; image.Rgba[o] = r; image.Rgba[o + 1] = g; image.Rgba[o + 2] = b; }
+    }
+
+    private Task<StepResult> RunAsync(string script)
+        => new DesktopStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Pic", StepType = StepType.Desktop, StepConfig = "{\"WaitSeconds\":1}" },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = _root, CancellationToken = CancellationToken.None, TemplateText = script,
+        });
+
+    [Fact]
+    public void A_picture_survives_png_encode_and_decode_and_differences_are_counted()
+    {
+        var a = Paint(30, 20, 10, 20, 30); Fill(a, 5, 5, 4, 4, 200, 0, 0);
+        var back = PngImage.Decode(a.Encode());
+        Assert.Equal(a.Rgba, back.Rgba);
+        var b = PngImage.Decode(a.Encode()); Fill(b, 0, 0, 6, 10, 255, 255, 255);
+        Assert.InRange(DesktopImages.Difference(a, b), 0.09, 0.11);
+        Assert.Equal(1, DesktopImages.Difference(a, Paint(10, 10, 0, 0, 0)));
+    }
+
+    [Fact]
+    public void A_small_picture_is_found_in_a_bigger_one_with_its_place()
+    {
+        var screen = Paint(200, 120, 240, 240, 240); Fill(screen, 70, 40, 24, 16, 10, 120, 200); Fill(screen, 75, 44, 6, 6, 250, 250, 0);
+        var needle = Paint(24, 16, 10, 120, 200); Fill(needle, 5, 4, 6, 6, 250, 250, 0);
+        var match = DesktopImages.Find(screen, needle)!;
+        Assert.Equal((70, 40), (match.X, match.Y));
+        Assert.True(match.Score > 0.99);
+        Assert.True(DesktopImages.Find(Paint(200, 120, 0, 0, 0), needle)!.Score < 0.8);
+    }
+
+    [Fact]
+    public async Task ExpectImage_saves_a_baseline_the_first_time_passes_when_alike_and_fails_with_a_difference_picture()
+    {
+        var first = await RunAsync("await ExpectImage(\"home\");");
+        Assert.True(first.Succeeded, first.ErrorMessage); Assert.True(first.Checks.All(c => c.Passed));
+        Assert.True(File.Exists(Path.Combine(_root, "Baselines", "home.png")));
+
+        var same = await RunAsync("await ExpectImage(\"home\");");
+        Assert.True(same.Checks.Single().Passed);
+
+        Fill(_screen, 0, 0, 100, 60, 0, 0, 0);   // a quarter of the picture changed
+        var changed = await RunAsync("await ExpectImage(\"home\", tolerance: 0.01);");
+        var check = Assert.Single(changed.Checks);
+        Assert.False(check.Passed); Assert.Contains("% different", check.Actual);
+        Assert.True(File.Exists(Path.Combine(_root, "Baselines", "home.diff.png")));
+        Assert.True((await RunAsync("await ExpectImage(\"home\", tolerance: 0.5);")).Checks.Single().Passed);
+    }
+
+    [Fact]
+    public async Task ClickImage_clicks_the_middle_of_the_picture_and_a_missing_picture_says_how_close_it_got()
+    {
+        Fill(_screen, 100, 50, 20, 10, 200, 30, 30);
+        Directory.CreateDirectory(Path.Combine(_root, "Baselines"));
+        File.WriteAllBytes(Path.Combine(_root, "Baselines", "btn.png"), Paint(20, 10, 200, 30, 30).Encode());
+        var ok = await RunAsync("await ClickImage(\"btn.png\");");
+        Assert.True(ok.Succeeded, ok.ErrorMessage);
+        Assert.Equal((110, 55), Clicked);
+
+        _screen = Paint(200, 120, 255, 255, 255);
+        var missing = await RunAsync("await ClickImage(\"btn.png\");");
+        Assert.False(missing.Succeeded); Assert.Contains("best match", missing.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Ocr_without_language_data_says_what_to_install()
+    {
+        var result = await RunAsync("var t = await ReadText();");
+        Assert.False(result.Succeeded);
+        Assert.Contains("traineddata", result.ErrorMessage);
+    }
+
+    private sealed class ScreenDriver(Func<byte[]> screen, Action<int, int> click) : IDesktopDriver
+    {
+        public DesktopProcess Launch(string path, string arguments, string workingDirectory) => throw new NotSupportedException();
+        public IReadOnlyList<DesktopWindow> Windows() => [];
+        public byte[]? CaptureScreen() => screen();
+        public void MouseClickAt(int x, int y) => click(x, y);
+        public void Dispose() { }
+    }
+}

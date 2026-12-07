@@ -101,6 +101,8 @@ public interface IDesktopDriver : IDisposable
     IReadOnlyList<DesktopWindow> Windows();
     byte[]? CaptureScreen();
     /// <summary>Reports every left click of the person on a control of a program (not of this tool) until disposed. Used by the recorder.</summary>
+    /// <summary>A real mouse click at this place of the screen (used for pictures found on the screen).</summary>
+    void MouseClickAt(int x, int y) => throw new NotSupportedException("Clicking at a place is not available for this driver.");
     IDisposable WatchClicks(Action<DesktopClick> onClick) => throw new NotSupportedException("Recording is not available for this driver.");
 }
 

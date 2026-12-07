@@ -23,6 +23,7 @@
     <!-- The lib bundled with Microsoft.Data.Sqlite 10.0.0 (2.1.11) has a known vulnerability; this newer native build replaces it. -->
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="4.11.0" />
+    <PackageReference Include="Tesseract" Version="5.2.0" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="legacy/**/*.cs" />

@@ -12,7 +12,7 @@ namespace LoadTestingTool.Execution.Desktop;
 /// await ExpectText("id=CalculatorResults", "5");
 /// </code>
 /// </summary>
-public sealed class DesktopGlobals(IDesktopDriver driver, ScriptRuntime runtime, CancellationToken cancel)
+public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime runtime, CancellationToken cancel)
 {
     public ScriptRuntime Runtime { get; } = runtime;
     public CancellationToken Cancel { get; } = cancel;
