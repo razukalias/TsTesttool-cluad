@@ -1507,3 +1507,15 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - Test on the real PC: Pause while recording and click around; Edit recording with Step by step ticked, Next, Snapshot (folder named in the status line).
 - DONE: ✓ check / note / action marks and the column choice (✎) in the browser panel and the recorder list; step-through finished panel: Close · passed / Close · failed.
 - Test on the real PC: ✎ on a check in the browser panel (new / existing column); finish a stepped run and use Close · failed.
+
+## Still open after 2026-12-07 (recorder / Browser step)
+
+- [ ] Pop-ups: a `prompt` pop-up cannot yet take a typed text in the recorded action (OK/Cancel only); pop-ups the page opens by itself (no click, e.g. on a timer) are answered OK but not recorded; `beforeunload` is answered OK and not recorded.
+- [ ] Drag: HTML5 drag-and-drop pages (draggable=true) are untested; the first drag on the real flow editor may need locator tuning (send the HTML of a node and its connection point).
+- [ ] Snapshot: the folder goes under the Windows temp directory (`TsTesttool`); make it the workbook's own Logs folder and add a button to open it.
+- [ ] Step-through: confirm on the real PC why a plain Close was counted as failed (the runner treats Close as a pass); if it still happens, find which result/cause shows.
+- [ ] "Start with the login saved as": the list shows every Browser step of the instance, not only the steps of the chosen testcase, and does not warn when the saving step runs after the using step.
+- [ ] Panel: ✎ column choice only for checks that can sit in a column (not clicks, typing, waits); the ✎ form does not yet show the cell wizard (✦ expected value…).
+- [ ] Pause: a page that was open before Pause shows ● Record again after a reload only if the host re-sets it (tested for new loads; verify on the real PC with a full page reload).
+- [ ] Flaky test: `FramesetSiteMockTests.A_case_link_opens_a_card_popup…` waited for a late frame (fixed once); keep an eye on it.
+- [ ] Earlier open items: snapshot assert, notes on page items while recording, per-column marks in run view, editing structured locators of old actions, live-refreshing "Work in the browser of step" list, checkbox for RecordAddressChanges, parallel rows with visible browsers, undo of split as one Undo per new step.
