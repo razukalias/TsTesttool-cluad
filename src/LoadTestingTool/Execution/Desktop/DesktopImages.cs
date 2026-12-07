@@ -76,6 +76,17 @@ public sealed class PngImage(int width, int height, byte[] rgba)
         return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
     }
 
+    /// <summary>The part of the picture inside the rectangle (cut to the picture).</summary>
+    public PngImage Crop(int x, int y, int width, int height)
+    {
+        x = Math.Clamp(x, 0, Width); y = Math.Clamp(y, 0, Height);
+        width = Math.Clamp(width, 0, Width - x); height = Math.Clamp(height, 0, Height - y);
+        if (width == 0 || height == 0) throw new ArgumentException("The region is outside the picture.");
+        var rgba = new byte[width * height * 4];
+        for (var row = 0; row < height; row++) Buffer.BlockCopy(Rgba, ((y + row) * Width + x) * 4, rgba, row * width * 4, width * 4);
+        return new PngImage(width, height, rgba);
+    }
+
     public byte[] Encode()
     {
         using var raw = new MemoryStream();

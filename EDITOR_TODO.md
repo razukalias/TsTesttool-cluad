@@ -1549,3 +1549,6 @@ Needed from the user: what exactly goes wrong (wrong start node, wrong end, corn
 - [ ] Pictures next: ignore regions (masks) in ExpectImage, scaling/DPI-tolerant matching, region of a window, "Accept new picture" button in the editor/log, show baseline/actual/diff in the history, pictures through the agent.
 - [ ] Desktop step: response columns for checks (same ✎ / column choice as Browser), snapshot of the control tree on failure, `Timed` wait, mouse-free actions listed as "isolated friendly".
 - [ ] Known limits: Windows only; coordinate/keyboard actions share the one mouse and keyboard; locked screen/RDP minimised breaks them; UIPI: runner must be as privileged as the program; Electron needs accessibility on; custom-drawn UIs expose little.
+
+- [x] DONE: OCR on picture files (ReadImageText, ExpectOcrInImage), regions (DesktopRegion), find/click words on the screen (FindText, ClickText, ExpectTextOnScreen). Logic tested with a fake reader; real Tesseract needs the real PC + eng.traineddata.
+- [ ] OCR next: word confidence threshold, preprocessing (scale up small text, contrast) for better reading, more languages in one call, text boxes drawn in the Desktop recorder preview.

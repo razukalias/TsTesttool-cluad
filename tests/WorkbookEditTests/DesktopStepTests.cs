@@ -6,6 +6,7 @@ using Xunit;
 namespace WorkbookEditTests;
 
 /// <summary>The Desktop step against a made-up program (no Windows needed): selectors, waiting, clicks, typing, checks, failures with a screenshot.</summary>
+[Collection("Desktop driver")]
 public class DesktopStepTests : IDisposable
 {
     private readonly Func<IDesktopDriver> _before = DesktopDrivers.Factory;
@@ -193,6 +194,7 @@ public class DesktopScriptEditorTests
     }
 }
 
+[Collection("Desktop driver")]
 public class DesktopViewportTests
 {
     [Fact]
@@ -203,6 +205,7 @@ public class DesktopViewportTests
     }
 }
 
+[Collection("Desktop driver")]
 public class DesktopViewportStepTests : IDisposable
 {
     private readonly Func<IDesktopDriver> _before = DesktopDrivers.Factory;
@@ -265,6 +268,7 @@ public class DesktopRecorderTests
     }
 }
 
+[Collection("Desktop driver")]
 public class DesktopAgentTests : IDisposable
 {
     private readonly Func<IDesktopDriver> _before = DesktopDrivers.Factory;
@@ -328,6 +332,7 @@ public class DesktopAgentTests : IDisposable
     }
 }
 
+[Collection("Desktop driver")]
 public class DesktopPictureTests : IDisposable
 {
     private readonly Func<IDesktopDriver> _before = DesktopDrivers.Factory;
@@ -416,6 +421,47 @@ public class DesktopPictureTests : IDisposable
         var result = await RunAsync("var t = await ReadText();");
         Assert.False(result.Succeeded);
         Assert.Contains("traineddata", result.ErrorMessage);
+    }
+
+    private static IDisposable FakeOcr(Func<byte[], OcrResult> read)
+    {
+        var before = DesktopOcr.Engine; DesktopOcr.Engine = (png, _) => read(png);
+        return new Reset(() => DesktopOcr.Engine = before);
+    }
+    private sealed class Reset(Action undo) : IDisposable { public void Dispose() => undo(); }
+
+    [Fact]
+    public async Task Text_is_read_checked_found_and_clicked_on_the_screen_and_in_picture_files()
+    {
+        var words = new[] { new OcrWord("Total", 10, 10, 40, 12, 1), new OcrWord("42", 55, 10, 20, 12, 1), new OcrWord("Save", 100, 80, 30, 12, 2), new OcrWord("as", 134, 80, 16, 12, 2) };
+        using var _ = FakeOcr(png => new OcrResult("Total 42\nSave as", words));
+
+        var ok = await RunAsync("await ExpectOcr(\"total   42\"); await ExpectTextOnScreen(\"Save as\"); Capture(\"t\", await ReadText());");
+        Assert.True(ok.Succeeded, ok.ErrorMessage); Assert.All(ok.Checks, c => Assert.True(c.Passed));
+
+        var bad = await RunAsync("await ExpectOcr(\"Total 43\");");
+        Assert.Contains("Total 42", bad.Checks.Single().Actual);
+
+        Assert.True((await RunAsync("await ClickText(\"Save as\");")).Succeeded);
+        Assert.Equal((125, 86), Clicked);   // middle of "Save as" (100..150, 80..92)
+
+        var missing = await RunAsync("await ClickText(\"Delete\");");
+        Assert.False(missing.Succeeded); Assert.Contains("The screen reads", missing.ErrorMessage);
+
+        Directory.CreateDirectory(Path.Combine(_root, "Baselines"));
+        File.WriteAllBytes(Path.Combine(_root, "Baselines", "doc.png"), Paint(80, 40, 1, 2, 3).Encode());
+        var file = await RunAsync("await ExpectOcrInImage(\"doc.png\", \"Total 42\", new DesktopGlobals.DesktopRegion(0, 0, 40, 20));");
+        Assert.True(file.Checks.Single().Passed);
+    }
+
+    [Fact]
+    public async Task Only_the_region_is_given_to_the_reader_and_its_place_is_added_to_found_text()
+    {
+        var seen = new List<(int, int)>();
+        using var _ = FakeOcr(png => { var p = PngImage.Decode(png); seen.Add((p.Width, p.Height)); return new OcrResult("Go", [new OcrWord("Go", 5, 6, 20, 10, 1)]); });
+        Assert.True((await RunAsync("await ClickText(\"Go\", new DesktopGlobals.DesktopRegion(50, 40, 100, 60));")).Succeeded);
+        Assert.Equal((100, 60), seen.Last());
+        Assert.Equal((55 + 10, 46 + 5), Clicked);   // region origin + word box middle
     }
 
     private sealed class ScreenDriver(Func<byte[]> screen, Action<int, int> click) : IDesktopDriver
