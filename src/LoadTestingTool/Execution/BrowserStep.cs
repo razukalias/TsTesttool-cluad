@@ -102,6 +102,11 @@ public sealed class BrowserGlobals
     public required IBrowserContext context { get; init; }
     public required IBrowser browser { get; init; }
 
+    /// <summary>The name of the action that runs now (set by <c>At("name");</c> lines the recorder saved names for), so a failure can say which action it was.</summary>
+    public string CurrentAction { get; private set; } = string.Empty;
+
+    public void At(string name) => CurrentAction = name;
+
     /// <summary>Every tab the browser opened, in order (the first one is 0); a closed tab keeps its number.</summary>
     public List<IPage> Tabs { get; init; } = [];
 
@@ -436,7 +441,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 throw new InvalidOperationException($"Step through needs a visible browser, and the browser of step '{options.UseBrowserOf?.Trim()}' that this step works in is headless. Set Window to 'visible' on that step.");
             // a visible run that is not stepped through still shows a panel with the progress: it runs the actions one by one, without waiting for a button
             var passive = visible && !stepThrough;
-            if (!(stepThrough || passive)) scriptCode = ApplyFallbacks(scriptCode);   // a stepped (or shown) run does it per action, when the action runs
+            if (!(stepThrough || passive)) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(scriptCode));   // a stepped (or shown) run does it per action, when the action runs
             var headless = !visible;
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             if (shared is null)
@@ -524,7 +529,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (diagnostics is not null && (stepping is null || stepping.Passive) && !request.CancellationToken.IsCancellationRequested)
                     try { snapshotFolder = await diagnostics.CaptureAsync(context, page, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
-                result.ErrorMessage = BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
+                result.ErrorMessage = (globals.CurrentAction.Length > 0 && ex is not CompilationErrorException ? $"Action \"{globals.CurrentAction}\": " : string.Empty) + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
             }
             }
             finally

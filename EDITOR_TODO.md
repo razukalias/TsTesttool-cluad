@@ -1489,3 +1489,6 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [ ] Split where an earlier tab was closed: the later step still uses the right tab (`Tab(n)`).
 - [ ] Split with a value typed from a request column: each data row types its own value in every part.
 - [ ] Unconfirmed bug: the window opens 3 times (watch for it during all of the above).
+
+- [x] DONE 2026-12-07 Name each action: ✎ Name each on the toolbar (click waits for a name, Save performs the click), name box in every list row, `// tst-name:` comment, `Action "name": …` in a failing run. Left: show the name in the step-through / progress panel; the panel for Edit recording in the browser (pick locator, retry, record from here); Edge as default browser (setting + fallback).
+- [ ] Test on the real PC: tick ✎ Name each, click a button that opens a new page, a custom drop-down, a native select and a text field; the page follows the recording after each Save, names show in the list and in a failing run's message.

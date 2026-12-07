@@ -400,7 +400,7 @@ public sealed class BrowserRecorderWindow : Window
                 _list.Children.Add(divider);
                 continue;
             }
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
             row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
             var text = new TextBlock { Text = action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush("#E3EDF9") };
             Grid.SetColumn(text, 1);
@@ -418,6 +418,12 @@ public sealed class BrowserRecorderWindow : Window
                 ToolTip.SetTip(column, "Take this value from a request column of the data row (e.g. customer) instead of the recorded text");
                 column.LostFocus += (_, _) => { var value = (column.Text ?? string.Empty).Trim(); if (value != action.Column) { _actions[index] = action with { Column = value }; Render(); } };
                 Grid.SetColumn(column, 2); row.Children.Add(column);
+            }
+            {
+                var nameBox = new TextBox { Text = action.Name, Watermark = "name", Width = 130, MinHeight = 26, Tag = "rec-name", Margin = new Thickness(4, 0, 0, 0) };
+                ToolTip.SetTip(nameBox, "A name for this action: shown in the list and the progress panel, saved as a comment above the line, and named in an error message");
+                nameBox.LostFocus += (_, _) => { var name = (nameBox.Text ?? string.Empty).Trim(); if (name != action.Name) { _actions[index] = action with { Name = name }; Render(); } };
+                Grid.SetColumn(nameBox, 11); row.Children.Add(nameBox);
             }
             if (action.Kind is not ("code" or "pause" or "popup"))
             {

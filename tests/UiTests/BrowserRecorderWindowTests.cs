@@ -122,6 +122,22 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
+    public void An_action_can_be_named_in_the_list_and_the_name_is_saved_in_the_script()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        window.OnRecorded(new RecordedAction("click", new RecordedLocator("role", "Go", "button"), Name: "Start the order"));
+        var box = window.GetVisualDescendants().OfType<TextBox>().Single(t => (t.Tag as string) == "rec-name");
+        Assert.Equal("Start the order", box.Text);   // a name that came from the page shows in its box
+        Assert.Contains("// tst-name: Start the order", window.Code);
+        box.Text = "Begin";
+        box.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        Assert.Equal("Begin", window.Actions[0].Name);
+        Assert.Contains("// tst-name: Begin", window.Code);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void An_action_can_get_its_own_pause_that_is_saved_in_the_script()
     {
         var window = new BrowserRecorderWindow();

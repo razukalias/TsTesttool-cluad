@@ -275,6 +275,29 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task With_naming_on_the_check_popup_has_a_name_box_and_the_check_gets_that_name()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => window.__tstHook.ui().nameButton.onclick()");
+        await _page.EvaluateAsync("m => window.__tstHook.setMode(m)", "assert");
+        var box = await _page.Locator("#n").BoundingBoxAsync();
+        await _page.Mouse.ClickAsync(box!.X + box.Width / 2, box.Y + box.Height / 2);
+        await _page.WaitForFunctionAsync("() => window.__tstHook.ui().pop.style.display === 'block'");
+        int before; lock (_seen) before = _seen.Count;
+        await _page.EvaluateAsync("""
+            () => {
+              const pop = window.__tstHook.ui().pop, rows = [...pop.children].slice(1);
+              rows[0].querySelector('input').value = 'Customer name shown';
+              rows.find(r => r.textContent.startsWith('Is visible'))?.click();
+            }
+            """);
+        await WaitForNew(before);
+        var check = Last();
+        Assert.StartsWith("expect", check.Kind);
+        Assert.Equal("Customer name shown", check.Name);
+    }
+
+    [Fact]
     public async Task A_dropdown_offers_its_item_names_values_and_selected_one()
     {
         if (_page is null) return;

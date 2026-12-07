@@ -41,9 +41,9 @@ public sealed record LocatorChoice(RecordedLocator Locator, string Label, int Co
 }
 
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0)
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0, string Name = "")
 {
-    // PauseMs: wait this long after the action (0 = none; the step setting "Pause between actions" comes on top); Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
+    // Name: what the person called the action (shown in the list, saved as a comment, named in an error); PauseMs: wait this long after the action (0 = none; the step setting "Pause between actions" comes on top); Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
     /// <summary>This action with another way of finding the element (the frames and tab it was recorded in are kept).</summary>
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
 
@@ -56,10 +56,12 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     /// <summary>True for a check whose expected value can come from a request column.</summary>
     public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
 
+    private string Named(string text) => Name.Trim().Length > 0 ? $"{Name.Trim()}  ·  {text}" : text;
+
     private string ItemsIn(string target) => Extra.Length > 0 && Extra != ":scope > *" ? $"'{Extra}' in {target}" : target;
 
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
-    public string Describe() => (Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? DescribeCore() + $" → judged by response column {Output.Trim()}" : DescribeCore()) + (PauseMs > 0 ? $" · then pause {PauseMs} ms" : string.Empty);
+    public string Describe() => Named(Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? DescribeCore() + $" → judged by response column {Output.Trim()}" : DescribeCore()) + (PauseMs > 0 ? $" · then pause {PauseMs} ms" : string.Empty);
 
     /// <summary>" (in frame X)" for an element inside frames, so a slow frame is named in the result.</summary>
     private string InFrame => Locator?.Frames is { Count: > 0 } frames ? " (in frame " + string.Join(" > ", frames.Select(f => System.Text.RegularExpressions.Regex.Match(f, "name=\"([^\"]+)\"") is { Success: true } m ? m.Groups[1].Value : f)) + ")" : string.Empty;
@@ -263,8 +265,9 @@ public static class BrowserCode
         foreach (var u in usings.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) actions.Add(new RecordedAction("code", null, u));
         foreach (var item in items)
         {
-            var (statement, choices) = SplitChoices(item.Code);
-            actions.Add(new RecordedAction("code", null, statement, Choices: choices));
+            var (withoutChoices, choices) = SplitChoices(item.Code);
+            var (statement, name) = SplitName(withoutChoices);
+            actions.Add(new RecordedAction("code", null, statement, Choices: choices, Name: name));
         }
         return actions;
     }
@@ -290,6 +293,41 @@ public static class BrowserCode
             return (rest, found.Count > 1 ? found : null);
         }
         catch (JsonException) { return (rest, null); }
+    }
+
+    private const string NameMarker = "// tst-name:";
+
+    /// <summary>The name saved above a statement (a comment line), and the statement without that line.</summary>
+    public static (string Statement, string Name) SplitName(string statement)
+    {
+        var lines = statement.Split('\n').ToList();
+        var at = lines.FindIndex(l => l.TrimStart().StartsWith(NameMarker, StringComparison.Ordinal));
+        if (at < 0) return (statement, string.Empty);
+        var name = lines[at].Trim()[NameMarker.Length..].Trim();
+        lines.RemoveAt(at);
+        return (string.Join("\n", lines).Trim(), name);
+    }
+
+    /// <summary>The comment lines above an action's statement: its name and the other ways to find its element (null when there are none).</summary>
+    public static string? Comments(RecordedAction a)
+    {
+        var name = a.Name.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        var lines = new List<string>();
+        if (name.Length > 0) lines.Add(NameMarker + " " + name);
+        if (ChoicesComment(a) is { } choices) lines.Add(choices);
+        return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
+    }
+
+    /// <summary>Puts <c>At("name");</c> before every statement that has a name, so a run that fails there says which action it was (not used when stepping: the panel shows the action).</summary>
+    public static string WithActionNames(string script)
+    {
+        if (!script.Contains(NameMarker, StringComparison.Ordinal)) return script;
+        foreach (var item in BrowserStepThrough.Split(script).Items)
+        {
+            var name = SplitName(item.Code).Name;
+            if (name.Length > 0) script = script.Replace(item.Code, $"At({Literal(name)});{Environment.NewLine}{item.Code}");
+        }
+        return script;
     }
 
     /// <summary>The comment line that saves the ways to find an action's element (so they are still there when the recording is edited later), or null.</summary>
@@ -379,7 +417,7 @@ public static class BrowserCode
                     lines[^1] = ($"var {tab} = await {PageVar(a.Tab)}.RunAndWaitForPopupAsync(async () => {{ {lines[^1].Code} }});", lines[^1].Action, lines[^1].Comment);
                 else lines.Add(($"var {tab} = context.Pages[{a.Value}];", index, null));
             }
-            else lines.Add((Line(a, checks), index, ChoicesComment(a)));
+            else lines.Add((Line(a, checks), index, Comments(a)));
             if (a.PauseMs > 0) lines.Add(($"await Task.Delay({a.PauseMs});", index, null));   // the pause after this action
             previous = a;
         }
@@ -409,7 +447,7 @@ public static class BrowserCode
                 }
             // a password is never written into the script: its value is read from a request column (named password) when the step runs
             int batch = root.TryGetProperty("batch", out var bt) && bt.ValueKind == JsonValueKind.Number && bt.TryGetInt32(out var bn) ? bn : 0;
-            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, string.Empty, Get("label"), batch, root.TryGetProperty("uid", out var ud) && ud.ValueKind == JsonValueKind.Number && ud.TryGetInt32(out var un) ? un : 0);
+            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, string.Empty, Get("label"), batch, root.TryGetProperty("uid", out var ud) && ud.ValueKind == JsonValueKind.Number && ud.TryGetInt32(out var un) ? un : 0, 0, Get("name").Trim());
         }
         catch (JsonException) { return null; }
     }
@@ -495,12 +533,30 @@ public sealed class BrowserRecorder : IAsyncDisposable
     }
 
     /// <summary>Sets up a browser context for recording: the page script in every page and frame, the report channel, and tracking of new tabs and popup windows.</summary>
+    /// <summary>Whether the page asks for a name before each action (the checkbox on the toolbar); a page that opens later starts the same way.</summary>
+    public bool NameEach { get; private set; }
+
+    private async Task SetNamingAsync(bool on)
+    {
+        NameEach = on;
+        if (_context is { } context) try { await context.AddInitScriptAsync($"window.__tstNameEach = {(on ? "true" : "false")};"); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+    }
+
     public async Task AttachAsync(IBrowserContext context, bool pickOnly = false)
     {
         _context ??= context;
-        await context.ExposeBindingAsync("__tstRecord", (BindingSource source, string json) =>
+        await context.ExposeBindingAsync("__tstRecord", async (BindingSource source, string json) =>
         {
             if (ActionFromFrame(source.Frame, json, TabOf) is not { } action) return;
+            // the name box asked for a name before a click: the page asks for that click now, as the person would make it (the page itself cannot make a click that counts as one)
+            if (action.Kind == "performclick")
+            {
+                var at = action.Value.Split(',');
+                if (source.Page is { } clicked && at.Length == 2 && double.TryParse(at[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cx) && double.TryParse(at[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cy))
+                    _ = Task.Run(async () => { try { await clicked.Mouse.ClickAsync((float)cx, (float)cy); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { } });
+                return;
+            }
+            if (action.Kind == "namemode") { await SetNamingAsync(action.Value == "on"); return; }
             // typing then Enter reports the same fill twice (the Enter and the later change): keep one
             var key = action.Kind == "fill" ? BrowserCode.Line(action) : null;
             if (key is not null && key == _lastFill) return;
@@ -694,7 +750,18 @@ public sealed class BrowserRecorder : IAsyncDisposable
           if (document.__tstRecorderOn) return; document.__tstRecorderOn = true; const myDoc = document;
           // the script can run while a frame still holds its first, empty document, which the page then replaces: an instance whose document has gone starts a new one on the document that is there now
           setInterval(() => { if (document !== myDoc && !document.__tstRecorderOn) tstRecorder(); }, 100);
-          const send = o => { try { window.__tstRecord(JSON.stringify(o)); } catch (e) {} };
+          // naming: what the person typed in the name box waits (pending) for the action that follows on that element; checkName is the name typed into an assert popup
+          let nameEach = !!window.__tstNameEach, pending = null, lastEl = null, checkName = '';
+          const related = (a, b) => a === b || a.contains(b) || b.contains(a) || (a.control && a.control === b) || (b.control && b.control === a);
+          const send = o => {
+            try {
+              if (pending && Date.now() - pending.at > 120000) pending = null;
+              if (pending && lastEl && !o.name && ['click', 'fill', 'select', 'check', 'uncheck', 'press'].includes(o.kind) && related(pending.el, lastEl)) { o.name = pending.name; if (o.kind !== 'press') pending = null; }
+              if (checkName && o.uid && o.kind !== 'remove' && !o.name) o.name = checkName;
+              lastEl = null;
+              window.__tstRecord(JSON.stringify(o));
+            } catch (e) {}
+          };
           const clean = t => (t || '').replace(/\s+/g, ' ').trim();
           const roleOf = el => {
             const explicit = el.getAttribute('role'); if (explicit) return explicit;
@@ -836,7 +903,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             add('position in the page (CSS path)', { strategy: 'css', value: cssPath(el) });
             return out.sort((a, b) => (a.count === 1 ? 0 : 1) - (b.count === 1 ? 0 : 1) || a.count - b.count).slice(0, 30);
           };
-          const withAlts = el => ({ ...locate(el), alts: alternatives(el) });
+          const withAlts = el => { lastEl = el; return { ...locate(el), alts: alternatives(el) }; };
           // ---- assert toolbar: Record / Assert / Pick locator / Page, shown in the top page; the frames follow its mode through messages
           const IS_TOP = window.top === window;
           let mode = 'record', ui = null, hotEl = null, popOpen = false;
@@ -844,18 +911,20 @@ public sealed class BrowserRecorder : IAsyncDisposable
           let barHere = false, framesetTop = false, barWinner = null, barArea = 0;
           // the top page carries the bar and the popups, floating over every frame (a frameset that cannot draw falls back to the biggest frame)
           let topHosting = false, topFailed = false, remoteId = null; const remote = {};
-          const toTop = m => { if (IS_TOP) setMode(m); else { try { window.top.postMessage({ __tst: 'setmode', mode: m }, '*'); } catch (e) {} } };
+          const toTop = m => { if (m === 'naming-toggle' && IS_TOP) { setNaming(!nameEach); return; } if (IS_TOP) setMode(m); else { try { window.top.postMessage({ __tst: 'setmode', mode: m }, '*'); } catch (e) {} } };
           const mk = (tag, css, text) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; };
           const kids = () => [...document.querySelectorAll('iframe,frame')].map(f => f.contentWindow).filter(Boolean);
           const hideBox = () => { if (ui) { ui.box.style.display = 'none'; ui.tag.style.display = 'none'; } hotEl = null; };
           const closePop = () => { if (ui) ui.pop.style.display = 'none'; popOpen = false; if (remoteId) { remoteId = null; try { window.parent.postMessage({ __tst: 'popclose' }, '*'); } catch (e) {} } };
-          const syncBar = () => { if (ui && ui.buttons) for (const [m, b] of Object.entries(ui.buttons)) { b.style.background = m === mode ? '#8ab4f8' : 'transparent'; b.style.color = m === mode ? '#202124' : '#e8eaed'; } };
+          const syncBar = () => { if (ui && ui.nameButton) { ui.nameButton.style.background = nameEach ? '#81c995' : 'transparent'; ui.nameButton.style.color = nameEach ? '#202124' : '#e8eaed'; } if (ui && ui.buttons) for (const [m, b] of Object.entries(ui.buttons)) { b.style.background = m === mode ? '#8ab4f8' : 'transparent'; b.style.color = m === mode ? '#202124' : '#e8eaed'; } };
+          const setNaming = on => { nameEach = on; syncBar(); send({ kind: 'namemode', text: on ? 'on' : 'off' }); kids().forEach(w => { try { w.postMessage({ __tst: 'naming', on }, '*'); } catch (e) {} }); };
           const setMode = m => { mode = m; closePop(); hideBox(); syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
           const finish = () => { if (IS_TOP) setMode('record'); else { try { window.top.postMessage({ __tst: 'done' }, '*'); } catch (e) {} } };
           window.addEventListener('message', e => {
             if (document !== myDoc) return;   // (an instance of a document the window has left)
             const d = e.data; if (!d || typeof d !== 'object' || !d.__tst) return;
-            if (d.__tst === 'mode' && e.source === window.parent) setMode(d.mode);
+            if (d.__tst === 'naming' && e.source === window.parent) { nameEach = !!d.on; kids().forEach(w => { try { w.postMessage({ __tst: 'naming', on: nameEach }, '*'); } catch (e) {} }); }
+            else if (d.__tst === 'mode' && e.source === window.parent) setMode(d.mode);
             else if (d.__tst === 'done' && IS_TOP) setMode('record');
             else if (d.__tst === 'setmode' && IS_TOP) setMode(d.mode);
             else if (d.__tst === 'tophost' && e.source === window.parent) { topHosting = !!d.on; kids().forEach(w => { try { w.postMessage(d, '*'); } catch (x) {} }); }
@@ -932,6 +1001,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
               ui.buttons = {};
               const item = (m, label) => { const b = mk('div', 'cursor:pointer;color:#e8eaed;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', label); b.onclick = () => { if (m === 'page') { toTop('record'); showPagePop(); } else toTop(m); }; if (m !== 'page') ui.buttons[m] = b; bar.append(b); return b; };
               item('record', '● Record'); item('assert', '✓ Assert'); item('wait', '⏱ Wait'); item('pick', '⌖ Pick locator'); item('page', '🌐 Page');
+              const nameBtn = mk('div', 'cursor:pointer;padding:5px 10px;border-radius:16px;user-select:none;white-space:nowrap', '✎ Name each'); nameBtn.title = 'Ask for a name before each action (the click happens after you press Save)';
+              nameBtn.onclick = () => toTop('naming-toggle'); ui.nameButton = nameBtn; bar.append(nameBtn);
               const flip = mk('div', 'cursor:pointer;color:#9aa0a6;padding:5px 8px;border-radius:16px;user-select:none', '⇅'); flip.title = 'Move the toolbar to the other edge';
               flip.onclick = () => { if (bar.style.top) { bar.style.top = ''; bar.style.bottom = '8px'; } else { bar.style.bottom = ''; bar.style.top = '8px'; } };
               bar.append(flip); root.append(bar); ui.bar = bar;
@@ -969,7 +1040,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const row = mk('div', 'padding:3px 6px'); row.append(mk('div', 'color:#555;font-size:11px', o.label));
             const line = mk('div', 'display:flex;gap:6px;margin-top:2px');
             const input = mk('input', 'flex:1;height:26px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:5px;padding:0 6px;font:12px system-ui;background:#fff;color:#1a1a1a'); input.value = o.val;
-            const add = mk('div', 'cursor:pointer;background:#2a6df4;color:#fff;padding:4px 10px;border-radius:5px;line-height:18px', 'Add');
+            const add = mk('div', 'cursor:pointer;background:#2a6df4;color:#fff;padding:4px 10px;border-radius:5px;line-height:18px', o.btn || 'Add');
             add.onclick = () => done(o, input.value); input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(o, input.value); if (e.key === 'Escape') finish(); };
             line.append(input, add); row.append(line); return row;
           };
@@ -996,14 +1067,21 @@ public sealed class BrowserRecorder : IAsyncDisposable
             });
             return box;
           };
-          const renderSpec = (spec, answer) => {
+          const renderSpec = (spec, answer0) => {
             ui.pop.textContent = '';
+            let nameBox = null;
+            const answer = a => answer0(nameBox ? { ...a, name: nameBox.value.trim() } : a);
             const head = mk('div', 'color:#666;font-size:11px;margin-bottom:4px;cursor:move;user-select:none', '⠿ ' + spec.title); ui.pop.append(head); drag(ui.pop, head);
             spec.rows.forEach(r => {
               if (r.t === 'opt') ui.pop.append(optionRow(r, (o, v) => answer({ i: r.i, v })));
               else if (r.t === 'fields') ui.pop.append(fieldsRows(r, answer));
               else if (r.t === 'added') ui.pop.append(addedRows(r, answer));
               else if (r.t === 'text') ui.pop.append(mk('div', 'font-family:monospace;font-size:11px;word-break:break-all', r.text));
+              else if (r.t === 'name') {
+                const row = mk('div', 'padding:3px 6px;border-bottom:1px solid #e3e3e3;margin-bottom:3px'); row.append(mk('div', 'color:#555;font-size:11px', 'Name for the check you add (optional)'));
+                nameBox = mk('input', 'width:100%;height:26px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:5px;padding:0 6px;font:12px system-ui;background:#fff;color:#1a1a1a;margin-top:2px');
+                nameBox.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') finish(); }; row.append(nameBox); ui.pop.append(row);
+              }
             });
           };
           const showSpec = (spec, rect, onAnswer) => {
@@ -1017,7 +1095,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
           };
           const showPop = (title, options, rect, done, extra, onExtra) => {
             const rows = options.map((o, i) => ({ t: 'opt', i, label: o.label, val: o.val }));
-            showSpec({ title, rows: rows.concat(extra || []) }, rect, a => { if (a.i !== undefined) done(options[a.i], a.v); else if (onExtra) onExtra(a); });
+            if (nameEach) rows.unshift({ t: 'name' });
+            showSpec({ title, rows: rows.concat(extra || []) }, rect, a => { if (a.i !== undefined) { checkName = a.name || ''; try { done(options[a.i], a.v); } finally { checkName = ''; } } else if (onExtra) onExtra(a); });
           };
           // lists: what the items of a drop-down, list, menu, radio group or table column are called, what values they have, which one is selected
           const itemName = e => { const t = clean(e.innerText ?? e.textContent ?? ''); if (t) return t; const l = e.labels && e.labels[0]; return clean((l && l.innerText) || e.getAttribute('aria-label') || e.value || ''); };
@@ -1175,7 +1254,41 @@ public sealed class BrowserRecorder : IAsyncDisposable
           };
           const added = []; let uidN = Math.floor(Math.random() * 1e6) * 1000;
           const fromUi = e => ui && e.target === ui.host;
+          // naming: what a click would do waits until the name is given; then the page is asked to make the same click for real
+          let allowClick = false;
+          const pagePoint = (x, y) => { try { let w = window; while (w !== w.top) { const f = w.frameElement; if (!f) return null; const r = f.getBoundingClientRect(); x += r.left + f.clientLeft; y += r.top + f.clientTop; w = w.parent; } return { x, y }; } catch (e) { return null; } };
+          const defaultName = el => {
+            const tag = el.tagName, type = (el.getAttribute('type') || '').toLowerCase(), label = labelOf(el) || el.getAttribute('aria-label') || el.placeholder || el.getAttribute('name') || '';
+            const shown = nameOf(el).slice(0, 40);
+            if (tag === 'SELECT') return 'Choose ' + (label || el.id || 'an option');
+            if (tag === 'INPUT' && (type === 'checkbox' || type === 'radio')) return 'Tick ' + (label || shown || el.id);
+            if (tag === 'TEXTAREA' || (tag === 'INPUT' && !['button', 'submit', 'reset', 'image'].includes(type))) return 'Fill ' + (label || el.id || tag.toLowerCase());
+            return 'Click ' + (shown || el.getAttribute('title') || tag.toLowerCase());
+          };
+          const performClick = (target, x, y) => {
+            allowClick = true; setTimeout(() => { allowClick = false; }, 1500);
+            const p = pagePoint(x, y);
+            if (p) send({ kind: 'performclick', text: p.x + ',' + p.y }); else target.click();
+          };
+          const askName = (target, x, y) => {
+            const rect = target.getBoundingClientRect();
+            showSpec({ title: 'Name this action (the click happens after Save, Esc cancels)', rows: [{ t: 'opt', i: 0, label: 'Name', val: defaultName(target), btn: 'Save' }, { t: 'opt', i: 1, label: 'No name, just do the click' }] }, rect, a => {
+              closePop();
+              const name = a.i === 0 ? String(a.v || '').trim() : '';
+              pending = name ? { el: target, name, at: Date.now() } : null;
+              performClick(target, x, y);
+            });
+          };
           ['mousedown','mouseup','pointerdown','pointerup','click','dblclick','contextmenu','auxclick','touchstart'].forEach(t => document.addEventListener(t, e => {
+            if (mode === 'record' && nameEach && !fromUi(e)) {
+              const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
+              const target = clickable(raw);
+              if (target === document.documentElement || target === document.body) return;
+              if (allowClick) { if (t === 'click') allowClick = false; return; }
+              e.preventDefault(); e.stopImmediatePropagation();
+              if (t === 'click' && !popOpen) { const r = target.getBoundingClientRect(); askName(target, e.detail === 0 ? r.left + r.width / 2 : e.clientX, e.detail === 0 ? r.top + r.height / 2 : e.clientY); }
+              return;
+            }
             if (mode === 'record' || fromUi(e)) return;
             e.preventDefault(); e.stopImmediatePropagation();
             if (t !== 'click') return;
