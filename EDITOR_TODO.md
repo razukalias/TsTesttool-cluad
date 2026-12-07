@@ -1552,3 +1552,4 @@ Needed from the user: what exactly goes wrong (wrong start node, wrong end, corn
 
 - [x] DONE: OCR on picture files (ReadImageText, ExpectOcrInImage), regions (DesktopRegion), find/click words on the screen (FindText, ClickText, ExpectTextOnScreen). Logic tested with a fake reader; real Tesseract needs the real PC + eng.traineddata.
 - [ ] OCR next: word confidence threshold, preprocessing (scale up small text, contrast) for better reading, more languages in one call, text boxes drawn in the Desktop recorder preview.
+- [ ] Flaky: WorkbookEditTests host crashed 3 times in a row at random places (645/862/872 tests) while the Desktop tests were being changed, then passed (1031) twice after putting the Desktop test classes in one collection. If the "Test host process crashed" comes back, run with `--blame-crash` to find the test (suspects: the agent server's HttpListener threads, static DesktopDrivers.Factory/DesktopOcr.Engine).
