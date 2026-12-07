@@ -1522,6 +1522,8 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 
 ## To discuss: drag and drop in the flow editor (2026-12-07)
 
+**Status 2026-12-08: option 1 (precise gesture) is built.** The drag locator now combines all the dot's own identifying attributes (node id + handle id) and, failing that, anchors on the node that owns it, before it falls back to the position in the page; small elements are grabbed in their middle, big ones (canvas) are dropped at pixels from their corner; the drop is exactly on the spot. Tested on a React-Flow-like page whose nodes are reordered between recording and replay. **Still to do on the real flow editor:** record and replay a line again; if it is still off, send the HTML of one node and its dot (Inspect), and what Save sends. Not built: options 2/3 (start from a saved flow JSON), a pick-the-drop-target choice list (the end of a drag has no "Find by" list yet), zoom/pan of the canvas (spots in pixels assume the same zoom and pan).
+
 Problem: on the real flow-editor page the replayed drag draws lines outside the right nodes.
 
 Likely causes: (a) the dots (connection points) of all nodes look the same, so the recorded locator matches the wrong one; (b) the spot is stored as a fraction of the element, so a different zoom/pan/scroll on replay lands elsewhere; (c) the drop target found at record time is not the same element on replay.
@@ -1631,3 +1633,4 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] H1 Manual chapter "Desktop" reads right against what really happens (selector syntax, Run on setup, Viewport, picture/OCR, limits); fix anything that differs.
 - [ ] H2 Desktop step in the other editor parts: Excel import/export of the step (StepType "Desktop", config JSON), the global validation (script required), search/replace, copy/paste of the step, history/compare, the run log and the results sheet show checks and the screenshot path.
 - [ ] H3 Both full test suites pass on the Windows PC too (`dotnet test` for WorkbookEditTests and UiTests) — Linux-only assumptions would show here.
+- [ ] Flaky host crash (update 2026-12-08): WorkbookEditTests "Test host process crashed" happened 3 more times (869, 810, 559 tests; also once with xunit parallelism off) at different Browser/Playwright tests, no .NET exception printed; full runs also passed (1031, 1033). Looks environmental (8 GB / 2 CPU box running many Chrome instances), not one test. If it matters: run the browser tests in a separate run, or give the test host more memory.

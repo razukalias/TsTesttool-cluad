@@ -93,6 +93,84 @@ public class DragRecordingTests : IAsyncLifetime
         Assert.Equal("1", result.ResponseText);
     }
 
+    // a flow editor with several nodes whose connection points look alike (React Flow style: data-nodeid + data-handleid); the editor puts the node it touches last in the page
+    private static string Flow(bool reverse)
+    {
+        var nodes = new[] { ("a", 40), ("b", 160), ("c", 280) };
+        if (reverse) Array.Reverse(nodes);
+        var html = string.Concat(nodes.Select(n => $"<div class=node data-id={n.Item1} style=\"top:{n.Item2}px\">{n.Item1}<div class=handle data-nodeid={n.Item1} data-handleid=out data-handlepos=right></div><div class='handle in' data-nodeid={n.Item1} data-handleid=in data-handlepos=left></div></div>"));
+        return """
+            <style>body{margin:0} #canvas{position:relative;width:900px;height:600px;background:#f3f3f3} .node{position:absolute;width:140px;height:60px;background:#fff;border:1px solid #888;left:60px}
+            .handle{position:absolute;right:-8px;top:22px;width:14px;height:14px;border-radius:50%;background:#999} .in{left:-8px;right:auto}</style>
+            <div id=canvas class=pane>
+            """ + html + """
+            </div><div id=lines></div>
+            <script>
+            let from = null;
+            document.addEventListener('mousedown', e => { if (e.target.classList.contains('handle')) from = e.target; const n = e.target.closest('.node'); if (n) n.parentElement.appendChild(n); });
+            document.addEventListener('mouseup', e => {
+              if (from && e.target.classList.contains('handle') && e.target !== from) document.getElementById('lines').insertAdjacentHTML('beforeend', `<i data-from="${from.dataset.nodeid}" data-to="${e.target.dataset.nodeid}" data-end="${e.target.dataset.handleid}"></i>`);
+              else if (from && e.target.id === 'canvas') document.getElementById('lines').insertAdjacentHTML('beforeend', `<i data-from="${from.dataset.nodeid}" data-drop="${Math.round(e.clientX)},${Math.round(e.clientY)}"></i>`);
+              from = null;
+            });
+            </script>
+            """;
+    }
+
+    private async Task LoadFlowAsync(bool reverse)
+    {
+        await _page!.GotoAsync("data:text/html;charset=utf-8," + Uri.EscapeDataString(Flow(reverse)));
+        await _page.WaitForFunctionAsync("() => !!window.__tstHook && !!window.__tstHook.ui()");
+    }
+
+    [Fact]
+    public async Task A_connection_point_is_found_by_its_node_and_handle_so_the_line_is_drawn_between_the_same_nodes_when_the_editor_orders_its_nodes_differently()
+    {
+        if (_page is null) return;
+        await LoadFlowAsync(false);
+        await DragByHandAsync("[data-nodeid=b][data-handleid=out]", "[data-nodeid=c][data-handleid=in]");
+        var drag = await WaitDragAsync(1);
+        var from = drag.Locator!.Value; var to = drag.To!.Value;
+        Assert.Contains("data-nodeid=\"b\"", from); Assert.Contains("data-nodeid=\"c\"", to);   // the node and the handle, not "the third dot on the page"
+        Assert.DoesNotContain("nth", from, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain(">", from);
+        var line = BrowserCode.Line(drag);
+        Assert.EndsWith("0.5, 0.5, 0.5, 0.5);", line);
+
+        // the same page with the nodes in another order in the page: the recorded line still connects b to c
+        var result = await new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Flow", StepType = StepType.Browser, StepConfig = "{\"Channel\":\"chrome\"}" },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None,
+            TemplateText = "await page.GotoAsync(\"data:text/html;charset=utf-8,\" + Uri.EscapeDataString(" + BrowserCode.Literal(Flow(true)) + "));\n" + line + "\nreturn await page.Locator(\"i\").First.GetAttributeAsync(\"data-from\") + \"-\" + await page.Locator(\"i\").First.GetAttributeAsync(\"data-to\");"
+        });
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal("\"b-c\"", result.ResponseText);
+    }
+
+    [Fact]
+    public async Task A_drop_on_the_big_canvas_is_remembered_in_pixels_from_its_corner()
+    {
+        if (_page is null) return;
+        await LoadFlowAsync(false);
+        var handle = await CenterAsync("[data-nodeid=a][data-handleid=out]");
+        await _page.Mouse.MoveAsync(handle.X, handle.Y); await _page.Mouse.DownAsync();
+        await _page.Mouse.MoveAsync(600, 450, new() { Steps = 10 }); await _page.Mouse.UpAsync();
+        var drag = await WaitDragAsync(1);
+        var parts = drag.Value.Split(',');
+        Assert.Equal("0.500", parts[0]);   // the dot: its middle
+        Assert.Equal("600", parts[2]); Assert.Equal("450", parts[3]);   // the canvas: pixels from its top left corner (it starts at 0,0)
+        var line = BrowserCode.Line(drag);
+        Assert.EndsWith("0.5, 0.5, 600, 450);", line);
+        var result = await new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Flow", StepType = StepType.Browser, StepConfig = "{\"Channel\":\"chrome\"}" },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None,
+            TemplateText = "await page.GotoAsync(\"data:text/html;charset=utf-8,\" + Uri.EscapeDataString(" + BrowserCode.Literal(Flow(false)) + "));\n" + line + "\nreturn await page.Locator(\"i\").First.GetAttributeAsync(\"data-drop\");"
+        });
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal("\"600,450\"", result.ResponseText);
+    }
+
     [Fact]
     public async Task A_node_dragged_to_a_new_place_is_one_drag_to_the_canvas_and_not_also_a_click()
     {

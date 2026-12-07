@@ -123,12 +123,14 @@ public sealed class BrowserGlobals
         var a = await from.BoundingBoxAsync() ?? throw new PlaywrightException("Drag: the element to drag from is not on the page.");
         var b = await to.BoundingBoxAsync() ?? throw new PlaywrightException("Drag: the element to drop on is not on the page.");
         var page = from.Page;
-        await page.Mouse.MoveAsync((float)(a.X + a.Width * fromX), (float)(a.Y + a.Height * fromY));
+        // a spot up to 1 is a fraction of the element, a bigger one is pixels from its top left corner (what the recorder writes for a big element such as a canvas)
+        static double At(double start, double size, double spot) => spot > 1 ? start + Math.Min(spot, size) : start + size * spot;
+        await page.Mouse.MoveAsync((float)At(a.X, a.Width, fromX), (float)At(a.Y, a.Height, fromY));
         await page.Mouse.DownAsync();
         await Task.Delay(60, Cancel);
-        var endX = (float)(b.X + b.Width * toX); var endY = (float)(b.Y + b.Height * toY);
-        await page.Mouse.MoveAsync(endX, endY, new() { Steps = Math.Max(2, steps) });
-        await page.Mouse.MoveAsync(endX + 1, endY + 1);   // a last small move: the target notices the pointer is over it
+        var endX = (float)At(b.X, b.Width, toX); var endY = (float)At(b.Y, b.Height, toY);
+        await page.Mouse.MoveAsync(endX - 1, endY - 1, new() { Steps = Math.Max(2, steps) });
+        await page.Mouse.MoveAsync(endX, endY);   // a last small move: the target notices the pointer is over it, and the drop is exactly on the spot
         await Task.Delay(80, Cancel);
         await page.Mouse.UpAsync();
     }

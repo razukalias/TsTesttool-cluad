@@ -242,7 +242,8 @@ public static class BrowserCode
     /// <summary>The four numbers of a drag (where in the first element it starts, where in the second it ends, as fractions of their size) as the arguments of <c>Drag</c>; a missing one is the middle.</summary>
     private static string DragSpots(string value)
     {
-        var parts = value.Split(',').Select(p => double.TryParse(p, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? Math.Clamp(d, 0, 1) : 0.5).ToList();
+        // a value up to 1 is a fraction of the element, a bigger one is pixels from its top left corner
+        var parts = value.Split(',').Select(p => double.TryParse(p, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? Math.Max(0, d) : 0.5).ToList();
         while (parts.Count < 4) parts.Add(0.5);
         return string.Join(", ", parts.Take(4).Select(d => d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)));
     }
@@ -936,14 +937,17 @@ public sealed class BrowserRecorder : IAsyncDisposable
           // a value that looks made up by a framework or a build (a run of digits, a hash, a uuid, :r1:, css-1x9f3a): it changes with the next release, so it is not trusted
           const generated = v => /\d{3,}/.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v) || /^:[a-z0-9]+:$/i.test(v) || /^(css|sc|jss|mui|radix|ember|ext-gen|j_id|yui_)[-_]?[a-z0-9]{4,}/i.test(v) || /(?:^|[-_])(?=[a-z0-9]{6,}(?:$|[-_]))(?=[a-z0-9]*[a-z]\d[a-z])[a-z0-9]+/i.test(v);
           // what tells this element apart by an attribute that is meant to stay (a field's name, an aria-label, a data-* of the application), as css; the unique ones win later
-          const stableAttrs = el => {
-            const tag = el.tagName.toLowerCase(), out = [];
-            const names = ['name', 'aria-label', 'formcontrolname', ...[...el.attributes].map(a => a.name).filter(n => n.startsWith('data-') && !['data-testid', 'data-test', 'data-qa', 'data-cy'].includes(n) && !/(reactid|reactroot|radix|state|index|key|rowid)/.test(n))];
-            for (const n of names) {
-              const v = el.getAttribute(n); if (!v || v.length > 60 || generated(v)) continue;
-              out.push({ strategy: 'css', value: tag + '[' + n + '="' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]' });
-            }
+          // the attributes of an element that say which one it is (name, aria-label, data-* such as a node id and a handle id), as [name, value]
+          const identAttrs = el => {
+            const names = ['name', 'aria-label', 'formcontrolname', ...[...el.attributes].map(a => a.name).filter(n => n.startsWith('data-') && !['data-testid', 'data-test', 'data-qa', 'data-cy'].includes(n) && !/(reactid|reactroot|radix|state|index|key|rowid|selected|dragging|hover|active|focus)/.test(n))];
+            const out = [];
+            for (const n of names) { const v = el.getAttribute(n); if (!v || v.length > 60 || generated(v)) continue; out.push([n, v]); }
             return out;
+          };
+          const attrSel = ([n, v]) => '[' + n + '="' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]';
+          const stableAttrs = el => {
+            const tag = el.tagName.toLowerCase();
+            return identAttrs(el).map(a => ({ strategy: 'css', value: tag + attrSel(a) }));
           };
           const locate = el => {
             const role = roleOf(el);
@@ -962,6 +966,20 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (el.placeholder) candidates.push({ strategy: 'placeholder', value: el.placeholder });
             }
             for (const c of stableAttrs(el)) candidates.push(c);
+            // a connection point of a node editor looks like every other one: all its identifying attributes together (node id + handle id), then the same inside the node that owns it
+            // (these come before the position in the page, which changes when the editor reorders its nodes)
+            {
+              const tag = el.tagName.toLowerCase(), ia = identAttrs(el), classes = [...el.classList].filter(c => c.length <= 40 && !/\d{3,}/.test(c)).slice(0, 2);
+              if (ia.length > 1) candidates.push({ strategy: 'css', value: tag + ia.map(attrSel).join('') });
+              const mine = ia.length > 0 ? ia.map(attrSel).join('') : classes.map(c => '.' + CSS.escape(c)).join('');
+              let owners = 0;
+              for (let up = el.parentElement, depth = 0; up && up !== document.body && up !== document.documentElement && depth < 10 && owners < 3; up = up.parentElement, depth++) {
+                const ua = identAttrs(up), anchor = up.id && !generated(up.id) ? '#' + CSS.escape(up.id) : ua.length ? attrSel(ua[0]) : null;
+                if (!anchor) continue;
+                owners++;
+                if (mine) candidates.push({ strategy: 'css', value: anchor + ' ' + tag + mine });
+              }
+            }
             if (nameLate) candidates.push(nameLate);
             if (!role) { const text = clean(el.innerText); if (text && text.length <= 60 && el.children.length === 0) candidates.push({ strategy: 'text', value: text }); }
             candidates.push({ strategy: 'css', value: cssPath(el) });
@@ -1004,7 +1022,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
             for (const c of classes.slice(0, 3)) add('class .' + c, { strategy: 'css', value: tag + '.' + CSS.escape(c) });
             if (!role) { const text = clean(el.innerText); if (text && text.length <= 60 && el.children.length === 0) add('text "' + text + '"', { strategy: 'text', value: text }); }
             // inside a container: the nearest ancestors that can be found by themselves (a stable id, a test attribute, a name), then this element's own tag, class or attribute below it
-            const own = [...stable.map(n => [n + ' = ' + el.getAttribute(n), tag + '[' + n + '=' + q(el.getAttribute(n)) + ']']), ...classes.slice(0, 2).map(c => ['class .' + c, tag + '.' + CSS.escape(c)])];
+            const ident = identAttrs(el);
+            if (ident.length > 1) add(ident.map(a => a[0]).join(' + ') + ' (' + ident.map(a => a[1]).join(', ') + ')', { strategy: 'css', value: tag + ident.map(attrSel).join('') });
+            const own = [...ident.map(a => [a[0] + ' = ' + a[1], tag + attrSel(a)]), ...stable.map(n => [n + ' = ' + el.getAttribute(n), tag + '[' + n + '=' + q(el.getAttribute(n)) + ']']), ...classes.slice(0, 2).map(c => ['class .' + c, tag + '.' + CSS.escape(c)])];
             let up = el.parentElement, depth = 0;
             while (up && up !== document.documentElement && depth < 8 && out.length < 60) {
               depth++;
@@ -1012,6 +1032,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (up.id && !/\d{3,}/.test(up.id)) anchors.push(['#' + up.id, '#' + CSS.escape(up.id)]);
               const ut = testAttr(up); if (ut) anchors.push([ut.attr + ' ' + ut.v, '[' + ut.attr + '=' + q(ut.v) + ']']);
               const un = up.getAttribute('name'); if (un && !up.id) anchors.push(['name ' + un, up.tagName.toLowerCase() + '[name=' + q(un) + ']']);
+              for (const a of identAttrs(up).filter(a => a[0] !== 'name').slice(0, 2)) anchors.push([a[0] + ' ' + a[1], attrSel(a)]);
               for (const [name, sel] of anchors) {
                 add('inside ' + name + ': ' + tag, { strategy: 'css', value: sel + ' ' + tag });
                 for (const [what, part] of own) add('inside ' + name + ': ' + what, { strategy: 'css', value: sel + ' ' + part });
@@ -1526,7 +1547,13 @@ public sealed class BrowserRecorder : IAsyncDisposable
             while (end && end.shadowRoot) { const inner = end.shadowRoot.elementFromPoint(e.clientX, e.clientY); if (!inner || inner === end) break; end = inner; }
             if (!end || (ui && end === ui.host)) return;
             if (String(window.getSelection()).length > 0 && (end === d.el || d.el.contains(end))) return;   // text marked with the mouse (it starts and ends in the same element) is no drag
-            const spot = (el, x, y) => { const r = el.getBoundingClientRect(); return [r.width ? (x - r.left) / r.width : 0.5, r.height ? (y - r.top) / r.height : 0.5].map(v => Math.max(0, Math.min(1, v)).toFixed(3)); };
+            // where in the element: the middle of a small one (a connection point: the spot is the dot, not where the mouse happened to be), pixels from the top left corner of a big one
+            // (a canvas: a fraction of it moves when the window has another size), a fraction of the rest
+            const spot = (el, x, y) => {
+              const r = el.getBoundingClientRect();
+              const axis = (size, pos) => !size ? '0.5' : size <= 30 ? '0.500' : size >= 400 ? String(Math.max(2, Math.round(pos))) : Math.max(0, Math.min(1, pos / size)).toFixed(3);
+              return [axis(r.width, x - r.left), axis(r.height, y - r.top)];
+            };
             dragSuppress = true; setTimeout(() => { dragSuppress = false; }, 300);
             const to = locate(end);
             send({ kind: 'drag', ...withAlts(d.el), tstrategy: to.strategy, trole: to.role || '', tvalue: to.value, ...(to.index !== undefined ? { tindex: to.index } : {}), text: [...spot(d.el, d.x, d.y), ...spot(end, e.clientX, e.clientY)].join(',') });
