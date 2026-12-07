@@ -78,6 +78,14 @@ public static class StepTypeGuide
             "Browsers must be installed on each computer that runs the step (Install browsers…, or  playwright install chromium  on a build machine).",
         ], "{\n  \"Browser\": \"chromium\",\n  \"Window\": \"headless\"\n}"),
 
+        ["desktop"] = new("Desktop step",
+        [
+            "Drives a Windows program (WPF, WinForms, Win32, UWP, Electron…) with a C# script, through Windows UI Automation. It runs on Windows only.",
+            "The script is the Template: Launch(path) starts the program, await Window(\"title\") picks its window, then await Click(\"id=btnOk\"), Fill(selector, text), Type, Select, Tick, ExpectText(selector, text), ExpectEnabled, WaitGone and Capture(name, value).",
+            "A control is found by id= (automation id), name=, name~= (name contains), class=, type= (Button, Edit…) and index=; several parts are separated by ;  . Every wait looks again every 100 ms and fails after Wait (s) with what it waited for.",
+            "A failed ExpectText… is a FAIL row (expected, found) and the script goes on; anything else that goes wrong ends the step with a screenshot of the window.",
+        ], "{\n  \"WaitSeconds\": 15,\n  \"Screenshot\": \"on failure\"\n}"),
+
         ["script"] = new("Script step",
         [
             "Runs a C# script. Trusted scripts must be enabled in the instance settings, otherwise the step fails.",

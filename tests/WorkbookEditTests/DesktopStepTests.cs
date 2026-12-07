@@ -1,0 +1,193 @@
+using LoadTestingTool.Domain;
+using LoadTestingTool.Execution;
+using LoadTestingTool.Execution.Desktop;
+using Xunit;
+
+namespace WorkbookEditTests;
+
+/// <summary>The Desktop step against a made-up program (no Windows needed): selectors, waiting, clicks, typing, checks, failures with a screenshot.</summary>
+public class DesktopStepTests : IDisposable
+{
+    private readonly Func<IDesktopDriver> _before = DesktopDrivers.Factory;
+    private FakeDriver _driver = new();
+
+    public DesktopStepTests() { DesktopDrivers.Factory = () => _driver; }
+    public void Dispose() { DesktopDrivers.Factory = _before; }
+
+    private async Task<StepResult> RunAsync(string script, string config = "{}")
+        => await new DesktopStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Calc", StepType = StepType.Desktop, StepConfig = config },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.Combine(Path.GetTempPath(), "desk-" + Guid.NewGuid().ToString("N")), CancellationToken = CancellationToken.None,
+            TemplateText = script,
+        });
+
+    [Fact]
+    public void Selectors_read_id_name_class_type_contains_and_index()
+    {
+        var s = DesktopSelector.Parse("type=Button; name=OK; index=1");
+        Assert.Equal(("Button", "OK", 1), (s.ControlType, s.Name, s.Index));
+        Assert.Equal("btnOk", DesktopSelector.Parse("id=btnOk").AutomationId);
+        Assert.Equal("Save", DesktopSelector.Parse("Save").Name);   // a bare text is a name
+        Assert.Equal("Sav", DesktopSelector.Parse("name~=Sav").NameContains);
+        Assert.True(DesktopSelector.Parse("name~=sav").Matches("", "Save as", "", "Button"));
+        Assert.Throws<ArgumentException>(() => DesktopSelector.Parse("colour=red"));
+        Assert.Throws<ArgumentException>(() => DesktopSelector.Parse(" "));
+    }
+
+    [Fact]
+    public async Task A_script_starts_the_program_clicks_types_and_checks()
+    {
+        var result = await RunAsync("""
+            Launch("calc.exe");
+            await Window("Calculator");
+            await Click("id=num5");
+            await Click("name=Plus");
+            await Click("id=num3");
+            await Click("id=equals");
+            await ExpectText("id=result", "8");
+            await Fill("id=memo", "hello");
+            await Capture("Total", await Text("id=result"));
+            """);
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Contains(result.Checks, c => c.Passed);
+        Assert.Equal("8", result.Outputs["Total"]);
+        Assert.Contains("\"Total\":\"8\"", result.ResponseText);
+        Assert.Equal("hello", _driver.Window.Control("memo").Text);
+        Assert.True(_driver.Process!.Killed);   // the program the script started is closed at the end
+    }
+
+    [Fact]
+    public async Task A_wrong_value_is_a_FAIL_row_with_expected_and_found_and_the_script_goes_on()
+    {
+        var result = await RunAsync("""
+            await Window("Calculator");
+            await Click("id=num5");
+            await ExpectText("id=result", "6");
+            await ExpectEnabled("id=equals");
+            return "done";
+            """, "{\"WaitSeconds\":1}");
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        var failed = Assert.Single(result.Checks, c => !c.Passed);
+        Assert.Equal("6", failed.Expected); Assert.Equal("5", failed.Actual);
+        Assert.Single(result.Checks, c => c.Passed);
+    }
+
+    [Fact]
+    public async Task A_control_that_never_shows_up_fails_the_step_with_what_it_waited_for_and_a_screenshot()
+    {
+        var result = await RunAsync("await Window(\"Calculator\"); await Click(\"id=nothing\");", "{\"WaitSeconds\":1}");
+        Assert.False(result.Succeeded);
+        Assert.Contains("id=nothing", result.ErrorMessage);
+        Assert.Contains("did not show up", result.ErrorMessage);
+        Assert.True(result.Outputs.TryGetValue("screenshot", out var shot) && File.Exists((string)shot!));
+    }
+
+    [Fact]
+    public async Task It_waits_for_a_window_that_opens_later_and_for_a_disabled_control_to_be_enabled()
+    {
+        _driver.OpenWindowLater = TimeSpan.FromMilliseconds(400);
+        _driver.Window.Control("equals").EnableLater = TimeSpan.FromMilliseconds(400);
+        var result = await RunAsync("await Window(\"Calculator\"); await Click(\"id=equals\"); await ExpectText(\"id=result\", \"=\");");
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Contains(result.Checks, c => c.Passed);
+    }
+
+    [Fact]
+    public async Task Index_picks_the_nth_match_and_a_window_must_come_first()
+    {
+        var result = await RunAsync("await Window(\"Calculator\"); await Click(\"type=Button; index=1\"); return await Text(\"id=result\");");
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        var noWindow = await RunAsync("await Click(\"id=num5\");");
+        Assert.False(noWindow.Succeeded);
+        Assert.Contains("Window(", noWindow.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Running_on_an_agent_is_not_available_yet_and_a_missing_script_is_reported()
+    {
+        var agent = await RunAsync("Launch(\"x\");", "{\"RunOn\":\"Test VM 1\"}");
+        Assert.False(agent.Succeeded); Assert.Contains("agent", agent.ErrorMessage);
+        var empty = await RunAsync("  ");
+        Assert.False(empty.Succeeded); Assert.Contains("needs a script", empty.ErrorMessage);
+    }
+
+    [Fact]
+    public void The_step_type_is_known_to_the_workbook_and_the_runner()
+    {
+        Assert.Equal(StepType.Desktop, StepTypeParser.Parse("Desktop"));
+        Assert.Equal(StepType.Desktop, StepTypeParser.Parse("windows"));
+        Assert.Equal("Desktop", StepType.Desktop.WireName());
+    }
+
+    // ----- a made-up program -----
+    private sealed class FakeDriver : IDesktopDriver
+    {
+        public FakeWindow Window { get; } = new();
+        public TimeSpan OpenWindowLater { get; set; }
+        public FakeProcess? Process { get; private set; }
+        private DateTime _launched = DateTime.MinValue;
+        public DesktopProcess Launch(string path, string arguments, string workingDirectory) { _launched = DateTime.UtcNow; return Process = new FakeProcess(); }
+        public IReadOnlyList<DesktopWindow> Windows() => DateTime.UtcNow - (_launched == DateTime.MinValue ? DateTime.UtcNow - OpenWindowLater - TimeSpan.FromSeconds(1) : _launched) >= OpenWindowLater || OpenWindowLater == TimeSpan.Zero ? [Window] : [];
+        public byte[]? CaptureScreen() => [137, 80, 78, 71];
+        public void Dispose() { }
+    }
+
+    private sealed class FakeProcess : DesktopProcess
+    {
+        public bool Killed { get; private set; }
+        public override int Id => 1;
+        public override bool HasExited => Killed;
+        public override int? ExitCode => Killed ? 0 : null;
+        public override void Kill() => Killed = true;
+        public override void Dispose() => Kill();
+    }
+
+    private sealed class FakeControl(string id, string name, string type, string text = "") : DesktopElement
+    {
+        public string TextValue = text; public TimeSpan EnableLater; private readonly DateTime _born = DateTime.UtcNow;
+        public Action<FakeControl>? OnClick;
+        public override string Name => name; public override string AutomationId => id; public override string ClassName => string.Empty; public override string ControlType => type;
+        public override string Text => TextValue;
+        public override bool Enabled => EnableLater == TimeSpan.Zero || DateTime.UtcNow - _born >= EnableLater;
+        public override bool Visible => true; public override bool? Checked => null;
+        public override void Click() => OnClick?.Invoke(this); public override void MouseClick() => Click(); public override void DoubleClick() => Click(); public override void RightClick() { }
+        public override void Focus() { } public override void SetText(string t) => TextValue = t; public override void Type(string t) => TextValue += t; public override void Select(string item) { } public override void SetChecked(bool on) { }
+        public override IReadOnlyList<DesktopElement> FindAll(DesktopSelector selector) => [];
+        public override byte[]? Capture() => [1, 2, 3];
+    }
+
+    private sealed class FakeWindow : DesktopWindow
+    {
+        private readonly List<FakeControl> _controls = [];
+        private string _pending = string.Empty; private string _op = string.Empty;
+        public FakeWindow()
+        {
+            var result = new FakeControl("result", "Display", "Text", "0");
+            _controls.Add(result);
+            foreach (var d in "0123456789") _controls.Add(new FakeControl("num" + d, d.ToString(), "Button") { OnClick = c => { result.TextValue = result.TextValue == "0" || _op == "done" ? c.Name : result.TextValue + c.Name; if (_op == "done") _op = string.Empty; } });
+            _controls.Add(new FakeControl("plus", "Plus", "Button") { OnClick = _ => { _pending = result.TextValue; result.TextValue = "0"; _op = "+"; } });
+            _controls.Add(new FakeControl("equals", "Equals", "Button") { OnClick = _ => { if (_op == "+") { result.TextValue = (int.Parse(_pending) + int.Parse(result.TextValue)).ToString(); _op = "done"; } else result.TextValue = "="; } });
+            _controls.Add(new FakeControl("memo", "Memo", "Edit"));
+        }
+        public FakeControl Control(string id) => _controls.First(c => c.AutomationId == id);
+        public override string Title => "Calculator";
+        public override string Name => Title; public override string AutomationId => string.Empty; public override string ClassName => string.Empty; public override string ControlType => "Window";
+        public override string Text => Title; public override bool Enabled => true; public override bool Visible => true; public override bool? Checked => null;
+        public override void Click() { } public override void MouseClick() { } public override void DoubleClick() { } public override void RightClick() { } public override void Focus() { }
+        public override void SetText(string t) { } public override void Type(string t) { } public override void Select(string item) { } public override void SetChecked(bool on) { }
+        public override void Close() { } public override void BringToFront() { } public override void SetBounds(int x, int y, int width, int height) { }
+        public override IReadOnlyList<DesktopElement> FindAll(DesktopSelector selector) => _controls.Where(c => selector.Matches(c.AutomationId, c.Name, c.ClassName, c.ControlType)).Cast<DesktopElement>().ToList();
+        public override byte[]? Capture() => [137, 80, 78, 71];
+    }
+}
+
+public class DesktopScriptEditorTests
+{
+    [Fact]
+    public void A_desktop_script_is_checked_against_the_desktop_names_and_an_unknown_name_is_found()
+    {
+        Assert.Empty(LoadTestingTool.Editing.ScriptTemplates.Validate("Launch(\"calc.exe\"); await Window(\"Calculator\"); await Click(\"id=a\"); await ExpectText(\"id=b\", \"1\");", desktop: true).Where(d => d.IsError));
+        Assert.NotEmpty(LoadTestingTool.Editing.ScriptTemplates.Validate("await page.GotoAsync(\"x\");", desktop: true).Where(d => d.IsError));
+    }
+}

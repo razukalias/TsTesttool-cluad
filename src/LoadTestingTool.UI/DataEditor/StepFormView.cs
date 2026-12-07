@@ -58,7 +58,7 @@ public sealed class StepFormView : UserControl
         "sql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "file" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "script" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait"],
-        "browser" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
+        "browser" or "desktop" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "actionmanual" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "manualtimeoutminutes"],
         "if" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
         "while" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
@@ -69,7 +69,7 @@ public sealed class StepFormView : UserControl
     private static bool IsControl(string type) => type.Trim().ToLowerInvariant() is "if" or "while" or "for" or "foreach";
 
     private static bool UsesTemplate(string type) => !type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase) && !IsControl(type);
-    private static bool UsesHeaders(string type) => type.Trim().ToLowerInvariant() is not ("sql" or "file" or "script" or "browser" or "actionmanual" or "if" or "while" or "for" or "foreach");
+    private static bool UsesHeaders(string type) => type.Trim().ToLowerInvariant() is not ("sql" or "file" or "script" or "browser" or "desktop" or "actionmanual" or "if" or "while" or "for" or "foreach");
 
     private readonly StepRowViewModel _step;
     private readonly List<Action> _cleanup = [];

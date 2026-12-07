@@ -35,7 +35,7 @@ public sealed class WorkbookReader
             var parent = inElse ? parentText[..^5].Trim() : parentText;
             if ((stepType is StepType.Http or StepType.Wcf or StepType.GraphQL or StepType.CaseQL) && string.IsNullOrWhiteSpace(url)) throw new InvalidDataException($"config row {row.RowNumber()} requires targetUrl for {stepType.WireName()}.");
             if (stepType.IsHttpLike() && string.IsNullOrWhiteSpace(template)) throw new InvalidDataException($"config row {row.RowNumber()} requires templetsource for {stepType.WireName()}.");
-            if (!stepType.IsHttpLike() && stepType != StepType.ActionManual && !stepType.IsControl() && !(stepType is StepType.Script or StepType.Browser && !string.IsNullOrWhiteSpace(template)) && string.IsNullOrWhiteSpace(Text(configHeaders, row, "stepconfig"))) throw new InvalidDataException($"config row {row.RowNumber()} requires StepConfig for {stepType.WireName()}.");
+            if (!stepType.IsHttpLike() && stepType != StepType.ActionManual && !stepType.IsControl() && !(stepType is StepType.Script or StepType.Browser or StepType.Desktop && !string.IsNullOrWhiteSpace(template)) && string.IsNullOrWhiteSpace(Text(configHeaders, row, "stepconfig"))) throw new InvalidDataException($"config row {row.RowNumber()} requires StepConfig for {stepType.WireName()}.");
             steps.Add(new RequestStep
             {
                 TestcaseIndex = index, Testcase = testcase, StepName = stepName, Parent = parent, InElse = inElse, Condition = Compile(Text(configHeaders, row, "condition"), workbook, config, compiledCellCache, row.RowNumber()), Sequence = row.RowNumber(), TemplateSource = template, TargetUrl = url,

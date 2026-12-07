@@ -53,7 +53,7 @@ public sealed class TestRunner
     public TestRunner(HttpClient client, AssertionEngine assertions, string templatesFolder, int timeoutSeconds, Action<RequestResult>? requestCompleted = null, InternalLogger? logger = null, FeatureConfig? features = null, Action<RequestResult, string, int>? manualPending = null, string? manualControlFolder = null, bool allowConsoleManual = false)
     {
         _client = client; _assertions = assertions; _templatesFolder = templatesFolder; _timeoutSeconds = Math.Max(1, timeoutSeconds); _requestCompleted = requestCompleted; _manualPending = manualPending; _manualControlFolder = manualControlFolder ?? string.Empty; _allowConsoleManual = allowConsoleManual; _logger = logger ?? new InternalLogger(string.Empty, "disabled", "disabled", false); _features = features ?? new FeatureConfig { WorkspaceRoot = Directory.GetCurrentDirectory() };
-        _pipeline = new ExecutionPipeline(new StepExecutorRegistry([new GraphQlStepExecutor(_client), new GraphQlStepExecutor(_client, flattenCaseQl: true), new BrowserStepExecutor(), new FileStepExecutor(), new SqlStepExecutor(_features), new CSharpScriptStepExecutor()]));
+        _pipeline = new ExecutionPipeline(new StepExecutorRegistry([new GraphQlStepExecutor(_client), new GraphQlStepExecutor(_client, flattenCaseQl: true), new BrowserStepExecutor(), new LoadTestingTool.Execution.Desktop.DesktopStepExecutor(), new FileStepExecutor(), new SqlStepExecutor(_features), new CSharpScriptStepExecutor()]));
     }
 
     /// <summary>What the steps of one data row share: the extracted values, where they came from, the request cells and the loop variables. An asynchronous step works on its own copy.</summary>
@@ -876,6 +876,7 @@ public sealed class TestRunner
                 StepType.File => FailureCategories.FileSystem,
                 StepType.Script => FailureCategories.Script,
                 StepType.Browser => FailureCategories.Browser,
+                StepType.Desktop => FailureCategories.Desktop,
                 _ => FailureCategories.Infrastructure
             }, cancellationToken);
             _logger.Error($"STEP FAILED [{requestId}] testcase={testcase.TestcaseIndex}; testcaseName={testcase.Testcase}; dataid={dataId}; stepName={step.StepName}; stepType={step.StepType.WireName()}; template={templatePath}; templateExists={(!string.IsNullOrWhiteSpace(templatePath) && File.Exists(templatePath))}; targetUrl={step.TargetUrl}; verb={step.Verb}; contentType={step.ContentType}; stepConfig={StepConfig.Mask(step.StepConfig)}; requestPayload={result.RequestBody}; responsePayload={result.ResponseBody}; status={result.HttpStatus}", ex);

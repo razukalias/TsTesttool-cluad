@@ -291,6 +291,7 @@ public static class FailureCategories
     public const string FileSystem = "FileSystem";
     public const string Script = "Script";
     public const string Browser = "Browser";
+    public const string Desktop = "Desktop";
     public const string Control = "Control";
     public const string Cancelled = "Cancelled";
     public const string Infrastructure = "Infrastructure";

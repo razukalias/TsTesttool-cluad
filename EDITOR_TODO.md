@@ -1533,3 +1533,14 @@ Options:
 4. [ ] Call the editor's own API from the script (e.g. an exposed flow instance). Least realistic.
 
 Needed from the user: what exactly goes wrong (wrong start node, wrong end, corner?), the HTML of one node and its round dot (Inspect), and whether the page has Save/Export/Import for the flow and what Save sends to the server.
+
+## Desktop step (Windows programs) — started 2026-12-07
+
+- [x] DONE: Desktop step type: C# script with `Launch`, `Window`, `Click`, `Fill`, `Type`, `Select`, `Tick`, `ExpectText/Enabled/Checked/Gone`, `WaitGone`, `Capture`, `Screenshot`; selectors `id= name= name~= class= type= index=`; every wait polls (no fixed sleeps) and says what it waited for; FAIL rows for checks; screenshot on failure; started programs closed at the end. Real driver = FlaUI (UI Automation), tested here only with a fake driver.
+- [ ] Test on the real PC: a script against Calculator and against one of your own programs (WPF/WinForms): Launch, Window, Click, ExpectText; check the FlaUI driver (Invoke vs mouse click, Fill, Select, screenshot).
+- [ ] Recorder for Desktop steps (Record… writes the script from what you click; locator picker "Pick control" with an Inspect view of the control tree).
+- [ ] Viewport frame in the editor (managed positioning of the target window over a frame; live picture with Windows Graphics Capture).
+- [ ] Run on an agent (VM or test PC): agent program + connection (port, key) + list of agents; the step's "Run on" chooses.
+- [ ] Picture checks (OpenCvSharp: template match, SSIM, histogram) and OCR (Tesseract).
+- [ ] Desktop step: response columns for checks (same ✎ / column choice as Browser), snapshot of the control tree on failure, `Timed` wait, mouse-free actions listed as "isolated friendly".
+- [ ] Known limits: Windows only; coordinate/keyboard actions share the one mouse and keyboard; locked screen/RDP minimised breaks them; UIPI: runner must be as privileged as the program; Electron needs accessibility on; custom-drawn UIs expose little.

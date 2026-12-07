@@ -144,6 +144,12 @@ internal static class GlobalValidationService
                     if (string.IsNullOrWhiteSpace(script.Source) && string.IsNullOrWhiteSpace(script.Inline))
                         issues.Add(Issue("ERROR", location, "Script step has no inline code or source file.", "Provide Inline or Source in StepConfig."));
                     break;
+                case StepType.Desktop:
+                    var desktop = StepConfig.Read<DesktopStepOptions>(step);
+                    ValidateSource(issues, item, location, desktop.Source, "Desktop script source");
+                    if (string.IsNullOrWhiteSpace(desktop.Source) && string.IsNullOrWhiteSpace(desktop.Inline) && string.IsNullOrWhiteSpace(step.TemplateSource))
+                        issues.Add(Issue("ERROR", location, "Desktop step has no script.", "Write the script as the step's Template, or Inline in the step settings."));
+                    break;
                 case StepType.Browser:
                     var browser = StepConfig.Read<BrowserStepOptions>(step);
                     ValidateSource(issues, item, location, browser.Source, "Browser script source");

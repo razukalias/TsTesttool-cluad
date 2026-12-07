@@ -194,6 +194,15 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void A_desktop_step_has_its_own_settings_and_is_in_the_list_of_step_types()
+    {
+        Assert.Contains("Desktop", StepOptions.StepTypes);
+        Assert.True(StepTypeSection.HasSettings("desktop"));
+        Assert.Contains("UI Automation", StepTypeSection.Describe("desktop"));
+        Assert.Equal("step-types#desktop", StepTypeSection.ManualTarget("desktop"));
+    }
+
+    [AvaloniaFact]
     public void Graphql_settings_use_the_runners_keys_and_keep_other_keys()
     {
         using var dir = new TempDir();

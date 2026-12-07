@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -188,6 +188,23 @@ public sealed class SqlStepOptions
     public Dictionary<string, string> Outputs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
+/// <summary>The Desktop step: a C# script (the template, or Inline) that drives a Windows program through UI Automation.</summary>
+public sealed class DesktopStepOptions
+{
+    public string Inline { get; set; } = string.Empty;
+    public string Source { get; set; } = string.Empty;
+    /// <summary>"this pc": the program runs on the computer of the runner. (Later: the name of an agent on a VM or test PC.)</summary>
+    public string RunOn { get; set; } = "this pc";
+    /// <summary>How long a window or control is waited for before the step fails.</summary>
+    public int WaitSeconds { get; set; } = 15;
+    /// <summary>The whole script must be done within this time.</summary>
+    public int TimeoutSeconds { get; set; } = 120;
+    /// <summary>on failure, always, never: a picture of the window (or screen).</summary>
+    public string Screenshot { get; set; } = "on failure";
+    /// <summary>yes: the programs the script started are closed when the step ends.</summary>
+    public string CloseAtEnd { get; set; } = "yes";
+}
+
 /// <summary>The Browser step: a Playwright C# script (the template, or Inline) run in a browser of its own. The script sees <c>page</c>, <c>context</c>, <c>browser</c> and <c>Runtime</c>.</summary>
 public sealed class BrowserStepOptions
 {
@@ -266,6 +283,7 @@ public static class StepTypeParser
         "file" or "fileio" or "file-io" => StepType.File,
         "script" or "csharp" or "c#" => StepType.Script,
         "browser" or "playwright" or "web" => StepType.Browser,
+        "desktop" or "windows" or "winui" or "gui" => StepType.Desktop,
         "actionmanual" or "manual" or "manualhandling" or "manual-action" => StepType.ActionManual,
         "if" => StepType.If,
         "while" => StepType.While,
@@ -480,6 +498,7 @@ public static class StepTypeExtensions
         StepType.File => "File",
         StepType.Script => "Script",
         StepType.Browser => "Browser",
+        StepType.Desktop => "Desktop",
         StepType.ActionManual => "ActionManual",
         StepType.If => "If",
         StepType.While => "While",

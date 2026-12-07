@@ -51,7 +51,7 @@ public static class ScriptTemplates
     public static bool IsValidName(string name) => Regex.IsMatch(name.Trim(), @"^[\p{L}\p{N}_.-]{1,60}$") && !name.Contains("..");
 
     /// <summary>Compiles the script without running it and returns what the compiler found, with line and column inside the template.</summary>
-    public static IReadOnlyList<ScriptDiagnostic> Validate(string code, bool browser = false)
+    public static IReadOnlyList<ScriptDiagnostic> Validate(string code, bool browser = false, bool desktop = false)
     {
         try
         {
@@ -62,7 +62,9 @@ public static class ScriptTemplates
             if (browser)
                 options = options.AddReferences(MetadataReference.CreateFromFile(typeof(Microsoft.Playwright.IPage).Assembly.Location))
                     .AddImports("System.Threading.Tasks", "System.Text.RegularExpressions", "Microsoft.Playwright");
-            var script = CSharpScript.Create<object?>(ExpandPlaceholders(code), options, browser ? typeof(LoadTestingTool.Execution.BrowserGlobals) : typeof(ScriptGlobals));
+            // a Desktop script has Launch, Window, Click… (DesktopGlobals)
+            if (desktop) options = options.AddImports("System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Execution.Desktop");
+            var script = CSharpScript.Create<object?>(ExpandPlaceholders(code), options, desktop ? typeof(LoadTestingTool.Execution.Desktop.DesktopGlobals) : browser ? typeof(LoadTestingTool.Execution.BrowserGlobals) : typeof(ScriptGlobals));
             return script.Compile().Select(Convert).Where(d => d.IsError || d.Id != "CS8019").ToList();
         }
         catch (Exception ex) { return [new ScriptDiagnostic(1, 1, "ERR", ex.Message, true)]; }

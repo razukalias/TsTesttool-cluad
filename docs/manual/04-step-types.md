@@ -231,6 +231,27 @@ Browsers must be installed on each computer that runs the step: **Install browse
 * **Log in through the page** and assert `{contains}Login.url` = `/home`.
 * **Data-driven form fill:** record once, give each typed value a request column, and run it for every data row.
 
+## Desktop
+
+Drives a Windows program through Windows UI Automation with a C# script (the Template). It runs on Windows only; on another system the step fails with a message that says so. WPF, WinForms and Win32 programs expose their controls well; Electron needs accessibility turned on, Qt needs its accessibility plug-in, and custom-drawn or game windows are not supported.
+
+```csharp
+Launch(@"C:\Windows\System32\calc.exe");
+await Window("Calculator");
+await Click("id=num5Button");
+await Click("name=Plus");
+await Click("id=num3Button");
+await Click("id=equalButton");
+await ExpectText("id=CalculatorResults", "Display is 8", contains: true);
+```
+
+- **Finding a control:** `id=` (automation id), `name=`, `name~=` (name contains), `class=`, `type=` (Button, Edit, …) and `index=` (the third match is `index=2`). Several parts are separated by `;`. A text without `=` is a name.
+- **Actions:** `Click` (uses the control's own Invoke when it has one, so the mouse is not moved; `MouseClick` is a real click), `DoubleClick`, `RightClick`, `Fill` (sets the text without the keyboard), `Type` (the keyboard), `Select` (item of a list or drop-down), `Tick`.
+- **Waiting:** nothing sleeps a fixed time. Every action waits for its window or control (and for it to be enabled), looking again every 100 ms, and fails after **Wait for a window or control (s)** (default 15) with what it waited for and, if it can, what the window does contain. `WaitGone` waits until a control has disappeared.
+- **Checks:** `ExpectText`, `ExpectEnabled`, `ExpectChecked` and `ExpectGone` are pass/FAIL rows (expected, found) and the script goes on. `Capture("name", value)` keeps a value that a response column `{eq}Step.name` can judge.
+- **Failures:** a step that fails keeps a screenshot of the window (Screenshot: on failure, always, never) and closes the programs it started (setting Close started programs at the end).
+- **Run on:** *this pc* (the runner's own desktop, sharing its mouse, keyboard and screen). Running on an agent on a VM or test PC is planned.
+
 ## If, For, ForEach, While
 
 Control steps that run the steps inside them under a condition or repeatedly. See [Loops and conditions](loops-and-conditions.md).

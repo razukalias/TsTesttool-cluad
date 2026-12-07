@@ -1,0 +1,111 @@
+using System.Text.RegularExpressions;
+
+namespace LoadTestingTool.Execution.Desktop;
+
+/// <summary>
+/// How a script names a control of a desktop window. Written as text: <c>id=btnOk</c>, <c>name=Save as</c>, <c>type=Button; name=OK</c>, <c>class=Edit</c>, <c>name~=Save</c> (the name contains),
+/// <c>index=2</c> (the third of those that match). Several parts are separated by <c>;</c> and must all match. A text without <c>=</c> is a name.
+/// </summary>
+public sealed record DesktopSelector(string? AutomationId, string? Name, string? NameContains, string? ClassName, string? ControlType, int? Index, string Text)
+{
+    public static DesktopSelector Parse(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A control needs a selector such as id=btnOk or name=OK.", nameof(text));
+        string? id = null, name = null, contains = null, cls = null, type = null; int? index = null;
+        foreach (var raw in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var match = Regex.Match(raw, @"^(?<key>[A-Za-z]+)\s*(?<op>~=|=)\s*(?<value>.*)$");
+            if (!match.Success) { name = raw; continue; }
+            var value = match.Groups["value"].Value.Trim();
+            var contain = match.Groups["op"].Value == "~=";
+            switch (match.Groups["key"].Value.ToLowerInvariant())
+            {
+                case "id" or "automationid": id = value; break;
+                case "name" or "text" or "title": if (contain) contains = value; else name = value; break;
+                case "class" or "classname": cls = value; break;
+                case "type" or "controltype": type = value; break;
+                case "index": index = int.TryParse(value, out var n) && n >= 0 ? n : throw new ArgumentException($"index must be a number from 0: '{raw}'.", nameof(text)); break;
+                default: throw new ArgumentException($"Unknown part '{match.Groups["key"].Value}' in the selector '{text}'. Use id, name, name~, class, type or index.", nameof(text));
+            }
+        }
+        return new DesktopSelector(id, name, contains, cls, type, index, text.Trim());
+    }
+
+    public override string ToString() => Text;
+
+    /// <summary>True when a control with these properties is what the selector names (the index is applied by the caller).</summary>
+    public bool Matches(string automationId, string name, string className, string controlType)
+        => (AutomationId is null || string.Equals(AutomationId, automationId, StringComparison.Ordinal))
+        && (Name is null || string.Equals(Name, name, StringComparison.Ordinal))
+        && (NameContains is null || name.Contains(NameContains, StringComparison.OrdinalIgnoreCase))
+        && (ClassName is null || string.Equals(ClassName, className, StringComparison.Ordinal))
+        && (ControlType is null || string.Equals(ControlType, controlType, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>A control (button, text box, list item…) of a window of the program under test.</summary>
+public abstract class DesktopElement
+{
+    public abstract string Name { get; }
+    public abstract string AutomationId { get; }
+    public abstract string ClassName { get; }
+    public abstract string ControlType { get; }
+    /// <summary>What the control shows: its value when it has one (a text box), else its name.</summary>
+    public abstract string Text { get; }
+    public abstract bool Enabled { get; }
+    public abstract bool Visible { get; }
+    /// <summary>The state of a check box or radio button; null when the control has none.</summary>
+    public abstract bool? Checked { get; }
+
+    /// <summary>Presses the control the way a person would, without moving the mouse when the control supports it (Invoke); else a real click.</summary>
+    public abstract void Click();
+    /// <summary>A real mouse click in the middle of the control.</summary>
+    public abstract void MouseClick();
+    public abstract void DoubleClick();
+    public abstract void RightClick();
+    public abstract void Focus();
+    /// <summary>Sets the text of a control that has a value (does not use the keyboard).</summary>
+    public abstract void SetText(string text);
+    /// <summary>Types with the keyboard into the focused control.</summary>
+    public abstract void Type(string text);
+    /// <summary>Chooses an item of a list or drop-down by its text.</summary>
+    public abstract void Select(string item);
+    public abstract void SetChecked(bool on);
+    public abstract IReadOnlyList<DesktopElement> FindAll(DesktopSelector selector);
+    /// <summary>A picture (PNG) of the control, or null when it cannot be captured.</summary>
+    public abstract byte[]? Capture();
+}
+
+/// <summary>A top-level window.</summary>
+public abstract class DesktopWindow : DesktopElement
+{
+    public abstract string Title { get; }
+    public abstract void Close();
+    public abstract void BringToFront();
+    public abstract void SetBounds(int x, int y, int width, int height);
+}
+
+/// <summary>A program the step started.</summary>
+public abstract class DesktopProcess : IDisposable
+{
+    public abstract int Id { get; }
+    public abstract bool HasExited { get; }
+    public abstract int? ExitCode { get; }
+    public abstract void Kill();
+    public virtual void Dispose() { }
+}
+
+/// <summary>What the Desktop step needs from Windows. The real one (UI Automation through FlaUI) only runs on Windows; the tests use a fake one.</summary>
+public interface IDesktopDriver : IDisposable
+{
+    DesktopProcess Launch(string path, string arguments, string workingDirectory);
+    IReadOnlyList<DesktopWindow> Windows();
+    byte[]? CaptureScreen();
+}
+
+public static class DesktopDrivers
+{
+    /// <summary>Makes the driver of this computer; tests replace it.</summary>
+    public static Func<IDesktopDriver> Factory { get; set; } = () => OperatingSystem.IsWindows()
+        ? new FlaUiDriver()
+        : throw new PlatformNotSupportedException("The Desktop step controls Windows programs, so it only runs on Windows.");
+}

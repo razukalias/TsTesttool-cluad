@@ -85,7 +85,7 @@ public sealed class StepTypeSection : UserControl
         DetachedFromVisualTree += (_, _) => _step.Cells.CollectionChanged -= follow;
     }
 
-    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "actionmanual";
+    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "actionmanual";
 
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
@@ -93,6 +93,7 @@ public sealed class StepTypeSection : UserControl
         "sql" => "The command comes from the Template. The connection is the Connection string of this step, with the saved password put in at {password}.",
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
         "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the instance settings.",
+        "desktop" => "Drives a Windows program (WPF, WinForms, Win32, UWP, Electron…) through Windows UI Automation with a C# script (the Template): Launch, Window, Click, Fill, Type, ExpectText… Runs on Windows only.",
         "browser" => "Drives a real browser with a Playwright C# script (the Template). Record… writes the script for you from what you do in a browser.",
         "wcf" => "A SOAP call to a WCF (or any SOAP) service over HTTP. The Template is the request body (one element such as <GetOrder xmlns=\"…\">…</GetOrder>) or a whole <Envelope>; it is put in an envelope for you. Faults fail the step.",
         "http" => "Sends the Template as the request body. For multipart/form-data, define the form parts here.",
@@ -103,7 +104,7 @@ public sealed class StepTypeSection : UserControl
     /// <summary>The heading in the step types page that explains this step type's settings, e.g. <c>step-types#sql</c>.</summary>
     public static string ManualTarget(string type) => "step-types#" + type switch
     {
-        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "actionmanual" => "actionmanual", _ => "http",
+        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "actionmanual" => "actionmanual", _ => "http",
     };
 
     private string Type => _step.Value("steptype").Trim().ToLowerInvariant();
@@ -182,6 +183,16 @@ public sealed class StepTypeSection : UserControl
                 _body.Children.Add(ScriptTemplateButton());
                 AddAll(new Spec("Source", "Script file (older workbooks)", Kind.Path, Folder: "Scripts", Visible: c => c.ContainsKey("Source")),
                     new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set. Ctrl+Space or a dot suggests C#.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
+                break;
+            case "desktop":
+                _body.Children.Add(Note("The C# script is the Template (Template tab); Edit script… opens it with suggestions and Validate. Launch(path) starts the program, Window(\"title\") picks its window, then Click(\"id=btnOk\"), Fill, Type, Select, ExpectText(...), WaitGone(...). A control is found by id=, name=, name~= (contains), class=, type= and index=; every wait stops after Wait (s) and says what it waited for."));
+                _body.Children.Add(ScriptTemplateButton(desktop: true));
+                AddAll(new Spec("RunOn", "Run on", Kind.Combo, ["this pc"], Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. (Agents on a VM or test PC come later.)"),
+                    new Spec("WaitSeconds", "Wait for a window or control (s)", Kind.Number, Hint: "Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for."),
+                    new Spec("TimeoutSeconds", "Whole script within (s)", Kind.Number, Hint: "Default 120."),
+                    new Spec("Screenshot", "Screenshot", Kind.Combo, ["on failure", "always", "never"], Hint: "A picture of the window (or of the screen) kept in the Screenshots folder."),
+                    new Spec("CloseAtEnd", "Close started programs at the end", Kind.Combo, ["yes", "no"]),
+                    new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
                 break;
             case "browser":
             {
@@ -326,7 +337,7 @@ public sealed class StepTypeSection : UserControl
                     {
                         var code = box.Text ?? string.Empty;
                         if (string.IsNullOrWhiteSpace(code)) { error.IsVisible = false; return; }
-                        var found = await Task.Run(() => LoadTestingTool.Editing.ScriptTemplates.Validate(code, Type.Trim().Equals("browser", StringComparison.OrdinalIgnoreCase)));
+                        var found = await Task.Run(() => LoadTestingTool.Editing.ScriptTemplates.Validate(code, Type.Trim().Equals("browser", StringComparison.OrdinalIgnoreCase), Type.Trim().Equals("desktop", StringComparison.OrdinalIgnoreCase)));
                         if (!string.Equals(code, box.Text ?? string.Empty, StringComparison.Ordinal)) return;
                         var first = found.FirstOrDefault(d => d.IsError);
                         error.Text = first is null ? string.Empty : $"line {first.Line}, column {first.Column}: {first.Message}";
@@ -549,7 +560,7 @@ public sealed class StepTypeSection : UserControl
         return new StackPanel { Spacing = 4, Children = { StepFieldHelp.Labelled(label, help + " Saved encrypted (enc:v1:…) with a key that stays on this computer for this user, so the workbook alone cannot reveal it. On another computer or user, set it again.", ManualTarget(Type)), new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Children = { status, set, clear } } } };
     }
 
-    private Control ScriptTemplateButton(bool browser = false)
+    private Control ScriptTemplateButton(bool browser = false, bool desktop = false)
     {
         var button = new Button { Content = "Edit script…", HorizontalAlignment = HorizontalAlignment.Left, Tag = "script-edit-template" };
         ToolTip.SetTip(button, "Open this step's script template with C# suggestions, Validate and Add variable; a new template is created when the step has none");
@@ -559,7 +570,7 @@ public sealed class StepTypeSection : UserControl
             var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
             var current = _step.Value("templetsource").Trim();
             var existing = current.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? current[..^4] : null;
-            var saved = await ScriptTemplateWindow.OpenAsync(owner, root, "Templates", existing, editor.MenuSources().RequestHeaders, browser);
+            var saved = await ScriptTemplateWindow.OpenAsync(owner, root, "Templates", existing, editor.MenuSources().RequestHeaders, browser, desktop);
             if (saved is not null) _step.Write("templetsource", saved.EndsWith(".csx", StringComparison.OrdinalIgnoreCase) ? saved : saved + ".csx");
         };
         return button;
