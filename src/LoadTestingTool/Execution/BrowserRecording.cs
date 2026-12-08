@@ -926,6 +926,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
           // every element the candidate would find, so a name that appears twice gets a position
           const found = c => {
             try {
+              // "a part inside the node that has this title" (the way a node of a diagram editor is found when its ids are new at every start); Playwright reads the same selector at replay
+              const owned = c.strategy === 'css' && /^(.*?):has\(:text-is\("((?:[^"\\]|\\.)*)"\)\) (.+)$/.exec(c.value);
+              if (owned) { const t = owned[2].replace(/\\(.)/g, '$1'); return all(owned[1]).filter(o => [...o.querySelectorAll('*')].some(n => n.children.length === 0 && clean(n.textContent) === t)).flatMap(o => [...o.querySelectorAll(owned[3])]); }
               if (c.strategy === 'testid') return all('[data-testid],[data-test],[data-qa],[data-cy]').filter(e => (testAttr(e) || {}).v === c.value);
               if (c.strategy === 'role') return all('a,button,input,select,textarea,h1,h2,h3,h4,h5,h6,[role]').filter(e => roleOf(e) === c.role && nameOf(e) === c.value);
               if (c.strategy === 'label') return all('input,select,textarea').filter(e => labelOf(e) === c.value);
@@ -978,6 +981,21 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 if (!anchor) continue;
                 owners++;
                 if (mine) candidates.push({ strategy: 'css', value: anchor + ' ' + tag + mine });
+              }
+            }
+            // a node of a diagram editor whose ids are new at every start (Blazor.Diagrams gives every node and port a new GUID): the node is found by the title it shows, the part (a port) by its classes inside it
+            {
+              const tag = el.tagName.toLowerCase();
+              const cls = n => [...n.classList].filter(c => c.length <= 40 && !/\d{3,}/.test(c) && !/^(selected|active|hover|hovered|focus|focused|dragging|locked|disabled|has-|is-)/i.test(c)).slice(0, 3).map(c => '.' + CSS.escape(c)).join('');
+              const mine = cls(el);
+              if (mine) {
+                for (let up = el.parentElement, depth = 0; up && up !== document.body && up !== document.documentElement && depth < 6; up = up.parentElement, depth++) {
+                  const r = up.getBoundingClientRect(); if (r.width > 700 || r.height > 700) break;
+                  const leaf = [...up.querySelectorAll('*')].find(n => n !== el && n.children.length === 0 && clean(n.textContent).length > 0 && clean(n.textContent).length <= 40);
+                  const ocls = cls(up); if (!leaf || !ocls) continue;
+                  candidates.push({ strategy: 'css', value: up.tagName.toLowerCase() + ocls + ':has(:text-is(' + JSON.stringify(clean(leaf.textContent)) + ')) ' + tag + mine });
+                  break;
+                }
               }
             }
             if (nameLate) candidates.push(nameLate);
@@ -1532,14 +1550,15 @@ public sealed class BrowserRecorder : IAsyncDisposable
           // a drag: press on one element, move, release on another (a node moved on its canvas, a line drawn from one connection point to the next): one action; the click that
           // the browser still sends after a drag that began and ended on one element is left out
           let dragFrom = null, dragSuppress = false;
-          document.addEventListener('mousedown', e => {
+          // pointer events, not mouse events: a diagram editor that handles pointerdown itself (and stops it) gets no mouse events for that press, but the pointer events are always sent
+          document.addEventListener('pointerdown', e => {
             dragFrom = null;
             if (mode !== 'record' || fromUi(e) || e.button !== 0) return;
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
             if (raw === document.documentElement || raw === document.body || ['INPUT', 'TEXTAREA', 'SELECT', 'OPTION'].includes(raw.tagName)) return;
             dragFrom = { x: e.clientX, y: e.clientY, el: raw, moved: false };
           }, true);
-          document.addEventListener('mousemove', e => { if (dragFrom && !dragFrom.moved && Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) > 8) dragFrom.moved = true; }, true);
+          document.addEventListener('pointermove', e => { if (dragFrom && !dragFrom.moved && Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) > 8) dragFrom.moved = true; }, true);
           // where in the element: the middle of a small one (a connection point: the spot is the dot, not where the mouse happened to be), pixels from the top left corner of a big one
           // (a canvas: a fraction of it moves when the window has another size), a fraction of the rest
           const spot = (el, x, y) => {
@@ -1552,7 +1571,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const to = locate(end);
             send({ kind: 'drag', ...withAlts(from), tstrategy: to.strategy, trole: to.role || '', tvalue: to.value, ...(to.index !== undefined ? { tindex: to.index } : {}), text: [...spot(from, fx, fy), ...spot(end, ex, ey)].join(',') });
           };
-          document.addEventListener('mouseup', e => {
+          document.addEventListener('pointerup', e => {
             const d = dragFrom; dragFrom = null;
             if (!d || !d.moved || mode !== 'record' || fromUi(e) || e.button !== 0) return;
             let end = document.elementFromPoint(e.clientX, e.clientY);

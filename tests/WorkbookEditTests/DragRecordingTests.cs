@@ -209,6 +209,58 @@ public class DragRecordingTests : IAsyncLifetime
         Assert.StartsWith("\"condition@", result.ResponseText);
     }
 
+    // a diagram editor in the style of Blazor.Diagrams: every node and port gets a new GUID at each start, the parts are told apart by classes (diagram-node, diagram-port, left/right) and the title of the node,
+    // the page works with pointer events and cancels pointerdown (so the browser sends no mouse events for the press), and it puts the node it touches last in the page
+    private static string Blazor(bool reverse)
+    {
+        var nodes = new[] { ("Start", 40), ("Message", 160), ("End", 280) };
+        if (reverse) Array.Reverse(nodes);
+        var html = string.Concat(nodes.Select(n => $"<div class='diagram-node default-node' data-nodeid='{Guid.NewGuid()}' style='top:{n.Item2}px'><div class='title'>{n.Item1}</div><div class='diagram-port default-port right' data-portid='{Guid.NewGuid()}'></div><div class='diagram-port default-port left' data-portid='{Guid.NewGuid()}'></div></div>"));
+        return """
+            <style>body{margin:0} .diagram-canvas{position:relative;width:900px;height:600px;background:#f3f3f3} .diagram-node{position:absolute;left:60px;width:140px;height:60px;background:#fff;border:1px solid #888}
+            .diagram-port{position:absolute;top:22px;width:14px;height:14px;border-radius:50%;background:#999} .right{right:-8px} .left{left:-8px}</style>
+            <div class='diagram-canvas'>
+            """ + html + """
+            </div><div id=lines></div>
+            <script>
+            let from = null;
+            document.querySelectorAll('.diagram-port').forEach(p => { });
+            document.addEventListener('pointerdown', e => { const n = e.target.closest('.diagram-node'); if (e.target.classList.contains('diagram-port')) from = e.target; if (n) n.parentElement.appendChild(n); e.preventDefault(); });
+            document.addEventListener('pointerup', e => {
+              if (from && e.target.classList.contains('diagram-port') && e.target !== from) {
+                const title = p => p.closest('.diagram-node').querySelector('.title').textContent;
+                document.getElementById('lines').insertAdjacentHTML('beforeend', `<i data-from="${title(from)}:${from.classList.contains('right') ? 'right' : 'left'}" data-to="${title(e.target)}:${e.target.classList.contains('right') ? 'right' : 'left'}"></i>`);
+              }
+              from = null;
+            });
+            </script>
+            """;
+    }
+
+    [Fact]
+    public async Task A_port_of_a_node_with_a_new_guid_at_every_start_is_found_by_the_title_of_its_node_and_the_press_is_seen_although_the_page_cancels_it()
+    {
+        if (_page is null) return;
+        await _page.GotoAsync("data:text/html;charset=utf-8," + Uri.EscapeDataString(Blazor(false)));
+        await _page.WaitForFunctionAsync("() => !!window.__tstHook && !!window.__tstHook.ui()");
+        await DragByHandAsync(".diagram-node:has(.title:text-is('Start')) .diagram-port.right", ".diagram-node:has(.title:text-is('Message')) .diagram-port.left");
+        var drag = await WaitDragAsync(1);
+        Assert.Contains("Start", drag.Locator!.Value); Assert.Contains("diagram-port", drag.Locator.Value);   // the node by its title, not by a GUID or its place
+        Assert.Contains("Message", drag.To!.Value);
+        Assert.DoesNotMatch("[0-9a-f]{8}-[0-9a-f]{4}", drag.Locator.Value + drag.To.Value);   // no GUID in it
+        var line = BrowserCode.Line(drag);
+
+        // a new start: new GUIDs and the nodes in the opposite order in the page
+        var result = await new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Blazor", StepType = StepType.Browser, StepConfig = "{\"Channel\":\"chrome\"}" },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None,
+            TemplateText = "await page.GotoAsync(\"data:text/html;charset=utf-8,\" + Uri.EscapeDataString(" + BrowserCode.Literal(Blazor(true)) + "));\n" + line + "\nreturn await page.Locator(\"i\").First.GetAttributeAsync(\"data-from\") + \"|\" + await page.Locator(\"i\").First.GetAttributeAsync(\"data-to\");"
+        });
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal("\"Start:right|Message:left\"", result.ResponseText);
+    }
+
     [Fact]
     public async Task A_node_dragged_to_a_new_place_is_one_drag_to_the_canvas_and_not_also_a_click()
     {
