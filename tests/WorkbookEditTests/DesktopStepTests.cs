@@ -473,3 +473,25 @@ public class DesktopPictureTests : IDisposable
         public void Dispose() { }
     }
 }
+
+public class FlaUiLoaderTests
+{
+    [Fact]
+    public void Accessibility_dll_is_looked_for_in_the_windows_desktop_runtime_first_and_then_in_the_dotnet_framework_cache()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "acc-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "pf", "dotnet", "shared", "Microsoft.WindowsDesktop.App", "9.0.1"));
+            Directory.CreateDirectory(Path.Combine(root, "pf", "dotnet", "shared", "Microsoft.WindowsDesktop.App", "10.0.0"));
+            Directory.CreateDirectory(Path.Combine(root, "win", "Microsoft.NET", "assembly", "GAC_MSIL", "Accessibility", "v4.0_4.0.0.0__b03f5f7f11d50a3a"));
+            var list = typeof(DesktopDrivers).Assembly.GetType("LoadTestingTool.Execution.Desktop.FlaUiLoader")!
+                .GetMethod("Candidates", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .Invoke(null, [Path.Combine(root, "pf"), Path.Combine(root, "win")]) as IEnumerable<string>;
+            var paths = list!.ToList();
+            Assert.Contains("10.0.0", paths[0]); Assert.Contains("9.0.1", paths[1]);
+            Assert.Contains("GAC_MSIL", paths[2]); Assert.EndsWith("Accessibility.dll", paths[3]);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

@@ -130,6 +130,6 @@ public static class DesktopDrivers
 {
     /// <summary>Makes the driver of this computer; tests replace it.</summary>
     public static Func<IDesktopDriver> Factory { get; set; } = () => OperatingSystem.IsWindows()
-        ? new FlaUiDriver()
+        ? FlaUiLoader.Create()
         : throw new PlatformNotSupportedException("The Desktop step controls Windows programs, so it only runs on Windows.");
 }
