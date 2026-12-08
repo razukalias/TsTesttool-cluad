@@ -236,6 +236,22 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void A_pick_that_finds_no_control_says_so_and_the_pick_key_can_be_chosen()
+    {
+        var window = new LoadTestingTool.UI.DesktopRecorderWindow(null, () => throw new PlatformNotSupportedException("x"));
+        window.Show();
+        window.OnPicked(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var status = window.GetVisualDescendants().OfType<TextBlock>().First(t => (t.Tag as string) == "desktop-status");
+        Assert.Contains("no control of another program under the pointer", status.Text);
+        var key = window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "desktop-pick-key");
+        Assert.Equal("Pause", key.SelectedItem);
+        Assert.DoesNotContain("F8", status.Text);
+        Assert.False(window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "desktop-pick-now").IsEnabled);   // only while recording
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Graphql_settings_use_the_runners_keys_and_keep_other_keys()
     {
         using var dir = new TempDir();

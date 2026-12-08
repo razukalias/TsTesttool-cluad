@@ -31,9 +31,11 @@ public sealed class FlaUiDriver : IDesktopDriver
 
     public void MouseClickAt(int x, int y) => FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(x, y));
 
-    public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, onClick);
+    public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, c => { if (c is not null) onClick(c); });
 
-    public IDisposable WatchPicks(Action<DesktopClick> onPick) => new ClickWatcher(_automation, onPick, 0x77);   // F8
+    public IDisposable WatchPicks(Action<DesktopClick?> onPick, int key) => new ClickWatcher(_automation, onPick, key);
+
+    public DesktopClick? DescribeUnderPointer() => ClickWatcher.DescribeAtPointer(_automation);
 
     public void Dispose() => _automation.Dispose();
 
@@ -47,7 +49,9 @@ public sealed class FlaUiDriver : IDesktopDriver
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
 
-        public ClickWatcher(UIA3Automation automation, Action<DesktopClick> onClick, int key = 0x01)
+        public static DesktopClick? DescribeAtPointer(UIA3Automation automation) => GetCursorPos(out var p) ? Describe(automation, p.X, p.Y) : null;
+
+        public ClickWatcher(UIA3Automation automation, Action<DesktopClick?> onClick, int key = 0x01)
         {
             _loop = Task.Run(async () =>
             {
@@ -58,7 +62,7 @@ public sealed class FlaUiDriver : IDesktopDriver
                     if (now && !down && GetCursorPos(out var p))
                     {
                         // the control is named before the click has an effect (the program may change it)
-                        try { if (Describe(automation, p.X, p.Y) is { } click) onClick(click); } catch (Exception) { }
+                        try { onClick(Describe(automation, p.X, p.Y)); } catch (Exception) { onClick(null); }
                     }
                     down = now;
                     try { await Task.Delay(20, _stop.Token); } catch (OperationCanceledException) { }
