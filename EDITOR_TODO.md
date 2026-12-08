@@ -1647,3 +1647,4 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [x] ▾ next to the request column box of an action: New column (default name from the field, or typed), existing column, rebind, unbind; works for inputs and asserts; the column is added to the step with the recorded value in the first row.
 - [x] Tick boxes (Shift range), Select shown, Delete selected; filter by kind (with value / inputs / asserts / bound / not bound) and a text filter with `&` terms.
 - [ ] Not done: new request column gets the value in every data row (like "Put the expected value in every data row" for response columns); a dialog to name a new column before it is created; renaming a column from the recorder.
+- [x] Browser panel (Edit recording): "● Record here, delete the rest" when the replay is stopped and "🗑 Delete the rest (N)" (two clicks) while recording from an action.

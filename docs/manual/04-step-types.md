@@ -413,6 +413,7 @@ A Browser step can keep its login for later steps: **Save the login as** (Browse
 
 - **⏸ Pause** in the browser toolbar: click around, open things and check something in the page without recording any of it. Press **● Record** to go on. A page that opens or loads while paused starts paused too.
 - **Step by step** (box in the recorder window): when Edit recording does the recorded actions, it stops before each one. **Next ▶** does that action and waits again, **Run all** does the rest. The browser panel has the same buttons.
+- **Delete the rest.** When Edit recording stops at an action (step by step or a failure), the browser panel has **● Record from here** (new actions go in before the stopped action) and **● Record here, delete the rest** (the stopped action and everything after it are removed first, so the recording goes on from that point). While you record from an action, the panel shows **🗑 Delete the rest (N)**; press it twice to remove the N actions after the point. Cancel in the recorder window brings the old script back.
 - **📷 Snapshot** (recorder window and browser panel): saves everything the browser shows now (every page and frame with text and HTML, the console, failed requests, screenshots) in a Logs folder, and says where.
 
 ### Pop-ups (alert, confirm, prompt)

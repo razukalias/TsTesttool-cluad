@@ -553,4 +553,20 @@ public class AssertColumnWorkbookTests
         Assert.Equal("click", window.Actions[0].Kind);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task The_browser_panel_can_delete_the_actions_after_the_point_recording_goes_on_from()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        foreach (var n in new[] { "A", "B", "C", "D" }) window.OnRecorded(new RecordedAction("click", new RecordedLocator("role", n, "button")));
+        await window.OnPanelCommandAsync("deleterest", "");            // not recording from an action: nothing happens
+        Assert.Equal(4, window.Actions.Count);
+        window.RecordAfter(1);                                         // go on after B
+        await window.OnPanelCommandAsync("deleterest", "");
+        Assert.Equal(["A", "B"], window.Actions.Select(a => a.Locator!.Value));
+        window.OnRecorded(new RecordedAction("click", new RecordedLocator("role", "E", "button")));   // new actions land after the cut
+        Assert.Equal(["A", "B", "E"], window.Actions.Select(a => a.Locator!.Value));
+        window.Close();
+    }
 }

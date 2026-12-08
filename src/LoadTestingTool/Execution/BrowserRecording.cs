@@ -1170,6 +1170,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
           };
           // the panel of the replay (Edit recording): the actions with where the replay is, and what can be done now; the recorder window shows the same list and drives the same replay
           let panelState = null, panelEl = null, panelEdit = -1, panelCollapsed = false;
+          let deleteRestArmed = false;
           const panelCmd = (cmd, arg) => send({ kind: 'panel', text: cmd, extra: arg === undefined ? '' : JSON.stringify(arg) });
           const panelIcon = { done: ['✓', '#188038'], current: ['▶', '#1a73e8'], failed: ['✗', '#d93025'], stopped: ['■', '#e37400'], pending: ['○', '#9aa0a6'] };
           const renderPanel = () => {
@@ -1191,8 +1192,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (s.mode === 'running') buttons.append(btn('■ Stop replay', '#d93025', () => panelCmd('stop')));
             if (s.mode === 'stopped' && s.paused) buttons.append(btn('Next ▶', '#188038', () => panelCmd('next'), 'Do this action, then wait again'), btn('Run all', '#1a73e8', () => panelCmd('runall'), 'Do all the actions that are left without stopping'));
             if (s.mode !== 'running') buttons.append(btn('📷 Snapshot', '#5f6368', () => panelCmd('snapshot'), 'Save everything the browser shows now (text, HTML, console, screenshots) to a folder'));
-            if (s.mode === 'stopped') buttons.append(btn('↻ Retry', '#1a73e8', () => panelCmd('retry'), 'Do this action again (after fixing it)'), btn('Skip', '#5f6368', () => panelCmd('skip'), 'Go on without this action'), btn('● Record from here', '#188038', () => panelCmd('recordhere'), 'Record new actions before this one: click through the page yourself'));
+            if (s.mode === 'stopped') buttons.append(btn('↻ Retry', '#1a73e8', () => panelCmd('retry'), 'Do this action again (after fixing it)'), btn('Skip', '#5f6368', () => panelCmd('skip'), 'Go on without this action'), btn('● Record from here', '#188038', () => panelCmd('recordhere'), 'Record new actions before this one: click through the page yourself'), btn('● Record here, delete the rest', '#d93025', () => panelCmd('recordhere', { drop: true }), 'Record from here and remove this action and all the ones after it'));
             if (s.mode === 'recording' && s.canReplayRest) buttons.append(btn('▶ Replay the rest', '#1a73e8', () => panelCmd('rest'), 'Do the actions that come after what you recorded'));
+            if (s.mode === 'recording' && s.restCount > 0) buttons.append(btn(deleteRestArmed ? 'Click again: delete ' + s.restCount + ' action' + (s.restCount === 1 ? '' : 's') : '🗑 Delete the rest (' + s.restCount + ')', '#d93025', () => { if (deleteRestArmed) { deleteRestArmed = false; panelCmd('deleterest'); } else { deleteRestArmed = true; renderPanel(); } }, 'Remove the actions that come after the point you are recording at, so the recording goes on from here (press twice)'));
             if (buttons.childNodes.length) body.append(buttons);
             const list = mk('div', 'display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0;max-height:42vh');
             let focusRow = null;

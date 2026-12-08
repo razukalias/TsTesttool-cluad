@@ -47,7 +47,7 @@ public class ReplayPanelTests : IAsyncLifetime
         await _recorder!.SetPanelAsync(Stopped);
         await _page.WaitForFunctionAsync("() => window.__tstHook.panel() && window.__tstHook.panel().style.display === 'flex'");
         var text = await _page.EvaluateAsync<string>("() => window.__tstHook.panel().textContent");
-        Assert.Contains("2. Click button 'Go'", text); Assert.Contains("Retry", text); Assert.Contains("Record from here", text); Assert.Contains("✗", text);
+        Assert.Contains("2. Click button 'Go'", text); Assert.Contains("Retry", text); Assert.Contains("Record from here", text); Assert.Contains("delete the rest", text); Assert.Contains("✗", text);
         int n;
         lock (_commands) n = _commands.Count; await ClickAsync("↻ Retry"); Assert.Equal("retry", (await NextCommandAsync(n)).Command);
         lock (_commands) n = _commands.Count; await ClickAsync("Skip"); Assert.Equal("skip", (await NextCommandAsync(n)).Command);

@@ -336,6 +336,18 @@ public sealed class BrowserRecorderWindow : Window
         _actions[index] = action with { Column = name };
     }
 
+    /// <summary>Recording from an action: removes the actions that come after the point where new ones are inserted, so the recording continues from there (returns how many went).</summary>
+    private int DeleteRestAfterInsertPoint()
+    {
+        if (_insertAt is not { } from || from >= _actions.Count) return 0;
+        var gone = _actions.Count - from;
+        _actions.RemoveRange(from, gone);
+        _selected.Clear();
+        _status.Text = $"Deleted the {gone} action{(gone == 1 ? "" : "s")} after this point; what you record now goes on from here.";
+        Render();
+        return gone;
+    }
+
     /// <summary>Binds the action to a new request column with the default name (what the field is called); returns the name.</summary>
     public string BindToNewRequestColumn(int index) { var name = UniqueRequestName(_actions[index]); BindToRequestColumn(index, name); Render(); return name; }
 
@@ -752,7 +764,7 @@ public sealed class BrowserRecorderWindow : Window
             "stopped" => (_stoppedAt!.Value < _actions.Count ? $"Action {_stoppedAt + 1}: {_stoppedWhy}" : _stoppedWhy) + " Fix it (✎ rename or change the value, ⌖ pick the right element on this page) and press Retry.",
             _ => _insertAt is { } at && at < _actions.Count ? $"Recording before action {at + 1}: click through the page. Replay the rest when you are done." : "Recording: click through the page."
         };
-        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, cols = _workbook?.ResponsePaths() ?? [], canReplayRest = _insertAt is { } ins && ins < _actions.Count, paused = _paused });
+        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, cols = _workbook?.ResponsePaths() ?? [], canReplayRest = _insertAt is { } ins && ins < _actions.Count, restCount = _insertAt is { } cut && cut < _actions.Count ? _actions.Count - cut : 0, paused = _paused });
     }
 
     private void PushPanel()
@@ -778,10 +790,12 @@ public sealed class BrowserRecorderWindow : Window
             case "recordhere" when _stoppedAt is { } k && _recorder is not null:
                 _recorder.TakeOver();
                 _insertAt = k; _replayCount = k; _stoppedAt = null;
+                if (data.ValueKind == System.Text.Json.JsonValueKind.Object && data.TryGetProperty("drop", out var drop) && drop.ValueKind == System.Text.Json.JsonValueKind.True) DeleteRestAfterInsertPoint();
                 _retry.IsVisible = false; _skip.IsVisible = false; _stopReplay.IsVisible = false; _stop.IsEnabled = true;
                 _status.Text = $"Recording goes on after action {k}… use the browser window.";
                 Render();
                 break;
+            case "deleterest" when _insertAt is not null: DeleteRestAfterInsertPoint(); break;
             case "rest" when _stoppedAt is null && _recorder is not null:
             {
                 var from = _insertAt ?? _actions.Count;
