@@ -637,6 +637,8 @@ public sealed class StepTypeSection : UserControl
                 EnsureColumn = (verb, path, expected) => editor.EnsureAssertColumn(stepName, verb, path, expected),
                 EnsureColumnEveryRow = (verb, path, expected) => editor.EnsureAssertColumn(stepName, verb, path, expected, everyRow: true),
                 OpenWizard = (anchor, path) => DataEditorWindow.OpenExpectedWizard(editor, anchor, stepName, path),
+                RequestColumns = () => editor.RequestColumnsOf(stepName),
+                EnsureRequestColumn = (name, value) => editor.EnsureRequestColumn(stepName, name, value),
             };
             var code = await window.ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;

@@ -345,6 +345,22 @@ public class AssertColumnWorkbookTests
     }
 
     [Fact]
+    public void A_request_column_is_added_to_the_step_with_the_recorded_value_in_the_first_row_and_an_existing_one_is_only_listed()
+    {
+        using var dir = new TempDir();
+        var vm = new DataEditorViewModel(Samples.Copy(dir, "DataEngine-all-parameters.xlsx"));
+        vm.SelectedTestcase = vm.Testcases[0];
+        var step = vm.StepRows[0].CurrentName;
+        Assert.DoesNotContain("recorded_user", vm.RequestColumnsOf(step));
+        Assert.True(vm.EnsureRequestColumn(step, "recorded_user", "anna"));
+        Assert.Contains("recorded_user", vm.RequestColumnsOf(step));
+        var column = vm.Columns.First(c => c.Group == ColumnGroup.Request && c.Title.EndsWith("recorded_user"));
+        Assert.Equal("anna", vm.FirstDataRow()!.Cells[column.CellIndex]);
+        Assert.False(vm.EnsureRequestColumn(step, "recorded_user", "other"));
+        Assert.Equal("anna", vm.FirstDataRow()!.Cells[column.CellIndex]);   // what was there stays
+    }
+
+    [Fact]
     public void A_column_is_added_with_the_expected_value_in_the_first_row_and_an_existing_cell_is_kept()
     {
         using var dir = new TempDir();
@@ -431,6 +447,110 @@ public class AssertColumnWorkbookTests
         Assert.Equal(string.Empty, System.Text.Json.JsonDocument.Parse(window.PanelJson(true)).RootElement.GetProperty("rows")[1].GetProperty("col").GetString());
         await window.OnPanelCommandAsync("edit", "{\"i\":1,\"name\":\"\",\"value\":\"1\",\"judge\":\"new\",\"col\":\"\"}");
         Assert.Equal(2, made.Count);
+        window.Close();
+    }
+
+    private static (BrowserRecorderWindow Window, List<string> Columns, List<(string Name, string Value)> Added) WithColumns(params string[] existing)
+    {
+        var columns = existing.ToList(); var added = new List<(string, string)>();
+        var window = new BrowserRecorderWindow
+        {
+            Workbook = new RecorderWorkbook
+            {
+                Step = "Login",
+                ResponsePaths = () => [],
+                EnsureColumn = (_, _, _) => false,
+                OpenWizard = (_, _) => { },
+                RequestColumns = () => columns,
+                EnsureRequestColumn = (name, value) => { added.Add((name, value)); if (columns.Contains(name, StringComparer.OrdinalIgnoreCase)) return false; columns.Add(name); return true; },
+            }
+        };
+        window.Show();
+        return (window, columns, added);
+    }
+
+    [AvaloniaFact]
+    public void A_field_can_be_bound_to_a_new_request_column_with_a_default_name_or_to_an_existing_one()
+    {
+        var (window, columns, added) = WithColumns("customer");
+        window.OnRecorded(new RecordedAction("fill", new RecordedLocator("label", "User name"), "anna"));
+        window.OnRecorded(new RecordedAction("expectvalue", new RecordedLocator("label", "Email"), "a@b.c"));
+        Assert.Equal("User name", window.BindToNewRequestColumn(0));                  // the name comes from the field, the recorded value goes into the row
+        Assert.Equal("User name", window.Actions[0].Column);
+        Assert.Contains(("User name", "anna"), added);
+        Assert.Contains("User name", columns);
+        Assert.Contains("Runtime.Text(\"User name\")", window.Code);
+        // an assert is bound the same way, and a name typed in the box that does not exist yet is created
+        var boxes = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-column").ToList();
+        boxes[1].Text = "mail";
+        boxes[1].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        Assert.Equal("mail", window.Actions[1].Column);
+        Assert.Contains("mail", columns);
+        Assert.Contains(("mail", "a@b.c"), added);
+        // rebinding to an existing column adds nothing
+        var before = columns.Count;
+        boxes = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-column").ToList();
+        boxes[0].Text = "customer";
+        boxes[0].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        Assert.Equal("customer", window.Actions[0].Column);
+        Assert.Equal(before, columns.Count);
+        // and the default name is never one that is taken
+        window.OnRecorded(new RecordedAction("fill", new RecordedLocator("label", "User name"), "bo"));
+        Assert.Equal("User name 2", window.BindToNewRequestColumn(2));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_filters_show_actions_with_values_and_a_text_filter_takes_terms_joined_by_and()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        window.OnRecorded(new RecordedAction("goto", null, "https://a.test"));
+        window.OnRecorded(new RecordedAction("fill", new RecordedLocator("label", "User name"), "anna"));
+        window.OnRecorded(new RecordedAction("click", new RecordedLocator("role", "Login", "button")));
+        window.OnRecorded(new RecordedAction("expecttext", new RecordedLocator("css", "#welcome"), "Welcome anna"));
+        var kind = window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-filter-kind");
+        var text = window.GetVisualDescendants().OfType<TextBox>().First(t => (t.Tag as string) == "rec-filter");
+        Assert.Equal([0, 1, 2, 3], window.ShownActions());
+        kind.SelectedIndex = 2;   // inputs only
+        Assert.Equal([0, 1], window.ShownActions());
+        kind.SelectedIndex = 3;   // asserts only
+        Assert.Equal([3], window.ShownActions());
+        kind.SelectedIndex = 1;   // with a value
+        Assert.Equal([0, 1, 3], window.ShownActions());
+        kind.SelectedIndex = 0;
+        text.Text = "anna";
+        Assert.Equal([1, 3], window.ShownActions());
+        text.Text = "ANNA & welcome";
+        Assert.Equal([3], window.ShownActions());
+        text.Text = "anna & nothing";
+        Assert.Empty(window.ShownActions());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Several_actions_can_be_selected_and_deleted_together_also_what_a_filter_shows()
+    {
+        var window = new BrowserRecorderWindow();
+        window.Show();
+        for (var i = 0; i < 4; i++) window.OnRecorded(new RecordedAction("fill", new RecordedLocator("label", "Field " + i), "v" + i));
+        window.OnRecorded(new RecordedAction("click", new RecordedLocator("role", "Go", "button")));
+        var ticks = window.GetVisualDescendants().OfType<CheckBox>().Where(c => (c.Tag as string) == "rec-select").ToList();
+        ticks[0].IsChecked = true; ticks[2].IsChecked = true;
+        Assert.Equal([0, 2], window.SelectedActions);
+        var delete = window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "rec-delete-selected");
+        Assert.True(delete.IsEnabled);
+        delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(3, window.Actions.Count);
+        Assert.DoesNotContain(window.Actions, a => a.Locator?.Value is "Field 0" or "Field 2");
+        Assert.Empty(window.SelectedActions);
+        // filter, select everything shown, delete
+        window.GetVisualDescendants().OfType<TextBox>().First(t => (t.Tag as string) == "rec-filter").Text = "field";
+        window.SelectShown();
+        Assert.Equal(2, window.SelectedActions.Count);
+        Assert.Equal(2, window.DeleteSelected());
+        Assert.Single(window.Actions);
+        Assert.Equal("click", window.Actions[0].Kind);
         window.Close();
     }
 }

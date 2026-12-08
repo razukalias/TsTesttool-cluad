@@ -22,6 +22,10 @@ public sealed class RecorderWorkbook
     public Func<string, string, string, bool>? EnsureColumnEveryRow { get; init; }
     /// <summary>(anchor, path): opens the cell wizard on that column's first data row.</summary>
     public required Action<Control, string> OpenWizard { get; init; }
+    /// <summary>The request columns an input or an assert value can be taken from (the step's own and the shared ones), without the step prefix.</summary>
+    public Func<IReadOnlyList<string>>? RequestColumns { get; init; }
+    /// <summary>(name, recorded value) → true when the request column was added; the value goes into the first data row when its cell is empty.</summary>
+    public Func<string, string, bool>? EnsureRequestColumn { get; init; }
 }
 
 /// <summary>One step of a recording that was cut with ✂: its name (empty for the first), its script and the actions in it.</summary>
@@ -94,6 +98,7 @@ public sealed class BrowserRecorderWindow : Window
     public void SplitAfter(int index)
     {
         if (index < 0 || index >= _actions.Count - 1 || _actions[index].Kind == "split" || _actions[index + 1].Kind == "split") return;
+        _selected.Clear();
         _actions.Insert(index + 1, new RecordedAction("split", Value: NextPartName()));
         if (_insertAt is { } at && at > index) _insertAt = at + 1;
         Render();
@@ -163,6 +168,15 @@ public sealed class BrowserRecorderWindow : Window
         };
         panel.Children.Add(_pickChoice);
         panel.Children.Add(Label("Actions"));
+        _filterText.TextChanged += (_, _) => Render();
+        _filterKind.SelectionChanged += (_, _) => Render();
+        ToolTip.SetTip(_filterText, "Shows only the actions that contain every term; separate terms with & (e.g.  login & password). Looks in the action text, name, value and column.");
+        ToolTip.SetTip(_filterKind, "Show only the actions that have an input or an assert value, only inputs, only asserts, or by whether a column supplies the value");
+        _selectShown.Click += (_, _) => SelectShown();
+        _selectNone.Click += (_, _) => ClearSelection();
+        _deleteSelected.Click += (_, _) => DeleteSelected();
+        ToolTip.SetTip(_selectShown, "Tick every action the filter shows");
+        panel.Children.Add(new WrapPanel { Children = { _filterText, _filterKind, _selectShown, _selectNone, _deleteSelected, _filterInfo } });
         panel.Children.Add(new Border { BorderBrush = Palette.Brush("#22364F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8), MinHeight = 120, Child = _list });
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkKind, checkValue, addCheck } });
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _columnLimitLabel, _columnLimit, new TextBlock { Text = "fields (more: the values stay in the script)", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") }, _fillEveryRow } });
@@ -191,6 +205,7 @@ public sealed class BrowserRecorderWindow : Window
         }
         // recording goes on after the action the person chose (else at the end)
         if (_insertAt is { } at && at <= _actions.Count) { _actions.Insert(at, action); _insertAt = at + 1; } else _actions.Add(action);
+        _selected.Clear();
         Render();
     }
 
@@ -238,6 +253,96 @@ public sealed class BrowserRecorderWindow : Window
         return name;
     }
 
+    // ---- selecting several actions, filters ------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The numbers (0-based) of the actions ticked for "Delete selected"; cleared whenever the list changes shape.</summary>
+    private readonly HashSet<int> _selected = [];
+    private readonly TextBox _filterText = new() { Watermark = "Filter actions: text & text …  (& = and)", MinHeight = 28, MinWidth = 260, Tag = "rec-filter" };
+    private readonly ComboBox _filterKind = new() { ItemsSource = new[] { "All actions", "With an input or assert value", "Inputs only", "Asserts only", "Bound to a column", "Not bound to a column" }, SelectedIndex = 0, MinHeight = 28, Tag = "rec-filter-kind" };
+    private readonly Button _selectShown = new() { Content = "Select shown", MinHeight = 28, Tag = "rec-select-shown" };
+    private readonly Button _selectNone = new() { Content = "Clear selection", MinHeight = 28, Tag = "rec-select-none" };
+    private readonly TextBlock _filterInfo = new() { VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12, Foreground = Palette.Brush("#8EA4BC"), Tag = "rec-filter-info" };
+    private readonly Button _deleteSelected = new() { Content = "Delete selected", MinHeight = 28, Tag = "rec-delete-selected", IsEnabled = false };
+
+    /// <summary>The action carries a typed or asserted value (recorded text, a request column or a judging response column).</summary>
+    private static bool HasValue(RecordedAction a) => RecordedAction.TakesValue(a.Kind) && (a.Value.Length > 0 || a.Column.Length > 0 || a.Output.Length > 0);
+    private static bool IsBound(RecordedAction a) => a.Column.Length > 0 || a.Output.Length > 0;
+
+    /// <summary>The words the text filter looks in.</summary>
+    private static string Haystack(RecordedAction a) => string.Join(' ', a.Describe(), a.Kind, a.Name, a.Value, a.Column, a.Output, a.Extra);
+
+    /// <summary>Does this action pass the filters? Terms of the text filter are separated by &amp; and must all be found (any case).</summary>
+    private bool Shown(RecordedAction a)
+    {
+        var kind = _filterKind.SelectedIndex;
+        if (a.Kind == "split") return kind <= 0 && string.IsNullOrWhiteSpace(_filterText.Text);
+        var ok = kind switch
+        {
+            1 => HasValue(a),
+            2 => HasValue(a) && !BrowserCode.IsCheck(a.Kind),
+            3 => HasValue(a) && BrowserCode.IsCheck(a.Kind),
+            4 => HasValue(a) && IsBound(a),
+            5 => HasValue(a) && !IsBound(a),
+            _ => true,
+        };
+        if (!ok) return false;
+        var terms = (_filterText.Text ?? string.Empty).Split('&', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (terms.Length == 0) return true;
+        var text = Haystack(a);
+        return terms.All(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The numbers (0-based) of the actions the filters show.</summary>
+    public IReadOnlyList<int> ShownActions() => Enumerable.Range(0, _actions.Count).Where(i => Shown(_actions[i])).ToList();
+
+    /// <summary>The actions that are ticked.</summary>
+    public IReadOnlyList<int> SelectedActions => _selected.OrderBy(i => i).ToList();
+
+    /// <summary>Ticks every action the filters show (a divider is never ticked).</summary>
+    public void SelectShown() { _selected.Clear(); foreach (var i in ShownActions()) if (_actions[i].Kind != "split") _selected.Add(i); Render(); }
+
+    public void ClearSelection() { _selected.Clear(); Render(); }
+
+    /// <summary>Removes every ticked action; returns how many went.</summary>
+    public int DeleteSelected()
+    {
+        var gone = _selected.Where(i => i >= 0 && i < _actions.Count).OrderByDescending(i => i).ToList();
+        foreach (var i in gone) { _actions.RemoveAt(i); if (_insertAt is { } ins && i < ins) _insertAt = ins - 1; }
+        _selected.Clear();
+        Render();
+        return gone.Count;
+    }
+
+    /// <summary>A request column name nobody uses yet, taken from what the field is called.</summary>
+    private string UniqueRequestName(RecordedAction action)
+    {
+        var wanted = action.Name.Length > 0 ? action.Name : action.Locator is { } l && l.Value.Length > 0 ? l.Value : action.Kind;
+        var baseName = Sanitize(wanted);
+        var taken = new HashSet<string>(_workbook?.RequestColumns?.Invoke() ?? [], StringComparer.OrdinalIgnoreCase);
+        foreach (var a in _actions) if (a.Column.Length > 0) taken.Add(a.Column);
+        var name = baseName;
+        for (var n = 2; taken.Contains(name); n++) name = $"{baseName} {n}";
+        return name;
+    }
+
+    /// <summary>Lets the request column <paramref name="name"/> supply this action's value: the column is added to the step when it is not there, with the recorded value in the first data row.</summary>
+    private void BindToRequestColumn(int index, string name)
+    {
+        if (index < 0 || index >= _actions.Count) return;
+        name = Sanitize(name);
+        var action = _actions[index];
+        var recorded = action.Value.Length > 0 ? action.Value : BrowserCode.ExpectedFor(action);
+        if (_workbook?.EnsureRequestColumn is { } ensure && ensure(name, recorded)) _createdRequestColumns.Add(name);
+        _actions[index] = action with { Column = name };
+    }
+
+    /// <summary>Binds the action to a new request column with the default name (what the field is called); returns the name.</summary>
+    public string BindToNewRequestColumn(int index) { var name = UniqueRequestName(_actions[index]); BindToRequestColumn(index, name); Render(); return name; }
+
+    /// <summary>The request columns this recording added to the sheet.</summary>
+    private readonly HashSet<string> _createdRequestColumns = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyCollection<string> CreatedRequestColumns => _createdRequestColumns;
+
     /// <summary>Lets the response column <paramref name="path"/> judge this action: the column is added to the response sheet when it is not there, with the recorded value as the expected value in the first row.</summary>
     private void BindToColumn(int index, string path)
     {
@@ -271,7 +376,7 @@ public sealed class BrowserRecorderWindow : Window
         if (action.Kind == "remove")
         {
             var at = _actions.FindIndex(a => a.Uid != 0 && a.Uid == action.Uid);
-            if (at >= 0) { _actions.RemoveAt(at); if (_insertAt is { } ins && at < ins) _insertAt = ins - 1; Render(); }
+            if (at >= 0) { _selected.Clear(); _actions.RemoveAt(at); if (_insertAt is { } ins && at < ins) _insertAt = ins - 1; Render(); }
             return;
         }
         if (action.Kind != "pick")
@@ -284,6 +389,7 @@ public sealed class BrowserRecorderWindow : Window
                 action = action with { Output = path };
             }
             // a pop-up comes while the click that opened it is still running: its answer has to be given before that click when the script runs again
+            _selected.Clear();
             if (action.Kind == "dialog" && _actions.Count > 0 && _actions[^1].Kind is "click" or "press" or "check" or "uncheck" && _insertAt is null) { _actions.Insert(_actions.Count - 1, action); Render(); return; }
             AddAction(action);
             return;
@@ -409,10 +515,14 @@ public sealed class BrowserRecorderWindow : Window
     private void Render()
     {
         _list.Children.Clear();
+        _selected.RemoveWhere(n => n < 0 || n >= _actions.Count);
         if (_actions.Count == 0) _list.Children.Add(Note("Nothing recorded yet."));
+        var shownCount = 0;
         for (var i = 0; i < _actions.Count; i++)
         {
             var index = i; var action = _actions[i];
+            if (!Shown(action)) continue;
+            shownCount++;
             if (action.Kind == "split")
             {
                 var divider = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4), Tag = "rec-split" };
@@ -422,13 +532,29 @@ public sealed class BrowserRecorderWindow : Window
                 partName.LostFocus += (_, _) => { var value = (partName.Text ?? string.Empty).Trim(); if (value.Length > 0 && value != action.Value) { _actions[index] = action with { Value = value }; Render(); } };
                 var remove = new Button { Content = "✕", MinHeight = 26, MinWidth = 28, Tag = "rec-split-remove" };
                 ToolTip.SetTip(remove, "Take the split away: the actions below stay in the step above");
-                remove.Click += (_, _) => { _actions.RemoveAt(index); Render(); };
+                remove.Click += (_, _) => { _selected.Clear(); _actions.RemoveAt(index); Render(); };
                 divider.Children.Add(partName); divider.Children.Add(remove);
                 _list.Children.Add(divider);
                 continue;
             }
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,170,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
-            row.Children.Add(new TextBlock { Text = (i + 1).ToString(), Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("48,*,230,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
+            var pick = new CheckBox { Content = (i + 1).ToString(), IsChecked = _selected.Contains(i), Tag = "rec-select", Foreground = Palette.Brush("#8EA4BC"), MinWidth = 30, VerticalAlignment = VerticalAlignment.Center };
+            ToolTip.SetTip(pick, "Tick to delete several actions at once (Delete selected above the list); Shift-click ticks everything from the last ticked one");
+            pick.IsCheckedChanged += (_, e) =>
+            {
+                if (pick.IsChecked == true) _selected.Add(index); else _selected.Remove(index);
+                _deleteSelected.IsEnabled = _selected.Count > 0;
+                _deleteSelected.Content = _selected.Count > 0 ? $"Delete selected ({_selected.Count})" : "Delete selected";
+            };
+            pick.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, (_, e) =>
+            {
+                if (!e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) || _selected.Count == 0) return;
+                var from = _selected.Where(n => n != index).DefaultIfEmpty(index).OrderBy(n => Math.Abs(n - index)).First();
+                foreach (var n in Enumerable.Range(Math.Min(from, index), Math.Abs(from - index) + 1)) if (Shown(_actions[n]) && _actions[n].Kind != "split") _selected.Add(n);
+                e.Handled = true;
+                Avalonia.Threading.Dispatcher.UIThread.Post(Render);
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            row.Children.Add(pick);
             var text = new TextBlock { Text = (BrowserCode.IsCheck(action.Kind) ? "✓ check · " : action.Kind is "note" or "manual" ? "note · " : string.Empty) + action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush(BrowserCode.IsCheck(action.Kind) ? "#A6E6B8" : action.Kind is "note" or "manual" ? "#F0D58A" : "#E3EDF9") };
             Grid.SetColumn(text, 1);
             if (action.Kind == "code")
@@ -441,10 +567,34 @@ public sealed class BrowserRecorderWindow : Window
             else row.Children.Add(text);
             if (RecordedAction.TakesValue(action.Kind) && action.Output.Length == 0)
             {
-                var column = new TextBox { Text = action.Column, Watermark = "request column", MinHeight = 28, Tag = "rec-column", Margin = new Thickness(6, 0) };
-                ToolTip.SetTip(column, "Take this value from a request column of the data row (e.g. customer) instead of the recorded text");
-                column.LostFocus += (_, _) => { var value = (column.Text ?? string.Empty).Trim(); if (value != action.Column) { _actions[index] = action with { Column = value }; Render(); } };
-                Grid.SetColumn(column, 2); row.Children.Add(column);
+                var column = new TextBox { Text = action.Column, Watermark = "request column", MinHeight = 28, MinWidth = 110, Tag = "rec-column", Margin = new Thickness(6, 0) };
+                ToolTip.SetTip(column, "Take this value from a request column of the data row (e.g. customer) instead of the recorded text. Type a name that does not exist yet and a new column is added; empty = the recorded text");
+                column.LostFocus += (_, _) =>
+                {
+                    var value = (column.Text ?? string.Empty).Trim();
+                    if (value == action.Column) return;
+                    if (value.Length > 0 && _workbook?.RequestColumns is { } known && !known().Contains(value, StringComparer.OrdinalIgnoreCase)) BindToRequestColumn(index, value);
+                    else _actions[index] = action with { Column = value };
+                    Render();
+                };
+                var choose = new Button { Content = "▾", MinHeight = 28, MinWidth = 28, Padding = new Thickness(4, 0), Tag = "rec-column-menu" };
+                ToolTip.SetTip(choose, "Bind this value to a request column: a new one, an existing one, or back to the recorded text");
+                choose.Click += (_, _) =>
+                {
+                    var menu = new ContextMenu();
+                    MenuItem Entry(string header, Action act, string? tag = null) { var item = new MenuItem { Header = header, Tag = tag }; item.Click += (_, _) => { act(); Render(); }; return item; }
+                    var suggested = UniqueRequestName(action);
+                    if (_workbook?.EnsureRequestColumn is not null) menu.Items.Add(Entry($"New column “{suggested}”", () => BindToRequestColumn(index, suggested), "rec-column-new"));
+                    var existing = _workbook?.RequestColumns?.Invoke() ?? [];
+                    if (existing.Count > 0) menu.Items.Add(new Separator());
+                    foreach (var name in existing) menu.Items.Add(Entry((string.Equals(name, action.Column, StringComparison.OrdinalIgnoreCase) ? "✓ " : "") + name, () => _actions[index] = action with { Column = name }, "rec-column-existing"));
+                    if (action.Column.Length > 0) { menu.Items.Add(new Separator()); menu.Items.Add(Entry("Use the recorded text (no column)", () => _actions[index] = action with { Column = string.Empty }, "rec-column-none")); }
+                    if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "No request columns here: type a name in the box", IsEnabled = false });
+                    menu.Open(choose);
+                };
+                var columnBox = new DockPanel { LastChildFill = true };
+                DockPanel.SetDock(choose, Dock.Right); columnBox.Children.Add(choose); columnBox.Children.Add(column);
+                Grid.SetColumn(columnBox, 2); row.Children.Add(columnBox);
             }
             {
                 var nameBox = new TextBox { Text = action.Name, Watermark = "name", Width = 130, MinHeight = 26, Tag = "rec-name", Margin = new Thickness(4, 0, 0, 0) };
@@ -460,9 +610,9 @@ public sealed class BrowserRecorderWindow : Window
                 Grid.SetColumn(pause, 10); row.Children.Add(pause);
             }
             Button Tool(string content, string tag, Action act) { var b = new Button { Content = content, MinHeight = 26, MinWidth = 28, Padding = new Thickness(6, 0), Margin = new Thickness(4, 0, 0, 0), Tag = tag }; b.Click += (_, _) => act(); return b; }
-            var up = Tool("↑", "rec-up", () => { if (index > 0) { (_actions[index - 1], _actions[index]) = (_actions[index], _actions[index - 1]); Render(); } });
-            var down = Tool("↓", "rec-down", () => { if (index < _actions.Count - 1) { (_actions[index + 1], _actions[index]) = (_actions[index], _actions[index + 1]); Render(); } });
-            var del = Tool("✕", "rec-delete", () => { _actions.RemoveAt(index); Render(); });
+            var up = Tool("↑", "rec-up", () => { if (index > 0) { _selected.Clear(); (_actions[index - 1], _actions[index]) = (_actions[index], _actions[index - 1]); Render(); } });
+            var down = Tool("↓", "rec-down", () => { if (index < _actions.Count - 1) { _selected.Clear(); (_actions[index + 1], _actions[index]) = (_actions[index], _actions[index + 1]); Render(); } });
+            var del = Tool("✕", "rec-delete", () => { _selected.Clear(); _actions.RemoveAt(index); Render(); });
             var cut = Tool("✂", "rec-split-here", () => SplitAfter(index));
             ToolTip.SetTip(cut, "Start a new step after this action: the actions below become a step of their own in the same browser");
             var from = Tool("●", "rec-from-here", () => RecordAfter(index));
@@ -567,6 +717,11 @@ public sealed class BrowserRecorderWindow : Window
             }
             _list.Children.Add(row);
         }
+        if (_actions.Count > 0 && shownCount == 0) _list.Children.Add(Note("No action matches the filter."));
+        _selectShown.IsEnabled = shownCount > 0;
+        _deleteSelected.IsEnabled = _selected.Count > 0;
+        _deleteSelected.Content = _selected.Count > 0 ? $"Delete selected ({_selected.Count})" : "Delete selected";
+        _filterInfo.Text = _actions.Count == 0 ? string.Empty : shownCount == _actions.Count(a => a.Kind != "split") + _actions.Count(a => a.Kind == "split" && Shown(a)) && _filterKind.SelectedIndex <= 0 && string.IsNullOrWhiteSpace(_filterText.Text) ? $"{_actions.Count} actions" : $"{shownCount} of {_actions.Count} shown";
         _code.Text = Code;
         PushPanel();
     }
@@ -655,6 +810,7 @@ public sealed class BrowserRecorderWindow : Window
                 break;
             }
             case "delete" when at is { } del:
+                _selected.Clear();
                 _actions.RemoveAt(del);
                 if (del < _replayCount) _replayCount--;
                 if (_insertAt is { } ins && del < ins) _insertAt = ins - 1;

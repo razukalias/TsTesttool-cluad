@@ -71,6 +71,36 @@ public sealed partial class DataEditorViewModel
         return !existed;
     }
 
+    /// <summary>The request columns a value of this step can come from: the step's own (<c>Step.name</c>, listed as <c>name</c>) and the shared ones (no step prefix).</summary>
+    public IReadOnlyList<string> RequestColumnsOf(string step)
+    {
+        var names = new List<string>();
+        foreach (var header in _document.Request.Headers)
+        {
+            var text = header.Trim();
+            if (text.Length == 0) continue;
+            if (text.StartsWith(step + ".", StringComparison.OrdinalIgnoreCase)) names.Add(text[(step.Length + 1)..]);
+            else if (!text.Contains('.')) names.Add(text);
+        }
+        return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Makes sure the step has the request column <paramref name="name"/> and that its first data row holds the recorded value (an existing value stays). Returns true when the column was added.</summary>
+    public bool EnsureRequestColumn(string step, string name, string value)
+    {
+        var existed = RequestColumnsOf(step).Contains(name, StringComparer.OrdinalIgnoreCase);
+        if (!existed)
+        {
+            Record($"add request column {step}.{name}");
+            _document.Request.EnsureColumn($"{step}.{name}");
+            MarkChanged();
+            BuildRows();
+        }
+        var column = Columns.FirstOrDefault(c => c.Group == ColumnGroup.Request && (string.Equals(c.Title, $"{step}.{name}", StringComparison.OrdinalIgnoreCase) || string.Equals(c.Title, name, StringComparison.OrdinalIgnoreCase)));
+        if (column is not null && value.Length > 0 && FirstDataRow() is { } row && string.IsNullOrWhiteSpace(row.Cells[column.CellIndex])) ApplyCell(row, column.CellIndex, value);
+        return !existed;
+    }
+
     /// <summary>Moves a response column of one step to another step (an assert whose script moved to a step of its own): the header changes to the other step, the cells (the expected values, also the ones built in the wizard) stay. False when the column is not there or the other step already has one of that name.</summary>
     public bool MoveResponseColumn(string fromStep, string toStep, string path)
     {

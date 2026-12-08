@@ -1642,3 +1642,8 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] Flaky host crash (update 2026-12-08): WorkbookEditTests "Test host process crashed" happened 3 more times (869, 810, 559 tests; also once with xunit parallelism off) at different Browser/Playwright tests, no .NET exception printed; full runs also passed (1031, 1033). Looks environmental (8 GB / 2 CPU box running many Chrome instances), not one test. If it matters: run the browser tests in a separate run, or give the test host more memory.
 
 - [ ] Real-PC finding 2026-12-08: Desktop Record… failed with "Could not load file or assembly 'Accessibility, Version=4.0.0.0'" (FlaUI needs Windows' Accessibility.dll, which the plain .NET runtime does not have). Fixed in code (the program now loads it from the Windows Desktop runtime or the .NET Framework cache, and gives a clear message if neither exists) but NOT verified on Windows yet. If it still fails: install the .NET Desktop Runtime, or ship Accessibility.dll in the publish folder (copy it in the publish step).
+
+## Recorder: bind to columns, select, filter
+- [x] ▾ next to the request column box of an action: New column (default name from the field, or typed), existing column, rebind, unbind; works for inputs and asserts; the column is added to the step with the recorded value in the first row.
+- [x] Tick boxes (Shift range), Select shown, Delete selected; filter by kind (with value / inputs / asserts / bound / not bound) and a text filter with `&` terms.
+- [ ] Not done: new request column gets the value in every data row (like "Put the expected value in every data row" for response columns); a dialog to name a new column before it is created; renaming a column from the recorder.
