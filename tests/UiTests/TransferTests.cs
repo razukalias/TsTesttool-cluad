@@ -268,9 +268,10 @@ public class CopyMenuTests
         var stepCopy = stepMenu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Copy to instance"));
         var two = stepCopy.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Two"));
         two.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.SubmenuOpenedEvent));
-        var choices = two.Items.OfType<Avalonia.Controls.MenuItem>().ToList();
+        var choices = two.Items.OfType<Avalonia.Controls.MenuItem>().Where(i => Equals(i.Tag, "copy-step-values")).ToList();
         Assert.True(choices.Count >= 1, "the submenu lists the testcases of the other instance");
-        var withValues = choices[0].Items.OfType<Avalonia.Controls.MenuItem>().First();
+        Assert.Empty(choices[0].Items.OfType<Avalonia.Controls.MenuItem>());
+        var withValues = choices[0];
         var before = target.Testcases[0].StepNodes.Count;
         withValues.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
         await WaitAsync(() => target.Testcases[0].StepNodes.Count == before + 1);
@@ -280,6 +281,6 @@ public class CopyMenuTests
 
     private static async Task WaitAsync(Func<bool> done)
     {
-        for (var i = 0; i < 100 && !done(); i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(50); }
+        for (var i = 0; i < 100 && !done(); i++) { await Task.Delay(50); }
     }
 }

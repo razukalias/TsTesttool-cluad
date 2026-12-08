@@ -61,4 +61,4 @@ Right-click an instance for its menu:
 * **Filter**: type in the filter box above the tree. `&` between words means *any* of them, so `shop & demo` shows instances, testcases or steps matching either.
 * **⊞ / ⊟** expands or collapses everything at once.
 
-A step can be copied to a testcase of another instance: right-click the step › **Copy to instance** › instance › testcase, then choose **With values** (the step's data goes to rows with the same data ID) or **Empty** (columns only, no values).
+A step can be copied to a testcase of another instance: right-click the step › **Copy to instance** › instance › testcase, then choose click the testcase to copy the step with its values (the data goes to rows with the same data ID), or use **Without values** › testcase to copy the columns only.

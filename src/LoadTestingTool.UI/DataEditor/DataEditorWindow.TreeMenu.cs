@@ -259,12 +259,25 @@ public partial class DataEditorWindow
             {
                 _shell.EnsureLoaded(instance);
                 entry.Items.Clear();
-                foreach (var testcase in instance.Testcases.ToList())
+                var testcases = instance.Testcases.ToList();
+                // clicking a testcase copies the step there with its values; the same list under "Without values" copies the columns only
+                foreach (var testcase in testcases)
                 {
-                    var choice = new MenuItem { Header = testcase.Title };
-                    choice.Items.Add(Item("With values (data rows with the same dataid get them)", () => _ = _shell.CopyStepToAsync(step, instance, testcase, true)));
-                    choice.Items.Add(Item("Empty (columns only, no values)", () => _ = _shell.CopyStepToAsync(step, instance, testcase, false)));
+                    var tc = testcase;
+                    var choice = Item(tc.Title, () => _ = _shell.CopyStepToAsync(step, instance, tc, true));
+                    choice.Tag = "copy-step-values";
                     entry.Items.Add(choice);
+                }
+                if (testcases.Count > 0)
+                {
+                    entry.Items.Add(new Separator());
+                    var empty = new MenuItem { Header = "Without values (columns only)", Tag = "copy-step-empty" };
+                    foreach (var testcase in testcases)
+                    {
+                        var tc = testcase;
+                        empty.Items.Add(Item(tc.Title, () => _ = _shell.CopyStepToAsync(step, instance, tc, false)));
+                    }
+                    entry.Items.Add(empty);
                 }
                 if (entry.Items.Count == 0) entry.Items.Add(new MenuItem { Header = instance.HasError ? "Could not be opened" : "No testcases", IsEnabled = false });
             };

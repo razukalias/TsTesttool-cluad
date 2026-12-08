@@ -111,4 +111,4 @@ The import window (**Import from Excel or CSV**) reads a file, shows a preview, 
 
 ## Copying between instances
 
-Right-click a testcase or step › **Copy to instance**. A testcase copies with its steps, data columns and data rows. A step copies **With values** or **Empty**, see [Instances](instances.md).
+Right-click a testcase or step › **Copy to instance**. A testcase copies with its steps, data columns and data rows. A step copies with its values (click the testcase) or **Without values** (columns only), see [Instances](instances.md).

@@ -32,7 +32,7 @@ A list of what the editor offers and where. Use the search box to find a word; e
 | Add testcase, Duplicate testcase…, Delete testcase… | Manage testcases |
 | Add step (above, below, top level, **Put inside** a control step) | New step with its columns |
 | Rename, Duplicate step… | Rename (columns follow) or copy a step in its testcase |
-| Copy to instance › instance › testcase › **With values** / **Empty** | Copy a step or testcase to another instance |
+| Copy to instance › instance › testcase (with values) or **Without values** › testcase | Copy a step or testcase to another instance |
 | ⚙ Open step settings | The step form |
 | Open template and response body… | The template file and a sample response |
 | Authentication… | The instance's [authentication](authentication.md) profiles |
