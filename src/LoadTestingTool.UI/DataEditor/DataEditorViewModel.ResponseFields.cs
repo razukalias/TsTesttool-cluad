@@ -85,6 +85,19 @@ public sealed partial class DataEditorViewModel
         return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>What a script of this step reads as <c>Runtime.Text("column")</c> / <c>_column_</c> while it is tried out: the request columns of the step (and the shared ones) in the first data row.</summary>
+    public Dictionary<string, string?> FirstRowVariables(string step)
+    {
+        var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if (FirstDataRow() is not { } row) return values;
+        foreach (var name in RequestColumnsOf(step))
+        {
+            var column = Columns.FirstOrDefault(c => c.Group == ColumnGroup.Request && (string.Equals(c.Title, $"{step}.{name}", StringComparison.OrdinalIgnoreCase) || string.Equals(c.Title, name, StringComparison.OrdinalIgnoreCase)));
+            if (column is not null) values[name] = row.Cells[column.CellIndex];
+        }
+        return values;
+    }
+
     /// <summary>Makes sure the step has the request column <paramref name="name"/> and that its first data row holds the recorded value (an existing value stays). Returns true when the column was added.</summary>
     public bool EnsureRequestColumn(string step, string name, string value)
     {

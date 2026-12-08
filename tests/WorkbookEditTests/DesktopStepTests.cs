@@ -514,3 +514,16 @@ public class FlaUiLoaderTests
         finally { Directory.Delete(root, true); }
     }
 }
+
+public class DesktopActionsParserTests
+{
+    [Fact]
+    public void A_script_is_read_into_actions_and_written_back_the_same()
+    {
+        var script = "Launch(@\"calc.exe\");\nawait Window(\"Calc\");\nawait Click(\"id=a\");\nawait Fill(\"id=b\", Runtime.Text(\"name\"));\nawait ExpectText(\"id=c\", \"x\", contains: true);\n// note\n";
+        var actions = DesktopActions.Parse(script);
+        Assert.Equal(6, actions.Count);
+        Assert.Equal("name", actions[3].Column);
+        Assert.Equal(script.Replace("\r", ""), DesktopActions.ToScript(actions).Replace("\r", ""));
+    }
+}

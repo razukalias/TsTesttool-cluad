@@ -602,7 +602,14 @@ public sealed class StepTypeSection : UserControl
             var current = _step.Value("templetsource").Trim();
             var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
             var old = currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
-            var code = await new DesktopRecorderWindow(old).ShowDialog<string?>(owner);
+            var stepName = _step.CurrentName;
+            var workbook = new DesktopRecorderWorkbook
+            {
+                RequestColumns = () => editor.RequestColumnsOf(stepName),
+                EnsureRequestColumn = (name, value) => editor.EnsureRequestColumn(stepName, name, value),
+                Variables = () => editor.FirstRowVariables(stepName),
+            };
+            var code = await new DesktopRecorderWindow(old, null, workbook).ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;
             System.IO.Directory.CreateDirectory(folder);
             var name = old is not null ? current : $"{(_step.CurrentName is { Length: > 0 } n ? n : "desktop")}-recorded.csx";

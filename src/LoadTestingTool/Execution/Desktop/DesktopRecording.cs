@@ -15,6 +15,29 @@ public sealed class DesktopRecorder
 
     public IReadOnlyList<string> Lines => _lines;
 
+    private int? _insertAt;
+
+    /// <summary>Where the next recorded line goes (null: at the end).</summary>
+    public int? InsertAt => _insertAt;
+
+    /// <summary>Starts from the lines of an existing script: what is recorded next goes in at <paramref name="insertAt"/> (the end when null), one after the other.</summary>
+    public void Seed(IEnumerable<string> lines, int? insertAt = null, bool keepPending = false)
+    {
+        _lines.Clear(); _lines.AddRange(lines);
+        if (!keepPending) _pendingEdit = null;
+        _insertAt = insertAt is { } at ? Math.Clamp(at, 0, _lines.Count) : null;
+        // the window the person is in at that place: the last Window line before it
+        _window = null;
+        foreach (var line in _lines.Take(_insertAt ?? _lines.Count))
+            if (line.StartsWith("await Window(", StringComparison.Ordinal) && DesktopActions.Parse(line) is [{ Kind: "window" } w]) _window = w.Value;
+    }
+
+    private void Put(string line)
+    {
+        if (_insertAt is { } at) { _lines.Insert(at, line); _insertAt = at + 1; }
+        else _lines.Add(line);
+    }
+
     /// <summary>The program that was started first (written as the Launch line).</summary>
     public string? Program { get; set; }
 
@@ -45,10 +68,10 @@ public sealed class DesktopRecorder
         if (!string.Equals(_window, click.WindowTitle, StringComparison.Ordinal) && click.WindowTitle.Length > 0)
         {
             _window = click.WindowTitle;
-            _lines.Add($"await Window({Quote(click.WindowTitle)});");
+            Put($"await Window({Quote(click.WindowTitle)});");
         }
         if (IsTextBox(click.ControlType)) { _pendingEdit = (selector, click.Text, click.Reread); return; }   // what is typed becomes one Fill when the person goes on
-        _lines.Add($"await Click({Quote(selector)});");
+        Put($"await Click({Quote(selector)});");
     }
 
     /// <summary>Writes the Fill of a text box that was typed into, when its text changed.</summary>
@@ -57,7 +80,7 @@ public sealed class DesktopRecorder
         if (_pendingEdit is not { } edit) return;
         _pendingEdit = null;
         string now; try { now = edit.Reread?.Invoke() ?? edit.Before; } catch (Exception) { return; }
-        if (now != edit.Before) _lines.Add($"await Fill({Quote(edit.Selector)}, {Quote(now)});");
+        if (now != edit.Before) Put($"await Fill({Quote(edit.Selector)}, {Quote(now)});");
     }
 
     public static string Verbatim(string text) => "@\"" + text.Replace("\"", "\"\"") + "\"";
@@ -98,9 +121,9 @@ public sealed class DesktopRecorder
         if (!string.Equals(_window, control.WindowTitle, StringComparison.Ordinal) && control.WindowTitle.Length > 0)
         {
             _window = control.WindowTitle;
-            _lines.Add($"await Window({Quote(control.WindowTitle)});");
+            Put($"await Window({Quote(control.WindowTitle)});");
         }
-        _lines.Add(line);
+        Put(line);
     }
 
     public string Script() { FlushEdit(); return Preview(); }
