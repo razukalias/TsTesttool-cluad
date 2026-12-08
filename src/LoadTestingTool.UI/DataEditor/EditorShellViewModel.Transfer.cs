@@ -136,34 +136,55 @@ public sealed partial class EditorShellViewModel
         else SelectedNode = owner.StepNodes[Math.Clamp(position, 0, owner.StepNodes.Count - 1)];
     }
 
+    /// <summary>Says why a copy did not happen, in the status line of the editor that is shown (a copy that did nothing without a word looks like a button that does not work).</summary>
+    private void ReportCopyProblem(DataEditorViewModel? where, string message) => (where ?? Current)?.ShowErrorMessage(message);
+
     /// <summary>Copies a testcase into another instance; the target keeps it unsaved until saved.</summary>
     public async Task CopyTestcaseToAsync(TestcaseItem testcase, InstanceNode target)
     {
-        if (EditorOf(testcase) is not { } source) return;
-        if (target.CanLoad) await LoadAsync(target);
-        if (target.Editor is not { } editor) return;
-        if (ReferenceEquals(editor, source)) { Current = source; source.OpenCopyTestcaseCommand.Execute(null); return; }
-        if (editor.ImportTestcase(source, testcase.Index) is not { } index) { Current = editor; return; }
-        target.IsExpanded = true;
-        if (target.Testcases.FirstOrDefault(t => t.Index == index) is { } node) SelectedNode = node;
+        DataEditorViewModel? source = null;
+        try
+        {
+            if (EditorOf(testcase) is not { } from) { ReportCopyProblem(null, $"Copy not done: the instance of testcase {testcase.Title} is not open."); return; }
+            source = from;
+            if (target.CanLoad) await LoadAsync(target);
+            if (target.Editor is not { } editor) { ReportCopyProblem(source, $"Copy not done: {target.Name} could not be opened{(string.IsNullOrWhiteSpace(target.Error) ? "." : ": " + target.Error)}"); return; }
+            if (ReferenceEquals(editor, source)) { Current = source; source.OpenCopyTestcaseCommand.Execute(null); return; }
+            if (editor.ImportTestcase(source, testcase.Index) is not { } index) { Current = editor; return; }
+            target.IsExpanded = true;
+            if (target.Testcases.FirstOrDefault(t => t.Index == index) is { } node) SelectedNode = node;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ReportCopyProblem(source, $"Copy of testcase {testcase.Title} to {target.Name} failed: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     /// <summary>Copies a step into a testcase of another instance (or another testcase of the same one).</summary>
     public async Task CopyStepToAsync(StepNode step, InstanceNode target, TestcaseItem targetTestcase, bool withValues = true)
     {
-        if (EditorOf(step) is not { } source) return;
-        if (target.CanLoad) await LoadAsync(target);
-        if (target.Editor is not { } editor) return;
-        var row = source.StepRows.FirstOrDefault(r => string.Equals(r.CurrentName, step.Name, StringComparison.OrdinalIgnoreCase))
-            ?? (ReferenceEquals(source.SelectedTestcase, step.Owner) ? null : SelectStepOwner(source, step));
-        if (row is null) return;
-        var targetIndex = targetTestcase.Index;
-        if (editor.ImportStep(source, row, targetIndex, withValues) is not { } name) { Current = editor; return; }
-        target.IsExpanded = true;
-        var owner = target.Testcases.FirstOrDefault(t => t.Index == targetIndex);
-        if (owner is null) return;
-        owner.IsExpanded = true;
-        SelectedNode = (object?)owner.StepNodes.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)) ?? owner;
+        DataEditorViewModel? source = null;
+        try
+        {
+            if (EditorOf(step) is not { } from) { ReportCopyProblem(null, $"Copy not done: the instance of step {step.Name} is not open."); return; }
+            source = from;
+            if (target.CanLoad) await LoadAsync(target);
+            if (target.Editor is not { } editor) { ReportCopyProblem(source, $"Copy not done: {target.Name} could not be opened{(string.IsNullOrWhiteSpace(target.Error) ? "." : ": " + target.Error)}"); return; }
+            var row = source.StepRows.FirstOrDefault(r => string.Equals(r.CurrentName, step.Name, StringComparison.OrdinalIgnoreCase))
+                ?? (ReferenceEquals(source.SelectedTestcase, step.Owner) ? null : SelectStepOwner(source, step));
+            if (row is null) { ReportCopyProblem(source, $"Copy not done: step {step.Name} was not found in its testcase."); return; }
+            var targetIndex = targetTestcase.Index;
+            if (editor.ImportStep(source, row, targetIndex, withValues) is not { } name) { Current = editor; return; }
+            target.IsExpanded = true;
+            var owner = target.Testcases.FirstOrDefault(t => t.Index == targetIndex);
+            if (owner is null) return;
+            owner.IsExpanded = true;
+            SelectedNode = (object?)owner.StepNodes.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)) ?? owner;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ReportCopyProblem(source, $"Copy of step {step.Name} to {target.Name} failed: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     private static StepRowViewModel? SelectStepOwner(DataEditorViewModel editor, StepNode step)

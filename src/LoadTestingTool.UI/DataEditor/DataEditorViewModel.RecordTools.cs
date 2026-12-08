@@ -41,6 +41,7 @@ public sealed partial class DataEditorViewModel
     }
 
     internal void ShowStatusMessage(string message) => ShowStatus(message, isError: false);
+    internal void ShowErrorMessage(string message) => ShowStatus(message, isError: true);
 
     /// <summary>Lists the <c>_variable_</c> placeholders of the testcase's templates that have no column yet (all steps of the instance in instance view).</summary>
     public void FindTemplateColumns(string? onlyStep = null)

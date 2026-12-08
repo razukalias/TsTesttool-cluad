@@ -109,6 +109,22 @@ public class TransferTests
     }
 
     [Fact]
+    public async Task A_copy_that_cannot_be_done_says_why_instead_of_doing_nothing()
+    {
+        using var a = new TempDir();
+        var first = Samples.CreateLarge(a, rows: 2);
+        var shell = new EditorShellViewModel([("One", first), ("Gone", Path.Combine(a.Path, "missing", "Gone.xlsx"))], null, lazyLoading: true);
+        var source = shell.Instances[0]; var gone = shell.Instances[1];
+        await shell.LoadAsync(source);
+        await shell.CopyTestcaseToAsync(source.Testcases[0], gone);
+        Assert.True(source.Editor!.StatusIsError);
+        Assert.Contains("Gone could not be opened", source.Editor.StatusMessage);
+        source.Editor.ShowStatusMessage("");
+        await shell.CopyStepToAsync(source.Testcases[0].StepNodes[0], gone, source.Testcases[0]);
+        Assert.Contains("Gone could not be opened", source.Editor.StatusMessage);
+    }
+
+    [Fact]
     public async Task A_copy_can_be_undone()
     {
         using var a = new TempDir(); using var b = new TempDir();
@@ -218,5 +234,52 @@ public class TransferTests
         Assert.Equal("{\"source\": \"Queries/q copy.graphql\", \"operationName\":\"Me\"}", copy.Get("stepconfig"));
         Assert.Equal("{ me { id } }", File.ReadAllText(Path.Combine(workspace, "Queries", "q copy.graphql")));
         Assert.Contains("Queries/q.graphql", vm.Document.Config.Rows.First(r => r.Get("stepname") == "FetchUser").Get("stepconfig"));
+    }
+}
+
+public class CopyMenuTests
+{
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task The_copy_to_instance_menus_of_a_testcase_and_a_step_copy_into_another_instance()
+    {
+        using var a = new TempDir(); using var b = new TempDir();
+        var first = Samples.CreateLarge(a, rows: 3);
+        var second = Samples.CreateLarge(b, rows: 2);
+        var shell = new EditorShellViewModel([("One", first), ("Two", second)], null, lazyLoading: true);
+        var window = new DataEditorWindow(shell);
+        window.Show();
+        var tree = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Avalonia.Controls.TreeView>().First();
+        var build = typeof(DataEditorWindow).GetMethod("BuildTreeMenu", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var source = shell.Instances[0]; var target = shell.Instances[1];
+        await shell.LoadAsync(source);
+        var testcase = source.Testcases[0];
+        shell.SelectedNode = testcase;
+
+        var testcaseMenu = (Avalonia.Controls.ContextMenu)build.Invoke(window, [tree, testcase])!;
+        var copy = testcaseMenu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Copy to instance"));
+        var toTwo = copy.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Two"));
+        toTwo.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
+        await WaitAsync(() => target.Editor is not null && target.Testcases.Count == 2);
+        Assert.Equal(2, target.Testcases.Count);
+
+        var step = source.Testcases[0].StepNodes[0];
+        shell.SelectedNode = step;
+        var stepMenu = (Avalonia.Controls.ContextMenu)build.Invoke(window, [tree, step])!;
+        var stepCopy = stepMenu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Copy to instance"));
+        var two = stepCopy.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Two"));
+        two.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.SubmenuOpenedEvent));
+        var choices = two.Items.OfType<Avalonia.Controls.MenuItem>().ToList();
+        Assert.True(choices.Count >= 1, "the submenu lists the testcases of the other instance");
+        var withValues = choices[0].Items.OfType<Avalonia.Controls.MenuItem>().First();
+        var before = target.Testcases[0].StepNodes.Count;
+        withValues.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
+        await WaitAsync(() => target.Testcases[0].StepNodes.Count == before + 1);
+        Assert.Equal(before + 1, target.Testcases[0].StepNodes.Count);
+        window.Close();
+    }
+
+    private static async Task WaitAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 100 && !done(); i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(50); }
     }
 }
