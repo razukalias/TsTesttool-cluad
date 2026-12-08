@@ -33,6 +33,8 @@ public sealed class FlaUiDriver : IDesktopDriver
 
     public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, onClick);
 
+    public IDisposable WatchPicks(Action<DesktopClick> onPick) => new ClickWatcher(_automation, onPick, 0x77);   // F8
+
     public void Dispose() => _automation.Dispose();
 
     /// <summary>Looks 50 times a second whether the left mouse button went down, and names the control under the pointer (no hook, no message loop).</summary>
@@ -45,14 +47,14 @@ public sealed class FlaUiDriver : IDesktopDriver
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
 
-        public ClickWatcher(UIA3Automation automation, Action<DesktopClick> onClick)
+        public ClickWatcher(UIA3Automation automation, Action<DesktopClick> onClick, int key = 0x01)
         {
             _loop = Task.Run(async () =>
             {
                 var down = false;
                 while (!_stop.IsCancellationRequested)
                 {
-                    var now = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+                    var now = (GetAsyncKeyState(key) & 0x8000) != 0;
                     if (now && !down && GetCursorPos(out var p))
                     {
                         // the control is named before the click has an effect (the program may change it)
@@ -79,7 +81,8 @@ public sealed class FlaUiDriver : IDesktopDriver
                     var parsed = DesktopSelector.Parse(selector);
                     var all = top.FindAllDescendants().Where(e => { var w = new FlaUiElement(e); return parsed.Matches(w.AutomationId, w.Name, w.ClassName, w.ControlType); }).ToList();
                     return (all.Count, all.FindIndex(e => automation.Compare(e, element)));
-                });
+                },
+                wrapped.Enabled, wrapped.Checked);
         }
 
         public void Dispose() { _stop.Cancel(); try { _loop.Wait(500); } catch (Exception) { } _stop.Dispose(); }

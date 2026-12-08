@@ -244,6 +244,25 @@ public class DesktopRecorderTests
     }
 
     [Fact]
+    public void A_picked_control_offers_the_checks_that_fit_it_and_each_check_is_valid_script()
+    {
+        var box = DesktopRecorder.AssertionOptions(Click("W", "txt", "Name", "Edit", "Anna"));
+        Assert.Contains(box, o => o.Label == "Text equals" && o.Line == "await ExpectText(\"id=txt\", \"Anna\");");
+        Assert.Contains(box, o => o.Line == "await ExpectText(\"id=txt\", \"Anna\", contains: true);");
+        Assert.Contains(box, o => o.Line == "await ExpectOcr(\"Anna\", \"id=txt\");");
+        Assert.DoesNotContain(box, o => o.Label.Contains("ticked"));
+        var tick = DesktopRecorder.AssertionOptions(new DesktopClick("W", "chk", "Agree", "", "CheckBox", "", Checked: true, Enabled: false));
+        Assert.Contains(tick, o => o.Line == "await ExpectChecked(\"id=chk\", true);");
+        Assert.Contains(tick, o => o.Line == "await ExpectEnabled(\"id=chk\", false);");
+        Assert.DoesNotContain(tick, o => o.Label.StartsWith("Text"));
+        var r = new DesktopRecorder();
+        foreach (var (_, line) in box.Concat(tick)) r.AddLine(Click("W", "x", "x", "Edit"), line);
+        Assert.Empty(LoadTestingTool.Editing.ScriptTemplates.Validate(r.Script(), desktop: true).Where(d => d.IsError));
+        Assert.Equal("await Window(\"W\");", r.Lines[0]);                          // one Window line, then the checks
+        Assert.Single(r.Lines, l => l.StartsWith("await Window"));
+    }
+
+    [Fact]
     public void Clicks_become_a_script_with_a_window_line_and_one_fill_per_typed_text_box()
     {
         var box = "";

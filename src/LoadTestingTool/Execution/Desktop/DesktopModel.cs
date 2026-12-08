@@ -104,6 +104,8 @@ public interface IDesktopDriver : IDisposable
     /// <summary>A real mouse click at this place of the screen (used for pictures found on the screen).</summary>
     void MouseClickAt(int x, int y) => throw new NotSupportedException("Clicking at a place is not available for this driver.");
     IDisposable WatchClicks(Action<DesktopClick> onClick) => throw new NotSupportedException("Recording is not available for this driver.");
+    /// <summary>Names the control under the pointer each time the person presses F8 (nothing is clicked).</summary>
+    IDisposable WatchPicks(Action<DesktopClick> onPick) => throw new NotSupportedException("Picking a control is not available for this driver.");
 }
 
 /// <summary>The frame a program is shown in while the step runs: the window of the program is put exactly over the frame's client area.</summary>

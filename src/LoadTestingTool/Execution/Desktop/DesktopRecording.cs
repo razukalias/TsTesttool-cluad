@@ -4,7 +4,7 @@ namespace LoadTestingTool.Execution.Desktop;
 
 /// <summary>One click of the person on a control of a program, as the recorder sees it.</summary>
 public sealed record DesktopClick(string WindowTitle, string AutomationId, string Name, string ClassName, string ControlType, string Text,
-    Func<string>? Reread = null, Func<string, (int Count, int Index)>? Locate = null);
+    Func<string>? Reread = null, Func<string, (int Count, int Index)>? Locate = null, bool Enabled = true, bool? Checked = null);
 
 /// <summary>Writes the Desktop script from the clicks of the person: the selector that names the control best, a Window line when the window changes, Fill for text boxes that were typed into.</summary>
 public sealed class DesktopRecorder
@@ -69,6 +69,38 @@ public sealed class DesktopRecorder
         if (!string.IsNullOrWhiteSpace(Program)) text.AppendLine($"Launch({Verbatim(Program!)});");
         foreach (var line in _lines) text.AppendLine(line);
         return text.ToString();
+    }
+
+    /// <summary>The checks that can be written for a control the person picked: what it shows now, whether it is ticked, enabled; with the line each one adds.</summary>
+    public static IReadOnlyList<(string Label, string Line)> AssertionOptions(DesktopClick control, string? expectedText = null)
+    {
+        var selector = SelectorFor(control);
+        if (selector.Length == 0) return [];
+        var q = Quote(selector);
+        var text = expectedText ?? control.Text;
+        var options = new List<(string, string)>();
+        if (text.Length > 0)
+        {
+            options.Add(("Text equals", $"await ExpectText({q}, {Quote(text)});"));
+            options.Add(("Text contains", $"await ExpectText({q}, {Quote(text)}, contains: true);"));
+            options.Add(("Text is drawn on screen (OCR)", $"await ExpectOcr({Quote(text)}, {q});"));
+        }
+        if (control.Checked is { } on) options.Add((on ? "Is ticked" : "Is not ticked", $"await ExpectChecked({q}, {(on ? "true" : "false")});"));
+        options.Add((control.Enabled ? "Is enabled" : "Is disabled", $"await ExpectEnabled({q}, {(control.Enabled ? "true" : "false")});"));
+        options.Add(("Is gone (not on screen)", $"await ExpectGone({q});"));
+        return options;
+    }
+
+    /// <summary>Writes a check line for the control (after a Window line when its window is not the current one).</summary>
+    public void AddLine(DesktopClick control, string line)
+    {
+        FlushEdit();
+        if (!string.Equals(_window, control.WindowTitle, StringComparison.Ordinal) && control.WindowTitle.Length > 0)
+        {
+            _window = control.WindowTitle;
+            _lines.Add($"await Window({Quote(control.WindowTitle)});");
+        }
+        _lines.Add(line);
     }
 
     public string Script() { FlushEdit(); return Preview(); }

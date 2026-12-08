@@ -216,6 +216,26 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void Picking_a_control_in_the_desktop_recorder_offers_checks_and_writes_the_chosen_one()
+    {
+        var window = new LoadTestingTool.UI.DesktopRecorderWindow(null, () => throw new PlatformNotSupportedException("x"));
+        window.Show();
+        var control = new LoadTestingTool.Execution.Desktop.DesktopClick("Calc", "txtName", "Name", string.Empty, "Edit", "Anna", Checked: null, Enabled: true);
+        window.ShowPick(control);
+        var options = window.GetVisualDescendants().OfType<Button>().Where(b => (b.Tag as string) == "desktop-pick-option").ToList();
+        Assert.Contains(options, b => Equals(b.Content, "Text equals"));
+        Assert.DoesNotContain(options, b => Equals(b.Content, "Is ticked"));
+        window.GetVisualDescendants().OfType<TextBox>().First(t => (t.Tag as string) == "desktop-pick-text").Text = "Anne";     // the text to check can be changed
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        options = window.GetVisualDescendants().OfType<Button>().Where(b => (b.Tag as string) == "desktop-pick-option").ToList();
+        options.First(b => Equals(b.Content, "Text equals")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Contains("await Window(\"Calc\");", window.Script);
+        Assert.Contains("await ExpectText(\"id=txtName\", \"Anne\");", window.Script);
+        Assert.False(window.GetVisualDescendants().OfType<StackPanel>().First(p => (p.Tag as string) == "desktop-pick").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Graphql_settings_use_the_runners_keys_and_keep_other_keys()
     {
         using var dir = new TempDir();
