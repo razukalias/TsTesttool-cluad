@@ -993,7 +993,7 @@ public sealed class TestRunner
                 ResponsePath = definition.ResponsePath, AssertionVerb = definition.AssertionVerb, HeaderAssertionVerb = definition.HeaderAssertionVerb,
                 ExpectedValue = await ResolveDynamicValueAsync(definition.ExpectedValue, correlation, requestReferences, context, cancellationToken),
                 ExtractVariable = definition.ExtractVariable, ExcelRowNumber = definition.ExcelRowNumber, ExpectedValueColumn = definition.ExpectedValueColumn,
-                ResponseColumn = definition.ResponseColumn
+                ResponseColumn = definition.ResponseColumn, Unchecked = definition.Unchecked
             });
         }
         return result;

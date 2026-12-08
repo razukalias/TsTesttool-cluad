@@ -11,6 +11,9 @@ public sealed class AssertionEngine
 
     public IReadOnlyList<AssertionResult> Evaluate(string body, string contentType, IReadOnlyList<AssertionDefinition> definitions, string runId, string requestId, int? httpStatus = null, bool ignoreEmptyUnconfigured = false, bool assertOnlyResponse = false, IReadOnlyDictionary<string, string>? responseHeaders = null)
     {
+        // a blank cell of an existing column checks nothing, and its field is not "unexpected" (the workbook has a column for it)
+        var blankPaths = definitions.Where(d => d.Unchecked).Select(d => d.ResponsePath).ToList();
+        if (blankPaths.Count > 0) definitions = definitions.Where(d => !d.Unchecked).ToList();
         if (definitions.Count == 0) return [];
         var values = Normalize(body, contentType).ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
         AddCounts(body, contentType, definitions, values);
@@ -35,6 +38,7 @@ public sealed class AssertionEngine
             && !path.Equals("statusCode", StringComparison.OrdinalIgnoreCase)
             && !path.StartsWith(ResponseHeaderPrefix, StringComparison.OrdinalIgnoreCase)
             && !expectedPaths.Contains(path)
+            && !blankPaths.Any(blank => path.Equals(blank, StringComparison.OrdinalIgnoreCase) || path.StartsWith(blank + ".", StringComparison.OrdinalIgnoreCase) || path.StartsWith(blank + "[", StringComparison.OrdinalIgnoreCase))
             && !coveredRoots.Any(root => path.StartsWith(root + ".", StringComparison.OrdinalIgnoreCase) || path.StartsWith(root + "[", StringComparison.OrdinalIgnoreCase))
             && (!ignoreEmptyUnconfigured || !IsEmptyUnconfiguredField(values, path))))
             results.Add(Mismatch(runId, requestId, definitions[0], unexpected, values[unexpected], $"Unexpected response path '{unexpected}' returned by payload."));

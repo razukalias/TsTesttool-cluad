@@ -197,6 +197,9 @@ public sealed class AssertionDefinition
     public int ExpectedValueColumn { get; init; }
     public int ResponseColumn { get; init; }
 
+    /// <summary>The workbook has this column for the row but its cell is blank: nothing is checked, and the field is not reported as an unexpected response path.</summary>
+    public bool Unchecked { get; init; }
+
     /// <summary>A copy that expects another value (used to take a known-bug tag out of the cell text).</summary>
     internal AssertionDefinition WithExpectedValue(string value)
     {

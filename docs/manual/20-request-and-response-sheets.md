@@ -56,7 +56,7 @@ The data ID is the key everywhere: the grid, the run selection (`--dataids 1:DE1
 
 ### Every returned field must be listed (unless you say otherwise)
 
-By default the runner is strict: when an answer holds a field that has **no column** in the response sheet, the step fails with *Unexpected response path*. This catches fields that appear unexpectedly.
+By default the runner is strict: when an answer holds a field that has **no column** in the response sheet, the step fails with *Unexpected response path*. This catches fields that appear unexpectedly. A field that **has** a column is never unexpected: a blank cell in that row (any verb) means "not checked in this row", so nothing is reported for it.
 
 * To check only some fields, set **assertonlyresponse** = `true` on the step.
 * To ignore fields that came back empty and are not listed, set **ignoreempty** = `true`.

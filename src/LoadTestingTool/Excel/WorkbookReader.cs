@@ -138,6 +138,7 @@ public sealed class WorkbookReader
             var index = Int(h, row, "testcaseindex", row.RowNumber()); var testcase = Text(h, row, "testcase"); var dataId = Text(h, row, "dataid");
             if (string.IsNullOrWhiteSpace(dataId)) throw new InvalidDataException($"response row {row.RowNumber()} has an empty dataid.");
             var assertions = new List<AssertionDefinition>();
+            var blanks = new List<AssertionDefinition>();   // columns of this row whose cell is blank: not checked, but not "unexpected" either
             foreach (var column in h.OrderBy(x => x.Value))
             {
                 if (column.Key is "testcaseindex" or "testcase" or "dataid" or "extractvariable") continue;
@@ -148,7 +149,11 @@ public sealed class WorkbookReader
                 // Empty cells normally mean that no equality/content assertion was configured.
                 // Structural assertions are different: {empty}, {notempty}, {exists}, and
                 // {notexists} intentionally use a blank expected value.
-                if (string.IsNullOrWhiteSpace(cell) && !AllowsBlankExpectedValue(headerVerb)) continue;
+                if (string.IsNullOrWhiteSpace(cell) && !AllowsBlankExpectedValue(headerVerb))
+                {
+                    blanks.Add(new AssertionDefinition { TestcaseIndex = index, Testcase = testcase, DataId = dataId, StepName = stepName, ResponsePath = path, HeaderAssertionVerb = headerVerb, AssertionVerb = headerVerb, ExcelRowNumber = row.RowNumber(), ExpectedValueColumn = column.Value, ResponseColumn = column.Value, Unchecked = true });
+                    continue;
+                }
                 var (cellVerb, expected) = ParseAssertionCell(cell);
                 assertions.Add(new AssertionDefinition { TestcaseIndex = index, Testcase = testcase, DataId = dataId, StepName = stepName, ResponsePath = path, HeaderAssertionVerb = headerVerb, AssertionVerb = string.IsNullOrWhiteSpace(cellVerb) ? headerVerb : cellVerb, ExpectedValue = expected, ExcelRowNumber = row.RowNumber(), ExpectedValueColumn = column.Value, ResponseColumn = column.Value });
             }
@@ -161,7 +166,9 @@ public sealed class WorkbookReader
                 if (match is null) throw new InvalidDataException($"extractvariable mapping '{mapping}' does not match an assertion column.");
                 assertions[assertions.IndexOf(match)] = new AssertionDefinition { TestcaseIndex = match.TestcaseIndex, Testcase = match.Testcase, DataId = match.DataId, StepName = match.StepName, ResponsePath = match.ResponsePath, HeaderAssertionVerb = match.HeaderAssertionVerb, AssertionVerb = match.AssertionVerb, ExpectedValue = match.ExpectedValue, ExtractVariable = parts[1].Trim(), ExcelRowNumber = match.ExcelRowNumber, ExpectedValueColumn = match.ExpectedValueColumn, ResponseColumn = match.ResponseColumn };
             }
-            foreach (var group in assertions.GroupBy(a => (a.TestcaseIndex, a.DataId, a.StepName), AssertionKeyComparer.Instance)) result[group.Key] = group.ToList();
+            // a step that has nothing to check in this row stays without definitions, as before; the blank columns only matter next to a checked one
+            foreach (var group in assertions.GroupBy(a => (a.TestcaseIndex, a.DataId, a.StepName), AssertionKeyComparer.Instance))
+                result[group.Key] = group.Concat(blanks.Where(b => b.StepName.Equals(group.Key.Item3, StringComparison.OrdinalIgnoreCase))).ToList();
             // Keep the response-row identity even when the row intentionally has no
             // assertions. Workbook validation must distinguish an empty response row
             // from a missing response row.

@@ -1648,3 +1648,4 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [x] Tick boxes (Shift range), Select shown, Delete selected; filter by kind (with value / inputs / asserts / bound / not bound) and a text filter with `&` terms.
 - [ ] Not done: new request column gets the value in every data row (like "Put the expected value in every data row" for response columns); a dialog to name a new column before it is created; renaming a column from the recorder.
 - [x] Browser panel (Edit recording): "● Record here, delete the rest" when the replay is stopped and "🗑 Delete the rest (N)" (two clicks) while recording from an action.
+- [x] Runner: a blank cell of an existing response column checks nothing and its field is no longer reported as "Unexpected response path" (any verb); a field with no column still is. The editor no longer offers an EXTRA column for a field whose column exists (hidden by a filter or blank).
