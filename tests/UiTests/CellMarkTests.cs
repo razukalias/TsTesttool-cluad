@@ -90,6 +90,23 @@ public class CellMarkTests
     }
 
     [AvaloniaFact]
+    public void A_field_whose_column_exists_but_is_hidden_or_blank_is_not_offered_as_an_extra_column()
+    {
+        using var dir = new TempDir();
+        var (window, editor) = OpenWithRun(dir);
+        Assert.Equal(["CreateCustomer.tags"], editor.ExtraColumnKeys);
+        editor.EnsureAssertColumn("CreateCustomer", "contains", "tags", "");      // the column exists, its cell is blank (the run still reports the field as unexpected)
+        Dispatcher.UIThread.RunJobs();
+        editor.RefreshExtraColumns();
+        Assert.Empty(editor.ExtraColumnKeys);
+        editor.HeaderFilter = "zzz-nothing";                                      // a filter hides every column, the existing one too
+        Dispatcher.UIThread.RunJobs();
+        editor.RefreshExtraColumns();
+        Assert.Empty(editor.ExtraColumnKeys);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_passed_and_missing_column_filters_keep_only_their_columns()
     {
         using var dir = new TempDir();

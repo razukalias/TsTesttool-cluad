@@ -63,7 +63,7 @@ public sealed partial class DataEditorViewModel
         MissingColumnCells = ShowMissingColumns ? missing : [];
     }
 
-    /// <summary>"Step.path" of the response fields that came back with a value but have no column in the workbook, for the rows shown: the table adds a read-only column for each, after the environment column.</summary>
+    /// <summary>"Step.path" of the response fields that came back with a value but have no column in the workbook (a column the table hides, by a filter or another step, still counts as one), for the rows shown: the table adds a read-only column for each, after the environment column.</summary>
     public IReadOnlyList<string> ExtraColumnKeys { get; private set; } = [];
 
     /// <summary>Raised when the set of extra columns changed, so the grid can add or remove them.</summary>
@@ -77,7 +77,7 @@ public sealed partial class DataEditorViewModel
         foreach (var row in VisibleRows)
             if (row.Outcome is { } outcome)
                 foreach (var key in outcome.Extras.Keys)
-                    if (!_failureCells.ContainsKey(key) && (step is null || key.StartsWith(step + ".", StringComparison.OrdinalIgnoreCase))) keys.Add(key);
+                    if (!_failureCells.ContainsKey(key) && !_responseColumnOf.ContainsKey(key) && (step is null || key.StartsWith(step + ".", StringComparison.OrdinalIgnoreCase))) keys.Add(key);
         var list = keys.Take(60).ToList();   // a response with hundreds of unconfigured fields would drown the table
         if (list.SequenceEqual(ExtraColumnKeys, StringComparer.OrdinalIgnoreCase)) return;
         ExtraColumnKeys = list;
