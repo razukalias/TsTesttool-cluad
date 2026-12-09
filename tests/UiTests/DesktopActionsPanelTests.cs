@@ -101,10 +101,10 @@ public class DesktopActionsPanelTests
         Assert.Same(fields[1], DesktopField.Best(fields, 20, 15));
         Assert.Same(fields[0], DesktopField.Best(fields, 300, 300));
         Assert.Null(DesktopField.Best(fields, 600, 10));
-        overlay!.Finish(fields[1]);
+        overlay!.Finish(fields[1], info, "await ExpectText(\"id=txtName\", \"Anna\");");   // what a click on a check of the overlay does
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        var panel = window.GetVisualDescendants().OfType<StackPanel>().First(p => (p.Tag as string) == "desktop-pick");
-        Assert.True(panel.IsVisible);
+        Assert.Contains(window.Actions, a => a.Kind == "expecttext" && a.Value == "Anna");
+        Assert.Contains("await ExpectText(\"id=txtName\", \"Anna\");", window.Script);
         window.Close();
     }
 

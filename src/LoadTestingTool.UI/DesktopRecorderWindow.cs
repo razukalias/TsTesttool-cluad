@@ -173,18 +173,20 @@ public sealed partial class DesktopRecorderWindow : Window
         var area = screens.Count == 0 ? new Avalonia.PixelRect(0, 0, 1920, 1080)
             : new Avalonia.PixelRect(screens.Min(sc => sc.Bounds.X), screens.Min(sc => sc.Bounds.Y), screens.Max(sc => sc.Bounds.Right) - screens.Min(sc => sc.Bounds.X), screens.Max(sc => sc.Bounds.Bottom) - screens.Min(sc => sc.Bounds.Y));
         var overlay = OverlayFactory(fields, area);
-        overlay.Done += field =>
+        overlay.OffersChecks = repick is null;
+        overlay.Done += (field, picked, line) =>
         {
             Dispatcher.UIThread.Post(() =>
             {
                 Activate();
                 if (field is null) { _repick = null; _status.Text = "Picking cancelled."; return; }
-                DesktopClick? control = null;
-                try { control = field.Describe(); } catch (Exception) { }
+                if (line is not null && picked is not null) { Record(r => r.AddLine(picked, line)); _status.Text = "Added: " + line; return; }
+                DesktopClick? control = picked;
+                if (control is null) { try { control = field.Describe(); } catch (Exception) { } }
                 OnPicked(control);
             });
         };
-        _status.Text = "Move over the program and click the field to pick (A = show all fields, Esc = cancel).";
+        _status.Text = "Move over the program and click the field, then choose the check to add (A = show all fields, Esc = cancel).";
         try { overlay.Show(); } catch (Exception ex) { _repick = null; _status.Text = "Cannot show the pick overlay: " + ex.Message; }
     }
 
