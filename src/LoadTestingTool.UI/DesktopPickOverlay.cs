@@ -128,6 +128,7 @@ public sealed class DesktopPickOverlay : Window
                 button.Click += (_, _) => Finish(field, control, picked);
                 choices.Children.Add(button);
             }
+            if (!ResponseAvailable) choices.Children.Add(new TextBlock { Text = "No response-column checks: open this recorder from the step's Record button in the data editor.", Foreground = Brushes.Gray, FontSize = 11, TextWrapping = TextWrapping.Wrap, MaxWidth = 300, Margin = new Thickness(0, 4, 0, 0) });
             var cancel = new Button { Content = "Cancel", Tag = "pick-cancel", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 0) };
             cancel.Click += (_, _) => Finish(null);
             choices.Children.Add(cancel);
@@ -135,9 +136,12 @@ public sealed class DesktopPickOverlay : Window
         name.TextChanged += (_, _) => Build();
         text.TextChanged += (_, _) => Build();
         Build();
-        var box = new Border { Background = new SolidColorBrush(Color.FromArgb(240, 30, 30, 30)), Padding = new Thickness(8), CornerRadius = new CornerRadius(6), Child = panel, Tag = "pick-checks" };
+        var maxHeight = Math.Max(200, Math.Min(560, Bounds.Height - 24));
+        var scroll = new ScrollViewer { Content = panel, MaxHeight = maxHeight, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Tag = "pick-scroll" };
+        var box = new Border { Background = new SolidColorBrush(Color.FromArgb(240, 30, 30, 30)), Padding = new Thickness(8), CornerRadius = new CornerRadius(6), Child = scroll, Tag = "pick-checks" };
         _menu = box;
-        Canvas.SetLeft(box, Math.Max(0, Math.Min(at.X + 12, Bounds.Width - 340))); Canvas.SetTop(box, Math.Max(0, Math.Min(at.Y + 12, Bounds.Height - 420)));
+        Canvas.SetLeft(box, Math.Max(0, Math.Min(at.X + 12, Bounds.Width - 340)));
+        Canvas.SetTop(box, Math.Max(8, Math.Min(at.Y + 12, Bounds.Height - maxHeight - 24)));
         _canvas.Children.Add(box);
         _hintText.Text = "Name the field and choose the check to add  ·  Esc = cancel";
         name.Focus();
