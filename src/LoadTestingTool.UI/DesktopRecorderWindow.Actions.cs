@@ -204,27 +204,27 @@ public sealed partial class DesktopRecorderWindow
         if (flips) { ToolTip.SetTip(label, "Click to switch (equals ⇄ contains, ticked ⇄ not ticked …)"); label.Click += (_, _) => { _actions[index] = action with { Flag = !action.Flag, Raw = string.Empty }; Changed(structural: false); }; }
         Grid.SetColumn(label, 1); row.Children.Add(label);
 
-        TextBox Field(string text, string tag, string watermark, Action<string> set)
+        TextBox Field(int index, string text, string tag, string watermark, Action<string> set)
         {
             var box = new TextBox { Text = text, Tag = tag, Watermark = watermark, MinHeight = 26, Margin = new Thickness(2, 0) };
-            box.TextChanged += (_, _) => { set(box.Text ?? string.Empty); _writing = true; _script.Text = DesktopActions.ToScript(_actions); _writing = false; _use.IsEnabled = !string.IsNullOrWhiteSpace(_script.Text); };
+            box.TextChanged += (_, _) => { if (index >= _actions.Count || !box.IsEffectivelyVisible) return; set(box.Text ?? string.Empty); _writing = true; _script.Text = DesktopActions.ToScript(_actions); _writing = false; _use.IsEnabled = !string.IsNullOrWhiteSpace(_script.Text); };
             return box;
         }
         if (action.Kind is "code" or "comment")
         {
-            var code = Field(action.Value, "desk-code", "line of code", t => _actions[index] = action with { Value = t, Raw = string.Empty, Kind = t.TrimStart().StartsWith("//") ? "comment" : "code" });
+            var code = Field(index, action.Value, "desk-code", "line of code", t => _actions[index] = action with { Value = t, Raw = string.Empty, Kind = t.TrimStart().StartsWith("//") ? "comment" : "code" });
             Grid.SetColumn(code, 2); Grid.SetColumnSpan(code, 3); row.Children.Add(code);
         }
         else
         {
             if (action.TakesSelector)
             {
-                var selector = Field(action.Selector, "desk-selector", "selector, e.g. id=btnSave", t => action = _actions[index] = _actions[index] with { Selector = t, Raw = string.Empty });
+                var selector = Field(index, action.Selector, "desk-selector", "selector, e.g. id=btnSave", t => action = _actions[index] = _actions[index] with { Selector = t, Raw = string.Empty });
                 Grid.SetColumn(selector, 2); row.Children.Add(selector);
             }
             if (action.TakesValue)
             {
-                var value = Field(action.Value, "desk-value", action.Kind is "window" ? "window title" : action.Kind is "launch" ? "program" : "text", t => action = _actions[index] = _actions[index] with { Value = t, Raw = string.Empty });
+                var value = Field(index, action.Value, "desk-value", action.Kind is "window" ? "window title" : action.Kind is "launch" ? "program" : "text", t => action = _actions[index] = _actions[index] with { Value = t, Raw = string.Empty });
                 value.IsEnabled = action.Column.Length == 0;
                 if (action.TakesSelector) Grid.SetColumn(value, 3); else { Grid.SetColumn(value, 2); Grid.SetColumnSpan(value, 2); }
                 row.Children.Add(value);

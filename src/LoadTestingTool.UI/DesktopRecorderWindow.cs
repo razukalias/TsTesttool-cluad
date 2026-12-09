@@ -33,9 +33,9 @@ public sealed partial class DesktopRecorderWindow : Window
     private readonly Button _use = new() { Content = "Use script", Tag = "desktop-use", IsEnabled = false };
     private readonly TextBox _script = new() { AcceptsReturn = true, FontFamily = "Consolas,Menlo,monospace", MinHeight = 220, Tag = "desktop-script" };
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = "desktop-status" };
-    private static readonly (string Name, int Key)[] PickKeys = [("Pause", 0x13), ("Scroll Lock", 0x91), ("F9", 0x78), ("F8", 0x77), ("F12", 0x7B)];
+    private static readonly (string Name, int Key)[] PickKeys = [("Right Ctrl", 0xA3), ("Right Shift", 0xA1), ("Pause", 0x13), ("Scroll Lock", 0x91), ("F9", 0x78), ("F12", 0x7B)];
     private readonly ComboBox _pickKey = new() { ItemsSource = PickKeys.Select(k => k.Name).ToList(), SelectedIndex = 0, Tag = "desktop-pick-key", MinWidth = 110 };
-    private readonly Button _pickNow = new() { Content = "◎ Pick a control (3 s)", Tag = "desktop-pick-now", IsEnabled = false };
+    private readonly Button _pickNow = new() { Content = "◎ Pick a control (3 s)", Tag = "desktop-pick-now" };
     private readonly Button _stepThrough = new() { Content = "▶ Step through", Tag = "desktop-step-through" };
     private readonly StackPanel _pickPanel = new() { Spacing = 6, IsVisible = false, Tag = "desktop-pick" };
     private IDesktopDriver? _driver;
@@ -50,7 +50,7 @@ public sealed partial class DesktopRecorderWindow : Window
         Title = "Record a Desktop step";
         Width = 1000; Height = 700;
         _script.Text = existingScript ?? string.Empty;
-        _status.Text = "Start (a program can be started for you), then click through the program. Each click on a control is written as an action; text you type into a text box becomes one Type action when you click on.";
+        _status.Text = "Press Start first (a program can be started for you), then click through the program; to check a field, tap the Pick key once with the pointer on it, or use “Pick a control”. Each click on a control is written as an action; text you type into a text box becomes one Type action when you click on.";
         ToolTip.SetTip(_pickNow, "Press, then put the pointer on the field in the program: after 3 seconds the control under the pointer is picked. No key needed.");
         ToolTip.SetTip(_pickKey, "The key that picks the control under the pointer while recording (nothing is clicked). Choose one the program you test does not use.");
         ToolTip.SetTip(_stepThrough, "Do the actions one at a time in the real program (Next, Retry, Skip), and record new actions from any point.");
@@ -106,7 +106,7 @@ public sealed partial class DesktopRecorderWindow : Window
         _watch = _driver!.WatchClicks(click => Dispatcher.UIThread.Post(() => Record(r => r.Add(click))));
         _recording = true;
         StartPickKey();
-        _start.IsEnabled = false; _stop.IsEnabled = true; _pickNow.IsEnabled = true;
+        _start.IsEnabled = false; _stop.IsEnabled = true;
         _status.Text = $"Recording{(_insertAt is { } at ? $" after action {at}" : string.Empty)}. Click through the program; to check a control, hold the pointer over it and press {PickKeyName} (nothing is clicked), or press “Pick a control” and point at it. Press Stop when you are done.";
     }
 
@@ -119,7 +119,7 @@ public sealed partial class DesktopRecorderWindow : Window
         _pickWatch = null;
         _recording = false;
         _pickPanel.IsVisible = false;
-        _start.IsEnabled = true; _stop.IsEnabled = false; _pickNow.IsEnabled = false;
+        _start.IsEnabled = true; _stop.IsEnabled = false;
         if (!was) return;
         Record(r => r.FlushEdit());
         if (_replayActive) { _step = Math.Clamp(_insertAt ?? _step, 0, _actions.Count); _insertAt = null; ReplayRecordingStopped(); }

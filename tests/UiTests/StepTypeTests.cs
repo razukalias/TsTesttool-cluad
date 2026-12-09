@@ -245,9 +245,9 @@ public class StepTypeTests
         var status = window.GetVisualDescendants().OfType<TextBlock>().First(t => (t.Tag as string) == "desktop-status");
         Assert.Contains("no control of another program under the pointer", status.Text);
         var key = window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "desktop-pick-key");
-        Assert.Equal("Pause", key.SelectedItem);
+        Assert.Equal("Right Ctrl", key.SelectedItem);
         Assert.DoesNotContain("F8", status.Text);
-        Assert.False(window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "desktop-pick-now").IsEnabled);   // only while recording
+        Assert.True(window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "desktop-pick-now").IsEnabled);   // also before Start
         window.Close();
     }
 
