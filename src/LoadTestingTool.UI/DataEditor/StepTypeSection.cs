@@ -85,7 +85,7 @@ public sealed class StepTypeSection : UserControl
         DetachedFromVisualTree += (_, _) => _step.Cells.CollectionChanged -= follow;
     }
 
-    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "actionmanual";
+    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual";
 
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
@@ -94,6 +94,7 @@ public sealed class StepTypeSection : UserControl
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
         "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the instance settings.",
         "desktop" => "Drives a Windows program (WPF, WinForms, Win32, UWP, Electron…) through Windows UI Automation with a C# script (the Template): Launch, Window, Click, Fill, Type, ExpectText… Runs on Windows only.",
+        "webflow" => "Replays recorded HTTP requests as one user per data row (cookies and Windows sign-in kept), without a browser: for load tests of web sites. Record… writes the requests for you.",
         "browser" => "Drives a real browser with a Playwright C# script (the Template). Record… writes the script for you from what you do in a browser.",
         "wcf" => "A SOAP call to a WCF (or any SOAP) service over HTTP. The Template is the request body (one element such as <GetOrder xmlns=\"…\">…</GetOrder>) or a whole <Envelope>; it is put in an envelope for you. Faults fail the step.",
         "http" => "Sends the Template as the request body. For multipart/form-data, define the form parts here.",
@@ -104,7 +105,7 @@ public sealed class StepTypeSection : UserControl
     /// <summary>The heading in the step types page that explains this step type's settings, e.g. <c>step-types#sql</c>.</summary>
     public static string ManualTarget(string type) => "step-types#" + type switch
     {
-        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "actionmanual" => "actionmanual", _ => "http",
+        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", _ => "http",
     };
 
     private string Type => _step.Value("steptype").Trim().ToLowerInvariant();
@@ -196,6 +197,16 @@ public sealed class StepTypeSection : UserControl
                     new Spec("ViewportHeight", "Viewport height (px)", Kind.Number, Hint: "Default 768.", Visible: c => string.Equals(c["Viewport"]?.ToString(), "frame", StringComparison.OrdinalIgnoreCase)),
                     new Spec("CloseAtEnd", "Close started programs at the end", Kind.Combo, ["yes", "no"]),
                     new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
+                break;
+            case "webflow":
+                _body.Children.Add(Note("The recorded requests are the Template (a .json file). Record… opens a browser and lists what it sends; Edit requests… changes the list. {{name}} in a request is a value taken out of an earlier answer or a request column."));
+                _body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { WebFlowRecordButton(false), WebFlowRecordButton(true) } });
+                AddAll(new Spec("RequestTimeoutSeconds", "Each request within (s)", Kind.Number, Hint: "Default 60."),
+                    new Spec("StopOnError", "Stop at the first failure", Kind.Combo, ["yes", "no"], Hint: "yes: the flow ends at the first request that does not get the expected answer or does not give a value a later request needs."),
+                    new Spec("WindowsSignIn", "Windows sign-in", Kind.Combo, ["yes", "no"], Hint: "yes: the Windows account of the runner signs in when the site asks (Negotiate/NTLM). Needs Windows, signed in to the domain."),
+                    new Spec("Think", "Keep the recorded pauses", Kind.Combo, ["no", "yes"], Hint: "yes: the pauses between the recorded requests are kept, up to the limit below (a more realistic load)."),
+                    new Spec("MaxThinkMs", "Longest pause (ms)", Kind.Number, Hint: "Default 3000.", Visible: c => string.Equals(c["Think"]?.ToString(), "yes", StringComparison.OrdinalIgnoreCase)),
+                    new Spec("Inline", "Inline requests (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", Visible: c => c.ContainsKey("Inline")));
                 break;
             case "browser":
             {
@@ -588,6 +599,37 @@ public sealed class StepTypeSection : UserControl
         }
         catch (Exception) { /* a broken agents.json is reported when the step runs */ }
         return names.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private Control WebFlowRecordButton(bool existing)
+    {
+        var button = new Button { Content = existing ? "✎ Edit requests…" : "● Record…", Tag = existing ? "webflow-edit" : "webflow-record" };
+        ToolTip.SetTip(button, existing ? "Open the recorded requests of this step: tick, edit, bind values to request columns, find values that travel between requests, and try one run." : "Open a browser, click through the site and get the requests it sends listed.");
+        button.Click += async (_, _) =>
+        {
+            if (_step.Editor is not { } editor || TopLevel.GetTopLevel(this) is not Window owner) return;
+            var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".";
+            var folder = System.IO.Path.Combine(root, "Templates");
+            var current = _step.Value("templetsource").Trim();
+            var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
+            var old = currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
+            var stepName = _step.CurrentName;
+            var workbook = new WebFlowRecorderWorkbook
+            {
+                RequestColumns = () => editor.RequestColumnsOf(stepName),
+                EnsureRequestColumn = (name, value) => editor.EnsureRequestColumn(stepName, name, value),
+                Variables = () => editor.FirstRowVariables(stepName),
+                Settings = () => _config.ToJsonString(),
+            };
+            var window = new WebFlowRecorderWindow(existing ? old : null, workbook, startRecording: !existing);
+            var flow = await window.ShowDialog<string?>(owner);
+            if (string.IsNullOrWhiteSpace(flow)) return;
+            System.IO.Directory.CreateDirectory(folder);
+            var name = old is not null && current.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? current : $"{(stepName is { Length: > 0 } n ? n : "webflow")}-flow.json";
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder, name), flow);
+            _step.Write("templetsource", name);
+        };
+        return button;
     }
 
     private Control DesktopRecordButton()

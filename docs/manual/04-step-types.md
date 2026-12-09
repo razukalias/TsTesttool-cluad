@@ -278,6 +278,21 @@ await ExpectText("id=CalculatorResults", "Display is 8", contains: true);
 
   The script, the step settings and the variables of the run are sent to the agent; it answers with the result, the checks, the Captured values and the screenshot, which is saved in the Screenshots folder here. The agent runs one script at a time. Needs: the key travels in plain HTTP, so use a trusted network or a VPN; a locked screen or a disconnected remote-desktop session stops UI Automation, so keep the VM's session open (a console session or a VM viewer, not a minimised RDP window).
 
+## WebFlow
+
+Replays the requests of a web site as one user, without a browser: for load tests of web sites. The requests are recorded from a real browser, so the site's pages, forms and API calls are replayed the way the browser sent them.
+
+- **Record…** opens a browser (the one you choose in the recorder; *msedge* or *chrome* use the one installed on the PC, which signs in with your Windows account as usual). Click through the site, then press **Stop** in the recorder window. The window lists every request the browser sent. No proxy and no certificate are needed.
+- **What is hidden:** pictures, fonts, style sheets, script files, analytics calls, preflight requests and the Windows sign-in (the runner does that handshake itself). Tick **Show hidden** to see them with their reason, and tick any you want to keep. A text filter takes `a & b` terms.
+- **Values that travel:** **Find values** (it also runs after Stop) looks for a value a later request sends (a token, an id) that was in the answer of an earlier request. That answer then *takes the value out* (JSON path or a pattern; you see the value it finds in the recording) and the later request uses it as `{{name}}`. Click a request to see, change or add these.
+- **Values from request columns:** click a request and give a value in it (query, form or JSON field) a request column: type a name (a new column is added, with the recorded text in the first data row) or use **▾**. The request then contains `{{column}}`.
+- **Try one run** sends the ticked requests once, as one user, with the first data row, and shows the answer of each. **Import HAR…** reads a file saved from a browser's developer tools instead of recording.
+- **One session per data row:** each data row is one user with its own cookies. All requests of the row, on every address, share the session, so a login is done once per row. Another row never shares cookies. The runner's Windows account signs in when the site asks (Negotiate/NTLM; Windows only, signed in to the domain). Everyone runs as that one account.
+- **Results:** every request is a pass/fail row (status below 400, or the status it must have). The response sheet can judge `status` (the last status), `requests[0].status`, and every value taken out of an answer by its name.
+- **Settings:** each request within (s), stop at the first failure, Windows sign-in, keep the recorded pauses (up to a limit).
+- **Limits:** values the page's scripts compute (signed or encrypted fields), captchas and MFA cannot be replayed. Requests are replayed as recorded, so a site that needs a fresh value in every request needs it taken out of an answer.
+
+
 ## If, For, ForEach, While
 
 Control steps that run the steps inside them under a condition or repeatedly. See [Loops and conditions](loops-and-conditions.md).

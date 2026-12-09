@@ -1,0 +1,77 @@
+using Microsoft.Playwright;
+
+namespace LoadTestingTool.Execution.WebFlow;
+
+/// <summary>Opens a browser and writes down every request it sends and every answer it gets (what the browser sees, so HTTPS needs no proxy and its Windows sign-in works as usual).</summary>
+public sealed class WebFlowRecorder : IAsyncDisposable
+{
+    private IPlaywright? _playwright;
+    private IBrowser? _browser;
+    private IBrowserContext? _context;
+    private readonly List<WebFlowEntry> _entries = [];
+    private readonly List<Task> _pending = [];
+    private bool _stopping;
+
+    /// <summary>Raised when the person closes the browser window.</summary>
+    public event Action? Closed;
+    /// <summary>Raised for each request that was recorded (on a background thread).</summary>
+    public event Action<int>? Counted;
+
+    public async Task StartAsync(string url, string browserChoice)
+    {
+        var (browserName, channel) = BrowserRecorder.Resolve(browserChoice);
+        _playwright = await Playwright.CreateAsync();
+        _browser = await BrowserLaunch.TypeFor(_playwright, browserName).LaunchAsync(BrowserLaunch.Options(browserName, false, channel, true));
+        _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
+        _context.Response += (_, response) => { lock (_pending) _pending.Add(Task.Run(() => RecordAsync(response))); };
+        _browser.Disconnected += (_, _) => { if (!_stopping) Closed?.Invoke(); };
+        var page = await _context.NewPageAsync();
+        if (!string.IsNullOrWhiteSpace(url)) { try { await page.GotoAsync(url, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded }); } catch (PlaywrightException) { /* the person sees the error page; what was sent is recorded anyway */ } }
+    }
+
+    private async Task RecordAsync(IResponse response)
+    {
+        try
+        {
+            var request = response.Request;
+            var headers = (await request.AllHeadersAsync()).ToList();
+            var responseHeaders = (await response.AllHeadersAsync()).ToList();
+            var mime = responseHeaders.FirstOrDefault(h => h.Key.Equals("content-type", StringComparison.OrdinalIgnoreCase)).Value ?? string.Empty;
+            string? body = null;
+            if (mime.Length == 0 || mime.Contains("text") || mime.Contains("json") || mime.Contains("xml") || mime.Contains("html") || mime.Contains("javascript") || mime.Contains("form"))
+            {
+                try { body = await response.TextAsync(); } catch (PlaywrightException) { /* a redirect or a closed page has no body */ }
+            }
+            var postMime = headers.FirstOrDefault(h => h.Key.Equals("content-type", StringComparison.OrdinalIgnoreCase)).Value ?? string.Empty;
+            var timing = request.Timing;
+            var started = timing.StartTime > 0 ? DateTimeOffset.FromUnixTimeMilliseconds((long)timing.StartTime) : DateTimeOffset.Now;
+            var entry = WebFlowHar.FromParts(request.Method, request.Url, headers, request.PostData, postMime, response.Status, responseHeaders, mime, body, timing.ResponseEnd > 0 ? (long)timing.ResponseEnd : 0, started);
+            int count;
+            lock (_entries) { _entries.Add(entry); count = _entries.Count; }
+            Counted?.Invoke(count);
+        }
+        catch (Exception) { /* the page went away while it was read */ }
+    }
+
+    /// <summary>Closes the browser and returns what was recorded, in the order it started, with the noise marked hidden.</summary>
+    public async Task<List<WebFlowEntry>> StopAsync()
+    {
+        _stopping = true;
+        Task[] pending; lock (_pending) pending = [.. _pending];
+        try { await Task.WhenAny(Task.WhenAll(pending), Task.Delay(5000)); } catch (Exception) { }
+        try { if (_browser is { IsConnected: true }) await _browser.CloseAsync(); } catch (Exception) { }
+        try { _playwright?.Dispose(); } catch (Exception) { }
+        _playwright = null; _browser = null; _context = null;
+        lock (_entries) return WebFlowHar.Finish([.. _entries]);
+    }
+
+    /// <summary>What was recorded so far (the browser stays open).</summary>
+    public async Task<List<WebFlowEntry>> SnapshotAsync()
+    {
+        Task[] pending; lock (_pending) pending = [.. _pending];
+        try { await Task.WhenAny(Task.WhenAll(pending), Task.Delay(2000)); } catch (Exception) { }
+        lock (_entries) return WebFlowHar.Finish([.. _entries]);
+    }
+
+    public async ValueTask DisposeAsync() { if (_browser is not null) await StopAsync(); }
+}

@@ -87,6 +87,15 @@ public static class StepTypeGuide
             "A failed ExpectText… is a FAIL row (expected, found) and the script goes on; anything else that goes wrong ends the step with a screenshot of the window.",
         ], "{\n  \"WaitSeconds\": 15,\n  \"Screenshot\": \"on failure\"\n}"),
 
+        ["webflow"] = new("WebFlow step",
+        [
+            "Replays recorded HTTP requests of a web site one after the other as one user, without a browser. Meant for load tests of web sites.",
+            "Record…: opens a browser, you click through the site, and the requests it sent are listed. Pictures, fonts, analytics and the Windows sign-in are hidden; tick the rest you want, edit them, and let Find values pick the values that travel from one answer to a later request (a token, an id).",
+            "A request can use {{name}}: a value taken out of an earlier answer, or a request column of the data row (for example {{Search text}}).",
+            "Every data row is one user: it has its own cookies and signs in with the Windows account of the runner (no password). The requests of the row, on every address, share that session.",
+            "Each request is a pass/fail row. The response sheet can judge the last status (status), a request's status (requests[0].status) and the values taken out (csrf, orderId).",
+        ], "{\n  \"RequestTimeoutSeconds\": 60,\n  \"StopOnError\": \"yes\"\n}"),
+
         ["script"] = new("Script step",
         [
             "Runs a C# script. Trusted scripts must be enabled in the instance settings, otherwise the step fails.",

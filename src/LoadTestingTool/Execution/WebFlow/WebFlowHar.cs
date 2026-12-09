@@ -36,40 +36,59 @@ public static class WebFlowHar
             if (item is null) continue;
             var req = item["request"]; var res = item["response"];
             if (req is null) continue;
-            var request = new WebFlowRequest { Method = (string?)req["method"] ?? "GET", Url = (string?)req["url"] ?? string.Empty };
-            foreach (var h in req["headers"] as JsonArray ?? [])
-            {
-                var name = (string?)h?["name"] ?? string.Empty;
-                if (name.Length == 0 || name.StartsWith(':') || name.StartsWith("sec-", StringComparison.OrdinalIgnoreCase) || DropHeaders.Contains(name)) continue;
-                request.Headers[name] = (string?)h?["value"] ?? string.Empty;
-            }
-            if (request.Headers.TryGetValue("Authorization", out var auth) && Regex.IsMatch(auth, @"^\s*(Negotiate|NTLM)\b", RegexOptions.IgnoreCase)) request.Headers.Remove("Authorization");
+            var headers = new List<KeyValuePair<string, string>>();
+            foreach (var h in req["headers"] as JsonArray ?? []) headers.Add(new((string?)h?["name"] ?? string.Empty, (string?)h?["value"] ?? string.Empty));
             var post = req["postData"];
+            string? postText = null; var postMime = (string?)post?["mimeType"] ?? string.Empty;
             if (post is not null)
             {
-                var mime = ((string?)post["mimeType"] ?? string.Empty).ToLowerInvariant();
-                var text = (string?)post["text"];
-                if (text is null && post["params"] is JsonArray ps) text = string.Join("&", ps.Select(p => Uri.EscapeDataString((string?)p?["name"] ?? string.Empty) + "=" + Uri.EscapeDataString((string?)p?["value"] ?? string.Empty)));
-                request.Body = text;
-                request.BodyType = mime.Contains("json") ? "json" : mime.Contains("x-www-form-urlencoded") ? "form" : "raw";
-                if (mime.Length > 0) request.Headers["Content-Type"] = (string?)post["mimeType"] ?? mime;
+                postText = (string?)post["text"];
+                if (postText is null && post["params"] is JsonArray ps) postText = string.Join("&", ps.Select(p => Uri.EscapeDataString((string?)p?["name"] ?? string.Empty) + "=" + Uri.EscapeDataString((string?)p?["value"] ?? string.Empty)));
             }
-            var entry = new WebFlowEntry { Request = request, Status = (int?)res?["status"] ?? 0, Ms = (long)Math.Max(0, (double?)item["time"] ?? 0), MimeType = ((string?)res?["content"]?["mimeType"] ?? string.Empty).ToLowerInvariant() };
-            if (DateTimeOffset.TryParse((string?)item["startedDateTime"], out var when)) entry.Started = when;
-            foreach (var h in res?["headers"] as JsonArray ?? []) entry.ResponseHeaders[(string?)h?["name"] ?? string.Empty] = (string?)h?["value"] ?? string.Empty;
             var content = res?["content"];
             var bodyText = (string?)content?["text"];
             if (bodyText is not null && (string?)content?["encoding"] == "base64") { try { bodyText = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(bodyText)); } catch (FormatException) { bodyText = null; } }
-            entry.ResponseBody = bodyText ?? string.Empty;
-            entry.Hidden = HiddenReason(entry);
-            entry.Keep = entry.Hidden.Length == 0;
+            var responseHeaders = new List<KeyValuePair<string, string>>();
+            foreach (var h in res?["headers"] as JsonArray ?? []) responseHeaders.Add(new((string?)h?["name"] ?? string.Empty, (string?)h?["value"] ?? string.Empty));
+            DateTimeOffset.TryParse((string?)item["startedDateTime"], out var when);
+            var entry = FromParts((string?)req["method"] ?? "GET", (string?)req["url"] ?? string.Empty, headers, postText, postMime, (int?)res?["status"] ?? 0, responseHeaders, (string?)content?["mimeType"] ?? string.Empty, bodyText, (long)Math.Max(0, (double?)item["time"] ?? 0), when);
             entries.Add(entry);
         }
+        return Finish(entries);
+    }
+
+    /// <summary>Puts the entries in the order they started, works out the pauses between the kept ones and names the requests.</summary>
+    public static List<WebFlowEntry> Finish(List<WebFlowEntry> entries)
+    {
         entries.Sort((a, b) => a.Started.CompareTo(b.Started));
         var last = DateTimeOffset.MinValue;
         foreach (var e in entries.Where(e => e.Keep)) { if (last != DateTimeOffset.MinValue) e.Request.ThinkMs = (int)Math.Clamp((e.Started - last).TotalMilliseconds, 0, 60000); last = e.Started; }
         for (var i = 0; i < entries.Count; i++) entries[i].Request.Name = $"{i + 1} {entries[i].Request.Method} {PathOf(entries[i].Request.Url)}";
         return entries;
+    }
+
+    /// <summary>One request and its answer as a browser reported them (headers as name/value pairs); the noise is marked hidden, the headers a replay must not send are left out.</summary>
+    public static WebFlowEntry FromParts(string method, string url, IEnumerable<KeyValuePair<string, string>> headers, string? postText, string postMime, int status, IEnumerable<KeyValuePair<string, string>> responseHeaders, string mime, string? body, long ms, DateTimeOffset started)
+    {
+        var request = new WebFlowRequest { Method = method, Url = url };
+        foreach (var h in headers)
+        {
+            if (h.Key.Length == 0 || h.Key.StartsWith(':') || h.Key.StartsWith("sec-", StringComparison.OrdinalIgnoreCase) || DropHeaders.Contains(h.Key)) continue;
+            request.Headers[h.Key] = h.Value;
+        }
+        if (request.Headers.TryGetValue("Authorization", out var auth) && Regex.IsMatch(auth, @"^\s*(Negotiate|NTLM)\b", RegexOptions.IgnoreCase)) request.Headers.Remove("Authorization");
+        if (postText is not null)
+        {
+            var low = postMime.ToLowerInvariant();
+            request.Body = postText;
+            request.BodyType = low.Contains("json") ? "json" : low.Contains("x-www-form-urlencoded") ? "form" : "raw";
+            if (low.Length > 0) request.Headers["Content-Type"] = postMime;
+        }
+        var entry = new WebFlowEntry { Request = request, Status = status, Ms = ms, MimeType = mime.ToLowerInvariant(), ResponseBody = body ?? string.Empty, Started = started };
+        foreach (var h in responseHeaders) entry.ResponseHeaders[h.Key] = h.Value;
+        entry.Hidden = HiddenReason(entry);
+        entry.Keep = entry.Hidden.Length == 0;
+        return entry;
     }
 
     public static string PathOf(string url) { try { return new Uri(url).AbsolutePath; } catch (UriFormatException) { return url; } }
