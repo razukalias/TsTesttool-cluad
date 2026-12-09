@@ -15,6 +15,10 @@ public sealed class DesktopRecorderWorkbook
     public Func<string, string, bool>? EnsureRequestColumn { get; init; }
     /// <summary>The variables of the first data row (what Runtime.Text("column") reads while stepping).</summary>
     public Func<Dictionary<string, string?>>? Variables { get; init; }
+    /// <summary>The response columns (paths) the step has.</summary>
+    public Func<IReadOnlyList<string>>? ResponsePaths { get; init; }
+    /// <summary>(verb, path, expected value) → true when the response column was added.</summary>
+    public Func<string, string, string, bool>? EnsureAssertColumn { get; init; }
 }
 
 /// <summary>
@@ -174,13 +178,15 @@ public sealed partial class DesktopRecorderWindow : Window
             : new Avalonia.PixelRect(screens.Min(sc => sc.Bounds.X), screens.Min(sc => sc.Bounds.Y), screens.Max(sc => sc.Bounds.Right) - screens.Min(sc => sc.Bounds.X), screens.Max(sc => sc.Bounds.Bottom) - screens.Min(sc => sc.Bounds.Y));
         var overlay = OverlayFactory(fields, area);
         overlay.OffersChecks = repick is null;
-        overlay.Done += (field, picked, line) =>
+        overlay.ResponseAvailable = _workbook?.EnsureAssertColumn is not null;
+        overlay.ResponsePaths = _workbook?.ResponsePaths?.Invoke() ?? [];
+        overlay.Done += (field, picked, choice) =>
         {
             Dispatcher.UIThread.Post(() =>
             {
                 Activate();
                 if (field is null) { _repick = null; _status.Text = "Picking cancelled."; return; }
-                if (line is not null && picked is not null) { Record(r => r.AddLine(picked, line)); _status.Text = "Added: " + line; return; }
+                if (choice is not null && picked is not null) { Apply(picked, choice); return; }
                 DesktopClick? control = picked;
                 if (control is null) { try { control = field.Describe(); } catch (Exception) { } }
                 OnPicked(control);
@@ -188,6 +194,16 @@ public sealed partial class DesktopRecorderWindow : Window
         };
         _status.Text = "Move over the program and click the field, then choose the check to add (A = show all fields, Esc = cancel).";
         try { overlay.Show(); } catch (Exception ex) { _repick = null; _status.Text = "Cannot show the pick overlay: " + ex.Message; }
+    }
+
+    /// <summary>Writes the chosen check; one judged by a response column also makes the column (with the checked text as its expected value).</summary>
+    internal void Apply(DesktopClick control, DesktopPickChoice choice)
+    {
+        string? note = null;
+        if (choice.Verb is not null && choice.Path is not null && _workbook?.EnsureAssertColumn is { } ensure)
+            note = ensure(choice.Verb, choice.Path, choice.Expected ?? string.Empty) ? $" (new response column {choice.Path})" : $" (response column {choice.Path})";
+        Record(r => r.AddLine(control, choice.Line));
+        _status.Text = "Added: " + choice.Line + note;
     }
 
     private async Task PickAfterDelayAsync(int? repick)
@@ -206,15 +222,16 @@ public sealed partial class DesktopRecorderWindow : Window
         if (selector.Length == 0) { _pickPanel.Children.Add(new TextBlock { Text = "That control has no id, name or class to find it by; try another one." }); _pickPanel.IsVisible = true; return; }
         _pickPanel.Children.Add(new TextBlock { Text = $"Picked {control.ControlType} “{(control.Name.Length > 0 ? control.Name : control.AutomationId)}” in {control.WindowTitle}   ({selector})", FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         var text = new TextBox { Text = control.Text, Watermark = "Text to check", Tag = "desktop-pick-text", MinWidth = 300 };
+        var name = new TextBox { Text = DesktopPickChoices.DefaultName(control), Watermark = "name of the field (response column / picture)", Tag = "desktop-pick-name", MinWidth = 300 };
         var choices = new WrapPanel();
         void Build()
         {
             choices.Children.Clear();
-            foreach (var (label, line) in DesktopRecorder.AssertionOptions(control, text.Text ?? string.Empty))
+            foreach (var (_, label, choice) in DesktopPickChoices.For(control, name.Text ?? string.Empty, text.Text, _workbook?.EnsureAssertColumn is not null))
             {
-                var chosen = line;
+                var chosen = choice;
                 var button = new Button { Content = label, Tag = "desktop-pick-option", Margin = new Thickness(0, 0, 6, 6) };
-                button.Click += (_, _) => { Record(r => r.AddLine(control, chosen)); _pickPanel.IsVisible = false; _status.Text = "Added: " + chosen; };
+                button.Click += (_, _) => { Apply(control, chosen); _pickPanel.IsVisible = false; };
                 choices.Children.Add(button);
             }
             var cancel = new Button { Content = "Cancel", Tag = "desktop-pick-cancel" };
@@ -222,7 +239,9 @@ public sealed partial class DesktopRecorderWindow : Window
             choices.Children.Add(cancel);
         }
         text.TextChanged += (_, _) => Build();
+        name.TextChanged += (_, _) => Build();
         Build();
+        _pickPanel.Children.Add(name);
         _pickPanel.Children.Add(text);
         _pickPanel.Children.Add(choices);
         _pickPanel.IsVisible = true;

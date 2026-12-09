@@ -13,17 +13,20 @@ public sealed record DesktopAction(string Kind, string Selector = "", string Val
     {
         ["click"] = "Click", ["doubleclick"] = "DoubleClick", ["rightclick"] = "RightClick", ["fill"] = "Fill", ["select"] = "Select", ["tick"] = "Tick",
         ["expecttext"] = "ExpectText", ["expectchecked"] = "ExpectChecked", ["expectenabled"] = "ExpectEnabled", ["expectgone"] = "ExpectGone", ["expectocr"] = "ExpectOcr",
-        ["window"] = "Window", ["launch"] = "Launch",
+        ["window"] = "Window", ["launch"] = "Launch", ["capture"] = "Capture", ["expectimage"] = "ExpectImage",
     };
 
     /// <summary>Does this action take a text value (typed, chosen, expected)?</summary>
-    public bool TakesValue => Kind is "fill" or "select" or "expecttext" or "expectocr" or "window" or "launch";
+    public bool TakesValue => Kind is "fill" or "select" or "expecttext" or "expectocr" or "window" or "launch" or "capture" or "expectimage";
 
     /// <summary>Does it need a control (a selector)?</summary>
-    public bool TakesSelector => Kind is "click" or "doubleclick" or "rightclick" or "fill" or "select" or "tick" or "expecttext" or "expectchecked" or "expectenabled" or "expectgone" or "expectocr";
+    public bool TakesSelector => Kind is "click" or "doubleclick" or "rightclick" or "fill" or "select" or "tick" or "expecttext" or "expectchecked" or "expectenabled" or "expectgone" or "expectocr" or "capture" or "expectimage";
 
     /// <summary>A check (the script goes on when it fails).</summary>
-    public bool IsCheck => Kind.StartsWith("expect", StringComparison.Ordinal);
+    public bool IsCheck => Kind.StartsWith("expect", StringComparison.Ordinal) || Kind == "capture";
+
+    /// <summary>Its value is a name (of the response column or of the saved picture), not a text to type or compare.</summary>
+    public bool ValueIsName => Kind is "capture" or "expectimage";
 
     /// <summary>The value can come from a request column (<c>Runtime.Text("column")</c>).</summary>
     public bool CanBindColumn => Kind is "fill" or "select" or "expecttext" or "expectocr";
@@ -45,6 +48,8 @@ public sealed record DesktopAction(string Kind, string Selector = "", string Val
             "expecttext" => Flag ? $"await ExpectText({selector}, {value});" : $"await ExpectText({selector}, {value}, contains: true);",
             "expectchecked" or "expectenabled" => $"await {method}({selector}, {(Flag ? "true" : "false")});",
             "expectocr" => $"await ExpectOcr({value}, {selector});",
+            "capture" => $"await Capture({DesktopRecorder.Quote(Value)}, await Text({selector}));",
+            "expectimage" => $"await ExpectImage({DesktopRecorder.Quote(Value)}, {selector});",
             _ => Value,
         };
     }
@@ -54,7 +59,7 @@ public sealed record DesktopAction(string Kind, string Selector = "", string Val
     {
         "click" => "Click", "doubleclick" => "Double-click", "rightclick" => "Right-click", "fill" => "Type", "select" => "Choose", "tick" => Flag ? "Tick" : "Untick",
         "expecttext" => Flag ? "Text equals" : "Text contains", "expectchecked" => Flag ? "Is ticked" : "Is not ticked", "expectenabled" => Flag ? "Is enabled" : "Is disabled",
-        "expectgone" => "Is gone", "expectocr" => "Text on screen (OCR)", "window" => "Window", "launch" => "Start program", "comment" => "Comment", _ => "Code",
+        "expectgone" => "Is gone", "expectocr" => "Text on screen (OCR)", "window" => "Window", "launch" => "Start program", "capture" => "Keep text for response sheet", "expectimage" => "Image equals saved picture", "comment" => "Comment", _ => "Code",
     };
 }
 
@@ -79,6 +84,8 @@ public static class DesktopActions
     {
         if (line.StartsWith("//", StringComparison.Ordinal)) return new DesktopAction("comment", Value: line, Raw: line);
         var code = new DesktopAction("code", Value: line, Raw: line);
+        var keep = System.Text.RegularExpressions.Regex.Match(line, @"^await Capture\((""(?:[^""\\]|\\.)*""), await Text\((""(?:[^""\\]|\\.)*"")\)\);$");
+        if (keep.Success && Args(keep.Groups[1].Value) is { Count: 1 } n && Args(keep.Groups[2].Value) is { Count: 1 } sel && n[0].Kind == ArgKind.Text && sel[0].Kind == ArgKind.Text) return new DesktopAction("capture", sel[0].Value, n[0].Value, Raw: line);
         var open = line.IndexOf('(');
         if (open < 0 || !line.EndsWith(");", StringComparison.Ordinal)) return code;
         var head = line[..open].Trim();
@@ -101,6 +108,7 @@ public static class DesktopActions
                 if (args.Count == 3 && !(args[2].Kind == ArgKind.Bool && args[2].Value == "true" && (args[2].Name is "contains" or ""))) return code;
                 return new DesktopAction(kind, Text(0), Text(1), Col(1), Flag: args.Count == 2, Raw: line);
             case "expectchecked" or "expectenabled" when Is(0, ArgKind.Text) && (args.Count == 1 || (args.Count == 2 && args[1].Kind == ArgKind.Bool)): return new DesktopAction(kind, Text(0), Flag: args.Count == 1 || args[1].Value == "true", Raw: line);
+            case "expectimage" when args.Count == 2 && Is(0, ArgKind.Text) && Is(1, ArgKind.Text): return new DesktopAction(kind, Text(1), Text(0), Raw: line);
             case "expectocr" when args.Count == 2 && Plain(0) && Is(1, ArgKind.Text): return new DesktopAction(kind, Text(1), Text(0), Col(0), Raw: line);
         }
         return code;

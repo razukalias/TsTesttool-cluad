@@ -101,10 +101,30 @@ public class DesktopActionsPanelTests
         Assert.Same(fields[1], DesktopField.Best(fields, 20, 15));
         Assert.Same(fields[0], DesktopField.Best(fields, 300, 300));
         Assert.Null(DesktopField.Best(fields, 600, 10));
-        overlay!.Finish(fields[1], info, "await ExpectText(\"id=txtName\", \"Anna\");");   // what a click on a check of the overlay does
+        overlay!.Finish(fields[1], info, new DesktopPickChoice("await ExpectText(\"id=txtName\", \"Anna\");"));   // what a click on a check of the overlay does
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Contains(window.Actions, a => a.Kind == "expecttext" && a.Value == "Anna");
         Assert.Contains("await ExpectText(\"id=txtName\", \"Anna\");", window.Script);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_picked_field_can_be_named_and_judged_by_a_response_column_or_a_picture()
+    {
+        var made = new List<(string, string, string)>();
+        var window = Open(new DesktopRecorderWorkbook { ResponsePaths = () => ["Total"], EnsureAssertColumn = (v, p, e) => { made.Add((v, p, e)); return true; } });
+        var control = new DesktopClick("Calc", "txtName", "Name", string.Empty, "Edit", "Anna", Checked: null, Enabled: true);
+        window.ShowPick(control);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.GetVisualDescendants().OfType<TextBox>().First(t => (t.Tag as string) == "desktop-pick-name").Text = "Customer name";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var options = window.GetVisualDescendants().OfType<Button>().Where(b => (b.Tag as string) == "desktop-pick-option").ToList();
+        Assert.Contains(options, b => Equals(b.Content, "Picture equals the saved one (Customer name)"));
+        options.First(b => Equals(b.Content, "Text equals (column Customer name)")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal([("eq", "Customer name", "Anna")], made);
+        Assert.Contains("await Capture(\"Customer name\", await Text(\"id=txtName\"));", window.Script);
+        var kept = window.Actions.Last(a => a.Kind == "capture");
+        Assert.Equal(("id=txtName", "Customer name"), (kept.Selector, kept.Value));
         window.Close();
     }
 

@@ -526,4 +526,16 @@ public class DesktopActionsParserTests
         Assert.Equal("name", actions[3].Column);
         Assert.Equal(script.Replace("\r", ""), DesktopActions.ToScript(actions).Replace("\r", ""));
     }
+
+    [Fact]
+    public void Keeping_a_text_for_the_response_sheet_and_comparing_a_picture_are_actions_too()
+    {
+        var script = "await Capture(\"Total\", await Text(\"id=result\"));\nawait ExpectImage(\"Logo\", \"id=logo\");\n";
+        var actions = DesktopActions.Parse(script);
+        Assert.Equal(("capture", "id=result", "Total"), (actions[0].Kind, actions[0].Selector, actions[0].Value));
+        Assert.Equal(("expectimage", "id=logo", "Logo"), (actions[1].Kind, actions[1].Selector, actions[1].Value));
+        Assert.True(actions[0].IsCheck && actions[0].ValueIsName);
+        Assert.Equal("await Capture(\"Sum\", await Text(\"id=result\"));", (actions[0] with { Value = "Sum", Raw = "" }).Line());
+        Assert.Equal(script.Replace("\r", ""), DesktopActions.ToScript(actions).Replace("\r", ""));
+    }
 }

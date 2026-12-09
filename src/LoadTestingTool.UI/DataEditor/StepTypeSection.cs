@@ -608,6 +608,8 @@ public sealed class StepTypeSection : UserControl
                 RequestColumns = () => editor.RequestColumnsOf(stepName),
                 EnsureRequestColumn = (name, value) => editor.EnsureRequestColumn(stepName, name, value),
                 Variables = () => editor.FirstRowVariables(stepName),
+                ResponsePaths = () => editor.ResponsePathsOf(stepName),
+                EnsureAssertColumn = (verb, path, expected) => editor.EnsureAssertColumn(stepName, verb, path, expected),
             };
             var code = await new DesktopRecorderWindow(old, null, workbook).ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;

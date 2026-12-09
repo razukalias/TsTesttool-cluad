@@ -150,7 +150,7 @@ public sealed partial class DesktopRecorderWindow
     {
         "click" => new DesktopAction("click", "id="), "fill" => new DesktopAction("fill", "id=", ""), "expecttext" => new DesktopAction("expecttext", "id=", ""),
         "expectchecked" => new DesktopAction("expectchecked", "id="), "expectenabled" => new DesktopAction("expectenabled", "id="), "expectgone" => new DesktopAction("expectgone", "id="),
-        "window" => new DesktopAction("window", Value: ""), _ => new DesktopAction("code", Value: "// code line"),
+        "window" => new DesktopAction("window", Value: ""), "capture" => new DesktopAction("capture", "id=", "field"), "expectimage" => new DesktopAction("expectimage", "id=", "picture"), _ => new DesktopAction("code", Value: "// code line"),
     };
 
     private void RenderRows()
@@ -224,7 +224,7 @@ public sealed partial class DesktopRecorderWindow
             }
             if (action.TakesValue)
             {
-                var value = Field(index, action.Value, "desk-value", action.Kind is "window" ? "window title" : action.Kind is "launch" ? "program" : "text", t => action = _actions[index] = _actions[index] with { Value = t, Raw = string.Empty });
+                var value = Field(index, action.Value, "desk-value", action.Kind is "window" ? "window title" : action.Kind is "launch" ? "program" : action.ValueIsName ? "name" : "text", t => action = _actions[index] = _actions[index] with { Value = t, Raw = string.Empty });
                 value.IsEnabled = action.Column.Length == 0;
                 if (action.TakesSelector) Grid.SetColumn(value, 3); else { Grid.SetColumn(value, 2); Grid.SetColumnSpan(value, 2); }
                 row.Children.Add(value);
@@ -279,7 +279,7 @@ public sealed partial class DesktopRecorderWindow
         add.Click += (_, _) =>
         {
             var menu = new ContextMenu();
-            foreach (var (header, kind) in new[] { ("Click", "click"), ("Type text", "fill"), ("Text equals", "expecttext"), ("Is ticked", "expectchecked"), ("Is enabled", "expectenabled"), ("Is gone", "expectgone"), ("Window", "window"), ("Code line", "code") })
+            foreach (var (header, kind) in new[] { ("Click", "click"), ("Type text", "fill"), ("Text equals", "expecttext"), ("Is ticked", "expectchecked"), ("Is enabled", "expectenabled"), ("Is gone", "expectgone"), ("Keep text for response sheet", "capture"), ("Picture equals saved", "expectimage"), ("Window", "window"), ("Code line", "code") })
             {
                 var item = new MenuItem { Header = header, Tag = "desk-add-" + kind };
                 item.Click += (_, _) => { _actions.Insert(index + 1, NewAction(kind)); Changed(); };

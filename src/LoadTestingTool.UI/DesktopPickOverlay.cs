@@ -19,7 +19,7 @@ public sealed class DesktopPickOverlay : Window
     private DesktopField? _current;
 
     /// <summary>The field that was clicked (null when cancelled).</summary>
-    public event Action<DesktopField?, DesktopClick?, string?>? Done;
+    public event Action<DesktopField?, DesktopClick?, DesktopPickChoice?>? Done;
 
     /// <summary>True: a click shows the checks that fit the field right there and the chosen one is written; false: the click only picks the field.</summary>
     public bool OffersChecks { get; set; } = true;
@@ -84,38 +84,71 @@ public sealed class DesktopPickOverlay : Window
 
     private Control? _menu;
 
+    /// <summary>Whether a check can be judged by a response column (the step is in a workbook), and the names the step's response sheet already has.</summary>
+    public bool ResponseAvailable { get; set; }
+    public IReadOnlyList<string> ResponsePaths { get; set; } = [];
+
     private void ShowChecks(DesktopField field, Point at)
     {
         DesktopClick? control = null;
         try { control = field.Describe(); } catch (Exception) { }
         if (control is null) { Finish(field); return; }
-        var options = DesktopRecorder.AssertionOptions(control);
-        if (options.Count == 0) { Finish(field, control); return; }
-        var panel = new StackPanel { Spacing = 3 };
-        panel.Children.Add(new TextBlock { Text = $"{control.ControlType} “{(control.Name.Length > 0 ? control.Name : control.AutomationId)}”" + (control.Text.Length > 0 ? $"  =  {control.Text}" : string.Empty), Foreground = Brushes.White, FontWeight = FontWeight.SemiBold, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis });
-        foreach (var (label, line) in options)
+        if (DesktopRecorder.SelectorFor(control).Length == 0) { Finish(field, control); return; }
+        var panel = new StackPanel { Spacing = 3, MinWidth = 300 };
+        panel.Children.Add(new TextBlock { Text = $"{control.ControlType} “{(control.Name.Length > 0 ? control.Name : control.AutomationId)}”", Foreground = Brushes.White, FontWeight = FontWeight.SemiBold, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis });
+        var name = new TextBox { Text = DesktopPickChoices.DefaultName(control), Watermark = "name of the field", Tag = "pick-name" };
+        var text = new TextBox { Text = control.Text, Watermark = "text to check", Tag = "pick-text" };
+        var nameRow = new DockPanel();
+        if (ResponsePaths.Count > 0)
         {
-            var chosen = line;
-            var button = new Button { Content = label, Tag = "pick-check", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-            button.Click += (_, _) => Finish(field, control, chosen);
-            panel.Children.Add(button);
+            var existing = new Button { Content = "▾", Tag = "pick-name-existing", Padding = new Thickness(6, 0) };
+            existing.Click += (_, _) =>
+            {
+                var menu = new ContextMenu();
+                foreach (var path in ResponsePaths) { var item = new MenuItem { Header = path }; var chosen = path; item.Click += (_, _) => name.Text = chosen; menu.Items.Add(item); }
+                menu.Open(existing);
+            };
+            DockPanel.SetDock(existing, Dock.Right); nameRow.Children.Add(existing);
         }
-        var cancel = new Button { Content = "Cancel", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-        cancel.Click += (_, _) => Finish(null);
-        panel.Children.Add(cancel);
+        nameRow.Children.Add(name);
+        panel.Children.Add(new TextBlock { Text = "Name (response column / picture)", Foreground = Brushes.Gray, FontSize = 11 });
+        panel.Children.Add(nameRow);
+        if (control.Text.Length > 0 || control.Checked is null) { panel.Children.Add(new TextBlock { Text = "Text to check", Foreground = Brushes.Gray, FontSize = 11 }); panel.Children.Add(text); }
+        var choices = new StackPanel { Spacing = 3 };
+        panel.Children.Add(choices);
+        void Build()
+        {
+            choices.Children.Clear();
+            var group = string.Empty;
+            foreach (var (g, label, choice) in DesktopPickChoices.For(control, name.Text ?? string.Empty, text.Text, ResponseAvailable))
+            {
+                if (g != group) { group = g; choices.Children.Add(new TextBlock { Text = g, Foreground = Brushes.Gray, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) }); }
+                var picked = choice;
+                var button = new Button { Content = label, Tag = "pick-check", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+                button.Click += (_, _) => Finish(field, control, picked);
+                choices.Children.Add(button);
+            }
+            var cancel = new Button { Content = "Cancel", Tag = "pick-cancel", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 0) };
+            cancel.Click += (_, _) => Finish(null);
+            choices.Children.Add(cancel);
+        }
+        name.TextChanged += (_, _) => Build();
+        text.TextChanged += (_, _) => Build();
+        Build();
         var box = new Border { Background = new SolidColorBrush(Color.FromArgb(240, 30, 30, 30)), Padding = new Thickness(8), CornerRadius = new CornerRadius(6), Child = panel, Tag = "pick-checks" };
         _menu = box;
-        Canvas.SetLeft(box, Math.Max(0, Math.Min(at.X + 12, Bounds.Width - 260))); Canvas.SetTop(box, Math.Max(0, Math.Min(at.Y + 12, Bounds.Height - 40 * (options.Count + 2))));
+        Canvas.SetLeft(box, Math.Max(0, Math.Min(at.X + 12, Bounds.Width - 340))); Canvas.SetTop(box, Math.Max(0, Math.Min(at.Y + 12, Bounds.Height - 420)));
         _canvas.Children.Add(box);
-        _hintText.Text = "Choose the check to add  ·  Esc = cancel";
+        _hintText.Text = "Name the field and choose the check to add  ·  Esc = cancel";
+        name.Focus();
     }
 
     private bool _finished;
-    internal void Finish(DesktopField? field, DesktopClick? control = null, string? line = null)
+    internal void Finish(DesktopField? field, DesktopClick? control = null, DesktopPickChoice? choice = null)
     {
         if (_finished) return;
         _finished = true;
         Close();
-        Done?.Invoke(field, control, line);
+        Done?.Invoke(field, control, choice);
     }
 }
