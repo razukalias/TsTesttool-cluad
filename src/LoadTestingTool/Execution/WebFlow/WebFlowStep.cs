@@ -32,7 +32,8 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             result.RequestText = string.Join(Environment.NewLine, flow.Requests.Select(r => $"{r.Method} {r.Url}"));
             result.LogBody = result.RequestText;
             var stop = !options.StopOnError.Equals("no", StringComparison.OrdinalIgnoreCase);
-            var session = WebFlowSession.For(request.Context, !options.WindowsSignIn.Equals("no", StringComparison.OrdinalIgnoreCase), options.RequestTimeoutSeconds);
+            var session = WebFlowSession.For(request.Context, !options.WindowsSignIn.Equals("no", StringComparison.OrdinalIgnoreCase), options.FollowRedirects.Equals("yes", StringComparison.OrdinalIgnoreCase));
+            AddCookies(session, flow);
             var row = request.Context.Snapshot();
             var rows = new JsonArray();
             var ok = true;
@@ -46,7 +47,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                 {
                     if (options.Think.Equals("yes", StringComparison.OrdinalIgnoreCase) && item.ThinkMs > 0) await Task.Delay(Math.Min(item.ThinkMs, Math.Max(0, options.MaxThinkMs)), request.CancellationToken);
                     var (status, ms, headers, body, finalUrl) = await SendAsync(session, item, row, options, request.CancellationToken);
-                    line["url"] = finalUrl; line["status"] = status; line["ms"] = ms;
+                    line["url"] = finalUrl; line["status"] = status; line["ms"] = ms; line["bytes"] = body.Length;
                     var good = item.ExpectStatus > 0 ? status == item.ExpectStatus : status < 400;
                     result.Checks.Add(new StepCheck(label, good, item.ExpectStatus > 0 ? item.ExpectStatus.ToString() : "below 400", status.ToString(), good ? string.Empty : $"{item.Method} {ShortPath(finalUrl)} answered {status}"));
                     result.StatusCode = status;
@@ -84,6 +85,19 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         catch (Exception ex) { result.ErrorMessage = ex.Message; }
         result.DurationMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         return result;
+    }
+
+    /// <summary>The cookies the recording had that no answer set are put into the session (once), for the address of the first request.</summary>
+    private static void AddCookies(WebFlowSession session, WebFlowDefinition flow)
+    {
+        if (session.CookiesAdded || flow.Cookies.Count == 0 || flow.Requests.Count == 0) return;
+        session.CookiesAdded = true;
+        if (!Uri.TryCreate(flow.Requests[0].Url, UriKind.Absolute, out var first)) return;
+        foreach (var cookie in flow.Cookies)
+        {
+            try { if (session.Jar.GetCookies(first)[cookie.Key] is null) session.Jar.Add(first, new System.Net.Cookie(cookie.Key, cookie.Value, "/", first.Host)); }
+            catch (System.Net.CookieException) { /* a name the cookie jar refuses */ }
+        }
     }
 
     private static async Task<(int Status, long Ms, Dictionary<string, string> Headers, string Body, string FinalUrl)> SendAsync(WebFlowSession session, WebFlowRequest item, IReadOnlyDictionary<string, object?> row, WebFlowStepOptions options, CancellationToken cancel)

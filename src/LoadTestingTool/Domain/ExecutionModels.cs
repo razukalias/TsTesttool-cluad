@@ -203,6 +203,8 @@ public sealed class WebFlowStepOptions
     public int MaxThinkMs { get; set; } = 3000;
     /// <summary>yes: the runner's Windows account signs in (Negotiate/NTLM) when the site asks.</summary>
     public string WindowsSignIn { get; set; } = "yes";
+    /// <summary>no: the recorded redirects are sent as recorded (the recording holds every hop); yes: a redirect is followed by the client.</summary>
+    public string FollowRedirects { get; set; } = "no";
 }
 
 public sealed class DesktopStepOptions

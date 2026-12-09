@@ -18,6 +18,8 @@ public sealed class WebFlowEntry
     public string Hidden { get; set; } = string.Empty;
     public bool Keep { get; set; } = true;
     public DateTimeOffset Started { get; set; }
+    /// <summary>The Cookie header the browser sent (not kept in the request: the session makes its own).</summary>
+    public string RecordedCookie { get; set; } = string.Empty;
 }
 
 /// <summary>Reads a HAR recording (what a browser saw) into requests, hides the noise and finds the values that travel from one answer into a later request.</summary>
@@ -71,8 +73,10 @@ public static class WebFlowHar
     public static WebFlowEntry FromParts(string method, string url, IEnumerable<KeyValuePair<string, string>> headers, string? postText, string postMime, int status, IEnumerable<KeyValuePair<string, string>> responseHeaders, string mime, string? body, long ms, DateTimeOffset started)
     {
         var request = new WebFlowRequest { Method = method, Url = url };
+        var cookie = string.Empty;
         foreach (var h in headers)
         {
+            if (h.Key.Equals("cookie", StringComparison.OrdinalIgnoreCase)) cookie = h.Value;
             if (h.Key.Length == 0 || h.Key.StartsWith(':') || h.Key.StartsWith("sec-", StringComparison.OrdinalIgnoreCase) || DropHeaders.Contains(h.Key)) continue;
             request.Headers[h.Key] = h.Value;
         }
@@ -84,7 +88,7 @@ public static class WebFlowHar
             request.BodyType = low.Contains("json") ? "json" : low.Contains("x-www-form-urlencoded") ? "form" : "raw";
             if (low.Length > 0) request.Headers["Content-Type"] = postMime;
         }
-        var entry = new WebFlowEntry { Request = request, Status = status, Ms = ms, MimeType = mime.ToLowerInvariant(), ResponseBody = body ?? string.Empty, Started = started };
+        var entry = new WebFlowEntry { Request = request, Status = status, Ms = ms, MimeType = mime.ToLowerInvariant(), ResponseBody = body ?? string.Empty, Started = started, RecordedCookie = cookie };
         foreach (var h in responseHeaders) entry.ResponseHeaders[h.Key] = h.Value;
         entry.Hidden = HiddenReason(entry);
         entry.Keep = entry.Hidden.Length == 0;
@@ -199,7 +203,52 @@ public static class WebFlowHar
     }
 
     /// <summary>The requests of the kept entries, ready to be saved as a flow.</summary>
-    public static WebFlowDefinition ToFlow(IEnumerable<WebFlowEntry> entries) => new() { Requests = entries.Where(e => e.Keep).Select(e => e.Request).ToList() };
+    public static WebFlowDefinition ToFlow(IEnumerable<WebFlowEntry> entries)
+    {
+        var all = entries.ToList();
+        return new WebFlowDefinition { Requests = all.Where(e => e.Keep).Select(e => e.Request).ToList(), Cookies = ScriptCookies(all) };
+    }
+
+    private static IEnumerable<string> SetCookieNames(WebFlowEntry e)
+    {
+        foreach (var pair in e.ResponseHeaders)
+            if (pair.Key.Equals("set-cookie", StringComparison.OrdinalIgnoreCase))
+                foreach (Match m in Regex.Matches(pair.Value, @"(?:^|[\n,]\s*)([A-Za-z0-9_.\-%]+)=")) yield return m.Groups[1].Value;
+    }
+
+    /// <summary>The cookies a kept request carried that no earlier answer set: the page's scripts made them, so a replay would never have them.</summary>
+    public static Dictionary<string, string> ScriptCookies(IReadOnlyList<WebFlowEntry> entries)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in entries.OrderBy(x => x.Started))
+        {
+            if (e.Keep)
+                foreach (var part in e.RecordedCookie.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var eq = part.IndexOf('=');
+                    if (eq <= 0) continue;
+                    var name = part[..eq];
+                    if (!set.Contains(name)) result[name] = part[(eq + 1)..];
+                }
+            foreach (var name in SetCookieNames(e)) set.Add(name);
+        }
+        return result;
+    }
+
+    /// <summary>Values of kept requests that look made up (long, letters and digits mixed) and that no earlier answer explains: the page's scripts probably computed them, so a replay cannot send the same.</summary>
+    public static List<(int Index, WebFlowParam Param)> Unexplained(IReadOnlyList<WebFlowEntry> entries)
+    {
+        var list = new List<(int, WebFlowParam)>();
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (!entries[i].Keep) continue;
+            foreach (var p in WebFlowParams.List(entries[i].Request))
+                if (p.Value.Length >= 12 && !p.Value.StartsWith("{{") && Regex.IsMatch(p.Value, @"^[A-Za-z0-9+/=_\-\.%]{12,}$") && Regex.IsMatch(p.Value, @"\d") && Regex.IsMatch(p.Value, @"[A-Za-z]") && !Regex.IsMatch(p.Value, @"^\d{4}-\d\d-\d\d"))
+                    list.Add((i, p));
+        }
+        return list;
+    }
 }
 
 /// <summary>The values a request carries (query, form fields, JSON fields, numbers in the path) that can be taken from an earlier answer or from a request column.</summary>

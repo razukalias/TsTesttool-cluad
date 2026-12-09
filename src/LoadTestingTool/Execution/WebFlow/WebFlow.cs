@@ -33,6 +33,8 @@ public sealed class WebFlowRequest
 public sealed class WebFlowDefinition
 {
     public List<WebFlowRequest> Requests { get; set; } = [];
+    /// <summary>Cookies the recording had that no answer set (page scripts made them); put into the session before the first request.</summary>
+    public Dictionary<string, string> Cookies { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
     public static WebFlowDefinition Parse(string json) => JsonSerializer.Deserialize<WebFlowDefinition>(json, Options) ?? new WebFlowDefinition();
@@ -44,21 +46,23 @@ public sealed class WebFlowSession
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LoadTestingTool.Domain.ExecutionContext, WebFlowSession> Sessions = new();
     public HttpClient Client { get; }
+    public System.Net.CookieContainer Jar { get; } = new();
+    public bool CookiesAdded { get; set; }
     public Dictionary<string, string> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    private WebFlowSession(bool windowsSignIn, int timeoutSeconds)
+    private WebFlowSession(bool windowsSignIn, bool followRedirects)
     {
         var handler = new SocketsHttpHandler
         {
-            UseCookies = true, CookieContainer = new System.Net.CookieContainer(), AllowAutoRedirect = true, MaxAutomaticRedirections = 20,
+            UseCookies = true, CookieContainer = Jar, AllowAutoRedirect = followRedirects, MaxAutomaticRedirections = 20,
             AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30), PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
         if (windowsSignIn) handler.Credentials = System.Net.CredentialCache.DefaultCredentials;
         Client = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
-    public static WebFlowSession For(LoadTestingTool.Domain.ExecutionContext context, bool windowsSignIn, int timeoutSeconds)
-        => Sessions.GetValue(context, _ => new WebFlowSession(windowsSignIn, timeoutSeconds));
+    public static WebFlowSession For(LoadTestingTool.Domain.ExecutionContext context, bool windowsSignIn, bool followRedirects)
+        => Sessions.GetValue(context, _ => new WebFlowSession(windowsSignIn, followRedirects));
 
     private static readonly Regex Placeholder = new(@"\{\{\s*([^{}]+?)\s*\}\}", RegexOptions.Compiled);
 

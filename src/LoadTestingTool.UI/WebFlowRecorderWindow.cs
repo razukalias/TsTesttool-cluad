@@ -118,7 +118,7 @@ public sealed partial class WebFlowRecorderWindow : Window
         Load(entries);
         var found = WebFlowHar.Correlate(_entries);
         Render();
-        _status.Text = $"{_entries.Count(e => e.Keep)} requests kept, {_entries.Count(e => !e.Keep)} hidden." + (found.Count > 0 ? $" {found.Count} value{(found.Count == 1 ? "" : "s")} found that travel between requests: " + string.Join("; ", found.Take(4)) + (found.Count > 4 ? " …" : string.Empty) : " Press Find values to look for values that travel between requests.");
+        _status.Text = $"{_entries.Count(e => e.Keep)} requests kept, {_entries.Count(e => !e.Keep)} hidden." + (found.Count > 0 ? $" {found.Count} value{(found.Count == 1 ? "" : "s")} found that travel between requests: " + string.Join("; ", found.Take(4)) + (found.Count > 4 ? " …" : string.Empty) : " Press Find values to look for values that travel between requests.") + (UnexplainedCount > 0 ? $" ⚠ {UnexplainedCount} value{(UnexplainedCount == 1 ? "" : "s")} look made up by the page; a replay cannot send those." : string.Empty);
     }
 
     private async Task ImportAsync()

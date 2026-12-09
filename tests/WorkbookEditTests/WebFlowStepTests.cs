@@ -11,6 +11,7 @@ public class WebFlowStepTests : IDisposable
     private readonly HttpListener _listener = new();
     private readonly string _base;
     private int _counter;
+    private int _destHits;
 
     public WebFlowStepTests()
     {
@@ -30,6 +31,8 @@ public class WebFlowStepTests : IDisposable
                 var session = c.Request.Cookies["sid"]?.Value;
                 if (path == "/login") { var sid = "s" + Interlocked.Increment(ref _counter); c.Response.AppendCookie(new Cookie("sid", sid, "/")); Write(c, $"<form><input name=\"__csrf\" value=\"tok-{sid}\"></form>"); }
                 else if (path == "/search" && session is not null && body.Contains($"__csrf=tok-{session}") && body.Contains("q=invoice%20one")) Write(c, "{\"items\":[{\"id\":4711}]}");
+                else if (path == "/hop") { c.Response.StatusCode = 302; c.Response.RedirectLocation = _base + "dest"; Write(c, ""); }
+                else if (path == "/dest" && c.Request.Cookies["clientId"]?.Value == "77aa") { Interlocked.Increment(ref _destHits); Write(c, "arrived"); }
                 else if (path == "/order/4711" && session is not null) Write(c, "ok " + session);
                 else { c.Response.StatusCode = 403; Write(c, "no"); }
             }
@@ -68,6 +71,19 @@ public class WebFlowStepTests : IDisposable
         Assert.Equal("4711", result.Outputs["orderId"]);
         Assert.Contains("\"orderId\":\"4711\"", result.ResponseText);
         Assert.Equal(200, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task Recorded_redirect_hops_are_sent_as_recorded_and_a_script_cookie_is_in_the_session()
+    {
+        var flow = new WebFlowDefinition
+        {
+            Requests = [new WebFlowRequest { Method = "GET", Url = _base + "hop" }, new WebFlowRequest { Method = "GET", Url = _base + "dest", ExpectStatus = 200 }],
+            Cookies = { ["clientId"] = "77aa" },
+        };
+        var result = await Run(flow.ToJson(), new LoadTestingTool.Domain.ExecutionContext());
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal(1, _destHits);   // the redirect was not followed by the client: the recorded second request went to /dest once
     }
 
     [Fact]
@@ -154,5 +170,28 @@ public class WebFlowHarTests
         Assert.Contains(p, x => x.Location == "form" && x.Name == "q" && x.Value == "invoice one");
         WebFlowParams.Replace(request, p.First(x => x.Location == "form" && x.Name == "q"), "{{Search text}}");
         Assert.Equal("q={{Search text}}&x=1", request.Body);
+    }
+}
+
+public class WebFlowGapTests
+{
+    [Fact]
+    public void A_cookie_the_page_made_and_a_made_up_value_are_found()
+    {
+        WebFlowEntry E(string method, string url, string cookie, string setCookie, string? post = null)
+        {
+            var e = WebFlowHar.FromParts(method, url, cookie.Length > 0 ? [new("Cookie", cookie)] : [], post, "application/x-www-form-urlencoded", 200, setCookie.Length > 0 ? [new("Set-Cookie", setCookie)] : [], "text/html", "ok", 10, DateTimeOffset.Now);
+            return e;
+        }
+        var first = E("GET", "https://app.local/a", string.Empty, "sid=abc; Path=/; HttpOnly");
+        first.Started = DateTimeOffset.Parse("2026-01-01T10:00:00Z");
+        var second = E("POST", "https://app.local/b", "sid=abc; clientId=77aa88bb99cc", string.Empty, "fp=9f8e7d6c5b4a39281716&q=hello");
+        second.Started = DateTimeOffset.Parse("2026-01-01T10:00:02Z");
+        var entries = new[] { first, second };
+        var cookies = WebFlowHar.ScriptCookies(entries);
+        Assert.Equal(["clientId"], cookies.Keys.ToArray());   // sid was set by an answer
+        var odd = WebFlowHar.Unexplained(entries);
+        Assert.Equal(["fp"], odd.Select(x => x.Param.Name).ToArray());   // q=hello is a word
+        Assert.Equal("77aa88bb99cc", WebFlowHar.ToFlow(entries).Cookies["clientId"]);
     }
 }

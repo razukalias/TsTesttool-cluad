@@ -204,6 +204,7 @@ public sealed class StepTypeSection : UserControl
                 AddAll(new Spec("RequestTimeoutSeconds", "Each request within (s)", Kind.Number, Hint: "Default 60."),
                     new Spec("StopOnError", "Stop at the first failure", Kind.Combo, ["yes", "no"], Hint: "yes: the flow ends at the first request that does not get the expected answer or does not give a value a later request needs."),
                     new Spec("WindowsSignIn", "Windows sign-in", Kind.Combo, ["yes", "no"], Hint: "yes: the Windows account of the runner signs in when the site asks (Negotiate/NTLM). Needs Windows, signed in to the domain."),
+                    new Spec("FollowRedirects", "Follow redirects", Kind.Combo, ["no", "yes"], Hint: "no: the recording holds every redirect hop, so the hops are sent as recorded. yes: the client follows a redirect itself (use it for a flow written by hand)."),
                     new Spec("Think", "Keep the recorded pauses", Kind.Combo, ["no", "yes"], Hint: "yes: the pauses between the recorded requests are kept, up to the limit below (a more realistic load)."),
                     new Spec("MaxThinkMs", "Longest pause (ms)", Kind.Number, Hint: "Default 3000.", Visible: c => string.Equals(c["Think"]?.ToString(), "yes", StringComparison.OrdinalIgnoreCase)),
                     new Spec("Inline", "Inline requests (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", Visible: c => c.ContainsKey("Inline")));

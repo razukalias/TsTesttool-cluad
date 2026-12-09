@@ -29,8 +29,12 @@ public sealed partial class WebFlowRecorderWindow
         var uses = e.Request.Url.Contains("{{") || (e.Request.Body?.Contains("{{") ?? false) || e.Request.Headers.Values.Any(v => v.Contains("{{"))
             ? System.Text.RegularExpressions.Regex.Matches(e.Request.Url + " " + e.Request.Body + " " + string.Join(' ', e.Request.Headers.Values), @"\{\{\s*([^{}]+?)\s*\}\}").Select(m => "uses " + m.Groups[1].Value).Distinct()
             : [];
-        return string.Join("  ", gives.Concat(uses));
+        var odd = WebFlowHar.Unexplained(_entries).Where(x => x.Index == index).Select(x => x.Param.Name).Distinct().ToList();
+        return string.Join("  ", gives.Concat(uses).Concat(odd.Count > 0 ? ["⚠ made up? " + string.Join(", ", odd)] : []));
     }
+
+    /// <summary>How many values of the kept requests look computed by the page and are not explained by an earlier answer.</summary>
+    public int UnexplainedCount => WebFlowHar.Unexplained(_entries).Count;
 
     private void Render()
     {
@@ -43,7 +47,7 @@ public sealed partial class WebFlowRecorderWindow
             shown++;
             _list.Children.Add(Row(i));
         }
-        _info.Text = _entries.Count == 0 ? string.Empty : $"{_entries.Count(e => e.Keep)} of {_entries.Count} kept" + (shown != _entries.Count ? $", {shown} shown" : string.Empty);
+        _info.Text = _entries.Count == 0 ? string.Empty : $"{_entries.Count(e => e.Keep)} of {_entries.Count} kept" + (shown != _entries.Count ? $", {shown} shown" : string.Empty) + (UnexplainedCount > 0 ? $"  ·  ⚠ {UnexplainedCount} value{(UnexplainedCount == 1 ? "" : "s")} look made up by the page" : string.Empty);
         _use.IsEnabled = _entries.Any(e => e.Keep);
         _try.IsEnabled = _use.IsEnabled;
         BuildDetail();
@@ -223,12 +227,27 @@ public sealed partial class WebFlowRecorderWindow
             Context = context, WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None, TemplateText = FlowJson(),
         });
         var lines = new List<string> { result.Succeeded ? $"Passed in {result.DurationMs} ms." : "Failed: " + result.ErrorMessage };
+        var kept = _entries.Where(e => e.Keep).ToList();
+        var differs = 0;
         try
         {
             if (System.Text.Json.Nodes.JsonNode.Parse(result.ResponseText)?["requests"] is System.Text.Json.Nodes.JsonArray rows)
-                foreach (var r in rows) lines.Add($"{(r?["error"] is not null || (int?)r?["status"] >= 400 ? "✗" : "✓")} {(string?)r?["name"]}   {(int?)r?["status"]}  {(long?)r?["ms"]} ms{(r?["error"] is { } er ? "   " + er : string.Empty)}");
+                for (var i = 0; i < rows.Count; i++)
+                {
+                    var r = rows[i];
+                    var note = string.Empty;
+                    if (i < kept.Count && kept[i].Status > 0 && r?["error"] is null)
+                    {
+                        var status = (int?)r?["status"] ?? 0; var bytes = (long?)r?["bytes"] ?? 0; var recorded = kept[i].ResponseBody.Length;
+                        if (status != kept[i].Status) note = $"   differs: the browser got {kept[i].Status}";
+                        else if (recorded > 200 && (bytes < recorded / 2 || bytes > recorded * 2)) note = $"   differs: {bytes} bytes, the browser got {recorded}";
+                        if (note.Length > 0) differs++;
+                    }
+                    lines.Add($"{(r?["error"] is not null || (int?)r?["status"] >= 400 ? "✗" : "✓")} {(string?)r?["name"]}   {(int?)r?["status"]}  {(long?)r?["ms"]} ms{(r?["error"] is { } er ? "   " + er : string.Empty)}{note}");
+                }
         }
         catch (System.Text.Json.JsonException) { }
+        if (differs > 0) lines.Insert(1, $"{differs} request{(differs == 1 ? "" : "s")} answered differently from the recording: the replay is missing something the browser had (a value made by the page, a header, a cookie).");
         _tryResult.Text = string.Join(Environment.NewLine, lines);
         _status.Text = lines[0];
         return result;
