@@ -94,3 +94,65 @@ public class WebFlowStepTests : IDisposable
         Assert.Contains(failed.Checks, c => !c.Passed);
     }
 }
+
+public class WebFlowHarTests
+{
+    private static string Entry(string started, string method, string url, int status, string mime, string body, string? post = null, string postMime = "application/x-www-form-urlencoded")
+    {
+        var request = new System.Text.Json.Nodes.JsonObject
+        {
+            ["method"] = method, ["url"] = url,
+            ["headers"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["name"] = "Cookie", ["value"] = "a=b" }, new System.Text.Json.Nodes.JsonObject { ["name"] = "Accept", ["value"] = "*/*" }, new System.Text.Json.Nodes.JsonObject { ["name"] = "Host", ["value"] = "x" }),
+        };
+        if (post is not null) request["postData"] = new System.Text.Json.Nodes.JsonObject { ["mimeType"] = postMime, ["text"] = post };
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["startedDateTime"] = started, ["time"] = 120, ["request"] = request,
+            ["response"] = new System.Text.Json.Nodes.JsonObject { ["status"] = status, ["headers"] = new System.Text.Json.Nodes.JsonArray(), ["content"] = new System.Text.Json.Nodes.JsonObject { ["mimeType"] = mime, ["text"] = body } },
+        }.ToJsonString();
+    }
+
+    private static string Har() => "{\"log\":{\"entries\":[" + string.Join(",",
+        Entry("2026-01-01T10:00:00.000Z", "GET", "https://app.local/orders", 401, "text/html", ""),
+        Entry("2026-01-01T10:00:00.100Z", "GET", "https://app.local/orders", 200, "text/html", "<form><input name=\"__csrf\" value=\"a81fC2d9e0\"></form>"),
+        Entry("2026-01-01T10:00:00.200Z", "GET", "https://app.local/logo.png", 200, "image/png", ""),
+        Entry("2026-01-01T10:00:00.300Z", "POST", "https://www.google-analytics.com/collect", 200, "text/plain", "", "x=1"),
+        Entry("2026-01-01T10:00:02.000Z", "POST", "https://app.local/orders/search", 200, "application/json", "{\"items\":[{\"id\":10482}]}", "__csrf=a81fC2d9e0&q=invoice"),
+        Entry("2026-01-01T10:00:03.000Z", "GET", "https://app.local/orders/10482", 200, "text/html", "ok")) + "]}}";
+
+    [Fact]
+    public void Noise_and_the_windows_sign_in_are_hidden_with_a_reason()
+    {
+        var entries = WebFlowHar.Parse(Har());
+        Assert.Equal(["Windows sign-in", "", "picture, font or media", "analytics", "", ""], entries.Select(e => e.Hidden).ToArray());
+        Assert.All(entries, e => { Assert.False(e.Request.Headers.ContainsKey("Cookie")); Assert.False(e.Request.Headers.ContainsKey("Host")); });
+        Assert.Equal(["form", "raw"], new[] { entries[4].Request.BodyType, entries[1].Request.BodyType });
+    }
+
+    [Fact]
+    public void A_value_of_a_later_request_that_was_in_an_earlier_answer_is_taken_out_and_reused()
+    {
+        var entries = WebFlowHar.Parse(Har());
+        var report = WebFlowHar.Correlate(entries);
+        Assert.Equal(2, report.Count);
+        var page = entries[1].Request; var search = entries[4].Request; var order = entries[5].Request;
+        Assert.Contains(page.Extract, e => e.Name == "_csrf" || e.Name == "csrf");
+        Assert.Contains("{{", search.Body);
+        Assert.Contains("q=invoice", search.Body);                       // too short or not in an earlier answer: stays as recorded
+        Assert.Contains(search.Extract, e => e.From == "json" && e.Pattern == "items[0].id");
+        Assert.Contains("{{", order.Url);
+        var flow = WebFlowHar.ToFlow(entries);
+        Assert.Equal(3, flow.Requests.Count);
+        Assert.Equal(3, WebFlowDefinition.Parse(flow.ToJson()).Requests.Count);
+    }
+
+    [Fact]
+    public void A_parameter_can_be_pointed_at_a_request_column()
+    {
+        var request = new WebFlowRequest { Method = "POST", Url = "https://app.local/s?lang=sv&term=invoice+one", BodyType = "form", Body = "q=invoice+one&x=1" };
+        var p = WebFlowParams.List(request);
+        Assert.Contains(p, x => x.Location == "form" && x.Name == "q" && x.Value == "invoice one");
+        WebFlowParams.Replace(request, p.First(x => x.Location == "form" && x.Name == "q"), "{{Search text}}");
+        Assert.Equal("q={{Search text}}&x=1", request.Body);
+    }
+}
