@@ -54,7 +54,7 @@ public static class WorkbookValidator
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a targetUrl.");
             if (type.IsHttpLike() && Text(row, "templetsource").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a template (templetsource).");
-            if (type is StepType.Browser or StepType.Desktop && Text(row, "templetsource").Length == 0 && Text(row, "stepconfig").Length == 0)
+            if (type is StepType.Browser or StepType.Desktop or StepType.WebFlow && Text(row, "templetsource").Length == 0 && Text(row, "stepconfig").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a script: write it as the template (or Inline in the step settings)." + (type == StepType.Browser ? " Record… in the step settings records one." : string.Empty));
             else if (!type.IsHttpLike() && type is not StepType.ActionManual and not StepType.Browser and not StepType.Desktop && !type.IsControl() && Text(row, "stepconfig").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a StepConfig.");

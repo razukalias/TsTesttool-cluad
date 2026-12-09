@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -189,6 +189,22 @@ public sealed class SqlStepOptions
 }
 
 /// <summary>The Desktop step: a C# script (the template, or Inline) that drives a Windows program through UI Automation.</summary>
+/// <summary>The WebFlow step: a recorded list of HTTP requests (the template, a .json file) replayed one after the other with one session (cookies, Windows sign-in) per data row.</summary>
+public sealed class WebFlowStepOptions
+{
+    public string Inline { get; set; } = string.Empty;
+    public string Source { get; set; } = string.Empty;
+    /// <summary>Each request must be answered within this time.</summary>
+    public int RequestTimeoutSeconds { get; set; } = 60;
+    /// <summary>yes: the flow ends at the first request that does not get the expected answer; no: it goes on.</summary>
+    public string StopOnError { get; set; } = "yes";
+    /// <summary>yes: the pauses between the recorded requests are kept (up to MaxThinkMs each); no: the requests follow each other at once.</summary>
+    public string Think { get; set; } = "no";
+    public int MaxThinkMs { get; set; } = 3000;
+    /// <summary>yes: the runner's Windows account signs in (Negotiate/NTLM) when the site asks.</summary>
+    public string WindowsSignIn { get; set; } = "yes";
+}
+
 public sealed class DesktopStepOptions
 {
     public string Inline { get; set; } = string.Empty;
@@ -288,6 +304,7 @@ public static class StepTypeParser
         "script" or "csharp" or "c#" => StepType.Script,
         "browser" or "playwright" or "web" => StepType.Browser,
         "desktop" or "windows" or "winui" or "gui" => StepType.Desktop,
+        "webflow" or "web-flow" or "web flow" or "protocol" or "webload" or "web-load" => StepType.WebFlow,
         "actionmanual" or "manual" or "manualhandling" or "manual-action" => StepType.ActionManual,
         "if" => StepType.If,
         "while" => StepType.While,
@@ -503,6 +520,7 @@ public static class StepTypeExtensions
         StepType.Script => "Script",
         StepType.Browser => "Browser",
         StepType.Desktop => "Desktop",
+        StepType.WebFlow => "WebFlow",
         StepType.ActionManual => "ActionManual",
         StepType.If => "If",
         StepType.While => "While",

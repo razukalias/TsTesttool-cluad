@@ -1,0 +1,96 @@
+using System.Net;
+using LoadTestingTool.Domain;
+using LoadTestingTool.Execution.WebFlow;
+using Xunit;
+
+namespace WorkbookEditTests;
+
+/// <summary>The WebFlow step against a small local web site: a cookie session, a token taken out of one page and sent with the next request, a column value, and separate sessions for separate data rows.</summary>
+public class WebFlowStepTests : IDisposable
+{
+    private readonly HttpListener _listener = new();
+    private readonly string _base;
+    private int _counter;
+
+    public WebFlowStepTests()
+    {
+        var port = new Random().Next(20000, 40000);
+        _base = $"http://localhost:{port}/";
+        _listener.Prefixes.Add(_base);
+        _listener.Start();
+        _ = Task.Run(async () =>
+        {
+            while (_listener.IsListening)
+            {
+                HttpListenerContext c;
+                try { c = await _listener.GetContextAsync(); } catch (Exception) { return; }
+                var path = c.Request.Url!.AbsolutePath;
+                string body = string.Empty;
+                if (c.Request.HasEntityBody) body = await new StreamReader(c.Request.InputStream).ReadToEndAsync();
+                var session = c.Request.Cookies["sid"]?.Value;
+                if (path == "/login") { var sid = "s" + Interlocked.Increment(ref _counter); c.Response.AppendCookie(new Cookie("sid", sid, "/")); Write(c, $"<form><input name=\"__csrf\" value=\"tok-{sid}\"></form>"); }
+                else if (path == "/search" && session is not null && body.Contains($"__csrf=tok-{session}") && body.Contains("q=invoice%20one")) Write(c, "{\"items\":[{\"id\":4711}]}");
+                else if (path == "/order/4711" && session is not null) Write(c, "ok " + session);
+                else { c.Response.StatusCode = 403; Write(c, "no"); }
+            }
+        });
+    }
+
+    private static void Write(HttpListenerContext c, string text) { var bytes = System.Text.Encoding.UTF8.GetBytes(text); c.Response.OutputStream.Write(bytes); c.Response.Close(); }
+    public void Dispose() { _listener.Stop(); _listener.Close(); }
+
+    private string Flow() => new WebFlowDefinition
+    {
+        Requests =
+        [
+            new WebFlowRequest { Method = "GET", Url = _base + "login", Extract = [new WebFlowExtract { Name = "csrf", From = "body", Pattern = "name=\"__csrf\" value=\"([^\"]+)\"" }] },
+            new WebFlowRequest { Method = "POST", Url = _base + "search", BodyType = "form", Body = "__csrf={{csrf}}&q={{Search text}}", Extract = [new WebFlowExtract { Name = "orderId", From = "json", Pattern = "items[0].id" }] },
+            new WebFlowRequest { Method = "GET", Url = _base + "order/{{orderId}}", ExpectStatus = 200 },
+        ],
+    }.ToJson();
+
+    private static async Task<StepResult> Run(string flow, LoadTestingTool.Domain.ExecutionContext context)
+        => await new WebFlowStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Orders", StepType = StepType.WebFlow, StepConfig = "{\"WindowsSignIn\":\"no\"}" },
+            Context = context, WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None, TemplateText = flow,
+        });
+
+    [Fact]
+    public async Task The_requests_share_one_session_take_values_from_answers_and_use_a_request_column()
+    {
+        var context = new LoadTestingTool.Domain.ExecutionContext();
+        context.Set("Search text", "invoice one");
+        var result = await Run(Flow(), context);
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal(3, result.Checks.Count);
+        Assert.All(result.Checks, c => Assert.True(c.Passed));
+        Assert.Equal("4711", result.Outputs["orderId"]);
+        Assert.Contains("\"orderId\":\"4711\"", result.ResponseText);
+        Assert.Equal(200, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_data_row_has_a_session_of_its_own()
+    {
+        var a = new LoadTestingTool.Domain.ExecutionContext(); a.Set("Search text", "invoice one");
+        var b = new LoadTestingTool.Domain.ExecutionContext(); b.Set("Search text", "invoice one");
+        var first = await Run(Flow(), a);
+        var second = await Run(Flow(), b);
+        Assert.True(first.Succeeded && second.Succeeded);
+        Assert.Equal(2, _counter);   // each row logged in once, with its own cookie
+    }
+
+    [Fact]
+    public async Task A_missing_value_or_a_wrong_answer_stops_the_flow_and_says_which_request()
+    {
+        var noColumn = await Run(Flow(), new LoadTestingTool.Domain.ExecutionContext());
+        Assert.False(noColumn.Succeeded);
+        Assert.Contains("Search text", noColumn.ErrorMessage);
+        var wrong = new LoadTestingTool.Domain.ExecutionContext(); wrong.Set("Search text", "other");
+        var failed = await Run(Flow(), wrong);
+        Assert.False(failed.Succeeded);
+        Assert.Contains("Request 2", failed.ErrorMessage);
+        Assert.Contains(failed.Checks, c => !c.Passed);
+    }
+}

@@ -144,6 +144,12 @@ internal static class GlobalValidationService
                     if (string.IsNullOrWhiteSpace(script.Source) && string.IsNullOrWhiteSpace(script.Inline))
                         issues.Add(Issue("ERROR", location, "Script step has no inline code or source file.", "Provide Inline or Source in StepConfig."));
                     break;
+                case StepType.WebFlow:
+                    var webFlow = StepConfig.Read<WebFlowStepOptions>(step);
+                    ValidateSource(issues, item, location, webFlow.Source, "WebFlow file");
+                    if (string.IsNullOrWhiteSpace(webFlow.Source) && string.IsNullOrWhiteSpace(webFlow.Inline) && string.IsNullOrWhiteSpace(step.TemplateSource))
+                        issues.Add(Issue("ERROR", location, "WebFlow step has no recorded requests.", "Record the requests in the step settings (Record…), or give the step's Template a .json flow file."));
+                    break;
                 case StepType.Desktop:
                     var desktop = StepConfig.Read<DesktopStepOptions>(step);
                     ValidateSource(issues, item, location, desktop.Source, "Desktop script source");
