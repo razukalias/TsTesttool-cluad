@@ -109,8 +109,13 @@ public interface IDesktopDriver : IDisposable
     /// <summary>The control under the pointer right now (null when there is none, or it is the recorder itself).</summary>
     DesktopClick? DescribeUnderPointer() => throw new NotSupportedException("Picking a control is not available for this driver.");
     /// <summary>Every visible control of one program window (the one whose title contains <paramref name="windowHint"/>, else the top one of another program) with its place on the screen. Used by the pick overlay.</summary>
+    /// <summary>Where the program window is now (the one whose title contains <paramref name="windowHint"/>, else the top window of another program); null when there is none or it is minimized.</summary>
+    DesktopBounds? WindowBounds(string? windowHint) => throw new NotSupportedException("Following the window is not available for this driver.");
     IReadOnlyList<DesktopField> ListFields(string? windowHint) => throw new NotSupportedException("Picking on screen is not available for this driver.");
 }
+
+/// <summary>A window's place on the screen, in pixels.</summary>
+public readonly record struct DesktopBounds(int X, int Y, int Width, int Height);
 
 /// <summary>A control with its rectangle in screen pixels; <see cref="Describe"/> names it when it is picked (asks Windows only then).</summary>
 public sealed record DesktopField(int X, int Y, int Width, int Height, Func<DesktopClick?> Describe, string Label = "")

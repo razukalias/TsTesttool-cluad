@@ -128,6 +128,29 @@ public class DesktopActionsPanelTests
         window.Close();
     }
 
+    [Fact]
+    public void The_bar_sits_right_above_the_program_and_inside_its_top_edge_when_there_is_no_room()
+    {
+        var screen = new Avalonia.PixelRect(0, 0, 1920, 1080);
+        var above = DesktopToolbarWindow.Place(new DesktopBounds(300, 200, 800, 600), screen, 40);
+        Assert.Equal((300, 160, 800, 40), (above.X, above.Y, above.Width, above.Height));
+        var top = DesktopToolbarWindow.Place(new DesktopBounds(0, 0, 1920, 1040), screen, 40);
+        Assert.Equal(0, top.Y);   // no room above: inside the top edge
+    }
+
+    [AvaloniaFact]
+    public void The_bar_over_the_program_can_be_shown_and_hidden_and_has_the_recorder_buttons()
+    {
+        var window = Open(driver: () => new FieldDriver(new DesktopClick("Calc", "a", "A", string.Empty, "Edit", "x", Checked: null, Enabled: true)));
+        window.ShowToolbar();
+        Assert.NotNull(window.Toolbar);
+        Assert.Equal("⏺ Record", window.Toolbar!.Record.Content);
+        Assert.False(window.Toolbar.Stop.IsEnabled);
+        window.HideToolbar();
+        Assert.Null(window.Toolbar);
+        window.Close();
+    }
+
     private sealed class FieldDriver(DesktopClick info) : IDesktopDriver
     {
         public DesktopProcess Launch(string path, string arguments, string workingDirectory) => throw new NotSupportedException();

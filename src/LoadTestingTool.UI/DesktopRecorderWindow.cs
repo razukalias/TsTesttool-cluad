@@ -61,9 +61,11 @@ public sealed partial class DesktopRecorderWindow : Window
         ToolTip.SetTip(_stepThrough, "Do the actions one at a time in the real program (Next, Retry, Skip), and record new actions from any point.");
         ToolTip.SetTip(_pickOnScreen, "Frames the field under the pointer over the program; a left click picks it (the program gets no click). A shows every field, Esc cancels.");
         _pickOnScreen.Click += async (_, _) => await PickOnScreenAsync();
+        InitToolbar();
+        _status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) Dispatcher.UIThread.Post(RefreshBar); };
         _pickNow.Click += async (_, _) => await PickAfterDelayAsync(null);
         _stepThrough.Click += async (_, _) => await StartStepThroughAsync();
-        var buttons = new WrapPanel { Children = { _start, _stop, _use, _stepThrough, _pickOnScreen, _pickNow, new TextBlock { Text = "  Pick key:", VerticalAlignment = VerticalAlignment.Center }, _pickKey } };
+        var buttons = new WrapPanel { Children = { _start, _stop, _use, _stepThrough, _pickOnScreen, _barToggle, _pickNow, new TextBlock { Text = "  Pick key:", VerticalAlignment = VerticalAlignment.Center }, _pickKey } };
         var top = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
         top.Children.Add(_program); top.Children.Add(buttons); top.Children.Add(_status); top.Children.Add(_pickPanel);
         var layout = new DockPanel { Margin = new Thickness(0) };
@@ -79,7 +81,7 @@ public sealed partial class DesktopRecorderWindow : Window
         _script.TextChanged += (_, _) => _use.IsEnabled = !string.IsNullOrWhiteSpace(_script.Text);
         _use.IsEnabled = !string.IsNullOrWhiteSpace(_script.Text);
         _pickKey.SelectionChanged += (_, _) => { if (_driver is not null && _recording) { StartPickKey(); _status.Text = $"Pick key is now {PickKeyName}."; } };
-        Closed += (_, _) => { Stop(); EndReplay(closeStarted: true); try { _driver?.Dispose(); } catch (Exception) { } _driver = null; };
+        Closed += (_, _) => { HideToolbar(); Stop(); EndReplay(closeStarted: true); try { _driver?.Dispose(); } catch (Exception) { } _driver = null; };
     }
 
     public string Script => _script.Text ?? string.Empty;
@@ -113,6 +115,7 @@ public sealed partial class DesktopRecorderWindow : Window
         _watch = _driver!.WatchClicks(click => Dispatcher.UIThread.Post(() => Record(r => r.Add(click))));
         _recording = true;
         StartPickKey();
+        ShowToolbar();
         _start.IsEnabled = false; _stop.IsEnabled = true;
         _status.Text = $"Recording{(_insertAt is { } at ? $" after action {at}" : string.Empty)}. Click through the program; to check a control, hold the pointer over it and press {PickKeyName} (nothing is clicked), or press “Pick a control” and point at it. Press Stop when you are done.";
     }

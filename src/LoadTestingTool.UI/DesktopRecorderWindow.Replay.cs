@@ -35,6 +35,7 @@ public sealed partial class DesktopRecorderWindow
             _replay.RecordDropClicked += () => RecordFromHere(dropRest: true);
             _replay.DeleteRestClicked += DeleteRest;
             _replay.CloseClicked += () => EndReplay(closeStarted: true);
+            ShowToolbar();
             _step = 0; _failed = false; _failure = string.Empty; _marks.Clear();
             try { _replay.Show(this); } catch (Exception) { /* no window system (headless tests) */ }
             ShowReplay();

@@ -37,14 +37,25 @@ public sealed class FlaUiDriver : IDesktopDriver
 
     public DesktopClick? DescribeUnderPointer() => ClickWatcher.DescribeAtPointer(_automation);
 
-    public IReadOnlyList<DesktopField> ListFields(string? windowHint)
+    private AutomationElement? TargetWindow(string? windowHint)
     {
         var windows = _automation.GetDesktop().FindAllChildren().Where(w =>
         {
             try { return w.Properties.ProcessId.ValueOrDefault != Environment.ProcessId && !w.IsOffscreen && w.BoundingRectangle.Width > 0 && w.BoundingRectangle.Height > 0 && !string.IsNullOrWhiteSpace(w.Name); }
             catch (Exception) { return false; }
         }).ToList();
-        var root = (string.IsNullOrWhiteSpace(windowHint) ? null : windows.FirstOrDefault(w => w.Name.Contains(windowHint, StringComparison.OrdinalIgnoreCase))) ?? windows.FirstOrDefault();
+        return (string.IsNullOrWhiteSpace(windowHint) ? null : windows.FirstOrDefault(w => w.Name.Contains(windowHint, StringComparison.OrdinalIgnoreCase))) ?? windows.FirstOrDefault();
+    }
+
+    public DesktopBounds? WindowBounds(string? windowHint)
+    {
+        try { return TargetWindow(windowHint) is { } w ? new DesktopBounds(w.BoundingRectangle.X, w.BoundingRectangle.Y, w.BoundingRectangle.Width, w.BoundingRectangle.Height) : null; }
+        catch (Exception) { return null; }
+    }
+
+    public IReadOnlyList<DesktopField> ListFields(string? windowHint)
+    {
+        var root = TargetWindow(windowHint);
         if (root is null) return [];
         var fields = new List<DesktopField>();
         foreach (var e in root.FindAllDescendants().Take(2500))
