@@ -35,6 +35,7 @@ public sealed partial class DesktopRecorderWindow : Window
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = "desktop-status" };
     private static readonly (string Name, int Key)[] PickKeys = [("Right Ctrl", 0xA3), ("Right Shift", 0xA1), ("Pause", 0x13), ("Scroll Lock", 0x91), ("F9", 0x78), ("F12", 0x7B)];
     private readonly ComboBox _pickKey = new() { ItemsSource = PickKeys.Select(k => k.Name).ToList(), SelectedIndex = 0, Tag = "desktop-pick-key", MinWidth = 110 };
+    private readonly Button _pickOnScreen = new() { Content = "⌖ Pick on screen", Tag = "desktop-pick-overlay" };
     private readonly Button _pickNow = new() { Content = "◎ Pick a control (3 s)", Tag = "desktop-pick-now" };
     private readonly Button _stepThrough = new() { Content = "▶ Step through", Tag = "desktop-step-through" };
     private readonly StackPanel _pickPanel = new() { Spacing = 6, IsVisible = false, Tag = "desktop-pick" };
@@ -54,9 +55,11 @@ public sealed partial class DesktopRecorderWindow : Window
         ToolTip.SetTip(_pickNow, "Press, then put the pointer on the field in the program: after 3 seconds the control under the pointer is picked. No key needed.");
         ToolTip.SetTip(_pickKey, "The key that picks the control under the pointer while recording (nothing is clicked). Choose one the program you test does not use.");
         ToolTip.SetTip(_stepThrough, "Do the actions one at a time in the real program (Next, Retry, Skip), and record new actions from any point.");
+        ToolTip.SetTip(_pickOnScreen, "Frames the field under the pointer over the program; a left click picks it (the program gets no click). A shows every field, Esc cancels.");
+        _pickOnScreen.Click += async (_, _) => await PickOnScreenAsync();
         _pickNow.Click += async (_, _) => await PickAfterDelayAsync(null);
         _stepThrough.Click += async (_, _) => await StartStepThroughAsync();
-        var buttons = new WrapPanel { Children = { _start, _stop, _use, _stepThrough, _pickNow, new TextBlock { Text = "  Pick key:", VerticalAlignment = VerticalAlignment.Center }, _pickKey } };
+        var buttons = new WrapPanel { Children = { _start, _stop, _use, _stepThrough, _pickOnScreen, _pickNow, new TextBlock { Text = "  Pick key:", VerticalAlignment = VerticalAlignment.Center }, _pickKey } };
         var top = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
         top.Children.Add(_program); top.Children.Add(buttons); top.Children.Add(_status); top.Children.Add(_pickPanel);
         var layout = new DockPanel { Margin = new Thickness(0) };
@@ -152,6 +155,38 @@ public sealed partial class DesktopRecorderWindow : Window
         }
         ShowPick(control);
     });
+
+    internal Func<IReadOnlyList<DesktopField>, Avalonia.PixelRect, DesktopPickOverlay> OverlayFactory { get; set; } = (fields, area) => new DesktopPickOverlay(fields, area);
+
+    /// <summary>Reads the fields of the program, then shows the overlay; the field that is clicked is picked like with the key.</summary>
+    internal async Task PickOnScreenAsync(int? repick = null)
+    {
+        try { EnsureDriver(); } catch (Exception ex) { _status.Text = "Cannot pick: " + ex.Message; return; }
+        var hint = _actions.LastOrDefault(a => a.Kind == "window")?.Value;
+        _status.Text = "Reading the fields of the program …";
+        IReadOnlyList<DesktopField> fields;
+        try { var driver = _driver!; fields = await Task.Run(() => driver.ListFields(hint)); }
+        catch (Exception ex) { _status.Text = "Cannot pick on screen: " + ex.Message; return; }
+        if (fields.Count == 0) { _status.Text = "No program window with fields was found. Start the program first (or use the Start button with its path)."; return; }
+        _repick = repick;
+        var screens = Screens.All;
+        var area = screens.Count == 0 ? new Avalonia.PixelRect(0, 0, 1920, 1080)
+            : new Avalonia.PixelRect(screens.Min(sc => sc.Bounds.X), screens.Min(sc => sc.Bounds.Y), screens.Max(sc => sc.Bounds.Right) - screens.Min(sc => sc.Bounds.X), screens.Max(sc => sc.Bounds.Bottom) - screens.Min(sc => sc.Bounds.Y));
+        var overlay = OverlayFactory(fields, area);
+        overlay.Done += field =>
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                Activate();
+                if (field is null) { _repick = null; _status.Text = "Picking cancelled."; return; }
+                DesktopClick? control = null;
+                try { control = field.Describe(); } catch (Exception) { }
+                OnPicked(control);
+            });
+        };
+        _status.Text = "Move over the program and click the field to pick (A = show all fields, Esc = cancel).";
+        try { overlay.Show(); } catch (Exception ex) { _repick = null; _status.Text = "Cannot show the pick overlay: " + ex.Message; }
+    }
 
     private async Task PickAfterDelayAsync(int? repick)
     {

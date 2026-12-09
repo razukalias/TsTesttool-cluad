@@ -288,7 +288,7 @@ public sealed partial class DesktopRecorderWindow
             menu.Open(add);
         };
         panel.Children.Add(add);
-        if (action.TakesSelector) panel.Children.Add(Tool("◎", "desk-repick", "Pick the control again: press, then put the pointer on it (3 s)", () => _ = PickAfterDelayAsync(index)));
+        if (action.TakesSelector) panel.Children.Add(Tool("◎", "desk-repick", "Pick the control again: click it on screen", () => _ = PickOnScreenAsync(index)));
         panel.Children.Add(Tool("●", "desk-record-here", "Record new actions after this one", () => RecordAfter(index)));
         return panel;
     }

@@ -108,6 +108,23 @@ public interface IDesktopDriver : IDisposable
     IDisposable WatchPicks(Action<DesktopClick?> onPick, int key) => throw new NotSupportedException("Picking a control is not available for this driver.");
     /// <summary>The control under the pointer right now (null when there is none, or it is the recorder itself).</summary>
     DesktopClick? DescribeUnderPointer() => throw new NotSupportedException("Picking a control is not available for this driver.");
+    /// <summary>Every visible control of one program window (the one whose title contains <paramref name="windowHint"/>, else the top one of another program) with its place on the screen. Used by the pick overlay.</summary>
+    IReadOnlyList<DesktopField> ListFields(string? windowHint) => throw new NotSupportedException("Picking on screen is not available for this driver.");
+}
+
+/// <summary>A control with its rectangle in screen pixels; <see cref="Describe"/> names it when it is picked (asks Windows only then).</summary>
+public sealed record DesktopField(int X, int Y, int Width, int Height, Func<DesktopClick?> Describe, string Label = "")
+{
+    public long Area => (long)Width * Height;
+    public bool Contains(int x, int y) => x >= X && y >= Y && x < X + Width && y < Y + Height;
+
+    /// <summary>The field a click at (x, y) means: the smallest one that holds the point (the later one when equally small, which is the deeper one).</summary>
+    public static DesktopField? Best(IReadOnlyList<DesktopField> fields, int x, int y)
+    {
+        DesktopField? best = null;
+        foreach (var f in fields) if (f.Width > 0 && f.Height > 0 && f.Contains(x, y) && (best is null || f.Area <= best.Area)) best = f;
+        return best;
+    }
 }
 
 /// <summary>The frame a program is shown in while the step runs: the window of the program is put exactly over the frame's client area.</summary>

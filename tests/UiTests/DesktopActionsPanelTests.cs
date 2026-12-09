@@ -88,6 +88,35 @@ public class DesktopActionsPanelTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task Picking_on_screen_frames_fields_and_a_click_picks_the_smallest_one()
+    {
+        var info = new DesktopClick("Calc", "txtName", "Name", string.Empty, "Edit", "Anna", Checked: null, Enabled: true);
+        var window = Open(driver: () => new FieldDriver(info));
+        DesktopPickOverlay? overlay = null;
+        window.OverlayFactory = (fields, area) => overlay = new DesktopPickOverlay(fields, area);
+        await window.PickOnScreenAsync();
+        Assert.NotNull(overlay);
+        var fields = new[] { new DesktopField(0, 0, 500, 400, () => null), new DesktopField(10, 10, 100, 20, () => info) };
+        Assert.Same(fields[1], DesktopField.Best(fields, 20, 15));
+        Assert.Same(fields[0], DesktopField.Best(fields, 300, 300));
+        Assert.Null(DesktopField.Best(fields, 600, 10));
+        overlay!.Finish(fields[1]);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var panel = window.GetVisualDescendants().OfType<StackPanel>().First(p => (p.Tag as string) == "desktop-pick");
+        Assert.True(panel.IsVisible);
+        window.Close();
+    }
+
+    private sealed class FieldDriver(DesktopClick info) : IDesktopDriver
+    {
+        public DesktopProcess Launch(string path, string arguments, string workingDirectory) => throw new NotSupportedException();
+        public IReadOnlyList<DesktopWindow> Windows() => [];
+        public byte[]? CaptureScreen() => null;
+        public IReadOnlyList<DesktopField> ListFields(string? windowHint) => [new DesktopField(10, 10, 100, 20, () => info)];
+        public void Dispose() { }
+    }
+
     private sealed class StepDriver : IDesktopDriver
     {
         public DesktopProcess Launch(string path, string arguments, string workingDirectory) => new Proc();

@@ -37,6 +37,31 @@ public sealed class FlaUiDriver : IDesktopDriver
 
     public DesktopClick? DescribeUnderPointer() => ClickWatcher.DescribeAtPointer(_automation);
 
+    public IReadOnlyList<DesktopField> ListFields(string? windowHint)
+    {
+        var windows = _automation.GetDesktop().FindAllChildren().Where(w =>
+        {
+            try { return w.Properties.ProcessId.ValueOrDefault != Environment.ProcessId && !w.IsOffscreen && w.BoundingRectangle.Width > 0 && w.BoundingRectangle.Height > 0 && !string.IsNullOrWhiteSpace(w.Name); }
+            catch (Exception) { return false; }
+        }).ToList();
+        var root = (string.IsNullOrWhiteSpace(windowHint) ? null : windows.FirstOrDefault(w => w.Name.Contains(windowHint, StringComparison.OrdinalIgnoreCase))) ?? windows.FirstOrDefault();
+        if (root is null) return [];
+        var fields = new List<DesktopField>();
+        foreach (var e in root.FindAllDescendants().Take(2500))
+        {
+            try
+            {
+                if (e.IsOffscreen) continue;
+                var r = e.BoundingRectangle;
+                if (r.Width <= 0 || r.Height <= 0) continue;
+                var element = e;
+                fields.Add(new DesktopField(r.X, r.Y, r.Width, r.Height, () => ClickWatcher.DescribeElement(_automation, element)));
+            }
+            catch (Exception) { /* the control went away while reading */ }
+        }
+        return fields;
+    }
+
     public void Dispose() => _automation.Dispose();
 
     /// <summary>Looks 50 times a second whether the left mouse button went down, and names the control under the pointer (no hook, no message loop).</summary>
@@ -71,9 +96,10 @@ public sealed class FlaUiDriver : IDesktopDriver
         }
 
         private static DesktopClick? Describe(UIA3Automation automation, int x, int y)
+            => automation.FromPoint(new System.Drawing.Point(x, y)) is { } element ? DescribeElement(automation, element) : null;
+
+        public static DesktopClick? DescribeElement(UIA3Automation automation, AutomationElement element)
         {
-            var element = automation.FromPoint(new System.Drawing.Point(x, y));
-            if (element is null) return null;
             if (element.Properties.ProcessId.ValueOrDefault == Environment.ProcessId) return null;   // the recorder itself
             var top = element;
             while (top.Parent is { } parent && parent.Parent is not null) top = parent;   // the ancestor just below the desktop
