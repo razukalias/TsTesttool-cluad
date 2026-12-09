@@ -1,0 +1,6 @@
+{
+  "name": "Portal: open card refused",
+  "response": {
+    "status": 403
+  }
+}

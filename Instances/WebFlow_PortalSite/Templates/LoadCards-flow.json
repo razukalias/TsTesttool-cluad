@@ -1,0 +1,54 @@
+{
+  "Requests": [
+    {
+      "Name": "Card app (new tab)",
+      "Method": "GET",
+      "Url": "http://127.0.0.1:8140/portal/app",
+      "ExpectStatus": 200
+    },
+    {
+      "Name": "Card list",
+      "Method": "GET",
+      "Url": "http://127.0.0.1:8140/portal/api/cards?stamp=48",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "owner",
+          "From": "json",
+          "Pattern": "owner"
+        },
+        {
+          "Name": "card1",
+          "From": "json",
+          "Pattern": "cards[0].id"
+        },
+        {
+          "Name": "card2",
+          "From": "json",
+          "Pattern": "cards[1].id"
+        },
+        {
+          "Name": "card3",
+          "From": "json",
+          "Pattern": "cards[2].id"
+        },
+        {
+          "Name": "title1",
+          "From": "json",
+          "Pattern": "cards[0].title"
+        },
+        {
+          "Name": "title2",
+          "From": "json",
+          "Pattern": "cards[1].title"
+        },
+        {
+          "Name": "title3",
+          "From": "json",
+          "Pattern": "cards[2].title"
+        }
+      ]
+    }
+  ],
+  "Cookies": {}
+}

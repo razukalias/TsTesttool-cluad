@@ -1,0 +1,13 @@
+{
+  "name": "Portal: card list (JSON)",
+  "conditions": [
+    {
+      "source": "cookie",
+      "name": "portal",
+      "op": "exists",
+      "value": "",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ]
+}

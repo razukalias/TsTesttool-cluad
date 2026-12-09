@@ -1,0 +1,21 @@
+{
+ "owner": "{{cookie.portal}}",
+ "stamp": "{{query.stamp}}",
+ "cards": [
+  {
+   "id": 101,
+   "title": "Invoices",
+   "frame": "/portal/card/101"
+  },
+  {
+   "id": 102,
+   "title": "Orders",
+   "frame": "/portal/card/102"
+  },
+  {
+   "id": 103,
+   "title": "Reports",
+   "frame": "/portal/card/103"
+  }
+ ]
+}

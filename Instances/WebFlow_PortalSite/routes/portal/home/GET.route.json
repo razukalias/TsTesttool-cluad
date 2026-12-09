@@ -1,0 +1,13 @@
+{
+  "name": "Portal: home (signed in)",
+  "conditions": [
+    {
+      "source": "cookie",
+      "name": "portal",
+      "op": "exists",
+      "value": "",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ]
+}

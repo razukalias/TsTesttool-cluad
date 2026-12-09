@@ -1,0 +1,21 @@
+{
+  "name": "Portal: open card",
+  "conditions": [
+    {
+      "source": "cookie",
+      "name": "portal",
+      "op": "exists",
+      "value": "",
+      "ignoreCase": false,
+      "group": ""
+    },
+    {
+      "source": "body",
+      "name": "",
+      "op": "contains",
+      "value": "token=tok-",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ]
+}

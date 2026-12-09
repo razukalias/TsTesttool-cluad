@@ -1,0 +1,26 @@
+{
+  "name": "Portal: sign in accepted",
+  "conditions": [
+    {
+      "source": "body",
+      "name": "",
+      "op": "contains",
+      "value": "password=demo",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ],
+  "response": {
+    "status": 302,
+    "headers": [
+      {
+        "name": "Location",
+        "value": "/portal/home"
+      },
+      {
+        "name": "Set-Cookie",
+        "value": "portal={{guid}}; Path=/; HttpOnly"
+      }
+    ]
+  }
+}

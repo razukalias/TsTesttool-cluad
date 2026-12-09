@@ -1,0 +1,12 @@
+{
+  "name": "Portal: home (not signed in)",
+  "response": {
+    "status": 302,
+    "headers": [
+      {
+        "name": "Location",
+        "value": "/portal/login"
+      }
+    ]
+  }
+}

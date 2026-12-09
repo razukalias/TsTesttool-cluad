@@ -1,0 +1,6 @@
+<!doctype html><html><head><meta charset=utf-8><title>Card {{path.id}}</title></head><body>
+<h1 id=title>Card {{path.id}}</h1>
+<input type=hidden id=cardtoken value="tok-{{path.id}}-{{random}}">
+<p>Owner: <span id=owner>{{cookie.portal}}</span></p>
+<form method=post action=/portal/card/{{path.id}}/open><input type=hidden name=token value="tok-{{path.id}}-{{random}}"></form>
+</body></html>

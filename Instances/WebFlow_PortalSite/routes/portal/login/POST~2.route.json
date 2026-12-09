@@ -1,0 +1,6 @@
+{
+  "name": "Portal: sign in refused",
+  "response": {
+    "status": 401
+  }
+}

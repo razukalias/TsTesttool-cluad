@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset=utf-8><title>Portal sign in</title><style>body{font-family:Segoe UI,Arial;margin:20px}.card{border:1px solid #888;padding:8px;margin:6px;display:inline-block}</style></head><body>
+<h1 id=title>Portal sign in</h1>
+<form method=post action=/portal/login>
+<input type=hidden name=csrf value="{{guid}}">
+<label>User <input name=user id=user></label> <label>Password <input name=password type=password id=password></label>
+<button id=go type=submit>Sign in</button></form>
+<p>Stand-in for Windows sign-in (Negotiate). Accepted: any user with password demo.</p></body></html>

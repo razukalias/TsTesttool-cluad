@@ -1,0 +1,46 @@
+{
+  "Requests": [
+    {
+      "Name": "Sign-in page",
+      "Method": "GET",
+      "Url": "http://127.0.0.1:8140/portal/login",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "csrf",
+          "From": "body",
+          "Pattern": "name=csrf value=\"([^\"]+)\""
+        }
+      ]
+    },
+    {
+      "Name": "Sign in",
+      "Method": "POST",
+      "Url": "http://127.0.0.1:8140/portal/login",
+      "BodyType": "form",
+      "Body": "csrf={{csrf}}&user={{user}}&password={{password}}",
+      "ExpectStatus": 302,
+      "Extract": [
+        {
+          "Name": "next",
+          "From": "header",
+          "Pattern": "Location"
+        }
+      ]
+    },
+    {
+      "Name": "Home",
+      "Method": "GET",
+      "Url": "http://127.0.0.1:8140/portal/home",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "session",
+          "From": "body",
+          "Pattern": "id=session>([^<]+)<"
+        }
+      ]
+    }
+  ],
+  "Cookies": {}
+}

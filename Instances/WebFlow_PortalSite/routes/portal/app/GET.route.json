@@ -1,0 +1,13 @@
+{
+  "name": "Portal: card app (new tab)",
+  "conditions": [
+    {
+      "source": "cookie",
+      "name": "portal",
+      "op": "exists",
+      "value": "",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ]
+}

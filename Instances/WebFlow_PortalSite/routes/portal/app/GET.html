@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset=utf-8><title>Card app</title><style>body{font-family:Segoe UI,Arial;margin:20px}.card{border:1px solid #888;padding:8px;margin:6px;display:inline-block}</style></head><body>
+<h1 id=title>Card app</h1><div id=cards>Loading…</div>
+<script>
+// A value made by this script: the server never sends it, so the recorder must warn about it.
+var stamp = (6*7) + new Date().getFullYear() % 10;
+fetch('/portal/api/cards?stamp=' + stamp).then(r=>r.json()).then(list=>{
+  document.getElementById('cards').innerHTML = list.cards.map(c=>
+    '<div class=card><b>'+c.title+'</b><iframe src="'+c.frame+'" width=300 height=120></iframe></div>').join('');
+});
+</script></body></html>

@@ -1657,3 +1657,5 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] Desktop recorder: renaming a "Keep text for response sheet" (Capture) action in the Actions list does not rename its response column (and renaming the column header does not rename the Capture name), so the two stop matching. Rename the column together with the action name (keep its expected value); if another action uses the column, make a new one instead.
 - [x] WebFlow step type (protocol-level web load test): browser recording of requests (no proxy), HAR import, noise filter, value correlation, request-column binding, one session per data row with the runner's Windows sign-in, Try one run. (Real-site test pending.)
 - [ ] WebFlow later: test accounts with passwords per virtual user, cache/simulate static files, detect values computed by page scripts, edit headers and cookies in the panel, rename a taken-out value everywhere it is used.
+
+- [x] WebFlow mock portal site + instance (`Instances/WebFlow_PortalSite`): login, JS home, new tab, card list, iframe cards, 4 rows with separate sessions – passes here. Still to test on a real PC: Windows sign-in and live recording.

@@ -1,0 +1,13 @@
+{
+  "name": "Portal: card page (iframe)",
+  "conditions": [
+    {
+      "source": "cookie",
+      "name": "portal",
+      "op": "exists",
+      "value": "",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ]
+}

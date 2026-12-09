@@ -1,0 +1,104 @@
+{
+  "Requests": [
+    {
+      "Name": "Card 1 frame",
+      "Method": "GET",
+      "Url": "http://127.0.0.1:8140/portal/card/{{card1}}",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "token1",
+          "From": "body",
+          "Pattern": "name=token value=\"([^\"]+)\""
+        },
+        {
+          "Name": "cardowner1",
+          "From": "body",
+          "Pattern": "id=owner>([^<]+)<"
+        }
+      ]
+    },
+    {
+      "Name": "Card 1 open",
+      "Method": "POST",
+      "Url": "http://127.0.0.1:8140/portal/card/{{card1}}/open",
+      "BodyType": "form",
+      "Body": "token={{token1}}",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "opened1",
+          "From": "json",
+          "Pattern": "opened"
+        }
+      ]
+    },
+    {
+      "Name": "Card 2 frame",
+      "Method": "GET",
+      "Url": "http://127.0.0.1:8140/portal/card/{{card2}}",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "token2",
+          "From": "body",
+          "Pattern": "name=token value=\"([^\"]+)\""
+        },
+        {
+          "Name": "cardowner2",
+          "From": "body",
+          "Pattern": "id=owner>([^<]+)<"
+        }
+      ]
+    },
+    {
+      "Name": "Card 2 open",
+      "Method": "POST",
+      "Url": "http://127.0.0.1:8140/portal/card/{{card2}}/open",
+      "BodyType": "form",
+      "Body": "token={{token2}}",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "opened2",
+          "From": "json",
+          "Pattern": "opened"
+        }
+      ]
+    },
+    {
+      "Name": "Card 3 frame",
+      "Method": "GET",
+      "Url": "http://127.0.0.1:8140/portal/card/{{card3}}",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "token3",
+          "From": "body",
+          "Pattern": "name=token value=\"([^\"]+)\""
+        },
+        {
+          "Name": "cardowner3",
+          "From": "body",
+          "Pattern": "id=owner>([^<]+)<"
+        }
+      ]
+    },
+    {
+      "Name": "Card 3 open",
+      "Method": "POST",
+      "Url": "http://127.0.0.1:8140/portal/card/{{card3}}/open",
+      "BodyType": "form",
+      "Body": "token={{token3}}",
+      "ExpectStatus": 200,
+      "Extract": [
+        {
+          "Name": "opened3",
+          "From": "json",
+          "Pattern": "opened"
+        }
+      ]
+    }
+  ],
+  "Cookies": {}
+}
