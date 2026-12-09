@@ -17,7 +17,44 @@ public sealed class FlaUiDriver : IDesktopDriver
     {
         var info = new ProcessStartInfo(path, arguments) { UseShellExecute = true };
         if (!string.IsNullOrWhiteSpace(workingDirectory)) info.WorkingDirectory = workingDirectory;
-        return new FlaUiProcess(Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{path}'."));
+        var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{path}'.");
+        _pid = process.Id;
+        return new FlaUiProcess(process);
+    }
+
+    /// <summary>The program that is recorded, followed by the bar and picked from (its process).</summary>
+    private int? _pid;
+    private static readonly string[] ShellClasses = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland"];
+
+    public void LockTo(int? processId) => _pid = processId;
+
+    public string? TargetDescription()
+    {
+        if (_pid is not { } pid) return null;
+        try { var w = ProgramWindows().FirstOrDefault(); return w is null ? $"waiting for a window of process {pid}" : $"{w.Name} (process {pid})"; }
+        catch (Exception) { return $"process {pid}"; }
+    }
+
+    private List<AutomationElement> ProgramWindows()
+        => _automation.GetDesktop().FindAllChildren().Where(w =>
+        {
+            try
+            {
+                if (w.Properties.ProcessId.ValueOrDefault == Environment.ProcessId || w.IsOffscreen || w.BoundingRectangle.Width <= 0 || w.BoundingRectangle.Height <= 0 || string.IsNullOrWhiteSpace(w.Name)) return false;
+                if (ShellClasses.Contains(w.Properties.ClassName.ValueOrDefault ?? string.Empty)) return false;
+                return _pid is not { } pid || w.Properties.ProcessId.ValueOrDefault == pid;
+            }
+            catch (Exception) { return false; }
+        }).ToList();
+
+    /// <summary>A click or pick belongs to the program when its top window is of the locked process. With nothing locked, or when the locked process has no window (a launcher that started another program), the program clicked in becomes the locked one.</summary>
+    private bool Accept(int processId)
+    {
+        if (processId == 0) return false;
+        if (_pid is not { } pid) { _pid = processId; return true; }
+        if (pid == processId) return true;
+        if (ProgramWindows().Count == 0) { _pid = processId; return true; }
+        return false;
     }
 
     public IReadOnlyList<DesktopWindow> Windows()
@@ -31,7 +68,7 @@ public sealed class FlaUiDriver : IDesktopDriver
 
     public void MouseClickAt(int x, int y) => FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(x, y));
 
-    public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, c => { if (c is not null) onClick(c); });
+    public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, c => { if (c is not null) onClick(c); }, 0x01, Accept);
 
     public IDisposable WatchPicks(Action<DesktopClick?> onPick, int key) => new ClickWatcher(_automation, onPick, key);
 
@@ -39,11 +76,7 @@ public sealed class FlaUiDriver : IDesktopDriver
 
     private AutomationElement? TargetWindow(string? windowHint)
     {
-        var windows = _automation.GetDesktop().FindAllChildren().Where(w =>
-        {
-            try { return w.Properties.ProcessId.ValueOrDefault != Environment.ProcessId && !w.IsOffscreen && w.BoundingRectangle.Width > 0 && w.BoundingRectangle.Height > 0 && !string.IsNullOrWhiteSpace(w.Name); }
-            catch (Exception) { return false; }
-        }).ToList();
+        var windows = ProgramWindows();
         return (string.IsNullOrWhiteSpace(windowHint) ? null : windows.FirstOrDefault(w => w.Name.Contains(windowHint, StringComparison.OrdinalIgnoreCase))) ?? windows.FirstOrDefault();
     }
 
@@ -87,7 +120,7 @@ public sealed class FlaUiDriver : IDesktopDriver
 
         public static DesktopClick? DescribeAtPointer(UIA3Automation automation) => GetCursorPos(out var p) ? Describe(automation, p.X, p.Y) : null;
 
-        public ClickWatcher(UIA3Automation automation, Action<DesktopClick?> onClick, int key = 0x01)
+        public ClickWatcher(UIA3Automation automation, Action<DesktopClick?> onClick, int key = 0x01, Func<int, bool>? accept = null)
         {
             _loop = Task.Run(async () =>
             {
@@ -98,7 +131,7 @@ public sealed class FlaUiDriver : IDesktopDriver
                     if (now && !down && GetCursorPos(out var p))
                     {
                         // the control is named before the click has an effect (the program may change it)
-                        try { onClick(Describe(automation, p.X, p.Y)); } catch (Exception) { onClick(null); }
+                        try { var found = Describe(automation, p.X, p.Y); if (found is not null && accept is not null && !accept(found.ProcessId)) { /* a click outside the program */ } else onClick(found); } catch (Exception) { onClick(null); }
                     }
                     down = now;
                     try { await Task.Delay(20, _stop.Token); } catch (OperationCanceledException) { }
@@ -123,7 +156,7 @@ public sealed class FlaUiDriver : IDesktopDriver
                     var all = top.FindAllDescendants().Where(e => { var w = new FlaUiElement(e); return parsed.Matches(w.AutomationId, w.Name, w.ClassName, w.ControlType); }).ToList();
                     return (all.Count, all.FindIndex(e => automation.Compare(e, element)));
                 },
-                wrapped.Enabled, wrapped.Checked);
+                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault);
         }
 
         public void Dispose() { _stop.Cancel(); try { _loop.Wait(500); } catch (Exception) { } _stop.Dispose(); }

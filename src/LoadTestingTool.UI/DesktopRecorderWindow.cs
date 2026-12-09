@@ -117,7 +117,7 @@ public sealed partial class DesktopRecorderWindow : Window
         StartPickKey();
         ShowToolbar();
         _start.IsEnabled = false; _stop.IsEnabled = true;
-        _status.Text = $"Recording{(_insertAt is { } at ? $" after action {at}" : string.Empty)}. Click through the program; to check a control, hold the pointer over it and press {PickKeyName} (nothing is clicked), or press “Pick a control” and point at it. Press Stop when you are done.";
+        _status.Text = $"Recording{(_insertAt is { } at ? $" after action {at}" : string.Empty)}. Click through the program; to check a control, hold the pointer over it and press {PickKeyName} (the program is framed; click the field to check it), or press “Pick a control” and point at it. Press Stop when you are done.";
     }
 
     internal void Stop()
@@ -139,11 +139,30 @@ public sealed partial class DesktopRecorderWindow : Window
 
     private string PickKeyName => PickKeys[Math.Max(0, _pickKey.SelectedIndex)].Name;
 
+    private DesktopPickOverlay? _overlay;
+    internal string StatusText => _status.Text ?? string.Empty;
+
+    /// <summary>The pick key: opens the pick overlay over the program (a second press closes it).</summary>
+    internal async Task OnPickKey()
+    {
+        Diag($"pick key {PickKeyName} pressed");
+        if (_overlay is { } open) { open.Finish(null); return; }
+        await PickOnScreenAsync();
+    }
+
+    private static readonly string LogPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "desktop-recorder.log");
+
+    /// <summary>One line in the recorder's log file (what was found, shown, clicked), so a pick that does nothing can be traced.</summary>
+    internal void Diag(string line)
+    {
+        try { System.IO.File.AppendAllText(LogPath, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}"); } catch (Exception) { }
+    }
+
     private void StartPickKey()
     {
         try { _pickWatch?.Dispose(); } catch (Exception) { }
         _pickWatch = null;
-        try { _pickWatch = _driver?.WatchPicks(control => OnPicked(control), PickKeys[Math.Max(0, _pickKey.SelectedIndex)].Key); } catch (NotSupportedException) { }
+        try { _pickWatch = _driver?.WatchPicks(_ => Dispatcher.UIThread.Post(async () => await OnPickKey()), PickKeys[Math.Max(0, _pickKey.SelectedIndex)].Key); } catch (NotSupportedException) { }
     }
 
     /// <summary>A control was picked (null: there was none under the pointer). A re-pick in progress replaces that action's selector; otherwise the checks that fit are offered.</summary>
@@ -170,10 +189,12 @@ public sealed partial class DesktopRecorderWindow : Window
     {
         try { EnsureDriver(); } catch (Exception ex) { _status.Text = "Cannot pick: " + ex.Message; return; }
         var hint = _actions.LastOrDefault(a => a.Kind == "window")?.Value;
+        Diag($"pick on screen: target {_driver!.TargetDescription() ?? "none"}, window hint '{hint}'");
         _status.Text = "Reading the fields of the program …";
         IReadOnlyList<DesktopField> fields;
         try { var driver = _driver!; fields = await Task.Run(() => driver.ListFields(hint)); }
         catch (Exception ex) { _status.Text = "Cannot pick on screen: " + ex.Message; return; }
+        Diag($"pick on screen: {fields.Count} fields found");
         if (fields.Count == 0) { _status.Text = "No program window with fields was found. Start the program first (or use the Start button with its path)."; return; }
         _repick = repick;
         var screens = Screens.All;
@@ -185,6 +206,8 @@ public sealed partial class DesktopRecorderWindow : Window
         overlay.ResponsePaths = _workbook?.ResponsePaths?.Invoke() ?? [];
         overlay.Done += (field, picked, choice) =>
         {
+            _overlay = null;
+            Diag(field is null ? "pick on screen: cancelled" : $"pick on screen: field at {field.X},{field.Y} {field.Width}x{field.Height}, check {(choice?.Line ?? "not yet chosen")}");
             Dispatcher.UIThread.Post(() =>
             {
                 Activate();
@@ -196,7 +219,9 @@ public sealed partial class DesktopRecorderWindow : Window
             });
         };
         _status.Text = "Move over the program and click the field, then choose the check to add (A = show all fields, Esc = cancel).";
-        try { overlay.Show(); } catch (Exception ex) { _repick = null; _status.Text = "Cannot show the pick overlay: " + ex.Message; }
+        _overlay = overlay;
+        Diag($"pick on screen: overlay shown over {area.X},{area.Y} {area.Width}x{area.Height}");
+        try { overlay.Show(); } catch (Exception ex) { _overlay = null; _repick = null; _status.Text = "Cannot show the pick overlay: " + ex.Message; }
     }
 
     /// <summary>Writes the chosen check; one judged by a response column also makes the column (with the checked text as its expected value).</summary>

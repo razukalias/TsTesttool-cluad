@@ -4,7 +4,7 @@ namespace LoadTestingTool.Execution.Desktop;
 
 /// <summary>One click of the person on a control of a program, as the recorder sees it.</summary>
 public sealed record DesktopClick(string WindowTitle, string AutomationId, string Name, string ClassName, string ControlType, string Text,
-    Func<string>? Reread = null, Func<string, (int Count, int Index)>? Locate = null, bool Enabled = true, bool? Checked = null);
+    Func<string>? Reread = null, Func<string, (int Count, int Index)>? Locate = null, bool Enabled = true, bool? Checked = null, int ProcessId = 0);
 
 /// <summary>Writes the Desktop script from the clicks of the person: the selector that names the control best, a Window line when the window changes, Fill for text boxes that were typed into.</summary>
 public sealed class DesktopRecorder

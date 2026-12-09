@@ -111,6 +111,10 @@ public interface IDesktopDriver : IDisposable
     /// <summary>Every visible control of one program window (the one whose title contains <paramref name="windowHint"/>, else the top one of another program) with its place on the screen. Used by the pick overlay.</summary>
     /// <summary>Where the program window is now (the one whose title contains <paramref name="windowHint"/>, else the top window of another program); null when there is none or it is minimized.</summary>
     DesktopBounds? WindowBounds(string? windowHint) => throw new NotSupportedException("Following the window is not available for this driver.");
+    /// <summary>Makes this program (its process) the one that is recorded, followed by the bar and picked from; null: none yet (the first click in a program locks it).</summary>
+    void LockTo(int? processId) { }
+    /// <summary>What the recorder is locked to, in words ("Notepad (process 4812)"); null when nothing is locked.</summary>
+    string? TargetDescription() => null;
     IReadOnlyList<DesktopField> ListFields(string? windowHint) => throw new NotSupportedException("Picking on screen is not available for this driver.");
 }
 

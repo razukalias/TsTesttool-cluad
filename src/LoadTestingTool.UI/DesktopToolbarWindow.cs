@@ -12,6 +12,8 @@ public sealed class DesktopToolbarWindow : Window
 {
     public const int HeightDip = 40;
     private readonly Func<DesktopBounds?> _where;
+    private readonly Func<string?>? _target;
+    public TextBlock Target { get; } = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.LightGreen, FontSize = 12, Margin = new Thickness(8, 0), Tag = "toolbar-target" };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private bool _reading;
     private PixelRect _screen = new(0, 0, 1920, 1080);
@@ -41,9 +43,10 @@ public sealed class DesktopToolbarWindow : Window
         return new PixelRect(x, y, Math.Max(220, app.Width), heightPx);
     }
 
-    public DesktopToolbarWindow(Func<DesktopBounds?> where)
+    public DesktopToolbarWindow(Func<DesktopBounds?> where, Func<string?>? target = null)
     {
         _where = where;
+        _target = target;
         Title = "Recorder bar";
         SystemDecorations = SystemDecorations.None;
         Topmost = true; ShowInTaskbar = false; CanResize = false;
@@ -54,6 +57,7 @@ public sealed class DesktopToolbarWindow : Window
         var layout = new DockPanel { LastChildFill = true, Margin = new Thickness(6, 0) };
         DockPanel.SetDock(Dismiss, Dock.Right); layout.Children.Add(Dismiss);
         DockPanel.SetDock(buttons, Dock.Left); layout.Children.Add(buttons);
+        DockPanel.SetDock(Target, Dock.Left); layout.Children.Add(Target);
         layout.Children.Add(Status);
         Content = layout;
         _timer.Tick += (_, _) => Follow();
@@ -68,7 +72,9 @@ public sealed class DesktopToolbarWindow : Window
         _reading = true;
         try
         {
-            var found = await Task.Run(() => { try { return _where(); } catch (Exception) { return null; } });
+            string? following = null;
+            var found = await Task.Run(() => { try { following = _target?.Invoke(); return _where(); } catch (Exception) { return null; } });
+            Target.Text = following is null ? string.Empty : "Following: " + following;
             if (found is not { } app) { if (IsVisible) Hide(); return; }
             _screen = Screens.ScreenFromPoint(new PixelPoint(app.X + app.Width / 2, app.Y + 20))?.Bounds ?? _screen;
             var at = Place(app, _screen, (int)Math.Round(HeightDip * RenderScaling));

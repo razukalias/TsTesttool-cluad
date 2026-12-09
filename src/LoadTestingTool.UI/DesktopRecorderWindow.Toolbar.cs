@@ -26,7 +26,7 @@ public sealed partial class DesktopRecorderWindow
         try { EnsureDriver(); } catch (Exception ex) { _status.Text = "Cannot show the bar: " + ex.Message; return; }
         var driver = _driver!;
         string? hint = ProgramWindowHint();
-        var bar = new DesktopToolbarWindow(() => driver.WindowBounds(hint));
+        var bar = new DesktopToolbarWindow(() => driver.WindowBounds(ProgramWindowHint()), () => driver.TargetDescription());
         _toolbar = bar;
         bar.Record.Click += (_, _) => { if (!_recording) Start(); };
         bar.Stop.Click += (_, _) => Stop();

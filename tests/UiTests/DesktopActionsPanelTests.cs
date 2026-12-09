@@ -109,6 +109,22 @@ public class DesktopActionsPanelTests
     }
 
     [AvaloniaFact]
+    public async Task The_pick_key_opens_the_overlay_and_a_second_press_closes_it()
+    {
+        var info = new DesktopClick("Calc", "txtName", "Name", string.Empty, "Edit", "Anna", Checked: null, Enabled: true);
+        var window = Open(driver: () => new FieldDriver(info));
+        var shown = 0;
+        window.OverlayFactory = (fields, area) => { shown++; return new DesktopPickOverlay(fields, area); };
+        await window.OnPickKey();
+        Assert.Equal(1, shown);
+        await window.OnPickKey();   // closes it (cancelled), nothing new is shown
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, shown);
+        Assert.Contains("cancelled", window.StatusText);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_picked_field_can_be_named_and_judged_by_a_response_column_or_a_picture()
     {
         var made = new List<(string, string, string)>();
