@@ -58,7 +58,7 @@ public sealed class StepFormView : UserControl
         "sql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "file" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "script" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait"],
-        "browser" or "desktop" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
+        "browser" or "desktop" or "webflow" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "actionmanual" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "manualtimeoutminutes"],
         "if" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
         "while" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
@@ -69,7 +69,7 @@ public sealed class StepFormView : UserControl
     private static bool IsControl(string type) => type.Trim().ToLowerInvariant() is "if" or "while" or "for" or "foreach";
 
     private static bool UsesTemplate(string type) => !type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase) && !IsControl(type);
-    private static bool UsesHeaders(string type) => type.Trim().ToLowerInvariant() is not ("sql" or "file" or "script" or "browser" or "desktop" or "actionmanual" or "if" or "while" or "for" or "foreach");
+    private static bool UsesHeaders(string type) => type.Trim().ToLowerInvariant() is not ("sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "if" or "while" or "for" or "foreach");
 
     private readonly StepRowViewModel _step;
     private readonly List<Action> _cleanup = [];
@@ -88,7 +88,9 @@ public sealed class StepFormView : UserControl
     private readonly ToggleButton _browserTab = new();
     private readonly Border _browserPanel = new() { IsVisible = false };
     private bool _onBrowserTab;
-    private bool IsBrowserStep => _step.TypeText.Trim().Equals("browser", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The step types whose settings have a tab of their own in the step form (Recording / settings tabs inside): Browser, WebFlow, Desktop.</summary>
+    private bool IsBrowserStep => _step.TypeText.Trim().ToLowerInvariant() is "browser" or "webflow" or "desktop";
+    private string OwnTabName => _step.TypeText.Trim().ToLowerInvariant() switch { "webflow" => "WebFlow", "desktop" => "Desktop", _ => "Browser" };
     /// <summary>A Browser step's settings have a tab of their own (when the form has tabs at all); the Config tab does not show them.</summary>
     private bool BrowserHasOwnTab => IsBrowserStep && _step.Editor is not null;
 
@@ -128,6 +130,7 @@ public sealed class StepFormView : UserControl
         _templateTab.IsVisible = _templatePanel is not null && usesTemplate;
         var onNotes = _onNotesTab && _notesPanel is not null;
         _browserTab.IsVisible = BrowserHasOwnTab;
+        _browserTab.Content = OwnTabName;
         var onBrowser = _onBrowserTab && _browserTab.IsVisible && !onNotes;
         var onTemplate = _onTemplateTab && _templateTab.IsVisible && !onNotes && !onBrowser;
         _browserTab.IsChecked = onBrowser;
@@ -766,7 +769,7 @@ public sealed class StepFormView : UserControl
         _typeCard.IsVisible = hasSection && !_stepConfigText && !BrowserHasOwnTab;
         if (BrowserHasOwnTab)
         {
-            var heading = new StackPanel { Orientation = Orientation.Horizontal, Children = { Text("BROWSER SETTINGS", 11, Muted, bold: true) } };
+            var heading = new StackPanel { Orientation = Orientation.Horizontal, Children = { Text(OwnTabName.ToUpperInvariant() + " SETTINGS", 11, Muted, bold: true) } };
             if (StepTypeGuide.Icon(type, () => _step.Value("stepconfig"), example => _step.Write("stepconfig", example)) is { } browserGuide) heading.Children.Add(browserGuide);
             _browserPanel.Child = CardOf(new StackPanel { Spacing = 8, Children = { heading, new StepTypeSection(_step, browserTabsOnly: true) } });
         }

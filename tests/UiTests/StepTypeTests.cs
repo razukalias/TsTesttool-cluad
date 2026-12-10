@@ -140,6 +140,34 @@ public class StepTypeTests
         window.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData("WebFlow", "webflow-tabs", "Recording,Requests,Timing", "webflow-record", "Each request within (s)")]
+    [InlineData("Desktop", "desktop-tabs", "Recording,Program,Screenshot", "desktop-record", "Whole script within (s)")]
+    public void A_WebFlow_or_Desktop_step_has_its_own_tab_with_tabs_like_a_browser_step_and_only_the_fields_it_uses(string type, string tabsTag, string headers, string recordButton, string settingLabel)
+    {
+        using var dir = new TempDir();
+        var (window, shell, step) = Open(dir);
+        step.Write("steptype", type);
+        Pump();
+        var ownTab = window.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "step-tab-browser"));
+        Assert.True(ownTab.IsVisible);
+        Assert.Equal(type, ownTab.Content);
+        var form = window.GetVisualDescendants().OfType<StepFormView>().Single();
+        var labels = window.GetVisualDescendants().OfType<TextBlock>().Select(x => x.Text).ToList();
+        foreach (var unused in new[] { "Verb", "Target URL", "Content type", "Expected status", "Response timeout" }) Assert.DoesNotContain(labels, l => l is not null && l.Equals(unused, StringComparison.OrdinalIgnoreCase));   // the HTTP step's fields are not shown
+        ownTab.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Assert.True(form.ShowingBrowser);
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single(x => x.IsEffectivelyVisible);
+        var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(x => Equals(x.Tag, tabsTag));
+        Assert.Equal(headers.Split(','), tabs.Items.OfType<TabItem>().Select(x => (string?)x.Header));
+        Assert.Contains(section.GetVisualDescendants().OfType<Button>(), b => Equals(b.Tag, recordButton));   // the Recording tab is open first
+        tabs.SelectedIndex = 1;
+        Pump();
+        Assert.Contains(section.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == settingLabel);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void A_later_browser_step_can_choose_the_browser_of_an_earlier_step_that_shares_it()
     {

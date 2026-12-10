@@ -131,8 +131,8 @@ public sealed class StepTypeSection : UserControl
         var description = Describe(type);
         var typeHelp = LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => ManualTarget(Type), "Open the manual: what this step type does, its settings, examples and use cases");
         typeHelp.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
-        if (!(_browserTabsOnly && type == "browser")) _body.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Children = { typeHelp, new TextBlock { Text = "About this step type", FontSize = 11, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } });
-        if (description.Length > 0 && !(_browserTabsOnly && type == "browser")) _body.Children.Add(Note(description));
+        if (!(_browserTabsOnly && type is "browser" or "webflow" or "desktop")) _body.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Children = { typeHelp, new TextBlock { Text = "About this step type", FontSize = 11, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } });
+        if (description.Length > 0 && !(_browserTabsOnly && type is "browser" or "webflow" or "desktop")) _body.Children.Add(Note(description));
         if (type == "http") _body.Children.Add(ContentTypeField());
         if (type is "http" or "wcf" or "graphql" or "caseql") _body.Children.Add(AuthField());
         switch (type)
@@ -186,36 +186,52 @@ public sealed class StepTypeSection : UserControl
                     new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set. Ctrl+Space or a dot suggests C#.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
                 break;
             case "desktop":
-                _body.Children.Add(Note("The C# script is the Template (Template tab); Edit script… opens it with suggestions and Validate. Launch(path) starts the program, Window(\"title\") picks its window, then Click(\"id=btnOk\"), Fill, Type, Select, ExpectText(...), WaitGone(...). A control is found by id=, name=, name~= (contains), class=, type= and index=; every wait stops after Wait (s) and says what it waited for."));
-                _body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), ScriptTemplateButton(desktop: true) } });
-                AddAll(new Spec("RunOn", "Run on", Kind.Combo, DesktopRunOnChoices(), Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  LoadTestingTool --desktop-agent --port 7710 --key SECRET"),
-                    new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
+            {
+                var recordPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                var programPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                var picturePanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                recordPanel.Children.Add(Note("The C# script is the Template (Template tab); Edit script… opens it with suggestions and Validate. Launch(path) starts the program, Window(\"title\") picks its window, then Click(\"id=btnOk\"), Fill, Type, Select, ExpectText(...), WaitGone(...). A control is found by id=, name=, name~= (contains), class=, type= and index=; every wait stops after Wait (s) and says what it waited for."));
+                recordPanel.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), ScriptTemplateButton(desktop: true) } });
+                AddAll(programPanel,
+                    new Spec("RunOn", "Run on", Kind.Combo, DesktopRunOnChoices(), Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  LoadTestingTool --desktop-agent --port 7710 --key SECRET"),
                     new Spec("WaitSeconds", "Wait for a window or control (s)", Kind.Number, Hint: "Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for."),
                     new Spec("TimeoutSeconds", "Whole script within (s)", Kind.Number, Hint: "Default 120."),
+                    new Spec("CloseAtEnd", "Close started programs at the end", Kind.Combo, ["yes", "no"]),
+                    new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
+                    new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
+                AddAll(picturePanel,
                     new Spec("Screenshot", "Screenshot", Kind.Combo, ["on failure", "always", "never"], Hint: "A picture of the window (or of the screen) kept in the Screenshots folder."),
                     new Spec("Viewport", "Viewport", Kind.Combo, ["none", "frame"], Hint: "frame: every window the script picks is put at the same place and size, inside a frame window when the step runs from the editor, so the picture is the same every run. none: the program keeps its own place."),
                     new Spec("ViewportWidth", "Viewport width (px)", Kind.Number, Hint: "Default 1024.", Visible: c => string.Equals(c["Viewport"]?.ToString(), "frame", StringComparison.OrdinalIgnoreCase)),
-                    new Spec("ViewportHeight", "Viewport height (px)", Kind.Number, Hint: "Default 768.", Visible: c => string.Equals(c["Viewport"]?.ToString(), "frame", StringComparison.OrdinalIgnoreCase)),
-                    new Spec("CloseAtEnd", "Close started programs at the end", Kind.Combo, ["yes", "no"]),
-                    new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
+                    new Spec("ViewportHeight", "Viewport height (px)", Kind.Number, Hint: "Default 768.", Visible: c => string.Equals(c["Viewport"]?.ToString(), "frame", StringComparison.OrdinalIgnoreCase)));
+                _body.Children.Add(new TabControl { Tag = "desktop-tabs", Items = { new TabItem { Header = "Recording", Tag = "tab-recording", Content = recordPanel }, new TabItem { Header = "Program", Tag = "tab-program", Content = programPanel }, new TabItem { Header = "Screenshot", Tag = "tab-screenshot", Content = picturePanel } } });
                 break;
+            }
             case "webflow":
-                _body.Children.Add(Note("The recorded requests are the Template (a .json file). Record… opens a browser and lists what it sends; Edit requests… changes the list. {{name}} in a request is a value taken out of an earlier answer or a request column."));
-                _body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { WebFlowRecordButton(false), WebFlowRecordButton(true) } });
-                AddAll(new Spec("RequestTimeoutSeconds", "Each request within (s)", Kind.Number, Hint: "Default 60."),
+            {
+                var recordPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                var requestPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                var timingPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                recordPanel.Children.Add(Note("The recorded requests are the Template (a .json file). Record… opens a browser and lists what it sends; Edit requests… changes the list. {{name}} in a request is a value taken out of an earlier answer or a request column."));
+                recordPanel.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { WebFlowRecordButton(false), WebFlowRecordButton(true) } });
+                AddAll(requestPanel,
+                    new Spec("RequestTimeoutSeconds", "Each request within (s)", Kind.Number, Hint: "Default 60."),
                     new Spec("StopOnError", "Stop at the first failure", Kind.Combo, ["yes", "no"], Hint: "yes: the flow ends at the first request that does not get the expected answer or does not give a value a later request needs."),
                     new Spec("WindowsSignIn", "Windows sign-in", Kind.Combo, ["yes", "no"], Hint: "yes: the Windows account of the runner signs in when the site asks (Negotiate/NTLM). Needs Windows, signed in to the domain."),
-                    new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
                     new Spec("FollowRedirects", "Follow redirects", Kind.Combo, ["no", "yes"], Hint: "no: the recording holds every redirect hop, so the hops are sent as recorded. yes: the client follows a redirect itself (use it for a flow written by hand)."),
+                    new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
+                    new Spec("Inline", "Inline requests (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", Visible: c => c.ContainsKey("Inline")));
+                AddAll(timingPanel,
                     new Spec("Think", "Keep the recorded pauses", Kind.Combo, ["no", "yes"], Hint: "yes: the pauses between the recorded requests are kept, up to the limit below (a more realistic load)."),
+                    new Spec("MaxThinkMs", "Longest pause (ms)", Kind.Number, Hint: "Default 3000.", Visible: c => string.Equals(c["Think"]?.ToString(), "yes", StringComparison.OrdinalIgnoreCase)),
                     new Spec("WaitBetweenMs", "Wait between requests (ms)", Kind.Number, Hint: "0 = none. A pause before every request except the first. When it is set it is used instead of the recorded pauses."),
                     new Spec("WaitBetweenMaxMs", "… up to (ms)", Kind.Number, Hint: "Larger than the wait above: the pause is a random time between the two, so that many users do not send in step.", Visible: c => !string.IsNullOrWhiteSpace(c["WaitBetweenMs"]?.ToString())),
                     new Spec("RetryCount", "Send a failed request again (times)", Kind.Number, Hint: "0 = never. A request that failed is sent again this many times before the step fails. Careful with requests that change something on the server (POST, PUT, DELETE): a request that reached the server but got a 5xx answer may have been done."),
                     new Spec("RetryWaitMs", "Wait before sending again (ms)", Kind.Number, Hint: "Default 1000.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString())),
-                    new Spec("RetryOn", "Send again when", Kind.Combo, ["errors", "any failure"], Hint: "errors: a connection error, a time-out, 408, 429 or a 5xx answer. any failure: also an answer that is not the expected one.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString())),
-                    new Spec("MaxThinkMs", "Longest pause (ms)", Kind.Number, Hint: "Default 3000.", Visible: c => string.Equals(c["Think"]?.ToString(), "yes", StringComparison.OrdinalIgnoreCase)),
-                    new Spec("Inline", "Inline requests (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", Visible: c => c.ContainsKey("Inline")));
+                    new Spec("RetryOn", "Send again when", Kind.Combo, ["errors", "any failure"], Hint: "errors: a connection error, a time-out, 408, 429 or a 5xx answer. any failure: also an answer that is not the expected one.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString())));
+                _body.Children.Add(new TabControl { Tag = "webflow-tabs", Items = { new TabItem { Header = "Recording", Tag = "tab-recording", Content = recordPanel }, new TabItem { Header = "Requests", Tag = "tab-requests", Content = requestPanel }, new TabItem { Header = "Timing", Tag = "tab-timing", Content = timingPanel } } });
                 break;
+            }
             case "browser":
             {
                 // the panel is long: the recording, the browser settings and the debugging each have a tab
