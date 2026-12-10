@@ -164,7 +164,8 @@ public static class WebFlowHar
             foreach (var param in WebFlowParams.List(later.Request))
             {
                 var value = param.Value;
-                if (value.Length < 4 || value.Length > 600 || value.StartsWith("{{") || IsCommon(value)) continue;
+                var aspField = param.Name.StartsWith("__", StringComparison.Ordinal);   // ASP.NET WebForms: __VIEWSTATE, __EVENTVALIDATION … are long (several thousand characters) and must be taken from the page before
+                if (value.Length < 4 || value.Length > (aspField ? 400_000 : 600) || value.StartsWith("{{") || IsCommon(value)) continue;
                 for (var j = i - 1; j >= 0; j--)
                 {
                     var source = kept[j];

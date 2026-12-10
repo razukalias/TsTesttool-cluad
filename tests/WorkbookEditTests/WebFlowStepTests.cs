@@ -258,6 +258,19 @@ public class WebFlowHarTests
     }
 
     [Fact]
+    public void A_long_ASP_NET_WebForms_view_state_is_taken_from_the_page_and_sent_back()
+    {
+        var viewState = "/wEPDwUKLTE" + string.Concat(Enumerable.Repeat("AbCdEfGh0123", 250)) + "==";   // about 3000 characters
+        var page = $"<form method=\"post\"><input type=\"hidden\" name=\"__VIEWSTATE\" id=\"__VIEWSTATE\" value=\"{viewState}\" /><input type=\"hidden\" name=\"__EVENTVALIDATION\" value=\"/wEdAAZxyz0987654321\" /></form>";
+        var get = WebFlowHar.FromParts("GET", "https://app.local/Login.aspx", [], null, string.Empty, 200, [], "text/html", page, 20, DateTimeOffset.Parse("2026-01-01T10:00:00Z"));
+        var post = WebFlowHar.FromParts("POST", "https://app.local/Login.aspx", [new("Content-Type", "application/x-www-form-urlencoded")], "__VIEWSTATE=" + Uri.EscapeDataString(viewState) + "&__EVENTVALIDATION=" + Uri.EscapeDataString("/wEdAAZxyz0987654321") + "&txtUser=anna", "application/x-www-form-urlencoded", 302, [], "text/html", string.Empty, 20, DateTimeOffset.Parse("2026-01-01T10:00:02Z"));
+        var report = WebFlowHar.Correlate([get, post]);
+        Assert.Equal(2, report.Count);
+        Assert.Contains("__VIEWSTATE={{VIEWSTATE}}&__EVENTVALIDATION={{EVENTVALIDATION}}", post.Request.Body);
+        Assert.Contains("txtUser=anna", post.Request.Body);
+    }
+
+    [Fact]
     public void A_parameter_can_be_pointed_at_a_request_column()
     {
         var request = new WebFlowRequest { Method = "POST", Url = "https://app.local/s?lang=sv&term=invoice+one", BodyType = "form", Body = "q=invoice+one&x=1" };
