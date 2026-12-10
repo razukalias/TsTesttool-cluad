@@ -199,6 +199,10 @@ public static class WebFlowHar
             }
             catch (JsonException) { /* not JSON after all: a pattern is made below */ }
         }
+        // ASP.NET UpdatePanel answer: length|type|id|content| … : a hidden field is "|hiddenField|__VIEWSTATE|value|", and the length before it changes every time, so it must not be part of the pattern
+        var around = source.ResponseBody[Math.Max(0, at - 120)..at];
+        var delta = Regex.Match(around, @"\|hiddenField\|([^|]+)\|$");
+        if (delta.Success) return new WebFlowExtract { From = "body", Pattern = @"\|hiddenField\|" + Regex.Escape(delta.Groups[1].Value) + @"\|([^|]*)\|" };
         var prefix = source.ResponseBody[Math.Max(0, at - 30)..at];
         var cut = prefix.LastIndexOfAny(['\n', '\r', '>']);
         if (cut >= 0 && cut < prefix.Length - 6) prefix = prefix[(cut + 1)..];

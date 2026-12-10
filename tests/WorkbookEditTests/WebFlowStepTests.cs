@@ -271,6 +271,20 @@ public class WebFlowHarTests
     }
 
     [Fact]
+    public void A_view_state_in_an_UpdatePanel_answer_is_taken_out_whatever_the_length_in_front_of_it()
+    {
+        var state = "/wEPDwUKMTIzNDU2Nzg5" + string.Concat(Enumerable.Repeat("QrStUv9876", 40)) + "==";
+        string Delta(string s) => $"1|#||4|12|updatePanel|up1|<div>ok</div>|{s.Length}|hiddenField|__VIEWSTATE|{s}|0|asyncPostBackControlIDs|||";
+        var first = WebFlowHar.FromParts("POST", "https://app.local/Page.aspx", [new("X-MicrosoftAjax", "Delta=true")], "__ASYNCPOST=true", "application/x-www-form-urlencoded", 200, [], "text/plain", Delta(state), 20, DateTimeOffset.Parse("2026-01-01T10:00:00Z"));
+        var second = WebFlowHar.FromParts("POST", "https://app.local/Page.aspx", [new("X-MicrosoftAjax", "Delta=true")], "__VIEWSTATE=" + Uri.EscapeDataString(state) + "&__ASYNCPOST=true", "application/x-www-form-urlencoded", 200, [], "text/plain", Delta(state), 20, DateTimeOffset.Parse("2026-01-01T10:00:02Z"));
+        Assert.Single(WebFlowHar.Correlate([first, second]));
+        var take = first.Request.Extract.Single();
+        Assert.StartsWith(@"\|hiddenField\|__VIEWSTATE\|", take.Pattern);
+        var longer = Delta(state + "ZZ");   // an answer with another length in front: the same pattern still finds the value
+        Assert.Equal(state + "ZZ", WebFlowStepExecutor.Take(take, longer, new Dictionary<string, string>(), first.Request.Url));
+    }
+
+    [Fact]
     public void A_parameter_can_be_pointed_at_a_request_column()
     {
         var request = new WebFlowRequest { Method = "POST", Url = "https://app.local/s?lang=sv&term=invoice+one", BodyType = "form", Body = "q=invoice+one&x=1" };
