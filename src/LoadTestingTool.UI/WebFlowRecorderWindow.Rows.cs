@@ -63,7 +63,8 @@ public sealed partial class WebFlowRecorderWindow
         grid.Children.Add(keep);
         void Cell(string text, int column, string? tag = null, IBrush? brush = null, bool mono = false)
         {
-            var block = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0), Foreground = brush, Tag = tag };
+            var block = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0), Tag = tag };
+            if (brush is not null) block.Foreground = brush;   // (a null Foreground would draw no text at all)
             if (mono) block.FontFamily = new FontFamily("Cascadia Mono,Consolas,monospace");
             Grid.SetColumn(block, column); grid.Children.Add(block);
         }
@@ -211,6 +212,14 @@ public sealed partial class WebFlowRecorderWindow
         Grid.SetColumn(from, 1); Grid.SetColumn(pattern, 2); Grid.SetColumn(test, 3); Grid.SetColumn(remove, 4);
         row.Children.Add(name); row.Children.Add(from); row.Children.Add(pattern); row.Children.Add(test); row.Children.Add(remove);
         return row;
+    }
+
+    /// <summary>Opens the step-through window for the ticked requests.</summary>
+    public async Task StepThroughAsync()
+    {
+        if (!_entries.Any(e => e.Keep)) { _status.Text = "Tick at least one request first."; return; }
+        var stepper = new LoadTestingTool.Execution.WebFlow.WebFlowStepper(FlowJson(), (_workbook?.Variables?.Invoke() ?? []).ToDictionary(p => p.Key, p => (object?)p.Value), _workbook?.Settings?.Invoke() ?? "{}");
+        await new WebFlowStepThroughWindow(stepper).ShowDialog(this);
     }
 
     // ---- one trial run ---------------------------------------------------------------------------------------------------------------------------------------

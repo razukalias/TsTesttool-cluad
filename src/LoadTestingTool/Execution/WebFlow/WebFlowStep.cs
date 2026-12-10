@@ -43,33 +43,10 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                 n++;
                 var label = string.IsNullOrWhiteSpace(item.Name) ? $"{n} {item.Method} {ShortPath(item.Url)}" : item.Name;
                 var line = new JsonObject { ["n"] = n, ["name"] = label, ["method"] = item.Method };
-                try
+                var outcome = await RunOneAsync(session, item, n, row, options, stop, true, request.CancellationToken);
+                if (outcome.Error is not null)
                 {
-                    var pause = n == 1 ? 0 : options.WaitBetweenMs > 0
-                        ? (options.WaitBetweenMaxMs > options.WaitBetweenMs ? Random.Shared.Next(options.WaitBetweenMs, options.WaitBetweenMaxMs + 1) : options.WaitBetweenMs)
-                        : options.Think.Equals("yes", StringComparison.OrdinalIgnoreCase) && item.ThinkMs > 0 ? Math.Min(item.ThinkMs, Math.Max(0, options.MaxThinkMs)) : 0;
-                    if (pause > 0) await Task.Delay(pause, request.CancellationToken);
-                    var ((status, ms, headers, body, finalUrl), tries) = await SendRetryingAsync(session, item, row, options, request.CancellationToken);
-                    if (tries > 1) line["tries"] = tries;
-                    line["url"] = finalUrl; line["status"] = status; line["ms"] = ms; line["bytes"] = body.Length;
-                    var good = item.ExpectStatus > 0 ? status == item.ExpectStatus : status < 400;
-                    result.Checks.Add(new StepCheck(label, good, item.ExpectStatus > 0 ? item.ExpectStatus.ToString() : "below 400", status.ToString(), good ? string.Empty : $"{item.Method} {ShortPath(finalUrl)} answered {status}"));
-                    result.StatusCode = status;
-                    if (!good) { ok = false; if (stop) { rows.Add(line); result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(finalUrl)}) answered {status}."; goto done; } }
-                    foreach (var take in item.Extract)
-                    {
-                        var value = Take(take, body, headers, finalUrl);
-                        if (value is null) { line["missing"] = (line["missing"]?.GetValue<string>() ?? string.Empty) + take.Name + " "; if (result.ErrorMessage.Length == 0) result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(finalUrl)}): the value {take.Name} was not found in the answer."; result.Checks.Add(new StepCheck($"{label}: value {take.Name}", false, take.Pattern, "not found", $"The value {take.Name} was not found in the answer of {label}.")); ok = false; if (stop) { rows.Add(line); goto done; } }
-                        else { session.Values[take.Name] = value; result.Outputs[take.Name] = value; }
-                    }
-                    result.StatusCode = status;
-                    result.ResponseHeaders.Clear();
-                    foreach (var h in headers) result.ResponseHeaders[h.Key] = h.Value;
-                    result.ResponseText = string.Empty;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException || !request.CancellationToken.IsCancellationRequested)
-                {
-                    line["error"] = ex is OperationCanceledException ? "timed out" : ex.Message;
+                    line["error"] = outcome.Error;
                     result.Checks.Add(new StepCheck(label, false, string.Empty, string.Empty, $"{label}: {line["error"]}"));
                     ok = false;
                     rows.Add(line);
@@ -77,6 +54,31 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                     if (stop) goto done;
                     continue;
                 }
+                if (outcome.Tries > 1) line["tries"] = outcome.Tries;
+                line["url"] = outcome.Url; line["status"] = outcome.Status; line["ms"] = outcome.Ms; line["bytes"] = outcome.Bytes;
+                result.Checks.Add(new StepCheck(label, outcome.Good, item.ExpectStatus > 0 ? item.ExpectStatus.ToString() : "below 400", outcome.Status.ToString(), outcome.Good ? string.Empty : outcome.Problem));
+                result.StatusCode = outcome.Status;
+                if (!outcome.Good)
+                {
+                    line["problem"] = outcome.Problem + AnswerStart(outcome.Body);
+                    ok = false;
+                    if (stop) { rows.Add(line); result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(outcome.Url)}) answered {outcome.Status}."; goto done; }
+                }
+                foreach (var (name, value) in outcome.Taken)
+                {
+                    if (value is not null) { result.Outputs[name] = value; continue; }
+                    var take = item.Extract.First(x => x.Name == name);
+                    line["missing"] = (line["missing"]?.GetValue<string>() ?? string.Empty) + name + " ";
+                    line["problem"] = (line["problem"]?.GetValue<string>() ?? string.Empty) + (line["problem"] is null ? string.Empty : "  ") + $"The value {name} was not found in the answer." + AnswerStart(outcome.Body);
+                    if (result.ErrorMessage.Length == 0) result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(outcome.Url)}): the value {name} was not found in the answer.";
+                    result.Checks.Add(new StepCheck($"{label}: value {name}", false, take.Pattern, "not found", $"The value {name} was not found in the answer of {label}."));
+                    ok = false;
+                    if (stop) { rows.Add(line); goto done; }
+                }
+                result.StatusCode = outcome.Status;
+                result.ResponseHeaders.Clear();
+                foreach (var h in outcome.Headers) result.ResponseHeaders[h.Key] = h.Value;
+                result.ResponseText = string.Empty;
                 rows.Add(line);
             }
         done:
@@ -84,7 +86,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             foreach (var value in session.Values) body2[value.Key] = value.Value;
             result.ResponseText = body2.ToJsonString();
             result.Succeeded = ok;
-            result.Actions = Actions(flow, rows, result.Checks);
+            result.Actions = Actions(flow, rows);
             if (!ok && result.ErrorMessage.Length == 0) result.ErrorMessage = "A request did not get the expected answer.";
         }
         catch (Exception ex) { result.ErrorMessage = ex.Message; }
@@ -93,7 +95,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
     }
 
     /// <summary>The requests of the flow as actions of the step: each one passed or failed (a wrong answer, an error, a value that could not be taken out), the rest after a stop did not run.</summary>
-    private static List<StepAction> Actions(WebFlowDefinition flow, JsonArray rows, IReadOnlyList<StepCheck> checks)
+    private static List<StepAction> Actions(WebFlowDefinition flow, JsonArray rows)
     {
         var list = new List<StepAction>();
         for (var i = 0; i < flow.Requests.Count; i++)
@@ -105,8 +107,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             var status = line["status"]?.GetValue<int>() ?? 0;
             var ms = line["ms"]?.GetValue<long>() ?? 0;
             var error = line["error"]?.GetValue<string>() ?? string.Empty;
-            var check = i < checks.Count ? checks[i] : null;
-            if (error.Length == 0 && check is { Passed: false }) error = check.Message;
+            if (error.Length == 0) error = line["problem"]?.GetValue<string>() ?? string.Empty;
             if (error.Length == 0 && line["missing"] is not null) error = $"Could not take out: {line["missing"]!.GetValue<string>().Trim()}";
             var url = line["url"]?.GetValue<string>() ?? item.Url;
             var tried = line["tries"]?.GetValue<int>() ?? 1;
@@ -116,7 +117,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
     }
 
     /// <summary>The cookies the recording had that no answer set are put into the session (once), for the address of the first request.</summary>
-    private static void AddCookies(WebFlowSession session, WebFlowDefinition flow)
+    public static void AddCookies(WebFlowSession session, WebFlowDefinition flow)
     {
         if (session.CookiesAdded || flow.Cookies.Count == 0 || flow.Requests.Count == 0) return;
         session.CookiesAdded = true;
@@ -128,8 +129,79 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         }
     }
 
+    /// <summary>What one request of the flow did: what was sent, what came back, whether it was the expected answer, and the values taken out of the answer.</summary>
+    public sealed class Outcome
+    {
+        public int Status { get; set; }
+        public long Ms { get; set; }
+        public string Url { get; set; } = string.Empty;
+        public int Tries { get; set; } = 1;
+        public long Bytes { get; set; }
+        public Dictionary<string, string> Headers { get; set; } = [];
+        public string Body { get; set; } = string.Empty;
+        /// <summary>The request as it was sent (first line, headers, body), with the values filled in.</summary>
+        public string Sent { get; set; } = string.Empty;
+        public bool Good { get; set; }
+        /// <summary>A wrong answer, in words (empty when the answer was the expected one).</summary>
+        public string Problem { get; set; } = string.Empty;
+        /// <summary>A connection error or a time-out (the request got no answer).</summary>
+        public string? Error { get; set; }
+        /// <summary>The values asked for: the name and what was found (null: not found).</summary>
+        public List<(string Name, string? Value)> Taken { get; } = [];
+    }
+
+    /// <summary>Sends one request of the flow in the session (pause before it, sending again when it failed, check of the answer, values taken out). Used by the step and by the step-through window.</summary>
+    public static async Task<Outcome> RunOneAsync(WebFlowSession session, WebFlowRequest item, int number, IReadOnlyDictionary<string, object?> row, WebFlowStepOptions options, bool stopOnFailure, bool pauses, CancellationToken cancel)
+    {
+        var outcome = new Outcome { Url = item.Url };
+        try
+        {
+            var pause = number == 1 || !pauses ? 0 : options.WaitBetweenMs > 0
+                ? (options.WaitBetweenMaxMs > options.WaitBetweenMs ? Random.Shared.Next(options.WaitBetweenMs, options.WaitBetweenMaxMs + 1) : options.WaitBetweenMs)
+                : options.Think.Equals("yes", StringComparison.OrdinalIgnoreCase) && item.ThinkMs > 0 ? Math.Min(item.ThinkMs, Math.Max(0, options.MaxThinkMs)) : 0;
+            if (pause > 0) await Task.Delay(pause, cancel);
+            var ((status, ms, headers, body, finalUrl), tries) = await SendRetryingAsync(session, item, row, options, cancel, text => outcome.Sent = text);
+            outcome.Status = status; outcome.Ms = ms; outcome.Headers = headers; outcome.Body = body; outcome.Bytes = body.Length; outcome.Url = finalUrl; outcome.Tries = tries;
+            outcome.Good = item.ExpectStatus > 0 ? status == item.ExpectStatus : status < 400;
+            if (!outcome.Good) { outcome.Problem = $"{item.Method} {ShortPath(finalUrl)} answered {status}"; if (stopOnFailure) return outcome; }
+            foreach (var take in item.Extract)
+            {
+                var value = Take(take, body, headers, finalUrl);
+                if (value is not null) session.Values[take.Name] = value;
+                outcome.Taken.Add((take.Name, value));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancel.IsCancellationRequested)
+        {
+            outcome.Error = ex is OperationCanceledException ? "timed out" : ex.Message;
+        }
+        return outcome;
+    }
+
+    /// <summary>The request as it goes out (for the step-through window): the first line, the headers (the cookies of the session and an Authorization value shortened), a blank line and the body.</summary>
+    private static string Describe(HttpRequestMessage message, string? body, WebFlowSession session)
+    {
+        var text = new StringBuilder($"{message.Method} {message.RequestUri}{Environment.NewLine}");
+        foreach (var header in message.Headers.Concat(message.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>()))
+        {
+            var value = string.Join(", ", header.Value);
+            if (header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase) && value.Length > 14) value = value[..14] + "…";
+            text.AppendLine($"{header.Key}: {value}");
+        }
+        try { var cookies = session.Jar.GetCookieHeader(message.RequestUri!); if (cookies.Length > 0) text.AppendLine($"Cookie: {cookies}"); } catch (Exception) { }
+        if (body is not null) { text.AppendLine(); text.Append(body); }
+        return text.ToString();
+    }
+
+    /// <summary>"  The answer began: …" (the first 200 characters, on one line): what the page returned instead of what was expected.</summary>
+    private static string AnswerStart(string body)
+    {
+        var text = Regex.Replace(body ?? string.Empty, @"\s+", " ").Trim();
+        return text.Length == 0 ? string.Empty : "  The answer began: " + (text.Length > 200 ? text[..200] + "…" : text);
+    }
+
     /// <summary>Sends the request; when it fails (a connection error, a time-out, a wrong answer) it is sent again up to RetryCount times after RetryWaitMs. Returns the last answer and how many times it was sent. The last error is thrown.</summary>
-    private static async Task<((int Status, long Ms, Dictionary<string, string> Headers, string Body, string FinalUrl) Answer, int Tries)> SendRetryingAsync(WebFlowSession session, WebFlowRequest item, IReadOnlyDictionary<string, object?> row, WebFlowStepOptions options, CancellationToken cancel)
+    private static async Task<((int Status, long Ms, Dictionary<string, string> Headers, string Body, string FinalUrl) Answer, int Tries)> SendRetryingAsync(WebFlowSession session, WebFlowRequest item, IReadOnlyDictionary<string, object?> row, WebFlowStepOptions options, CancellationToken cancel, Action<string>? sent = null)
     {
         var retries = Math.Max(0, options.RetryCount);
         var anyFailure = options.RetryOn.Equals("any failure", StringComparison.OrdinalIgnoreCase) || options.RetryOn.Equals("any", StringComparison.OrdinalIgnoreCase);
@@ -137,7 +209,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         {
             try
             {
-                var answer = await SendAsync(session, item, row, options, cancel);
+                var answer = await SendAsync(session, item, row, options, cancel, sent);
                 var good = item.ExpectStatus > 0 ? answer.Status == item.ExpectStatus : answer.Status < 400;
                 var transient = answer.Status >= 500 || answer.Status is 408 or 429;
                 if (good || attempt > retries || !(anyFailure || transient)) return (answer, attempt);
@@ -147,11 +219,12 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         }
     }
 
-    private static async Task<(int Status, long Ms, Dictionary<string, string> Headers, string Body, string FinalUrl)> SendAsync(WebFlowSession session, WebFlowRequest item, IReadOnlyDictionary<string, object?> row, WebFlowStepOptions options, CancellationToken cancel)
+    private static async Task<(int Status, long Ms, Dictionary<string, string> Headers, string Body, string FinalUrl)> SendAsync(WebFlowSession session, WebFlowRequest item, IReadOnlyDictionary<string, object?> row, WebFlowStepOptions options, CancellationToken cancel, Action<string>? sent = null)
     {
         var url = FillUrl(session, item.Url, row);
         using var message = new HttpRequestMessage(new HttpMethod(item.Method.ToUpperInvariant()), url);
         string? contentType = null;
+        string? sentBody = null;
         foreach (var header in item.Headers)
         {
             if (Skipped.Contains(header.Key) || header.Key.StartsWith(':') || header.Key.StartsWith("sec-", StringComparison.OrdinalIgnoreCase)) continue;
@@ -163,10 +236,12 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         if (item.Body is not null && item.Method is not ("GET" or "HEAD"))
         {
             var text = session.Fill(item.Body, row, item.BodyType.ToLowerInvariant() switch { "form" => "url", "json" => "json", _ => "raw" });
+            sentBody = text;
             message.Content = new StringContent(text, Encoding.UTF8);
             message.Content.Headers.Remove("Content-Type");
             message.Content.Headers.TryAddWithoutValidation("Content-Type", contentType ?? (item.BodyType == "json" ? "application/json" : item.BodyType == "form" ? "application/x-www-form-urlencoded" : "text/plain; charset=utf-8"));
         }
+        sent?.Invoke(Describe(message, sentBody, session));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.RequestTimeoutSeconds)));
         var clock = Stopwatch.GetTimestamp();

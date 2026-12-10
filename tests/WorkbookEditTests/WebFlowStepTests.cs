@@ -139,6 +139,17 @@ public class WebFlowStepTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failed_request_and_a_value_not_found_show_the_start_of_the_answer_in_the_action()
+    {
+        var flow = new WebFlowDefinition { Requests = [new WebFlowRequest { Method = "GET", Url = _base + "denied", ExpectStatus = 200 }] };
+        var denied = await Run(flow.ToJson(), new LoadTestingTool.Domain.ExecutionContext(), ",\"StopOnError\":\"no\"");
+        Assert.Contains("The answer began: no", denied.Actions[0].Error);
+        var take = new WebFlowRequest { Method = "GET", Url = _base + "denied", Extract = [new WebFlowExtract { Name = "XSRF", From = "body", Pattern = "token=(\\w+)" }] };
+        var missing = await Run(new WebFlowDefinition { Requests = [take] }.ToJson(), new LoadTestingTool.Domain.ExecutionContext(), ",\"StopOnError\":\"no\"");
+        Assert.Contains("XSRF was not found in the answer.  The answer began: no", missing.Actions[0].Error);
+    }
+
+    [Fact]
     public async Task A_wrong_answer_is_sent_again_only_when_the_setting_says_any_failure()
     {
         await Run(One("denied", 200), new LoadTestingTool.Domain.ExecutionContext(), ",\"RetryCount\":2,\"RetryWaitMs\":10");

@@ -33,12 +33,13 @@ public sealed partial class WebFlowRecorderWindow : Window
     private readonly Button _import = new() { Content = "Import HAR…", Tag = "web-import" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Tag = "web-status", FontSize = 12 };
     private readonly TextBox _filter = new() { Watermark = "Filter: text & text", MinWidth = 220, MinHeight = 28, Tag = "web-filter" };
-    private readonly CheckBox _showHidden = new() { Content = "Show hidden", Tag = "web-show-hidden" };
+    private readonly CheckBox _showHidden = new() { Content = "Also show left-out requests", Tag = "web-show-hidden" };
     private readonly Button _correlate = new() { Content = "Find values", Tag = "web-correlate" };
     private readonly TextBlock _info = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Foreground = Brushes.Gray, Tag = "web-info" };
     private readonly StackPanel _list = new() { Spacing = 1, Tag = "web-list" };
     private readonly StackPanel _detail = new() { Spacing = 6, Tag = "web-detail", IsVisible = false };
     private readonly Button _try = new() { Content = "Try one run", Tag = "web-try" };
+    private readonly Button _stepThrough = new() { Content = "Step through…", Tag = "web-step" };
     private readonly Button _use = new() { Content = "Use as the step's requests", Tag = "web-use", IsEnabled = false };
     private readonly TextBox _tryResult = new() { IsReadOnly = true, AcceptsReturn = true, MinHeight = 0, IsVisible = false, FontFamily = new FontFamily("Cascadia Mono,Consolas,monospace"), FontSize = 12, Tag = "web-try-result" };
 
@@ -58,11 +59,14 @@ public sealed partial class WebFlowRecorderWindow : Window
         }
         _filter.TextChanged += (_, _) => Render();
         _showHidden.IsCheckedChanged += (_, _) => Render();
+        ToolTip.SetTip(_showHidden, "The recorder leaves out what a flow rarely needs: pictures, fonts, style files, tracking and analytics. Tick this to see them in the list (the reason is shown in brackets) and tick any you want to keep.");
         _correlate.Click += (_, _) => FindValues();
         _start.Click += async (_, _) => await StartAsync();
         _stop.Click += async (_, _) => await StopAsync();
         _import.Click += async (_, _) => await ImportAsync();
         _try.Click += async (_, _) => await TryOnceAsync();
+        _stepThrough.Click += async (_, _) => await StepThroughAsync();
+        ToolTip.SetTip(_stepThrough, "Sends the ticked requests one by one: after each you see what was sent, what came back and which values were taken out.");
         _use.Click += (_, _) => Close(FlowJson());
         ToolTip.SetTip(_correlate, "Looks for values of a later request (a token, an id) that were in the answer of an earlier one, and makes the earlier request take them out.");
         ToolTip.SetTip(_try, "Sends the ticked requests once, as one user, and shows the answer of each.");
@@ -70,7 +74,7 @@ public sealed partial class WebFlowRecorderWindow : Window
         var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { _url, _browser, _start, _stop, _import } };
         _url.Width = 360;
         var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { _filter, _showHidden, _correlate, _info } };
-        var bottom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _try, _use } };
+        var bottom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stepThrough, _try, _use } };
         var cancel = new Button { Content = "Cancel", Tag = "web-cancel" };
         cancel.Click += (_, _) => Close(null);
         bottom.Children.Add(cancel);

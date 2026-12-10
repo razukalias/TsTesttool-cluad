@@ -108,4 +108,41 @@ public class WebFlowRecorderWindowTests
         Assert.StartsWith("= a81f", test.Text);   // the pattern finds the token in the recorded answer
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task Step_through_sends_one_request_at_a_time_and_shows_what_was_sent_and_taken_out()
+    {
+        var port = System.Net.Sockets.TcpListener.Create(0); port.Start(); var number = ((System.Net.IPEndPoint)port.LocalEndpoint).Port; port.Stop();
+        using var listener = new System.Net.HttpListener(); listener.Prefixes.Add($"http://127.0.0.1:{number}/"); listener.Start();
+        var serve = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                System.Net.HttpListenerContext c; try { c = await listener.GetContextAsync(); } catch (Exception) { return; }
+                var text = c.Request.Url!.AbsolutePath == "/one" ? "<input name=t value=ABC123>" : "nothing here";
+                var bytes = System.Text.Encoding.UTF8.GetBytes(text); c.Response.OutputStream.Write(bytes); c.Response.Close();
+            }
+        });
+        var flow = new WebFlowDefinition();
+        flow.Requests.Add(new WebFlowRequest { Method = "GET", Url = $"http://127.0.0.1:{number}/one", Extract = [new WebFlowExtract { Name = "token", From = "body", Pattern = "value=([A-Z0-9]+)" }, new WebFlowExtract { Name = "ghost", From = "body", Pattern = "ghost=(\\d+)" }] });
+        flow.Requests.Add(new WebFlowRequest { Method = "GET", Url = $"http://127.0.0.1:{number}/two?t={{{{token}}}}" });
+        var stepper = new WebFlowStepper(flow.ToJson(), new Dictionary<string, object?>(), "{}");
+        var window = new WebFlowStepThroughWindow(stepper);
+        window.Show();
+        await window.SendAsync(false);
+        Dispatcher_Run();
+        string Text(string tag) => window.GetVisualDescendants().OfType<TextBlock>().Concat<Control>(window.GetVisualDescendants().OfType<TextBox>()).Select(x => x is TextBlock b ? (b.Tag as string, b.Text) : ((x as TextBox)!.Tag as string, (x as TextBox)!.Text)).First(p => p.Item1 == tag).Item2 ?? string.Empty;
+        Assert.Equal(1, stepper.Next);                                   // only the first request was sent
+        Assert.Contains("GET http://127.0.0.1", Text("step-sent"));
+        Assert.Contains("ABC123", Text("step-answer"));
+        Assert.Contains("✓ token = ABC123", Text("step-taken"));
+        Assert.Contains("✗ ghost", Text("step-taken"));
+        await window.SendAsync(false);
+        Assert.Contains("t=ABC123", Text("step-sent"));                  // the value taken out of the first answer went into the second request
+        Assert.True(stepper.Done);
+        listener.Stop(); window.Close();
+        await serve;
+    }
+
+    private static void Dispatcher_Run() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 }
