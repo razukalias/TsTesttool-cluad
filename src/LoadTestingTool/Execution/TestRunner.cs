@@ -823,12 +823,16 @@ public sealed class TestRunner
             if (!string.IsNullOrWhiteSpace(step.TemplateSource))
             {
                 originalTemplate = await File.ReadAllTextAsync(templatePath, timeout.Token);
+                var replaceNames = ReplacesUnderscoreNames(step);
                 if (step.StepType == StepType.WebFlow)
-                    templateText = originalTemplate;   // recorded requests and pages are full of text like __VIEWSTATE or _values_ that is no variable of ours; the step fills its own {{name}} places (request columns, taken-out values)
+                {
+                    // recorded requests and pages are full of text like __VIEWSTATE or _values_ that is no variable of ours; the step fills its own {{name}} places (request columns, taken-out values)
+                    templateText = replaceNames ? TemplateRenderer.Render(originalTemplate, result.ContentType, variables, ignoreUnknown: true) : originalTemplate;
+                }
                 else
                 {
                     templateText = await ResolveDynamicValueAsync(originalTemplate, correlation, requestReferences, context, timeout.Token);
-                    templateText = TemplateRenderer.Render(templateText, result.ContentType, variables, ignoreUnknown: step.StepType is StepType.Browser or StepType.Script or StepType.Desktop);
+                    if (replaceNames) templateText = TemplateRenderer.Render(templateText, result.ContentType, variables, ignoreUnknown: step.StepType is StepType.Browser or StepType.Script or StepType.Desktop);
                 }
             }
             _logger.Info($"STEP RESOLUTION [{requestId}]\nSTEP TYPE: {step.StepType.WireName()}\nORIGINAL TARGET: {step.TargetUrl}\nRESOLVED TARGET: {result.TargetUrl}\nORIGINAL TEMPLATE:\n{originalTemplate}\nRESOLVED TEMPLATE:\n{InternalLogger.RedactVariableValues(templateText, redactedVariables, variables)}\nVARIABLES:\n{FormatVariables(variables, redactedVariables)}");
@@ -1049,6 +1053,15 @@ public sealed class TestRunner
             foreach (var item in element.EnumerateArray()) PublishJsonRuntimeNodes(stepName, item, $"{path}[{index++}]", correlation);
         }
     }
+    /// <summary>Whether <c>_name_</c> in the step's template is replaced by a variable: the step setting UnderscoreVariables (auto, replace, ignore) for WebFlow, Browser, Desktop and Script steps; every other step type always replaces.</summary>
+    internal static bool ReplacesUnderscoreNames(RequestStep step)
+    {
+        if (step.StepType is not (StepType.WebFlow or StepType.Browser or StepType.Desktop or StepType.Script)) return true;
+        string mode;
+        try { mode = StepConfig.Read<UnderscoreOption>(step).UnderscoreVariables; } catch (Exception) { mode = "auto"; }
+        return mode.Trim().ToLowerInvariant() switch { "ignore" => false, "replace" => true, _ => step.StepType != StepType.WebFlow };
+    }
+
     private static string Substitute(string value, IReadOnlyDictionary<string, string> vars) => Regex.Replace(value ?? "", @"_([\p{L}\p{N}._-]+)_", m => vars.TryGetValue(m.Groups[1].Value, out var v) ? v : throw new InvalidDataException($"Missing request variable '{m.Groups[1].Value}'."));
     internal static (string Prefix, string Suffix, BinaryFileReference File, string Summary)? PrepareStreamingBinaryTemplate(string template, string contentType, IReadOnlyDictionary<string, string> variables, LoadTestingTool.Domain.ExecutionContext context, string? workspaceRoot = null)
     {

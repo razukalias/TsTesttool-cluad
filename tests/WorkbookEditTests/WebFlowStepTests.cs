@@ -1,5 +1,6 @@
 using System.Net;
 using LoadTestingTool.Domain;
+using LoadTestingTool.Execution;
 using LoadTestingTool.Execution.WebFlow;
 using Xunit;
 
@@ -85,6 +86,44 @@ public class WebFlowStepTests : IDisposable
         Assert.True(result.Succeeded, result.ErrorMessage);
         Assert.Equal(1, _destHits);   // the redirect was not followed by the client: the recorded second request went to /dest once
     }
+
+    [Fact]
+    public async Task Every_request_of_the_flow_is_an_action_that_passed_failed_or_did_not_run()
+    {
+        var flow = new WebFlowDefinition
+        {
+            Requests =
+            [
+                new WebFlowRequest { Name = "Hop", Method = "GET", Url = _base + "hop" },
+                new WebFlowRequest { Name = "Missing page", Method = "GET", Url = _base + "nothing", ExpectStatus = 200 },
+                new WebFlowRequest { Method = "GET", Url = _base + "order/4711" },
+            ],
+        };
+        var stopped = await Run(flow.ToJson(), new LoadTestingTool.Domain.ExecutionContext());
+        Assert.False(stopped.Succeeded);
+        Assert.Equal(["passed", "failed", "notrun"], stopped.Actions.Select(a => a.Status));
+        Assert.Equal(["Hop", "Missing page", ""], stopped.Actions.Select(a => a.Name));
+        Assert.Contains("→  403", stopped.Actions[1].Code);
+        Assert.Contains("403", stopped.Actions[1].Error);
+        Assert.StartsWith("GET ", stopped.Actions[2].Code);
+        var goingOn = await new WebFlowStepExecutor().ExecuteAsync(new StepExecutionRequest
+        {
+            Step = new RequestStep { StepName = "Orders", StepType = StepType.WebFlow, StepConfig = "{\"WindowsSignIn\":\"no\",\"StopOnError\":\"no\"}" },
+            Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None, TemplateText = flow.ToJson(),
+        });
+        Assert.Equal(["passed", "failed", "failed"], goingOn.Actions.Select(a => a.Status));   // the third has no session cookie here, so the site says 403 too
+    }
+
+    [Theory]
+    [InlineData(StepType.WebFlow, "", false)]
+    [InlineData(StepType.WebFlow, "{\"UnderscoreVariables\":\"replace\"}", true)]
+    [InlineData(StepType.Browser, "", true)]
+    [InlineData(StepType.Browser, "{\"UnderscoreVariables\":\"ignore\"}", false)]
+    [InlineData(StepType.Desktop, "{\"UnderscoreVariables\":\"ignore\"}", false)]
+    [InlineData(StepType.Desktop, "{\"UnderscoreVariables\":\"auto\"}", true)]
+    [InlineData(StepType.Http, "{\"UnderscoreVariables\":\"ignore\"}", true)]   // an HTTP request always needs its variables
+    public void The_setting_decides_whether_names_like_underscore_x_underscore_are_replaced(StepType type, string config, bool replaced)
+        => Assert.Equal(replaced, TestRunner.ReplacesUnderscoreNames(new RequestStep { StepType = type, StepConfig = config }));
 
     [Fact]
     public async Task Another_data_row_has_a_session_of_its_own()

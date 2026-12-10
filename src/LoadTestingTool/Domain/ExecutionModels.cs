@@ -193,6 +193,13 @@ public sealed class SqlStepOptions
 
 /// <summary>The Desktop step: a C# script (the template, or Inline) that drives a Windows program through UI Automation.</summary>
 /// <summary>The WebFlow step: a recorded list of HTTP requests (the template, a .json file) replayed one after the other with one session (cookies, Windows sign-in) per data row.</summary>
+/// <summary>The step setting <c>UnderscoreVariables</c> of a WebFlow, Browser, Desktop or Script step: whether <c>_name_</c> in the step's template is replaced by a request column.</summary>
+public sealed class UnderscoreOption
+{
+    /// <summary>auto: WebFlow leaves every _name_ as it is, Browser/Desktop/Script replace the names that are variables and leave the others as text. replace: the names that are variables are replaced (WebFlow too). ignore: nothing is replaced.</summary>
+    public string UnderscoreVariables { get; set; } = "auto";
+}
+
 public sealed class WebFlowStepOptions
 {
     public string Inline { get; set; } = string.Empty;

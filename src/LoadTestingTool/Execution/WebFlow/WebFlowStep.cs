@@ -80,11 +80,34 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             foreach (var value in session.Values) body2[value.Key] = value.Value;
             result.ResponseText = body2.ToJsonString();
             result.Succeeded = ok;
+            result.Actions = Actions(flow, rows, result.Checks);
             if (!ok && result.ErrorMessage.Length == 0) result.ErrorMessage = "A request did not get the expected answer.";
         }
         catch (Exception ex) { result.ErrorMessage = ex.Message; }
         result.DurationMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         return result;
+    }
+
+    /// <summary>The requests of the flow as actions of the step: each one passed or failed (a wrong answer, an error, a value that could not be taken out), the rest after a stop did not run.</summary>
+    private static List<StepAction> Actions(WebFlowDefinition flow, JsonArray rows, IReadOnlyList<StepCheck> checks)
+    {
+        var list = new List<StepAction>();
+        for (var i = 0; i < flow.Requests.Count; i++)
+        {
+            var item = flow.Requests[i];
+            var shown = $"{item.Method} {item.Url}";
+            if (i >= rows.Count) { list.Add(new StepAction(i + 1, item.Name, shown, "notrun", 0, string.Empty)); continue; }
+            var line = rows[i]!.AsObject();
+            var status = line["status"]?.GetValue<int>() ?? 0;
+            var ms = line["ms"]?.GetValue<long>() ?? 0;
+            var error = line["error"]?.GetValue<string>() ?? string.Empty;
+            var check = i < checks.Count ? checks[i] : null;
+            if (error.Length == 0 && check is { Passed: false }) error = check.Message;
+            if (error.Length == 0 && line["missing"] is not null) error = $"Could not take out: {line["missing"]!.GetValue<string>().Trim()}";
+            var url = line["url"]?.GetValue<string>() ?? item.Url;
+            list.Add(new StepAction(i + 1, item.Name, status > 0 ? $"{item.Method} {url}  →  {status}" : shown, error.Length > 0 ? "failed" : "passed", ms, error));
+        }
+        return list;
     }
 
     /// <summary>The cookies the recording had that no answer set are put into the session (once), for the address of the first request.</summary>
