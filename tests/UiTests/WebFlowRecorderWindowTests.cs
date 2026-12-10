@@ -144,5 +144,29 @@ public class WebFlowRecorderWindowTests
         await serve;
     }
 
+    [AvaloniaFact]
+    public void Requests_stand_under_the_action_that_caused_them_and_the_page_after_an_action_can_be_saved()
+    {
+        WebFlowEntry E(string path, int action) => new() { Request = new WebFlowRequest { Method = "GET", Url = "https://app.local" + path }, Status = 200, Action = action };
+        var window = new WebFlowRecorderWindow();
+        window.Show();
+        window.Load([E("/login", 1), E("/api/a", 1), E("/api/b", 2), E("/home", 2), E("/api/c", 2)]);
+        window.SetActions([
+            new WebFlowAction { Number = 1, Name = "Open /login", PageUrl = "https://app.local/login", Html = "<html><head><title>Sign in</title></head><body>Hi</body></html>" },
+            new WebFlowAction { Number = 2, Name = "Click button “Sign in”", PageUrl = "https://app.local/home", Html = "<html><body>Welcome</body></html>" }]);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var headers = window.GetVisualDescendants().OfType<DockPanel>().Where(d => (d.Tag as string) == "web-action").ToList();
+        Assert.Equal(2, headers.Count);
+        Assert.Contains("Action 2: Click button “Sign in”   ·   3 requests", headers[1].GetVisualDescendants().OfType<TextBlock>().First(x => x.Text!.StartsWith("Action")).Text);
+        Assert.Equal(2, window.GetVisualDescendants().OfType<Button>().Count(b => (b.Tag as string) == "web-action-save"));
+        var folder = Path.Combine(Path.GetTempPath(), "pages_" + Guid.NewGuid().ToString("N"));
+        Assert.Equal(2, window.SavePages(folder));
+        var first = File.ReadAllText(Path.Combine(folder, "action-01-open-login.html"));
+        Assert.Contains("<base href=\"https://app.local/login\">", first);
+        Assert.Contains("Sign in", first);
+        Assert.True(File.Exists(Path.Combine(folder, "action-02-click-button-sign-in.html")));
+        Directory.Delete(folder, true); window.Close();
+    }
+
     private static void Dispatcher_Run() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 }

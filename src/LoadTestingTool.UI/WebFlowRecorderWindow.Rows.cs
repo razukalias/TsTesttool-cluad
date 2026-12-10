@@ -41,17 +41,80 @@ public sealed partial class WebFlowRecorderWindow
         _list.Children.Clear();
         var shown = 0;
         if (_entries.Count == 0) _list.Children.Add(new TextBlock { Text = "No requests yet. Record, or import a HAR file.", Foreground = Brushes.Gray, Margin = new Thickness(0, 8) });
+        var group = 0;
         for (var i = 0; i < _entries.Count; i++)
         {
             if (!Shown(_entries[i])) continue;
             shown++;
+            if (_entries[i].Action > 0 && _entries[i].Action != group)   // the requests of one action stand under its name
+            {
+                group = _entries[i].Action;
+                _list.Children.Add(ActionHeader(group));
+            }
             _list.Children.Add(Row(i));
         }
+        _savePages.IsVisible = _actions.Any(a => a.Html.Length > 0);
         _info.Text = _entries.Count == 0 ? string.Empty : $"{_entries.Count(e => e.Keep)} of {_entries.Count} kept" + (shown != _entries.Count ? $", {shown} shown" : string.Empty) + (UnexplainedCount > 0 ? $"  ·  ⚠ {UnexplainedCount} value{(UnexplainedCount == 1 ? "" : "s")} look made up by the page" : string.Empty);
         _use.IsEnabled = _entries.Any(e => e.Keep);
         _try.IsEnabled = _use.IsEnabled;
         BuildDetail();
     }
+
+    /// <summary>The line above the requests of an action: its number and name, how many requests it caused, and a button that saves the page as it looked afterwards.</summary>
+    private Control ActionHeader(int number)
+    {
+        var action = _actions.FirstOrDefault(a => a.Number == number);
+        var count = _entries.Count(e => e.Action == number);
+        var kept = _entries.Count(e => e.Action == number && e.Keep);
+        var line = new DockPanel { Margin = new Thickness(0, 10, 0, 2), Background = new SolidColorBrush(Color.FromArgb(40, 120, 120, 120)), Tag = "web-action" };
+        if (action is { Html.Length: > 0 })
+        {
+            var save = new Button { Content = "Save page after this action…", Tag = "web-action-save", Margin = new Thickness(4, 2) };
+            save.Click += async (_, _) => await SavePageAsync(action);
+            DockPanel.SetDock(save, Dock.Right); line.Children.Add(save);
+        }
+        line.Children.Add(new TextBlock { Text = $"Action {number}: {action?.Name ?? "?"}   ·   {count} request{(count == 1 ? "" : "s")}" + (kept != count ? $", {kept} kept" : string.Empty), FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 4) });
+        return line;
+    }
+
+    private async Task SavePageAsync(WebFlowAction action)
+    {
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions { Title = "Save the page after this action", SuggestedFileName = action.FileName, DefaultExtension = "html" });
+            if (file is null) return;
+            await using var stream = await file.OpenWriteAsync();
+            stream.SetLength(0);
+            await using var writer = new StreamWriter(stream);
+            await writer.WriteAsync(action.PageHtml());
+            _status.Text = $"Saved the page after action {action.Number}: {file.Name}";
+        }
+        catch (Exception ex) { _status.Text = "Cannot save the page: " + ex.Message; }
+    }
+
+    private async Task SaveAllPagesAsync()
+    {
+        try
+        {
+            var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Folder for the pages (one file per action)", AllowMultiple = false });
+            if (folders.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(folders[0]) is not { } path) return;
+            var saved = SavePages(path);
+            _status.Text = $"Saved {saved} page{(saved == 1 ? "" : "s")} in {path}";
+        }
+        catch (Exception ex) { _status.Text = "Cannot save the pages: " + ex.Message; }
+    }
+
+    /// <summary>Writes the page after each action (action-01-open-login.html …) into the folder; returns how many.</summary>
+    public int SavePages(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var saved = 0;
+        foreach (var action in _actions.Where(a => a.Html.Length > 0)) { File.WriteAllText(Path.Combine(folder, action.FileName), action.PageHtml()); saved++; }
+        return saved;
+    }
+
+    /// <summary>For tests and imports: sets the actions the requests belong to.</summary>
+    public void SetActions(IEnumerable<WebFlowAction> actions) { _actions = actions.ToList(); Render(); }
 
     private Control Row(int i)
     {

@@ -23,6 +23,9 @@ public sealed partial class WebFlowRecorderWindow : Window
 {
     private readonly WebFlowRecorderWorkbook? _workbook;
     private List<WebFlowEntry> _entries = [];
+    private List<WebFlowAction> _actions = [];
+    public IReadOnlyList<WebFlowAction> Actions => _actions;
+    private readonly Button _savePages = new() { Content = "Save the pages…", Tag = "web-save-pages", IsVisible = false };
     private readonly Dictionary<WebFlowRequest, Dictionary<string, string>> _original = [];
     private int _current = -1;
     private WebFlowRecorder? _recorder;
@@ -60,6 +63,8 @@ public sealed partial class WebFlowRecorderWindow : Window
         _filter.TextChanged += (_, _) => Render();
         _showHidden.IsCheckedChanged += (_, _) => Render();
         ToolTip.SetTip(_showHidden, "The recorder leaves out what a flow rarely needs: pictures, fonts, style files, tracking and analytics. Tick this to see them in the list (the reason is shown in brackets) and tick any you want to keep.");
+        _savePages.Click += async (_, _) => await SaveAllPagesAsync();
+        ToolTip.SetTip(_savePages, "Saves the page as it looked after each action, one .html file per action, in a folder you choose.");
         _correlate.Click += (_, _) => FindValues();
         _start.Click += async (_, _) => await StartAsync();
         _stop.Click += async (_, _) => await StopAsync();
@@ -73,7 +78,7 @@ public sealed partial class WebFlowRecorderWindow : Window
         ToolTip.SetTip(_import, "Reads a HAR file saved from a browser's developer tools (Network, Save all as HAR) instead of recording.");
         var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { _url, _browser, _start, _stop, _import } };
         _url.Width = 360;
-        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { _filter, _showHidden, _correlate, _info } };
+        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { _filter, _showHidden, _correlate, _savePages, _info } };
         var bottom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stepThrough, _try, _use } };
         var cancel = new Button { Content = "Cancel", Tag = "web-cancel" };
         cancel.Click += (_, _) => Close(null);
@@ -123,6 +128,8 @@ public sealed partial class WebFlowRecorderWindow : Window
         var entries = await recorder.StopAsync();
         _start.IsEnabled = true; _stop.IsEnabled = false; _import.IsEnabled = true;
         Load(entries);
+        _actions = recorder.Actions.ToList();
+        Render();
         var found = WebFlowHar.Correlate(_entries);
         Render();
         _status.Text = $"{_entries.Count(e => e.Keep)} requests kept, {_entries.Count(e => !e.Keep)} hidden." + (found.Count > 0 ? $" {found.Count} value{(found.Count == 1 ? "" : "s")} found that travel between requests: " + string.Join("; ", found.Take(4)) + (found.Count > 4 ? " …" : string.Empty) : " Press Find values to look for values that travel between requests.") + (UnexplainedCount > 0 ? $" ⚠ {UnexplainedCount} value{(UnexplainedCount == 1 ? "" : "s")} look made up by the page; a replay cannot send those." : string.Empty);
@@ -152,6 +159,7 @@ public sealed partial class WebFlowRecorderWindow : Window
     public void Load(IEnumerable<WebFlowEntry> entries)
     {
         _entries = entries.ToList();
+        _actions = [];
         for (var i = 0; i < _entries.Count; i++) if (_entries[i].Request.Name.Length == 0) _entries[i].Request.Name = $"{i + 1} {_entries[i].Request.Method} {WebFlowHar.PathOf(_entries[i].Request.Url)}";
         _current = -1; _original.Clear();
         Render();

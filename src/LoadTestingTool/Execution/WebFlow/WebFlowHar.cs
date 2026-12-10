@@ -5,6 +5,35 @@ using System.Text.RegularExpressions;
 namespace LoadTestingTool.Execution.WebFlow;
 
 /// <summary>One request of a recording as the review panel shows it: the request, what came back, and why it is hidden (empty: shown).</summary>
+/// <summary>Something the person did in the recorded browser: the requests it caused are listed under it, and the page as it looked afterwards can be saved.</summary>
+public sealed class WebFlowAction
+{
+    public int Number { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public DateTimeOffset Started { get; set; }
+    /// <summary>The address of the page when the action had settled.</summary>
+    public string PageUrl { get; set; } = string.Empty;
+    /// <summary>The page as it looked once the action had settled (empty when it could not be read).</summary>
+    public string Html { get; set; } = string.Empty;
+    internal bool Captured { get; set; }
+    internal IPageRef? Page { get; set; }
+
+    /// <summary>A file name for the page: action-03-click-login.html</summary>
+    public string FileName => $"action-{Number:00}-{System.Text.RegularExpressions.Regex.Replace(Name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-')}.html";
+
+    /// <summary>The saved page: the recorded html with a base address (so its links, styles and pictures are found on the site) and a line saying where it came from.</summary>
+    public string PageHtml()
+    {
+        var baseTag = PageUrl.Length > 0 && !Html.Contains("<base ", StringComparison.OrdinalIgnoreCase) ? $"<base href=\"{System.Net.WebUtility.HtmlEncode(PageUrl)}\">" : string.Empty;
+        var note = $"<!-- action {Number}: {System.Net.WebUtility.HtmlEncode(Name)} — {PageUrl} -->";
+        var head = System.Text.RegularExpressions.Regex.Match(Html, "<head[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return head.Success ? Html.Insert(head.Index + head.Length, baseTag) .Insert(0, note + "\n") : note + "\n" + baseTag + Html;
+    }
+}
+
+/// <summary>Reads the html of a page (kept apart so the recorder window and the tests need no browser).</summary>
+internal interface IPageRef { Task<(string Url, string Html)> ReadAsync(); }
+
 public sealed class WebFlowEntry
 {
     public WebFlowRequest Request { get; set; } = new();
@@ -18,6 +47,8 @@ public sealed class WebFlowEntry
     public string Hidden { get; set; } = string.Empty;
     public bool Keep { get; set; } = true;
     public DateTimeOffset Started { get; set; }
+    /// <summary>The number (from 1) of the action of the person that caused this request (a click, a form sent, a page opened); 0: not known (a HAR file has no actions).</summary>
+    public int Action { get; set; }
     /// <summary>The Cookie header the browser sent (not kept in the request: the session makes its own).</summary>
     public string RecordedCookie { get; set; } = string.Empty;
 }
