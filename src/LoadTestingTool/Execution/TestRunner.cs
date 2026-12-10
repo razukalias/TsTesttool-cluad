@@ -823,8 +823,13 @@ public sealed class TestRunner
             if (!string.IsNullOrWhiteSpace(step.TemplateSource))
             {
                 originalTemplate = await File.ReadAllTextAsync(templatePath, timeout.Token);
-                templateText = await ResolveDynamicValueAsync(originalTemplate, correlation, requestReferences, context, timeout.Token);
-                templateText = TemplateRenderer.Render(templateText, result.ContentType, variables, ignoreUnknown: step.StepType is StepType.Browser or StepType.Script);
+                if (step.StepType == StepType.WebFlow)
+                    templateText = originalTemplate;   // recorded requests and pages are full of text like __VIEWSTATE or _values_ that is no variable of ours; the step fills its own {{name}} places (request columns, taken-out values)
+                else
+                {
+                    templateText = await ResolveDynamicValueAsync(originalTemplate, correlation, requestReferences, context, timeout.Token);
+                    templateText = TemplateRenderer.Render(templateText, result.ContentType, variables, ignoreUnknown: step.StepType is StepType.Browser or StepType.Script or StepType.Desktop);
+                }
             }
             _logger.Info($"STEP RESOLUTION [{requestId}]\nSTEP TYPE: {step.StepType.WireName()}\nORIGINAL TARGET: {step.TargetUrl}\nRESOLVED TARGET: {result.TargetUrl}\nORIGINAL TEMPLATE:\n{originalTemplate}\nRESOLVED TEMPLATE:\n{InternalLogger.RedactVariableValues(templateText, redactedVariables, variables)}\nVARIABLES:\n{FormatVariables(variables, redactedVariables)}");
             var execution = await _pipeline.ExecuteAsync(new StepExecutionRequest { Step = step, Context = context, WorkspaceRoot = _features.WorkspaceRoot, TemplateText = templateText, TemplatePath = templatePath, RowLabel = $"{testcase.Testcase} · {dataId}", CancellationToken = timeout.Token });

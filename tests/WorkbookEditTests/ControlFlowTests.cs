@@ -76,7 +76,7 @@ public class ControlFlowTests
                 var s = steps[i];
                 var http = s.Type == "HTTP";
                 config.Cell(row, 1).Value = 1; config.Cell(row, 2).Value = "Flow"; config.Cell(row, 3).Value = s.Name; config.Cell(row, 4).Value = s.Type;
-                config.Cell(row, 5).Value = http ? "t.json" : ""; config.Cell(row, 6).Value = http ? "http://127.0.0.1:1" + s.Url : ""; config.Cell(row, 7).Value = "POST"; config.Cell(row, 8).Value = true;
+                config.Cell(row, 5).Value = http || s.Type == "WebFlow" ? "t.json" : ""; config.Cell(row, 6).Value = http ? "http://127.0.0.1:1" + s.Url : ""; config.Cell(row, 7).Value = "POST"; config.Cell(row, 8).Value = true;
                 config.Cell(row, 9).Value = s.Parent; config.Cell(row, 10).Value = s.Condition; config.Cell(row, 11).Value = s.Config; config.Cell(row, 12).Value = s.Async; config.Cell(row, 13).Value = s.Stop;
             }
             if (dontrun is not null) request.Cell(2, 4).Value = dontrun;   // row of D1
@@ -195,6 +195,30 @@ public class ControlFlowTests
             new Step("Yes", Parent: "Check", Url: "/yes"));
         var (_, paths, _) = await RunAsync(path, Ok);
         Assert.Equal(["/n/1", "/n/2", "/yes"], paths);
+    }
+
+    [Fact]
+    public async Task A_recorded_WebFlow_with_underscore_text_is_sent_as_recorded_and_is_no_missing_variable()
+    {
+        using var listener = new System.Net.HttpListener();
+        var port = System.Net.Sockets.TcpListener.Create(0); port.Start(); var number = ((System.Net.IPEndPoint)port.LocalEndpoint).Port; port.Stop();
+        listener.Prefixes.Add($"http://127.0.0.1:{number}/"); listener.Start();
+        var received = new TaskCompletionSource<string>();
+        _ = Task.Run(async () =>
+        {
+            var context = await listener.GetContextAsync();
+            using var reader = new StreamReader(context.Request.InputStream);
+            received.TrySetResult(await reader.ReadToEndAsync());
+            context.Response.OutputStream.Close();
+        });
+        using var dir = new TempDir();
+        var flow = System.Text.Json.JsonSerializer.Serialize(new { Requests = new[] { new { Name = "Post", Method = "POST", Url = $"http://127.0.0.1:{number}/x", BodyType = "form", Body = "__VIEWSTATE=_values_&next=_next_step_", ExpectStatus = 200 } }, Cookies = new Dictionary<string, string>() });
+        var path = Build(dir, new Step("Flow", "WebFlow", Config: "{\"WindowsSignIn\":\"no\"}"));
+        File.WriteAllText(System.IO.Path.Combine(dir.Combine("Templates"), "t.json"), flow);   // the recorded flow is the step's template file
+        var (steps, _, run) = await RunAsync(path, Ok);
+        var failures = string.Join(" | ", run.Testcases.SelectMany(c => c.Requests).Select(r => r.ErrorMessage).Where(m => !string.IsNullOrEmpty(m))); Assert.True(failures.Length == 0, failures);
+        Assert.Equal(["Flow"], steps);
+        Assert.Equal("__VIEWSTATE=_values_&next=_next_step_", await received.Task.WaitAsync(TimeSpan.FromSeconds(10)));   // no "Missing request variable '_values_'"
     }
 
     [Fact]

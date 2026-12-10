@@ -18,7 +18,7 @@
       "Method": "POST",
       "Url": "http://127.0.0.1:8140/portal/login",
       "BodyType": "form",
-      "Body": "csrf={{csrf}}&user={{user}}&password={{password}}",
+      "Body": "csrf={{csrf}}&user={{user}}&password={{password}}&__VIEWSTATE=_values_&note=_next_step_",
       "ExpectStatus": 302,
       "Extract": [
         {
