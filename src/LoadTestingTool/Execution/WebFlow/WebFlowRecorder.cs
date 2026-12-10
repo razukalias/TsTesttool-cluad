@@ -17,15 +17,33 @@ public sealed class WebFlowRecorder : IAsyncDisposable
     /// <summary>Raised for each request that was recorded (on a background thread).</summary>
     public event Action<int>? Counted;
 
+    /// <summary>
+    /// How a JavaScript message box of the page (alert, confirm, prompt, leave-the-page question) is answered: it gets the kind, the message and the default text and says OK (true) or Cancel (false),
+    /// with the text for a prompt. Without it every box is answered OK. The browser driver would otherwise close each one at once as Cancel, and the request a "Do you want to…?" button sends would never happen.
+    /// </summary>
+    public Func<string, string, string?, Task<(bool Accept, string? Text)>>? AskDialog { get; set; }
+
+    /// <summary>Raised for each message box that was answered (kind, message, true when OK).</summary>
+    public event Action<string, string, bool>? DialogAnswered;
+
+    private void HookDialogs(IPage page) => page.Dialog += async (_, dialog) =>
+    {
+        var accept = true; string? text = null;
+        try { if (AskDialog is { } ask) (accept, text) = await ask(dialog.Type, dialog.Message, dialog.DefaultValue); } catch (Exception) { accept = true; }
+        try { if (accept) await dialog.AcceptAsync(text); else await dialog.DismissAsync(); } catch (PlaywrightException) { /* the page closed meanwhile */ }
+        DialogAnswered?.Invoke(dialog.Type, dialog.Message, accept);
+    };
+
     public async Task StartAsync(string url, string browserChoice)
     {
         var (browserName, channel) = BrowserRecorder.Resolve(browserChoice);
         _playwright = await Playwright.CreateAsync();
         _browser = await BrowserLaunch.TypeFor(_playwright, browserName).LaunchAsync(BrowserLaunch.Options(browserName, false, channel, true));
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
+        _context.Page += (_, newPage) => HookDialogs(newPage);   // pop-up windows the page opens too
         _context.Response += (_, response) => { lock (_pending) _pending.Add(Task.Run(() => RecordAsync(response))); };
         _browser.Disconnected += (_, _) => { if (!_stopping) Closed?.Invoke(); };
-        var page = await _context.NewPageAsync();
+        var page = await _context.NewPageAsync();   // (its dialogs are hooked by the Page event above)
         if (!string.IsNullOrWhiteSpace(url)) { try { await page.GotoAsync(url, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded }); } catch (PlaywrightException) { /* the person sees the error page; what was sent is recorded anyway */ } }
     }
 

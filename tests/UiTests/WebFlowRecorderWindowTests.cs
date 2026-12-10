@@ -9,6 +9,26 @@ namespace UiTests;
 
 public class WebFlowRecorderWindowTests
 {
+    [AvaloniaFact]
+    public void A_message_box_of_the_page_is_shown_and_the_person_answers_ok_or_cancel()
+    {
+        static Button Find(PageDialogWindow w, string tag) => w.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == tag);
+        var confirm = new PageDialogWindow("confirm", "Delete the order?", null);
+        confirm.Show();
+        Assert.Equal("Delete the order?", confirm.GetVisualDescendants().OfType<TextBlock>().First(x => (x.Tag as string) == "page-dialog-message").Text);
+        Find(confirm, "page-dialog-cancel").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.False(confirm.Answer.Accept);
+        var prompt = new PageDialogWindow("prompt", "Your name?", "Anna");
+        prompt.Show();
+        prompt.GetVisualDescendants().OfType<TextBox>().First(x => (x.Tag as string) == "page-dialog-text").Text = "Eva";
+        Find(prompt, "page-dialog-ok").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal((true, "Eva"), prompt.Answer);
+        var alert = new PageDialogWindow("alert", "Saved", null);
+        alert.Show();
+        Assert.DoesNotContain(alert.GetVisualDescendants().OfType<Button>(), b => (b.Tag as string) == "page-dialog-cancel");   // an alert has only OK
+        alert.Close();
+    }
+
     private static string Har()
     {
         static System.Text.Json.Nodes.JsonObject Entry(string started, string method, string url, int status, string mime, string body, string? post = null)

@@ -95,6 +95,9 @@ public sealed partial class WebFlowRecorderWindow : Window
         {
             _recorder = new WebFlowRecorder();
             _recorder.Counted += n => Dispatcher.UIThread.Post(() => _status.Text = $"Recording: {n} requests so far. Press Stop here when you are done.");
+            // the page's own message boxes (alert, "Do you want to…?") are shown to the person; the answer goes to the page, so the button does what it would do in a normal browser
+            _recorder.AskDialog = (kind, message, text) => Dispatcher.UIThread.InvokeAsync(() => PageDialogWindow.AskAsync(this, kind, message, text));
+            _recorder.DialogAnswered += (kind, message, accepted) => Dispatcher.UIThread.Post(() => _status.Text = $"The page showed a {kind} box (\"{(message.Length > 60 ? message[..57] + "…" : message)}\"): you answered {(accepted ? "OK" : "Cancel")}.");
             _recorder.Closed += () => Dispatcher.UIThread.Post(async () => { if (_recorder is not null) { _status.Text = "The browser was closed."; await StopAsync(); } });
             _start.IsEnabled = false; _stop.IsEnabled = true; _import.IsEnabled = false;
             _status.Text = "Opening the browser …";
