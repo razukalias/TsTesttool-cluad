@@ -37,6 +37,30 @@ public class DesktopStepTests : IDisposable
     }
 
     [Fact]
+    public async Task A_run_lists_every_action_as_passed_failed_or_not_run()
+    {
+        var ok = await RunAsync("Launch(\"calc.exe\");\nawait Window(\"Calculator\");\nawait Click(\"id=num5\");");
+        Assert.True(ok.Succeeded);
+        Assert.Equal(["passed", "passed", "passed"], ok.Actions.Select(a => a.Status));
+        var failed = await RunAsync("Launch(\"calc.exe\");\nawait Window(\"Calculator\");\nawait Click(\"id=nothingHere\");\nawait Click(\"id=num5\");", "{\"WaitSeconds\":1}");
+        Assert.False(failed.Succeeded);
+        Assert.Equal(["passed", "passed", "failed", "notrun"], failed.Actions.Select(a => a.Status));
+        Assert.Contains("nothingHere", failed.Actions[2].Code);
+        Assert.StartsWith("Action 3 of 4 (Click(\"id=nothingHere\")", failed.ErrorMessage);
+        var back = ActionTrace.Parse(ActionTrace.Format(failed.Actions));   // what the log keeps and the Actions tab reads
+        Assert.Equal(failed.Actions.Select(a => (a.Number, a.Status, a.Code)), back.Select(a => (a.Number, a.Status, a.Code)));
+    }
+
+    [Fact]
+    public void Marks_go_before_each_action_even_when_two_actions_are_the_same_text()
+    {
+        var (script, actions) = ActionTrace.Prepare("await Click(\"a\");\nawait Click(\"a\");", "await Click(\"a\");\nawait Click(\"a\");");
+        Assert.Equal(2, actions.Count);
+        Assert.Equal(1, script.Split("Mark(0);").Length - 1);
+        Assert.Equal(1, script.Split("Mark(1);").Length - 1);
+    }
+
+    [Fact]
     public async Task A_script_starts_the_program_clicks_types_and_checks()
     {
         var result = await RunAsync("""

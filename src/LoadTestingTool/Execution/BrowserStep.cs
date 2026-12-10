@@ -107,6 +107,10 @@ public sealed class BrowserGlobals
 
     public void At(string name) => CurrentAction = name;
 
+    /// <summary>Which action of the script starts now (the run puts <c>Mark(n);</c> before every action).</summary>
+    public ActionMarks Marks { get; } = new();
+    public void Mark(int index) => Marks.Add(index);
+
     /// <summary>How the next pop-up (alert, confirm, prompt) is answered: <c>AnswerDialog(true);</c> presses OK, <c>AnswerDialog(false);</c> Cancel. Put it before the action that opens the pop-up.</summary>
     public void AnswerDialog(bool accept = true, string? text = null) => BrowserDialogs.Answer(context, accept, text);
 
@@ -466,7 +470,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 throw new InvalidOperationException($"Step through needs a visible browser, and the browser of step '{options.UseBrowserOf?.Trim()}' that this step works in is headless. Set Window to 'visible' on that step.");
             // a visible run that is not stepped through still shows a panel with the progress: it runs the actions one by one, without waiting for a button
             var passive = visible && !stepThrough;
-            if (!(stepThrough || passive)) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(scriptCode));   // a stepped (or shown) run does it per action, when the action runs
+            var traced = new List<StepAction>();
+            if (!(stepThrough || passive)) { var shownScript = scriptCode; (scriptCode, traced) = ActionTrace.Prepare(shownScript, ApplyFallbacks(shownScript)); if (traced.Count == 0) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(shownScript)); }   // a stepped (or shown) run does it per action, when the action runs
             var headless = !visible;
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             if (shared is null)
@@ -532,6 +537,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 result.Outputs["url"] = page.Url;
                 result.Outputs["title"] = await page.TitleAsync();
                 result.Succeeded = true;
+                if (traced.Count > 0) result.Actions = ActionTrace.Build(traced, globals.Marks, true, string.Empty);
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
                 if (borrowed && shared is not null) shared.Page = page;   // the page the step ended on (it may have opened another) is the one the next step starts on
                 if (!borrowed && options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) && stepping is not { BrowserClosed: true })
@@ -556,7 +562,10 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (diagnostics is not null && (stepping is null || stepping.Passive) && !request.CancellationToken.IsCancellationRequested)
                     try { snapshotFolder = await diagnostics.CaptureAsync(context, page, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
-                result.ErrorMessage = (globals.CurrentAction.Length > 0 && ex is not CompilationErrorException ? $"Action \"{globals.CurrentAction}\": " : string.Empty) + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
+                var failedError = BrowserInstaller.Explain(ex.Message);
+                if (traced.Count > 0 && ex is not CompilationErrorException) result.Actions = ActionTrace.Build(traced, globals.Marks, false, failedError);
+                var actionLabel = globals.CurrentAction.Length > 0 && ex is not CompilationErrorException ? $"Action \"{globals.CurrentAction}\": " : ex is CompilationErrorException ? string.Empty : ActionTrace.FailedLabel(result.Actions);
+                result.ErrorMessage = actionLabel + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
             }
             }
             finally

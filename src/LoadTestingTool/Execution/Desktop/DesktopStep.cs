@@ -34,6 +34,8 @@ public sealed class DesktopStepExecutor : IStepExecutor
             if (!options.RunOn.Trim().Equals("this pc", StringComparison.OrdinalIgnoreCase) && options.RunOn.Trim().Length > 0)
                 return await RunOnAgentAsync(request, options, code, result, started);
             var script = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
+            var traced = new List<StepAction>();
+            (script, traced) = ActionTrace.Prepare(script, script);
             driver = DesktopDrivers.Factory();
             globals = new DesktopGlobals(driver, new ScriptRuntime(request.Context, null), request.CancellationToken) { TimeoutMs = Math.Max(1, options.WaitSeconds) * 1000, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines") };
             if (options.Viewport.Trim().Equals("frame", StringComparison.OrdinalIgnoreCase))
@@ -59,6 +61,7 @@ public sealed class DesktopStepExecutor : IStepExecutor
                 result.ResponseText = body.ToJsonString();
                 if (globals.CurrentWindow is { } window) { try { result.Outputs["window"] = window.Title; } catch (Exception) { } }
                 result.Succeeded = true;
+                if (traced.Count > 0) result.Actions = ActionTrace.Build(traced, globals.Marks, true, string.Empty);
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(globals, request, result.StepName);
             }
             catch (Exception ex)
@@ -67,7 +70,8 @@ public sealed class DesktopStepExecutor : IStepExecutor
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase) && !request.CancellationToken.IsCancellationRequested)
                     result.Outputs["screenshot"] = await TakeScreenshotAsync(globals, request, result.StepName);
-                result.ErrorMessage = (ex is OperationCanceledException && !request.CancellationToken.IsCancellationRequested ? $"The step took longer than {seconds} s." : ex is CompilationErrorException ? ex.Message : ex.Message);
+                if (traced.Count > 0 && ex is not CompilationErrorException) result.Actions = ActionTrace.Build(traced, globals.Marks, false, ex is OperationCanceledException && !request.CancellationToken.IsCancellationRequested ? $"The step took longer than {seconds} s." : ex.Message);
+                result.ErrorMessage = (ex is CompilationErrorException ? string.Empty : ActionTrace.FailedLabel(result.Actions)) + (ex is OperationCanceledException && !request.CancellationToken.IsCancellationRequested ? $"The step took longer than {seconds} s." : ex is CompilationErrorException ? ex.Message : ex.Message);
             }
             finally
             {

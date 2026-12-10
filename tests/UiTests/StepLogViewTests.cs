@@ -92,6 +92,37 @@ public class StepLogViewTests
     private static string Text(IReadOnlyList<StepSection> sections, string title) => sections.Single(s => s.Title == title).Text;
 
     [Fact]
+    public void A_browser_step_gets_an_actions_tab_with_passed_failed_and_not_run_actions_and_their_names()
+    {
+        var actions = new[]
+        {
+            new LoadTestingTool.Execution.StepAction(1, "Open the page", "await page.GotoAsync(\"http://x\");", "passed", 120, ""),
+            new LoadTestingTool.Execution.StepAction(2, "", "await page.WaitForPopupAsync();", "failed", 60000, "Timeout 60000ms exceeded while waiting for event \"Popup\""),
+            new LoadTestingTool.Execution.StepAction(3, "Save", "await page.ClickAsync(\"#save\");", "notrun", 0, ""),
+        };
+        var block = string.Join('\n',
+            P + "STEP REQUEST [STEP-00000002]",
+            "TYPE: browser",
+            P + "STEP RESPONSE [STEP-00000002]",
+            "STATUS: 0",
+            "HEADERS:",
+            "",
+            "BODY:",
+            "",
+            "ERROR: Action 2 of 3 (page.WaitForPopupAsync();): Timeout",
+            "ACTIONS:",
+            LoadTestingTool.Execution.ActionTrace.Format(actions));
+        var sections = StepLogView.Build([block], "Browser", "staging");
+        var text = Text(sections, "Actions");
+        Assert.Contains("1 passed · 1 failed · 1 not run", text);
+        Assert.Contains("✓ passed", text); Assert.Contains("✗ FAILED", text); Assert.Contains("○ not run", text);
+        Assert.Contains("Open the page  ·  await page.GotoAsync", text);   // the name of an action, when it has one
+        Assert.Contains("→ Timeout 60000ms exceeded", text);
+        Assert.DoesNotContain("ACTIONS:", Text(sections, "Output"));
+        Assert.DoesNotContain("Actions", StepLogView.Build([FileStep], "File", "staging").Select(s => s.Title));
+    }
+
+    [Fact]
     public void A_file_step_gets_operation_and_result_tabs_with_their_own_data()
     {
         var sections = StepLogView.Build([FileStep], "File", "staging");

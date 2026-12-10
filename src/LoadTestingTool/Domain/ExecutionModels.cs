@@ -90,6 +90,9 @@ public sealed class StepResult
 
     /// <summary>The checks a script reported (a Browser step's recorded asserts); each becomes a pass/fail row in the response.</summary>
     public List<LoadTestingTool.Execution.StepCheck> Checks { get; } = [];
+
+    /// <summary>The actions of a Browser or Desktop script and how each went (passed, failed, not run); shown in the step's details.</summary>
+    public List<LoadTestingTool.Execution.StepAction> Actions { get; set; } = [];
     public Dictionary<string, string> Metadata { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 

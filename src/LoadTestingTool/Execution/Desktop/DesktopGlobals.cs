@@ -23,6 +23,10 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
     public string CurrentAction { get; private set; } = string.Empty;
     public void At(string name) => CurrentAction = name;
 
+    /// <summary>Which action of the script starts now (the run puts <c>Mark(n);</c> before every action).</summary>
+    public ActionMarks Marks { get; } = new();
+    public void Mark(int index) => Marks.Add(index);
+
     private readonly List<DesktopProcess> _started = [];
     private DesktopWindow? _window;
 

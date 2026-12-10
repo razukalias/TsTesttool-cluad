@@ -131,18 +131,45 @@ public static class StepLogView
             var parts = views.Select(pick).ToList();
             return parts.Count == 1 ? parts[0] : string.Join(Environment.NewLine + Environment.NewLine + "══════════ next run of this step ══════════" + Environment.NewLine + Environment.NewLine, parts.Select((p, i) => $"── Run {i + 1} of {parts.Count} ──{Environment.NewLine}{p}"));
         }
-        return
-        [
+        var sections = new List<StepSection>
+        {
             new("Overview", Join(v => v.Overview()), SectionKind.KeyValue),
             new(inputTab, Join(v => v.Input()), SectionKind.Plain),
             new(outputTab, Join(v => v.Output()), SectionKind.Plain),
+        };
+        // a Browser or Desktop step that ran its actions one by one: which passed, which failed, which did not run
+        if (views.Any(v => v.HasActions)) sections.Add(new("Actions", Join(v => v.Actions()), SectionKind.Plain));
+        sections.AddRange(
+        [
             new("Template", Join(v => v.Template()), SectionKind.Plain),
             new("Variables", Join(v => v.Variables()), SectionKind.KeyValue),
             new("Assertions", Join(v => v.Assertions()), SectionKind.Plain),
             new("Errors", Join(v => v.Errors()), SectionKind.Log),
             new("Complete log", Join(v => v.CleanLog()), SectionKind.Log),
             new("Raw log", string.Join(Environment.NewLine + Environment.NewLine + "==================== NEXT MATCH ====================" + Environment.NewLine, blocks), SectionKind.Plain),
-        ];
+        ]);
+        return sections;
+    }
+
+    /// <summary>The actions of a step as the Actions tab shows them: number, ✓ passed / ✗ failed / ○ not run, the action's name when it has one, its time and code, and the error under the failed one.</summary>
+    internal static string ActionsText(IReadOnlyList<LoadTestingTool.Execution.StepAction> actions)
+    {
+        if (actions.Count == 0) return "No actions were recorded for this step.";
+        var text = new System.Text.StringBuilder();
+        var passed = actions.Count(a => a.Status == "passed"); var failed = actions.Count(a => a.Status == "failed"); var notRun = actions.Count - passed - failed;
+        text.AppendLine($"{passed} passed · {failed} failed · {notRun} not run");
+        text.AppendLine();
+        foreach (var a in actions)
+        {
+            var mark = a.Status switch { "passed" => "✓ passed ", "failed" => "✗ FAILED ", _ => "○ not run" };
+            var label = a.Name.Length > 0 ? $"{a.Name}  ·  " : string.Empty;
+            var time = a.Status == "notrun" ? string.Empty : $"   ({a.Ms} ms)";
+            var code = a.Code.Replace("\r", string.Empty).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("//")).ToList();
+            text.AppendLine($"{a.Number,3}  {mark}  {label}{(code.Count > 0 ? code[0] : string.Empty)}{time}");
+            foreach (var more in code.Skip(1)) text.AppendLine($"{string.Empty,17}{more}");
+            if (a.Status == "failed" && a.Error.Length > 0) text.AppendLine($"{string.Empty,17}→ {a.Error}");
+        }
+        return text.ToString().TrimEnd();
     }
 
     // ---- One run of the step -----------------------------------------------------------------------------------------------
@@ -164,6 +191,16 @@ public static class StepLogView
         }
 
         private Entry? Find(string prefix) => _entries.FirstOrDefault(e => e.Is(prefix));
+
+        private List<LoadTestingTool.Execution.StepAction> ActionList()
+        {
+            var response = _entries.FirstOrDefault(e => e.Is("STEP RESPONSE"));
+            var at = response?.Lines.ToList().FindIndex(l => l.Trim() == "ACTIONS:") ?? -1;
+            return response is null || at < 0 ? [] : LoadTestingTool.Execution.ActionTrace.Parse(string.Join("\n", response.Lines.Skip(at + 1)));
+        }
+
+        public bool HasActions => ActionList().Count > 0;
+        public string Actions() => ActionsText(ActionList());
 
         private static string Missing(string what) => $"{what} was not recorded for this step. The step probably stopped before this point; see the Errors tab.";
 
@@ -225,7 +262,7 @@ public static class StepLogView
         // ---- Request / input ----
 
         private static readonly string[] RequestLabels = ["TYPE", "STEP", "ENVIRONMENT", "TARGET", "METHOD", "TEMPLATE", "HEADERS", "DETAILS", "BODY"];
-        private static readonly string[] ResponseLabels = ["STATUS", "HEADERS", "BODY", "ERROR"];
+        private static readonly string[] ResponseLabels = ["STATUS", "HEADERS", "BODY", "ERROR", "ACTIONS"];
 
         /// <summary>The heading over the main text a step sends.</summary>
         private string BodyTitle => _type.ToUpperInvariant() switch
