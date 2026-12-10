@@ -961,6 +961,11 @@ public sealed partial class MainWindow
     private static bool InScope(DataEditor.RunScope? scope, string testcase, string step)
         => scope is null || (testcase.Equals(scope.Testcase, StringComparison.OrdinalIgnoreCase) && (scope.Step is null || step.Equals(scope.Step, StringComparison.OrdinalIgnoreCase)));
 
+    /// <summary>An issue belongs to the shown step, or to its testcase or the whole run when the runner raised it without a step (the step name is then a marker like "&lt;runner&gt;" or "&lt;startup&gt;"): a run that failed before any step finished must still show why.</summary>
+    private static bool IssueInScope(DataEditor.RunScope? scope, RunIssueInfo issue)
+        => InScope(scope, issue.Testcase, issue.StepName)
+           || (issue.StepName.StartsWith('<') && (issue.Testcase.Length == 0 || scope is null || issue.Testcase.Equals(scope.Testcase, StringComparison.OrdinalIgnoreCase)));
+
     private List<DashboardRequest> ScopedRequests(InstanceInfo item)
     {
         ApplyBugTags(item);   // the workbook's bug tags as they are now, not only as they were when the run started
@@ -1140,7 +1145,7 @@ public sealed partial class MainWindow
         var assertions = ScopedAssertions(item);
         RefreshEnvironmentCompare(requests, assertions);
         var scoped = ActiveScope(item) is not null;
-        var issues = scoped ? item.Issues.Where(i => InScope(ActiveScope(item), i.Testcase, i.StepName)).ToList() : item.Issues;
+        var issues = scoped ? item.Issues.Where(i => IssueInScope(ActiveScope(item), i)).ToList() : item.Issues;
         if (ActiveScope(item) is { } active)
         {
             _overviewPanel.Children.Add(DashboardStyle.Text($"Showing only {ScopeText(active)}", 12, true));
