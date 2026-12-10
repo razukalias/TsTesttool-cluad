@@ -165,6 +165,16 @@ public sealed partial class WebFlowRecorderWindow
             return box;
         }
         Box("Address", request.Url, "web-detail-url", t => request.Url = t);
+        Box("Headers (one per line, Name: value — a value can be {{name}})", string.Join(Environment.NewLine, request.Headers.Select(h => $"{h.Key}: {h.Value}")), "web-detail-headers", text =>
+        {
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var line in text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                var colon = line.IndexOf(':');
+                if (colon > 0) headers[line[..colon].Trim()] = line[(colon + 1)..].Trim();
+            }
+            request.Headers = headers;
+        }, multi: true);
         if (request.Body is not null) Box("Body", request.Body, "web-detail-body", t => request.Body = t, multi: true);
 
         // values this request carries: from a request column, or taken from an answer
