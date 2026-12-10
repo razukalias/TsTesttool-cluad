@@ -989,8 +989,10 @@ public sealed partial class MainWindow
         _overviewRun.SelectionChanged += OnOverviewRunChosen;
         var newest = runs.FirstOrDefault();
         var older = newest is not null && !newest.RunId.Equals(item.CurrentRunId, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(item.CurrentRunId);
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
-        line.Children.Add(DashboardStyle.Text("Run", color: DashboardStyle.Muted));
+        var line = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };   // wraps: the buttons must stay reachable in a narrow panel
+        var runLabel = DashboardStyle.Text("Run", color: DashboardStyle.Muted); runLabel.Margin = new Thickness(0, 0, 8, 0);
+        line.Children.Add(runLabel);
+        _overviewRun.Margin = new Thickness(0, 0, 8, 0);
         line.Children.Add(_overviewRun);
         if (older) line.Children.Add(DashboardStyle.Action("Show the latest run", () => { if (newest is not null && LoadSavedRun(item, newest)) RefreshDashboardDetails(true); }));
         if (older) line.Children.Add(DashboardStyle.Text("Showing an earlier run, not the latest.", color: DashboardStyle.Muted));
@@ -1143,7 +1145,7 @@ public sealed partial class MainWindow
         {
             _overviewPanel.Children.Add(DashboardStyle.Text($"Showing only {ScopeText(active)}", 12, true));
             if (requests.Count == 0)
-                _overviewPanel.Children.Add(DashboardStyle.Text(item.Requests.Count > 0 ? "Not run yet — this was not part of the last run of the instance." : "No results yet — run it to see them here.", 12, false, DashboardStyle.Muted));
+                _overviewPanel.Children.Add(DashboardStyle.Text(item.Requests.Count > 0 ? "Not run yet — this was not part of the last run of the instance." : !string.IsNullOrWhiteSpace(item.CurrentRunId) && item.StartedAt is null ? "The run shown above recorded no finished step (it may have been stopped, or ended before the first step finished). Choose another run, or press “Show the latest run”." : "No results yet — run it to see them here.", 12, false, DashboardStyle.Muted));
         }
         void AddOverview(Control control, string searchable) { if (MatchesTerms(searchable, _overviewFilter.Text)) _overviewPanel.Children.Add(control); }
         // header: the state of the run and when it ran, then the settings as small labels, then the figures as tiles and the assertions as one bar
