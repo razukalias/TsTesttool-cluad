@@ -19,7 +19,7 @@ namespace LoadTestingTool.UI.DataEditor;
 public sealed class StepTypeSection : UserControl
 {
     /// <summary>What an empty choice box shows for settings that have a default (nothing is written until the person picks).</summary>
-    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "default", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no", ["Diagnostics"] = "no", ["UnderscoreVariables"] = "auto" };
+    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "default", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no", ["Diagnostics"] = "no", ["UnderscoreVariables"] = "auto", ["RetryOn"] = "errors" };
     /// <summary>"" and the names of the Browser steps before this one (in the same testcase) that share their browser.</summary>
     private string[] SharingStepNames()
     {
@@ -208,6 +208,11 @@ public sealed class StepTypeSection : UserControl
                     new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
                     new Spec("FollowRedirects", "Follow redirects", Kind.Combo, ["no", "yes"], Hint: "no: the recording holds every redirect hop, so the hops are sent as recorded. yes: the client follows a redirect itself (use it for a flow written by hand)."),
                     new Spec("Think", "Keep the recorded pauses", Kind.Combo, ["no", "yes"], Hint: "yes: the pauses between the recorded requests are kept, up to the limit below (a more realistic load)."),
+                    new Spec("WaitBetweenMs", "Wait between requests (ms)", Kind.Number, Hint: "0 = none. A pause before every request except the first. When it is set it is used instead of the recorded pauses."),
+                    new Spec("WaitBetweenMaxMs", "… up to (ms)", Kind.Number, Hint: "Larger than the wait above: the pause is a random time between the two, so that many users do not send in step.", Visible: c => !string.IsNullOrWhiteSpace(c["WaitBetweenMs"]?.ToString())),
+                    new Spec("RetryCount", "Send a failed request again (times)", Kind.Number, Hint: "0 = never. A request that failed is sent again this many times before the step fails. Careful with requests that change something on the server (POST, PUT, DELETE): a request that reached the server but got a 5xx answer may have been done."),
+                    new Spec("RetryWaitMs", "Wait before sending again (ms)", Kind.Number, Hint: "Default 1000.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString())),
+                    new Spec("RetryOn", "Send again when", Kind.Combo, ["errors", "any failure"], Hint: "errors: a connection error, a time-out, 408, 429 or a 5xx answer. any failure: also an answer that is not the expected one.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString())),
                     new Spec("MaxThinkMs", "Longest pause (ms)", Kind.Number, Hint: "Default 3000.", Visible: c => string.Equals(c["Think"]?.ToString(), "yes", StringComparison.OrdinalIgnoreCase)),
                     new Spec("Inline", "Inline requests (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", Visible: c => c.ContainsKey("Inline")));
                 break;

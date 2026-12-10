@@ -13,6 +13,8 @@ public class WebFlowStepTests : IDisposable
     private readonly string _base;
     private int _counter;
     private int _destHits;
+    private int _flaky;
+    private int _denied;
 
     public WebFlowStepTests()
     {
@@ -34,6 +36,8 @@ public class WebFlowStepTests : IDisposable
                 else if (path == "/search" && session is not null && body.Contains($"__csrf=tok-{session}") && body.Contains("q=invoice%20one")) Write(c, "{\"items\":[{\"id\":4711}]}");
                 else if (path == "/hop") { c.Response.StatusCode = 302; c.Response.RedirectLocation = _base + "dest"; Write(c, ""); }
                 else if (path == "/dest" && c.Request.Cookies["clientId"]?.Value == "77aa") { Interlocked.Increment(ref _destHits); Write(c, "arrived"); }
+                else if (path == "/flaky") { if (Interlocked.Increment(ref _flaky) <= 2) { c.Response.StatusCode = 503; Write(c, "busy"); } else Write(c, "fine"); }
+                else if (path == "/denied") { Interlocked.Increment(ref _denied); c.Response.StatusCode = 403; Write(c, "no"); }
                 else if (path == "/order/4711" && session is not null) Write(c, "ok " + session);
                 else { c.Response.StatusCode = 403; Write(c, "no"); }
             }
@@ -53,10 +57,10 @@ public class WebFlowStepTests : IDisposable
         ],
     }.ToJson();
 
-    private static async Task<StepResult> Run(string flow, LoadTestingTool.Domain.ExecutionContext context)
+    private static async Task<StepResult> Run(string flow, LoadTestingTool.Domain.ExecutionContext context, string settings = "")
         => await new WebFlowStepExecutor().ExecuteAsync(new StepExecutionRequest
         {
-            Step = new RequestStep { StepName = "Orders", StepType = StepType.WebFlow, StepConfig = "{\"WindowsSignIn\":\"no\"}" },
+            Step = new RequestStep { StepName = "Orders", StepType = StepType.WebFlow, StepConfig = "{\"WindowsSignIn\":\"no\"" + settings + "}" },
             Context = context, WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None, TemplateText = flow,
         });
 
@@ -112,6 +116,47 @@ public class WebFlowStepTests : IDisposable
             Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None, TemplateText = flow.ToJson(),
         });
         Assert.Equal(["passed", "failed", "failed"], goingOn.Actions.Select(a => a.Status));   // the third has no session cookie here, so the site says 403 too
+    }
+
+    private string One(string path, int expect = 0) => new WebFlowDefinition { Requests = [new WebFlowRequest { Method = "GET", Url = _base + path, ExpectStatus = expect }] }.ToJson();
+
+    [Fact]
+    public async Task A_request_that_failed_is_sent_again_and_the_action_says_how_many_times()
+    {
+        var result = await Run(One("flaky", 200), new LoadTestingTool.Domain.ExecutionContext(), ",\"RetryCount\":3,\"RetryWaitMs\":10");
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal(3, _flaky);   // 503, 503, 200
+        Assert.Contains("sent 3 times", result.Actions[0].Code);
+    }
+
+    [Fact]
+    public async Task Without_enough_retries_the_step_fails()
+    {
+        var result = await Run(One("flaky", 200), new LoadTestingTool.Domain.ExecutionContext(), ",\"RetryCount\":1,\"RetryWaitMs\":10");
+        Assert.False(result.Succeeded);
+        Assert.Equal(2, _flaky);
+        Assert.Equal("failed", result.Actions[0].Status);
+    }
+
+    [Fact]
+    public async Task A_wrong_answer_is_sent_again_only_when_the_setting_says_any_failure()
+    {
+        await Run(One("denied", 200), new LoadTestingTool.Domain.ExecutionContext(), ",\"RetryCount\":2,\"RetryWaitMs\":10");
+        Assert.Equal(1, _denied);   // 403 is no error of the server: not sent again
+        await Run(One("denied", 200), new LoadTestingTool.Domain.ExecutionContext(), ",\"RetryCount\":2,\"RetryWaitMs\":10,\"RetryOn\":\"any failure\"");
+        Assert.Equal(1 + 3, _denied);
+    }
+
+    [Fact]
+    public async Task The_wait_between_requests_is_kept_except_before_the_first_request()
+    {
+        var flow = new WebFlowDefinition { Requests = [.. Enumerable.Range(0, 3).Select(_ => new WebFlowRequest { Method = "GET", Url = _base + "hop" })] }.ToJson();
+        var fixedWait = await Run(flow, new LoadTestingTool.Domain.ExecutionContext(), ",\"WaitBetweenMs\":150");
+        Assert.InRange(fixedWait.DurationMs, 290, 1200);   // two pauses of 150 ms
+        var random = await Run(flow, new LoadTestingTool.Domain.ExecutionContext(), ",\"WaitBetweenMs\":60,\"WaitBetweenMaxMs\":90");
+        Assert.InRange(random.DurationMs, 115, 1200);
+        var none = await Run(flow, new LoadTestingTool.Domain.ExecutionContext());
+        Assert.True(none.DurationMs < 290);
     }
 
     [Theory]

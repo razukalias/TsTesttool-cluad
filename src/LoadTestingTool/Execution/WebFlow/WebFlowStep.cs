@@ -45,8 +45,12 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                 var line = new JsonObject { ["n"] = n, ["name"] = label, ["method"] = item.Method };
                 try
                 {
-                    if (options.Think.Equals("yes", StringComparison.OrdinalIgnoreCase) && item.ThinkMs > 0) await Task.Delay(Math.Min(item.ThinkMs, Math.Max(0, options.MaxThinkMs)), request.CancellationToken);
-                    var (status, ms, headers, body, finalUrl) = await SendAsync(session, item, row, options, request.CancellationToken);
+                    var pause = n == 1 ? 0 : options.WaitBetweenMs > 0
+                        ? (options.WaitBetweenMaxMs > options.WaitBetweenMs ? Random.Shared.Next(options.WaitBetweenMs, options.WaitBetweenMaxMs + 1) : options.WaitBetweenMs)
+                        : options.Think.Equals("yes", StringComparison.OrdinalIgnoreCase) && item.ThinkMs > 0 ? Math.Min(item.ThinkMs, Math.Max(0, options.MaxThinkMs)) : 0;
+                    if (pause > 0) await Task.Delay(pause, request.CancellationToken);
+                    var ((status, ms, headers, body, finalUrl), tries) = await SendRetryingAsync(session, item, row, options, request.CancellationToken);
+                    if (tries > 1) line["tries"] = tries;
                     line["url"] = finalUrl; line["status"] = status; line["ms"] = ms; line["bytes"] = body.Length;
                     var good = item.ExpectStatus > 0 ? status == item.ExpectStatus : status < 400;
                     result.Checks.Add(new StepCheck(label, good, item.ExpectStatus > 0 ? item.ExpectStatus.ToString() : "below 400", status.ToString(), good ? string.Empty : $"{item.Method} {ShortPath(finalUrl)} answered {status}"));
@@ -105,7 +109,8 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             if (error.Length == 0 && check is { Passed: false }) error = check.Message;
             if (error.Length == 0 && line["missing"] is not null) error = $"Could not take out: {line["missing"]!.GetValue<string>().Trim()}";
             var url = line["url"]?.GetValue<string>() ?? item.Url;
-            list.Add(new StepAction(i + 1, item.Name, status > 0 ? $"{item.Method} {url}  →  {status}" : shown, error.Length > 0 ? "failed" : "passed", ms, error));
+            var tried = line["tries"]?.GetValue<int>() ?? 1;
+            list.Add(new StepAction(i + 1, item.Name, (status > 0 ? $"{item.Method} {url}  →  {status}" : shown) + (tried > 1 ? $"   (sent {tried} times)" : string.Empty), error.Length > 0 ? "failed" : "passed", ms, error));
         }
         return list;
     }
@@ -120,6 +125,25 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         {
             try { if (session.Jar.GetCookies(first)[cookie.Key] is null) session.Jar.Add(first, new System.Net.Cookie(cookie.Key, cookie.Value, "/", first.Host)); }
             catch (System.Net.CookieException) { /* a name the cookie jar refuses */ }
+        }
+    }
+
+    /// <summary>Sends the request; when it fails (a connection error, a time-out, a wrong answer) it is sent again up to RetryCount times after RetryWaitMs. Returns the last answer and how many times it was sent. The last error is thrown.</summary>
+    private static async Task<((int Status, long Ms, Dictionary<string, string> Headers, string Body, string FinalUrl) Answer, int Tries)> SendRetryingAsync(WebFlowSession session, WebFlowRequest item, IReadOnlyDictionary<string, object?> row, WebFlowStepOptions options, CancellationToken cancel)
+    {
+        var retries = Math.Max(0, options.RetryCount);
+        var anyFailure = options.RetryOn.Equals("any failure", StringComparison.OrdinalIgnoreCase) || options.RetryOn.Equals("any", StringComparison.OrdinalIgnoreCase);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var answer = await SendAsync(session, item, row, options, cancel);
+                var good = item.ExpectStatus > 0 ? answer.Status == item.ExpectStatus : answer.Status < 400;
+                var transient = answer.Status >= 500 || answer.Status is 408 or 429;
+                if (good || attempt > retries || !(anyFailure || transient)) return (answer, attempt);
+            }
+            catch (Exception ex) when (attempt <= retries && (ex is not OperationCanceledException || !cancel.IsCancellationRequested)) { /* a connection error or a time-out: once more */ }
+            if (options.RetryWaitMs > 0) await Task.Delay(options.RetryWaitMs, cancel);
         }
     }
 

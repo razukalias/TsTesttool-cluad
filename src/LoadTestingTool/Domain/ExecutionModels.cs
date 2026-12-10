@@ -211,6 +211,16 @@ public sealed class WebFlowStepOptions
     /// <summary>yes: the pauses between the recorded requests are kept (up to MaxThinkMs each); no: the requests follow each other at once.</summary>
     public string Think { get; set; } = "no";
     public int MaxThinkMs { get; set; } = 3000;
+    /// <summary>A fixed pause before every request except the first (ms); 0 = none. When it is set it is used instead of the recorded pauses.</summary>
+    public int WaitBetweenMs { get; set; }
+    /// <summary>When larger than WaitBetweenMs, the pause is a random time between the two (ms), so users do not all send in step.</summary>
+    public int WaitBetweenMaxMs { get; set; }
+    /// <summary>How many more times a request that failed is sent again (0 = never).</summary>
+    public int RetryCount { get; set; }
+    /// <summary>The pause before a request is sent again (ms).</summary>
+    public int RetryWaitMs { get; set; } = 1000;
+    /// <summary>errors: only a connection error, a time-out, 408, 429 or a 5xx answer is sent again; any failure: also an answer that is not the expected one.</summary>
+    public string RetryOn { get; set; } = "errors";
     /// <summary>yes: the runner's Windows account signs in (Negotiate/NTLM) when the site asks.</summary>
     public string WindowsSignIn { get; set; } = "yes";
     /// <summary>no: the recorded redirects are sent as recorded (the recording holds every hop); yes: a redirect is followed by the client.</summary>
