@@ -167,10 +167,26 @@ public sealed class LiveEventWriter : IDisposable
         });
     }
 
+    /// <summary>The agent this runner works for (TST_AGENT_NAME); every event carries it, so the app shows which computer ran what.</summary>
+    private static readonly string? Agent = Environment.GetEnvironmentVariable("TST_AGENT_NAME") is { Length: > 0 } name ? name : null;
+
     private void Write(object value)
     {
-        lock (_sync) _writer.WriteLine(JsonSerializer.Serialize(value));
+        var line = JsonSerializer.Serialize(value);
+        if (Agent is not null && line.Length > 2 && line[0] == '{') line = "{\"agent\":" + JsonSerializer.Serialize(Agent) + "," + line[1..];
+        lock (_sync) _writer.WriteLine(line);
     }
+
+    /// <summary>The end of a run that agents did: the totals are counted from their events.</summary>
+    public void WriteAgentRunCompleted(string runId, string result, int totalRequests, int failedRequests, double averageMs, long p95Ms, double requestsPerSecond, bool cancelled, string agents)
+        => Write(new
+        {
+            eventType = "run-completed", instanceId = _instanceId, runId, result, totalTestcases = 0, totalRequests, failedRequests, assertionFailures = 0,
+            averageDurationMs = averageMs, p50DurationMs = 0L, p95DurationMs = p95Ms, p99DurationMs = 0L, requestsPerSecond, historyFile = string.Empty, cancelled, environment = string.Empty, agents,
+        });
+
+    /// <summary>A line written as it is (an event an agent wrote, copied into this run).</summary>
+    public void WriteLine(string line) { lock (_sync) _writer.WriteLine(line); }
 
     public void Dispose() => _writer.Dispose();
 }

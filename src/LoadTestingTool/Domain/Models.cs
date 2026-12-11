@@ -60,6 +60,30 @@ public sealed class AppConfig
     /// <summary>Authentication profiles for every instance and the profile used when a step does not choose one.</summary>
     public LoadTestingTool.Execution.AuthSettings Auth { get; set; } = new();
     public Dictionary<string, CentralInstanceConfig> Instances { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The shared folder the agents (other computers) and this app use to hand out run parts and bring back results (\\server\tst-share).</summary>
+    public string AgentShare { get; set; } = string.Empty;
+    /// <summary>Where the rows of a run go: this PC or agents. An instance can have its own.</summary>
+    public AgentRunSettings Agents { get; set; } = new();
+    /// <summary>Not from the file: the settings file and the instance folder this config was read from.</summary>
+    public string SettingsPath { get; set; } = string.Empty;
+    public string InstanceFolder { get; set; } = string.Empty;
+}
+
+/// <summary>How a run is shared out over agents. RunOn "this pc" (default) runs everything here.</summary>
+public sealed class AgentRunSettings
+{
+    /// <summary>"this pc", "all agents" or "chosen agents".</summary>
+    public string RunOn { get; set; } = "this pc";
+    /// <summary>The agents to use with "chosen agents".</summary>
+    public List<string> Names { get; set; } = [];
+    /// <summary>"shared queue" (parts handed out to whoever is free), "by rows" (each agent its own rows, all iterations), "by iterations" (each agent its own iterations of every row).</summary>
+    public string Split { get; set; } = "shared queue";
+    /// <summary>How many parts the shared queue has; 0: twice the number of agents.</summary>
+    public int Parts { get; set; }
+    /// <summary>This PC takes parts too.</summary>
+    public bool AlsoThisPc { get; set; }
+
+    public bool UsesAgents => !RunOn.Trim().Equals("this pc", StringComparison.OrdinalIgnoreCase) && RunOn.Trim().Length > 0;
 }
 
 public sealed class CentralInstanceConfig
@@ -99,6 +123,8 @@ public sealed class CentralInstanceConfig
     public int? IterationIntervalMs { get; set; }
     public int? MaxParallelRows { get; set; }
     public int? MaxConcurrentRows { get; set; }
+    /// <summary>This instance's own agent settings (all of them replace the global ones).</summary>
+    public AgentRunSettings? Agents { get; set; }
     public bool? SpoolResultsToDisk { get; set; }
     public bool? RunEnvironmentsParallel { get; set; }
     public bool? InternalLoggingEnabled { get; set; }

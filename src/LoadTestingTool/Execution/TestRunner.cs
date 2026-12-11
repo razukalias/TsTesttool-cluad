@@ -89,7 +89,9 @@ public sealed class TestRunner
         var iterationInterval = Math.Max(0, iterationIntervalMs);
         _logger.Info($"Execution mode: {(sequential ? "sequential" : "parallel rows")}; maxConcurrentRows={workerCount}; configuredThreads={Math.Max(1, threads)}; iterations={iterationCount}; threadIntervalMs={workerInterval}; iterationIntervalMs={iterationInterval}");
         var nextWorker = 0;
-        var executionUnits = dataRows.SelectMany(data => Enumerable.Range(1, iterationCount).Select(iteration => (data, iteration))).ToList();
+        var executionUnits = LoadTestingTool.Execution.Agents.RowShare.Current is { } share
+            ? share.Filter(dataRows, iterationCount, sequential).Select(u => (data: u.Data, iteration: u.Iteration)).ToList()   // this runner does one part of a run shared out over agents
+            : dataRows.SelectMany(data => Enumerable.Range(1, iterationCount).Select(iteration => (data, iteration))).ToList();
         await Parallel.ForEachAsync(executionUnits, new ParallelOptions { MaxDegreeOfParallelism = workerCount, CancellationToken = cancellationToken }, async (unit, token) =>
         {
                 var data = unit.data;

@@ -23,6 +23,20 @@ internal static class Program
             var settingsPath = GetCommandLineValue(args, "--config", "--settings");
             var instanceKey = GetCommandLineValue(args, "--instance");
             var serveConfig = GetCommandLineValue(args, "--serve");
+            if (args.Any(x => x.Equals("--agent", StringComparison.OrdinalIgnoreCase)))
+            {
+                // an agent on a VM or test PC: takes parts of runs from the shared folder and runs them
+                var shareRoot = GetCommandLineValue(args, "--share") ?? Environment.GetEnvironmentVariable("TST_AGENT_SHARE");
+                if (string.IsNullOrWhiteSpace(shareRoot)) { Console.Error.WriteLine("[Fatal] --agent needs --share <shared folder>."); return 1; }
+                var agentName = GetCommandLineValue(args, "--name") ?? Environment.MachineName;
+                var maxJobs = int.TryParse(GetCommandLineValue(args, "--max-jobs"), out var mj) ? Math.Clamp(mj, 1, 16) : 1;
+                using var agentStop = new CancellationTokenSource();
+                Console.CancelKeyPress += (_, e) => { e.Cancel = true; agentStop.Cancel(); };
+                Console.WriteLine("Press Ctrl+C to stop the agent.");
+                await new LoadTestingTool.Execution.Agents.AgentWorker(new LoadTestingTool.Execution.Agents.AgentShare(shareRoot), agentName, maxJobs, Console.Out).RunAsync(agentStop.Token);
+                return 0;
+            }
+            LoadTestingTool.Execution.Agents.RowShare.Current = LoadTestingTool.Execution.Agents.RowShare.Parse(GetCommandLineValue(args, "--share-part"), GetCommandLineValue(args, "--share-by"));
             if (args.Any(x => x.Equals("--desktop-agent", StringComparison.OrdinalIgnoreCase)))
             {
                 var agentKey = GetCommandLineValue(args, "--key") ?? Environment.GetEnvironmentVariable("TST_AGENT_KEY");
@@ -102,6 +116,23 @@ internal static class Program
             ConsoleCancelEventHandler? cancelHandler = (_, eventArgs) => { eventArgs.Cancel = true; cancellation.Cancel(); Console.Error.WriteLine("Cancellation requested. Finishing the current operation..."); };
             Console.CancelKeyPress += cancelHandler;
             var stopMonitor = MonitorStopFileAsync(stopFile, cancellation, stopMonitorCancellation.Token);
+            if (config.Agents.UsesAgents && LoadTestingTool.Execution.Agents.RowShare.Current is null && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TST_AGENT_NAME")) && !args.Any(a => a.Equals("--no-agents", StringComparison.OrdinalIgnoreCase)))
+            {
+                // the rows go to agents: this process hands out the parts and brings their events and results into this run's folder
+                try
+                {
+                    var coordinator = new LoadTestingTool.Execution.Agents.AgentCoordinator(config, runId, runtimeFolder, runEvents, Console.Out) { WorkbookPath = workbookPath, PassThrough = PassThroughForAgents(args) };
+                    var code = await coordinator.RunAsync(cancellation.Token);
+                    stopMonitorCancellation.Cancel();
+                    return code;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    runEvents.WriteIssue("Error", "Agents", ex.Message, config.EnvironmentSelection, "", "", "<startup>");
+                    Console.Error.WriteLine($"[Fatal] {ex.Message}");
+                    return 1;
+                }
+            }
             var httpHandler = new HttpClientHandler { UseDefaultCredentials = true, AutomaticDecompression = DecompressionMethods.All };
             // the login calls of the authentication profiles use the plain client (same cookies, no credentials added to them); every other request goes through the handler that adds the credentials
             using var loginHttp = new HttpClient(httpHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(Math.Max(5, config.RequestTimeoutSeconds)) };
@@ -489,6 +520,9 @@ internal static class Program
         var legacyFolder = string.IsNullOrWhiteSpace(instance.Folder) ? string.Empty : ResolveCentralPath(baseDirectory, instance.Folder, instanceKey);
         var instanceFolder = Directory.Exists(derivedFolder) || string.IsNullOrWhiteSpace(legacyFolder) ? derivedFolder : legacyFolder;
         config.InstanceId = instanceKey;
+        config.SettingsPath = path;
+        config.InstanceFolder = instanceFolder;
+        if (instance.Agents is not null) config.Agents = instance.Agents;
         config.Auth = AuthSettings.Merge(config.Auth, instance.Auth);
         config.WorkspaceRoot = ResolveCentralPath(instanceFolder, instance.WorkspaceRoot, instanceFolder);
         var globalWorkbook = string.IsNullOrWhiteSpace(config.WorkbookName) ? Path.GetFileName(config.ExcelFilePath) : config.WorkbookName;
@@ -579,6 +613,23 @@ internal static class Program
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { /* ignored: no step reuses */ }
         return names;
+    }
+
+    /// <summary>The run's own choices that the agents' runners need as well (testcases, environments, rows, steps, rerun, --set …); paths, ids and the agents' own options stay here.</summary>
+    internal static string[] PassThroughForAgents(string[] args)
+    {
+        var drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--config", "--settings", "--instance", "--excel", "--workbook", "--results", "--logs", "--history", "--templates", "--run-id", "--ui-launch-id", "--ui-launch-at", "--instance-id", "--junit", "--summary", "--text", "--notify-url", "--notify-on", "--notify-format", "--share-part", "--share-by", "--compare-with" };
+        var flags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--rerun" };
+        var kept = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            var hasValue = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal);
+            if (drop.Contains(args[i])) { if (hasValue) i++; continue; }
+            if (!args[i].StartsWith("--", StringComparison.Ordinal)) continue;
+            kept.Add(args[i]);
+            if (hasValue && !flags.Contains(args[i])) kept.Add(args[++i]);
+        }
+        return [.. kept];
     }
 
     private static string? GetCommandLineValue(string[] args, params string[] names)
