@@ -497,6 +497,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var diagnostics = stepThrough || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
             if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
             BrowserDialogs.Install(context);
+            context.Page += (_, opened) => opened.FileChooser += (_, _) => { };   // a recorded click that opens the file box must not open it (the file is set by its own action)
             if (!borrowed) context.Page += (_, opened) => { lock (tabs) tabs.Add(opened); };   // every tab gets its number when it opens
             page = shared?.Page ?? await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;

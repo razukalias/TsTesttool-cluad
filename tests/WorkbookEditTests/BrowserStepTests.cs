@@ -60,6 +60,26 @@ public class BrowserStepTests
         => Assert.Contains("install", BrowserInstaller.Explain("Executable doesn't exist at /x/chromium. Looks like Playwright was just installed or updated. Please run playwright install"), StringComparison.OrdinalIgnoreCase);
 }
 
+public class BrowserUploadTests
+{
+    private static readonly RecordedLocator Field = new("label", "Attachment", "", []);
+
+    [Fact]
+    public void A_file_upload_is_a_line_that_sets_the_file_of_the_field_and_is_described_in_words()
+    {
+        var upload = new RecordedAction("upload", Field, @"C:\files\report.pdf");
+        var line = BrowserCode.Line(upload);
+        Assert.Contains(".SetInputFilesAsync(", line);
+        Assert.Contains("report.pdf", line);
+        Assert.StartsWith("Upload the file", upload.Describe());
+        Assert.True(RecordedAction.TakesValue("upload"));   // its value (the path) can be edited and bound to a request column
+    }
+
+    [Fact]
+    public void An_upload_path_can_come_from_a_request_column()
+        => Assert.Contains("Runtime.Text(\"file\")", BrowserCode.Line(new RecordedAction("upload", Field, string.Empty, Column: "file")));
+}
+
 public class BrowserFrameTests
 {
     [Fact]

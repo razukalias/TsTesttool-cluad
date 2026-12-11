@@ -54,7 +54,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause", "withinvisible", "withingone", "withinidle"];
 
     /// <summary>True for a check whose expected value can come from a request column.</summary>
-    public static bool TakesValue(string kind) => kind is "fill" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
+    public static bool TakesValue(string kind) => kind is "fill" or "upload" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
 
     private string Named(string text) => Name.Trim().Length > 0 ? $"{Name.Trim()}  ·  {text}" : text;
 
@@ -78,7 +78,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
         var shown = Column.Length > 0 ? $"_{Column}_" : $"'{Value}'";
         return Kind switch
         {
-            "dialog" => $"{(Extra == "dismiss" ? "Cancel" : "OK")} the pop-up \"{Value}\"", "drag" => $"Drag {target} to {(To is null ? "…" : Words(To))}", "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
+            "dialog" => $"{(Extra == "dismiss" ? "Cancel" : "OK")} the pop-up \"{Value}\"", "drag" => $"Drag {target} to {(To is null ? "…" : Words(To))}", "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "upload" => $"Upload the file {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
             "select" => $"Choose {shown} in {target}", "press" => $"Press {Value} in {target}",
             "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
             "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
@@ -267,6 +267,7 @@ public static class BrowserCode
             "click" => $"await {loc}.ClickAsync();",
             "drag" => $"await Drag({loc}, {a.To?.Code ?? loc}, {DragSpots(a.Value)});",
             "fill" => $"await {loc}.FillAsync({ValueOf(a)});",
+            "upload" => $"await {loc}.SetInputFilesAsync({ValueOf(a)});",
             "check" => $"await {loc}.CheckAsync();",
             "uncheck" => $"await {loc}.UncheckAsync();",
             "select" => $"await {loc}.SelectOptionAsync({ValueOf(a)});",
@@ -522,6 +523,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
     private IBrowser? _browser;
     private IBrowserContext? _context;
     private string? _lastFill;
+    private string? _pendingFile;
+    /// <summary>Asks the person which file to upload (the recorder window shows its own file box in place of the browser's, which would not tell the path). Null: cancelled.</summary>
+    public Func<Task<string?>>? AskFile { get; set; }
     private readonly List<IPage> _tabs = [];
 
     private int TabOf(IPage page) { lock (_tabs) { var i = _tabs.IndexOf(page); return i < 0 ? 0 : i; } }
@@ -647,6 +651,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 return;
             }
             if (action.Kind == "pausemode") { _paused = action.Value == "on"; PausedChanged?.Invoke(_paused); return; }
+            if (action.Kind == "upload") { action = action with { Value = _pendingFile ?? string.Empty }; _pendingFile = null; }
             if (action.Kind == "namemode") { await SetNamingAsync(action.Value == "on"); return; }
             if (action.Kind == "panel") { PanelCommand?.Invoke(action.Value, action.Extra); return; }
             // typing then Enter reports the same fill twice (the Enter and the later change): keep one
@@ -670,6 +675,20 @@ public sealed class BrowserRecorder : IAsyncDisposable
         // a page that opens or loads while recording is paused starts paused too (its toolbar shows it)
         void KeepPaused(IPage p) => p.DOMContentLoaded += async (_, loaded) => { if (_paused) { try { await loaded.EvaluateAsync("() => window.__tstHook && window.__tstHook.setMode('pause')"); } catch (PlaywrightException) { } } };
         context.Page += (_, opened) => KeepPaused(opened);
+        // a page that wants a file (a "Choose file" button, or a script that clicks the field): the browser's own box would hide the path, so the person is asked here and the file is set in the field
+        if (!pickOnly)
+            context.Page += (_, opened) => opened.FileChooser += async (_, chooser) =>
+            {
+                if (_replaying || AskFile is null) return;   // a replay sets the files itself; the browser's box stays closed while this handler exists
+                try
+                {
+                    var path = await AskFile();
+                    if (string.IsNullOrWhiteSpace(path)) return;
+                    _pendingFile = path;
+                    await chooser.SetFilesAsync(path);
+                }
+                catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException or IOException) { _pendingFile = null; }
+            };
         context.Page += async (_, opened) =>
         {
             int index;
@@ -1606,7 +1625,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (el.tagName === 'SELECT') send({ kind: 'select', ...withAlts(el), text: el.selectedOptions[0] ? (el.selectedOptions[0].label || el.value) : el.value });
             else if (type === 'checkbox') send({ kind: el.checked ? 'check' : 'uncheck', ...withAlts(el) });
             else if (type === 'radio') send({ kind: 'check', ...withAlts(el) });
-            else if (type !== 'file') send({ kind: 'fill', ...withAlts(el), text: type === 'password' ? '' : el.value, secret: type === 'password' ? 'true' : '' });
+            else if (type === 'file') send({ kind: 'upload', ...withAlts(el), text: '' });   // the file itself is known to the recorder (the file box it showed), the page only sees the name
+            else send({ kind: 'fill', ...withAlts(el), text: type === 'password' ? '' : el.value, secret: type === 'password' ? 'true' : '' });
           };
           document.addEventListener('change', onChange, true);
           // a "change" does not leave a shadow root, so every open one (now or created later) is listened to itself

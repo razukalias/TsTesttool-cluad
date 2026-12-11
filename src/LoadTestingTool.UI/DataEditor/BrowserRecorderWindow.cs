@@ -443,6 +443,12 @@ public sealed class BrowserRecorderWindow : Window
             _recorder = new BrowserRecorder { ReplayPauseMs = ReplayPauseMs, StepByStep = _stepByStep.IsChecked == true };
             _recorder.PausedChanged += paused => Dispatcher.UIThread.Post(() => { if (_recorder is not null) _status.Text = paused ? "Recording is paused: look around in the browser, nothing is recorded. Press ● Record in its toolbar to go on." : "Recording… use the browser window."; });
             _recorder.Recorded += action => Dispatcher.UIThread.Post(() => OnRecorded(action));
+            _recorder.AskFile = () => Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                Activate();
+                var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = "Which file should the page get? (it is recorded as an upload)", AllowMultiple = false });
+                return files.Count == 0 ? null : Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(files[0]);
+            });
             _recorder.PanelCommand += (command, arg) => Dispatcher.UIThread.Post(async () => await OnPanelCommandAsync(command, arg));
             _recorder.ReplayAt += at => Dispatcher.UIThread.Post(() => { _replayAt = at; PushPanel(); });
             _recorder.Closed += () => Dispatcher.UIThread.Post(() => { _status.Text = "The browser was closed. Press Use this script, or Start recording to add more."; _start.IsEnabled = true; _stop.IsEnabled = false; });

@@ -42,7 +42,7 @@ public sealed class BrowserStepThrough
 {
     private static readonly HashSet<string> LocatorActions = new(StringComparer.Ordinal)
     {
-        "ClickAsync", "DblClickAsync", "FillAsync", "CheckAsync", "UncheckAsync", "SetCheckedAsync", "SelectOptionAsync", "PressAsync", "WaitForAsync", "HoverAsync", "FocusAsync", "TapAsync", "TypeAsync", "PressSequentiallyAsync", "ClearAsync", "SetInputFilesAsync", "ScrollIntoViewIfNeededAsync",
+        "ClickAsync", "DblClickAsync", "FillAsync", "SetInputFilesAsync", "CheckAsync", "UncheckAsync", "SetCheckedAsync", "SelectOptionAsync", "PressAsync", "WaitForAsync", "HoverAsync", "FocusAsync", "TapAsync", "TypeAsync", "PressSequentiallyAsync", "ClearAsync", "SetInputFilesAsync", "ScrollIntoViewIfNeededAsync",
     };
 
     private readonly string _title;
