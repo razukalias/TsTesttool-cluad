@@ -1680,3 +1680,12 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [x] Instance option "Debug: record a picture of every Browser action", Action pictures window (rows buttons, previous / next / follow, delete row / all, open folder); runner saves `Logs/ActionPictures/<run>/<row>/NNN-step-action.png` + `index.ndjson`.
 - [ ] Test on the real PC with 3–5 parallel rows: pictures show the right window and red border, the window follows, the delete buttons work, the run is not much slower.
 - [ ] Later: record visible / stepped runs too; keep pictures only of failed rows; a step option (instead of the instance option); full-page pictures.
+
+## Desktop step: hidden desktop (Window: hidden desktop) — built 2026-12-11, not run on Windows yet
+- [ ] Real PC: a WinForms / WPF program on the hidden desktop: Launch, Window, Click, Fill, Select, Tick, ExpectText pass; nothing shows on the screen; the agent process ends with the run.
+- [ ] Real PC: UI Automation sees the windows of the hidden desktop (if not: the agent itself must create its UIA objects on that desktop — it does, it runs there — check IsOffscreen filtering in ProgramWindows).
+- [ ] Real PC: screenshot / ExpectImage of an element via PrintWindow is not black.
+- [ ] Mouse/key actions give the "cannot run on the hidden desktop" message before the start.
+
+## Distributed run: agents for every step type (to discuss, 2026-12-11)
+- [ ] Rows or threads of a run split over agents (VMs); see the chat notes: HTTP agent (exists for Desktop) vs. shared folder with command files.

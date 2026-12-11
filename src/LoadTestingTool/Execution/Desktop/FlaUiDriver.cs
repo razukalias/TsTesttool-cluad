@@ -62,11 +62,21 @@ public sealed class FlaUiDriver : IDesktopDriver
 
     public byte[]? CaptureScreen()
     {
+        if (HiddenDesktop.Inside)
+        {
+            // nobody sees this desktop: a screen copy is black, the program's window draws itself instead
+            try { var window = ProgramWindows().FirstOrDefault(); using var picture = window is null ? null : HiddenDesktop.PrintWindowBitmap(window.Properties.NativeWindowHandle.ValueOrDefault); return picture is null ? null : FlaUiElement.Png(picture); }
+            catch (Exception) { return null; }
+        }
         try { return FlaUiElement.Png(FlaUI.Core.Capturing.Capture.Screen().Bitmap); }
         catch (Exception) { return null; }
     }
 
-    public void MouseClickAt(int x, int y) => FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(x, y));
+    public void MouseClickAt(int x, int y)
+    {
+        if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen("A click on a place of the screen");
+        FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(x, y));
+    }
 
     public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, c => { if (c is not null) onClick(c); }, 0x01, Accept);
 
@@ -209,29 +219,31 @@ internal class FlaUiElement(AutomationElement element) : DesktopElement
         if (element.Patterns.Invoke.PatternOrDefault is { } invoke) { invoke.Invoke(); return; }
         if (element.Patterns.SelectionItem.PatternOrDefault is { } item) { item.Select(); return; }
         if (element.Patterns.Toggle.PatternOrDefault is { } toggle) { toggle.Toggle(); return; }
+        if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen($"Clicking {ControlType} '{Name}' (it has no Invoke, Select or Toggle)");
         element.Click();
     }
 
-    public override void MouseClick() => element.Click();
-    public override void DoubleClick() => element.DoubleClick();
-    public override void RightClick() => element.RightClick();
+    public override void MouseClick() { if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen("MouseClick"); element.Click(); }
+    public override void DoubleClick() { if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen("DoubleClick"); element.DoubleClick(); }
+    public override void RightClick() { if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen("RightClick"); element.RightClick(); }
     public override void Focus() => element.Focus();
 
     public override void SetText(string text)
     {
         if (element.Patterns.Value.PatternOrDefault is { } value && !value.IsReadOnly.ValueOrDefault) { value.SetValue(text); return; }
+        if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen($"Filling {ControlType} '{Name}' (it takes no value directly, only typed keys)");
         element.Focus();
         Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_A);
         Keyboard.Type(text);
     }
 
-    public override void Type(string text) => Keyboard.Type(text);
+    public override void Type(string text) { if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen("Type"); Keyboard.Type(text); }
 
     public override void Select(string item)
     {
         if (element.ControlType == FlaUI.Core.Definitions.ControlType.ComboBox) { element.AsComboBox().Select(item); return; }
         var found = element.FindFirstDescendant(f => f.ByName(item)) ?? throw new InvalidOperationException($"'{item}' is not in {ControlType} '{Name}'.");
-        if (found.Patterns.SelectionItem.PatternOrDefault is { } selection) selection.Select(); else found.Click();
+        if (found.Patterns.SelectionItem.PatternOrDefault is { } selection) selection.Select(); else if (found.Patterns.Invoke.PatternOrDefault is { } invoke) invoke.Invoke(); else if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen($"Choosing '{item}'"); else found.Click();
     }
 
     public override void SetChecked(bool on)
@@ -250,6 +262,17 @@ internal class FlaUiElement(AutomationElement element) : DesktopElement
 
     public override byte[]? Capture()
     {
+        if (HiddenDesktop.Inside)
+        {
+            try
+            {
+                var at = element; while (at is not null && at.Properties.NativeWindowHandle.ValueOrDefault == IntPtr.Zero) at = at.Parent;
+                var r = element.BoundingRectangle;
+                using var picture = at is null ? null : HiddenDesktop.ElementBitmap(at.Properties.NativeWindowHandle.ValueOrDefault, new System.Drawing.Rectangle(r.X, r.Y, r.Width, r.Height));
+                return picture is null ? null : Png(picture);
+            }
+            catch (Exception) { return null; }
+        }
         try { return Png(FlaUI.Core.Capturing.Capture.Element(element).Bitmap); }
         catch (Exception) { return null; }
     }

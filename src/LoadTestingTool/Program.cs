@@ -28,7 +28,9 @@ internal static class Program
                 var agentKey = GetCommandLineValue(args, "--key") ?? Environment.GetEnvironmentVariable("TST_AGENT_KEY");
                 if (string.IsNullOrWhiteSpace(agentKey)) { agentKey = Guid.NewGuid().ToString("N"); Console.WriteLine($"No --key given: this run uses the key {agentKey}"); }
                 var agentPort = int.TryParse(GetCommandLineValue(args, "--port"), out var p) ? p : 7710;
-                using var agent = new LoadTestingTool.Execution.Desktop.DesktopAgentServer(agentPort, agentKey, GetCommandLineValue(args, "--name"));
+                var hiddenDesktop = args.Any(x => x.Equals("--hidden-desktop", StringComparison.OrdinalIgnoreCase));
+                if (hiddenDesktop) Environment.SetEnvironmentVariable(LoadTestingTool.Execution.Desktop.HiddenDesktop.InsideVariable, "1");
+                using var agent = new LoadTestingTool.Execution.Desktop.DesktopAgentServer(agentPort, agentKey, GetCommandLineValue(args, "--name"), anyHost: !hiddenDesktop);
                 agent.Start();
                 Console.WriteLine($"Desktop agent listening on port {agentPort}. Add it to agents.json as {{\"name\":\"{Environment.MachineName}\",\"url\":\"http://<this computer>:{agentPort}\",\"key\":\"…\"}}. Press Ctrl+C to stop.");
                 using var agentStop = new CancellationTokenSource();

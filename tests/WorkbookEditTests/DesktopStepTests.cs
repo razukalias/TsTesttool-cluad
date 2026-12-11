@@ -563,3 +563,24 @@ public class DesktopActionsParserTests
         Assert.Equal(script.Replace("\r", ""), DesktopActions.ToScript(actions).Replace("\r", ""));
     }
 }
+
+public class HiddenDesktopTests
+{
+    [Fact]
+    public void The_calls_that_need_the_real_mouse_keyboard_or_screen_are_listed_once()
+    {
+        var script = "await Click(\"id=ok\");\nawait MouseClick(\"id=a\");\nawait Type(\"id=b\", \"x\");\nawait MouseClick(\"id=c\");\nawait Fill(\"id=d\", \"y\");\nawait ClickImage(\"p.png\");";
+        Assert.Equal(["MouseClick", "Type", "ClickImage"], LoadTestingTool.Execution.Desktop.HiddenDesktop.NeedsScreen(script));
+        Assert.Empty(LoadTestingTool.Execution.Desktop.HiddenDesktop.NeedsScreen("await Click(\"id=ok\"); await Fill(\"id=d\", \"y\"); await Tick(\"id=e\"); await ExpectText(\"id=f\", \"z\");"));
+    }
+
+    [Fact]
+    public void A_hidden_desktop_step_that_needs_the_mouse_stops_before_it_starts_and_says_why()
+    {
+        var step = new LoadTestingTool.Domain.RequestStep { StepName = "D", StepType = LoadTestingTool.Domain.StepType.Desktop, StepConfig = "{\"Window\":\"hidden desktop\",\"Inline\":\"await MouseClick(\\\"id=a\\\");\"}" };
+        var result = new LoadTestingTool.Execution.Desktop.DesktopStepExecutor().ExecuteAsync(new LoadTestingTool.Domain.StepExecutionRequest { Step = step, Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None }).GetAwaiter().GetResult();
+        Assert.False(result.Succeeded);
+        Assert.Contains("cannot run on the hidden desktop", result.ErrorMessage);
+        Assert.Contains("MouseClick", result.ErrorMessage);
+    }
+}

@@ -33,6 +33,14 @@ public sealed class DesktopStepExecutor : IStepExecutor
             result.LogBody = code;
             if (!options.RunOn.Trim().Equals("this pc", StringComparison.OrdinalIgnoreCase) && options.RunOn.Trim().Length > 0)
                 return await RunOnAgentAsync(request, options, code, result, started);
+            if (HiddenDesktop.Wanted(options) && !HiddenDesktop.Inside)
+            {
+                var needs = HiddenDesktop.NeedsScreen(code);
+                if (needs.Count > 0) throw new InvalidOperationException(HiddenDesktop.NeedsScreenMessage(needs));
+                if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("A hidden desktop is a Windows feature.");
+                return await RunOnAgentAsync(request, options, code, result, started, await HiddenDesktop.AgentAsync(request.CancellationToken));
+            }
+            if (HiddenDesktop.Inside) options.Viewport = "none";   // no frame window on a desktop nobody sees
             var script = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
             var traced = new List<StepAction>();
             (script, traced) = ActionTrace.Prepare(script, script);
@@ -85,9 +93,9 @@ public sealed class DesktopStepExecutor : IStepExecutor
     }
 
     /// <summary>Sends the script to the agent named in Run on and turns its answer into this step's result.</summary>
-    private static async Task<StepResult> RunOnAgentAsync(StepExecutionRequest request, DesktopStepOptions options, string code, StepResult result, long started)
+    private static async Task<StepResult> RunOnAgentAsync(StepExecutionRequest request, DesktopStepOptions options, string code, StepResult result, long started, AgentEntry? known = null)
     {
-        var agent = DesktopAgents.Find(request.WorkspaceRoot, options.RunOn);
+        var agent = known ?? DesktopAgents.Find(request.WorkspaceRoot, options.RunOn);
         result.LogMethod = $"Desktop (agent {agent.Name})";
         var variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in request.Context.Snapshot()) variables[pair.Key] = pair.Value switch { null => null, string s => s, _ => Convert.ToString(pair.Value, System.Globalization.CultureInfo.InvariantCulture) };

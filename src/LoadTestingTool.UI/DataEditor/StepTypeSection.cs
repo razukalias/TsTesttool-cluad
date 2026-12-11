@@ -194,6 +194,7 @@ public sealed class StepTypeSection : UserControl
                 recordPanel.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), ScriptTemplateButton(desktop: true) } });
                 AddAll(programPanel,
                     new Spec("RunOn", "Run on", Kind.Combo, DesktopRunOnChoices(), Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  LoadTestingTool --desktop-agent --port 7710 --key SECRET"),
+                    new Spec("Window", "Window", Kind.Combo, ["normal", "hidden desktop"], Hint: "normal: the program opens on your screen and the step uses your mouse and keyboard. hidden desktop: the program opens on a second, invisible Windows desktop, so you can keep working (Windows only). Click, Fill, Select, Tick, reading text and checks work there; MouseClick, DoubleClick, RightClick, Type and the picture or text search on the screen cannot, and the step says so before it starts. Pictures are taken of the window itself."),
                     new Spec("WaitSeconds", "Wait for a window or control (s)", Kind.Number, Hint: "Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for."),
                     new Spec("TimeoutSeconds", "Whole script within (s)", Kind.Number, Hint: "Default 120."),
                     new Spec("CloseAtEnd", "Close started programs at the end", Kind.Combo, ["yes", "no"]),
@@ -331,7 +332,7 @@ public sealed class StepTypeSection : UserControl
             case Kind.Combo:
                 var options = spec.Options!.ToList();
                 if (text.Length > 0 && !options.Contains(text, StringComparer.OrdinalIgnoreCase)) options.Add(text);
-                var combo = new ComboBox { ItemsSource = options, HorizontalAlignment = HorizontalAlignment.Stretch, SelectedItem = options.FirstOrDefault(o => string.Equals(o, text.Length == 0 && ComboDefaults.TryGetValue(spec.Key, out var shown) ? shown : text, StringComparison.OrdinalIgnoreCase)) };
+                var combo = new ComboBox { ItemsSource = options, HorizontalAlignment = HorizontalAlignment.Stretch, SelectedItem = options.FirstOrDefault(o => string.Equals(o, text.Length == 0 && ComboDefaults.TryGetValue(spec.Key, out var shown) ? (options.Contains(shown, StringComparer.OrdinalIgnoreCase) ? shown : options.FirstOrDefault()) : text, StringComparison.OrdinalIgnoreCase)) };
                 combo.SelectionChanged += (_, _) =>
                 {
                     if (combo.SelectedItem is not string chosen) return;

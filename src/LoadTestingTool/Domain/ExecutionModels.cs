@@ -245,6 +245,8 @@ public sealed class DesktopStepOptions
     public int ViewportHeight { get; set; } = 768;
     /// <summary>yes: the programs the script started are closed when the step ends.</summary>
     public string CloseAtEnd { get; set; } = "yes";
+    /// <summary>normal: the program opens on your screen. hidden desktop: on a second, invisible Windows desktop (the step does not take the screen, mouse or keyboard; mouse and key actions cannot run there).</summary>
+    public string Window { get; set; } = "normal";
 }
 
 /// <summary>The Browser step: a Playwright C# script (the template, or Inline) run in a browser of its own. The script sees <c>page</c>, <c>context</c>, <c>browser</c> and <c>Runtime</c>.</summary>
