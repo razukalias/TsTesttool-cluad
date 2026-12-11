@@ -1248,6 +1248,13 @@ public sealed partial class MainWindow
                 var error = DashboardStyle.Text(hasCategory ? $"{request.FailureCategory}: {text}" : text, 10, false, DashboardStyle.Red);
                 error.TextWrapping = TextWrapping.Wrap;
                 line.Children.Add(error);
+                var files = FilesNamedIn(text);
+                if (files.Count > 0)
+                {
+                    var buttons = new WrapPanel { Orientation = Orientation.Horizontal };
+                    foreach (var (label, path) in files) { var button = DashboardStyle.Action(label, () => OpenNamedFile(path)); button.Tag = "open-file"; button.Margin = new Thickness(0, 0, 6, 0); ToolTip.SetTip(button, path); buttons.Children.Add(button); }
+                    line.Children.Add(buttons);
+                }
             }
             _overviewPanel.Children.Add(DashboardStyle.Card(line, new Thickness(8)));
         }
@@ -1261,6 +1268,27 @@ public sealed partial class MainWindow
         RenderUnifiedLog();
         RefreshAssertionList(); RefreshArtifacts();
     }
+    /// <summary>The files an error text names, such as "(screenshot: C:\\…\\x.png)" or "(diagnostic snapshot: folder)": a button label and the path of each, when the file or folder is still there.</summary>
+    internal static List<(string Label, string Path)> FilesNamedIn(string text)
+    {
+        var list = new List<(string, string)>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"\((screenshot[^:()]*|main page|diagnostic snapshot): ([^()]+?)\)"))
+        {
+            var path = m.Groups[2].Value.Trim();
+            if (!File.Exists(path) && !Directory.Exists(path)) continue;
+            var what = m.Groups[1].Value;
+            var label = what.StartsWith("screenshot", StringComparison.Ordinal) ? "Open screenshot" : what == "main page" ? "Open main page screenshot" : "Open snapshot folder";
+            list.Add((label, path));
+        }
+        return list;
+    }
+
+    private void OpenNamedFile(string path)
+    {
+        try { SystemDefaultFileOpener.Open(path); }
+        catch (Exception ex) { UiLog($"Could not open {path}: {ex.Message}"); }
+    }
+
     /// <summary>The failed assertions of a request, as text, for failures that carry no error message of their own.</summary>
     private static string FailedAssertionText(InstanceInfo item, DashboardRequest request)
     {

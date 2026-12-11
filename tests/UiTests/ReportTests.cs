@@ -82,3 +82,19 @@ public class ReportTests
         finally { Directory.SetCurrentDirectory(previous); try { Directory.Delete(root, true); } catch (IOException) { } }
     }
 }
+
+public class ErrorFileLinkTests
+{
+    [Fact]
+    public void Files_named_in_an_error_text_become_buttons_only_when_they_exist()
+    {
+        using var dir = new TempDir(); Directory.CreateDirectory(dir.Path);
+        var shot = Path.Combine(dir.Path, "a.png"); File.WriteAllText(shot, "x");
+        var main = Path.Combine(dir.Path, "main.png"); File.WriteAllText(main, "x");
+        var folder = Path.Combine(dir.Path, "snap"); Directory.CreateDirectory(folder);
+        var text = $"Action 3: boom (screenshot of the window that failed: {shot}) (main page: {main}) (diagnostic snapshot: {folder}) (screenshot: {Path.Combine(dir.Path, "gone.png")})";
+        var files = MainWindow.FilesNamedIn(text);
+        Assert.Equal(["Open screenshot", "Open main page screenshot", "Open snapshot folder"], files.Select(f => f.Label));
+        Assert.Equal(shot, files[0].Path);
+    }
+}
