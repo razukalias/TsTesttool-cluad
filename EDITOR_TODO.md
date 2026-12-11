@@ -1668,9 +1668,9 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] Tests: report of a run with passed and failed steps (HTML contains the failed step and its action), filters by instance/date, PDF file is written and not empty.
 - Notes: today a run writes report.md, junit.xml and summary.json per run (manual chapter "Reports, history and storage"); nothing builds one report across chosen instances or testcases.
 
-## Browser step: failure snapshot must be of the window that failed (2026-12-11)
-- [ ] Today the screenshot and the diagnostic snapshot taken when a step fails are always of the **main page** (`page`), also when the site opened the failing part in another window / tab / popup. Take them of the page where the failed action ran (the window the action worked in or the last one that came to the front), and add the other open windows as extra files (`<step>-window2.png`, URL and title of each in the snapshot text) so you can see which window was open.
-- [ ] Find the window of the failed action: remember the page every action runs on (the recorded Window/Tab id of the action), fall back to the newest still-open page, then to the main page.
-- [ ] Same for "Screenshot: always", Step through and the report (screenshot of the failed window).
-- [ ] Tests: a mock page that opens a popup, the action in the popup fails, the screenshot / snapshot is of the popup (its URL in the snapshot text), the main page is only an extra file.
-- Where: `BrowserStep.cs` catch block (`TakeScreenshotAsync(page, …)`, `diagnostics.CaptureAsync(context, page, …)`), tab tracking (`tabs`).
+## Browser step: failure screenshot must be of the window that failed (2026-12-11)
+- [ ] The **screenshot** taken when a step fails (and with "Screenshot: always") is always of the **main page** (`page`), also when the site opened the failing part in another window / tab / popup. Take it of the page where the failed action ran (the window the action worked in or the last one that came to the front); if that is not the main page, also keep the main page's screenshot as a second file, and put the window's URL and title in the error text next to the file name.
+- [ ] Find the window of the failed action: remember the page every action runs on, fall back to the newest still-open page, then to the main page.
+- [ ] Same for Step through and the report (screenshot of the failed window).
+- [ ] Tests: a mock page that opens a popup, the action in the popup fails, the screenshot is of the popup, the main page is the extra file.
+- Note: the diagnostic snapshot (`Logs/<step>-<time>/snapshot.txt` + `pageN.png` + HTML) already lists and shots every open window and marks "the step's page"; only the single screenshot is wrong. Where: `BrowserStep.cs` catch block (`TakeScreenshotAsync(page, …)`), tab tracking (`tabs`).
