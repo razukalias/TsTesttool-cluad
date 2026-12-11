@@ -175,3 +175,19 @@ public class FailedWindowTests
         Assert.Equal(0, ActionTrace.LastActionTab(Actions(), new ActionMarks()));
     }
 }
+
+public class FailedElementTests
+{
+    [Theory]
+    [InlineData("await page.Locator(\"#save\").ClickAsync();", "page.Locator(\"#save\")")]
+    [InlineData("await page2.GetByRole(AriaRole.Button, new() { Name = \"Save (all)\" }).First.FillAsync(\"a)b\");", "page2.GetByRole(AriaRole.Button, new() { Name = \"Save (all)\" }).First")]
+    [InlineData("await Assertions.Expect(page.Locator(\"#s\")).ToHaveTextAsync(\"x\");", "page.Locator(\"#s\")")]
+    [InlineData("// note\nawait page.Locator(\"#a\").Nth(2).ClickAsync(new() { Timeout = 500 });", "page.Locator(\"#a\").Nth(2)")]
+    public void The_element_part_of_an_action_is_found(string code, string expected) => Assert.Equal(expected, FailedElement.LocatorExpression(code));
+
+    [Theory]
+    [InlineData("await page.GotoAsync(\"https://x\");")]
+    [InlineData("await Task.Delay(100);")]
+    [InlineData("")]
+    public void An_action_without_an_element_gives_nothing(string code) => Assert.Null(FailedElement.LocatorExpression(code));
+}

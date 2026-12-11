@@ -569,7 +569,11 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     try { snapshotFolder = await diagnostics.CaptureAsync(context, failedPage, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase))
                 {
+                    // a red border round the element the failed action worked on (when the action names one and it is on the page)
+                    var failedAction = result.Actions.FirstOrDefault(a => a.Status == "failed") ?? traced.FirstOrDefault(a => a.Number - 1 == globals.Marks.Snapshot().LastOrDefault().Index);
+                    var marked = failedAction is not null && !request.CancellationToken.IsCancellationRequested && await FailedElement.MarkAsync(failedAction.Code, globals, scriptOptions, CancellationToken.None);
                     result.Outputs["screenshot"] = await TakeScreenshotAsync(failedPage, request, result.StepName);
+                    if (marked) result.Outputs["elementMarked"] = true;
                     if (!ReferenceEquals(failedPage, page) && !page.IsClosed) result.Outputs["screenshotMainPage"] = await TakeScreenshotAsync(page, request, result.StepName + "-main");
                 }
                 var failedError = BrowserInstaller.Explain(ex.Message);
