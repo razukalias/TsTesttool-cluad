@@ -145,6 +145,8 @@ public class DefaultBrowserTests
             Assert.Equal(expected, BrowserLaunch.ResolveDefault("default"));
             Assert.Equal(expected, BrowserLaunch.ResolveDefault(""));
             Assert.Equal(expected, BrowserLaunch.ResolveDefault(null));
+            var hidden = BrowserLaunch.IsInstalled("chrome") ? "chrome" : BrowserLaunch.IsInstalled("msedge") ? "msedge" : "chromium";
+            Assert.Equal(hidden, BrowserLaunch.ResolveDefault("default", headless: true));   // hidden: Chrome first (a policy can forbid headless Edge)
             Assert.Equal("firefox", BrowserLaunch.ResolveDefault("Firefox"));
             Assert.Equal("chrome", BrowserLaunch.ResolveDefault("chrome"));   // a browser that is written down is used as it is (and fails when it is missing)
             Environment.SetEnvironmentVariable("TST_DEFAULT_BROWSER", "firefox");

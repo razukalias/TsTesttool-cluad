@@ -100,15 +100,16 @@ public static class BrowserLaunch
 {
     /// <summary>
     /// What <c>default</c> (or an empty Browser) means: the browser installed on this computer, Edge first, then Chrome, then the Chromium that Playwright installs. The environment variable
-    /// <c>TST_DEFAULT_BROWSER</c> (msedge, chrome, chromium, firefox or webkit) puts another one first. Any other value is returned as it is.
+    /// <c>TST_DEFAULT_BROWSER</c> (msedge, chrome, chromium, firefox or webkit) puts another one first. When the browser runs headless (hidden) it is Chrome first, then Edge. Any other value is returned as it is.
     /// </summary>
-    public static string ResolveDefault(string? browser)
+    public static string ResolveDefault(string? browser, bool headless = false)
     {
         var wanted = (browser ?? string.Empty).Trim().ToLowerInvariant();
         if (wanted.Length > 0 && wanted != "default") return wanted;
         var order = new List<string>();
         if (Environment.GetEnvironmentVariable("TST_DEFAULT_BROWSER")?.Trim().ToLowerInvariant() is { Length: > 0 } preferred) order.Add(preferred);
-        order.AddRange(["msedge", "chrome"]);
+        // a hidden browser starts Chrome first: a company policy can forbid headless Edge ("Headless mode is disallowed by the system admin"), Chrome is not covered by it
+        order.AddRange(headless ? ["chrome", "msedge"] : ["msedge", "chrome"]);
         foreach (var choice in order.Distinct())
             if (choice is "chromium" or "firefox" or "webkit" || IsInstalled(choice)) return choice;
         return "chromium";
@@ -137,7 +138,7 @@ public static class BrowserLaunch
         return paths.Any(File.Exists);
     }
 
-    public static IBrowserType TypeFor(IPlaywright playwright, string browser) => ResolveDefault(browser) switch { "firefox" => playwright.Firefox, "webkit" => playwright.Webkit, _ => playwright.Chromium };
+    public static IBrowserType TypeFor(IPlaywright playwright, string browser, bool headless = false) => ResolveDefault(browser, headless) switch { "firefox" => playwright.Firefox, "webkit" => playwright.Webkit, _ => playwright.Chromium };
 
     /// <summary>True when the page gets a fixed size (Viewport width x height); false when it follows the browser window. "auto": fixed for headless runs and when a size other than the 1280 x 720 default was set, otherwise the window.</summary>
     public static bool FixedViewport(string viewport, bool headless, int width, int height) => viewport.Trim().ToLowerInvariant() switch
@@ -149,7 +150,7 @@ public static class BrowserLaunch
 
     public static BrowserTypeLaunchOptions Options(string browser, bool headless, string? channel, bool natural, int slowMoMs = 0, bool maximized = false)
     {
-        browser = ResolveDefault(browser);
+        browser = ResolveDefault(browser, headless);
         // "chrome" and "msedge" in the Browser box mean the browser installed on this computer (Chromium with that channel); a Channel written in the settings wins
         var installed = browser.Trim().ToLowerInvariant() is "chrome" or "msedge" ? browser.Trim().ToLowerInvariant() : null;
         var options = new BrowserTypeLaunchOptions { Headless = headless, Channel = string.IsNullOrWhiteSpace(channel) ? installed : channel.Trim() };

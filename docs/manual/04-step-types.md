@@ -464,3 +464,5 @@ While recording, pressing the mouse on one element, moving it and releasing it o
 **Failure pictures in the Overview.** When a Browser step fails, the Overview shows "Open screenshot" (the window where the failed action ran), "Open main page screenshot" (only when that was another window) and "Open snapshot folder" under the error; each opens the file with the program your computer uses for it.
 
 The failure screenshot of a Browser step has a **red border** round the element the failed action worked on (scrolled into view). It is drawn when the action names an element (Locator, GetByRole …) and that element is on the page; if it is not on the page there is no border, which tells you the element was never there.
+
+**Default browser.** With Browser "default", a visible window uses Edge, then Chrome, then Chromium; a **headless** (hidden) run uses Chrome first, then Edge, then Chromium, because a company policy can forbid headless Edge. `TST_DEFAULT_BROWSER` or a written-down Browser still wins.
