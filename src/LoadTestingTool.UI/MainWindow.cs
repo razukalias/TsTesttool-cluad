@@ -35,7 +35,7 @@ public sealed class InstanceInfo
     public bool SpoolResultsToDisk { get; set; } = true;
     public bool GenerateResults { get; set; } = true;
     /// <summary>Debug, for this session only: a run of this instance saves a picture before every Browser action (hidden browsers) and shows them in a window.</summary>
-    public bool RecordActionPictures { get; set; }
+    public bool RecordActionPictures { get => ActionPicturesSetting.Get(Name); set => ActionPicturesSetting.Set(Name, value); }
     /// <summary>Where the pictures of a run go: Logs/ActionPictures/&lt;run id&gt;.</summary>
     public string ActionPicturesFolder(string runId) => Path.Combine(LogsFolder, "ActionPictures", runId);
     public bool GenerateAggregateHistory { get; set; }

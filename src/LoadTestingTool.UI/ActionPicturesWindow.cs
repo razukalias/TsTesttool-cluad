@@ -9,6 +9,16 @@ using System.Text.Json;
 
 namespace LoadTestingTool.UI;
 
+/// <summary>The debug switch "record a picture of every Browser action", per instance name, for this session only (the Config tab and the Data editor's run settings both set it).</summary>
+public static class ActionPicturesSetting
+{
+    private static readonly HashSet<string> On = new(StringComparer.OrdinalIgnoreCase);
+    public static bool Get(string instance) { lock (On) return On.Contains(instance); }
+    public static void Set(string instance, bool value) { lock (On) { if (value) On.Add(instance); else On.Remove(instance); } }
+    public const string Text = "Debug: record a picture of every Browser action";
+    public const string Tip = "A hidden Browser run saves a picture before every action (red border round the element) and opens a window to browse them while it runs. Slows the run and fills the disk: use few rows. Lasts until the app is closed.";
+}
+
 /// <summary>One picture of the action recording: the window as it was before an action, with the action's element outlined in red.</summary>
 internal sealed record ActionPicture(string File, string Step, int Action, string Name, string Code, string Url, string Title, bool Bordered, string At);
 

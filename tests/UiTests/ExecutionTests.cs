@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using LoadTestingTool.UI;
 using LoadTestingTool.UI.DataEditor;
 using Xunit;
 
@@ -163,6 +165,26 @@ public class ExecutionTests
         window.CaptureRenderedFrame()!.Save(System.IO.Path.Combine(shots, "execution-instance.png"));
         panel.DataContext = shell.Execution;
         window.CaptureRenderedFrame()!.Save(System.IO.Path.Combine(shots, "execution-global.png"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_debug_tab_switches_the_action_pictures_of_that_instance_only()
+    {
+        using var dir = new TempDir();
+        var (shell, _) = Open(dir);
+        var name = shell.Instances[0].Execution!.Instance!;
+        ActionPicturesSetting.Set(name, false);
+        var panel = new DebugPanel { DataContext = shell.Instances[0].Execution };
+        var window = new Window { Content = panel }; window.Show();
+        var box = panel.GetVisualDescendants().OfType<CheckBox>().Single(c => Equals(c.Tag, "record-action-pictures"));
+        Assert.False(box.IsChecked);
+        box.IsChecked = true;
+        Assert.True(ActionPicturesSetting.Get(name));
+        Assert.False(ActionPicturesSetting.Get(name + "-other"));
+        panel.DataContext = shell.Execution;   // the global scope has no debug switch
+        Assert.Null(panel.Content);
+        ActionPicturesSetting.Set(name, false);
         window.Close();
     }
 

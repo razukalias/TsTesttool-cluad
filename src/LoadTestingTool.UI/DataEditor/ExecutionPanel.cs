@@ -82,3 +82,28 @@ public sealed class ExecutionPanel : UserControl
         return grid;
     }
 }
+
+/// <summary>The "Debug" tab of an instance's run settings: switches that help to see what a run does. Session only, per instance.</summary>
+public sealed class DebugPanel : UserControl
+{
+    public DebugPanel() { DataContextChanged += (_, _) => Build(); }
+
+    private void Build()
+    {
+        if (DataContext is not ExecutionSettings { IsGlobal: false } vm) { Content = null; return; }
+        var instance = vm.Instance ?? string.Empty;
+        var record = new CheckBox { Content = ActionPicturesSetting.Text, IsChecked = ActionPicturesSetting.Get(instance), Tag = "record-action-pictures" };
+        record.IsCheckedChanged += (_, _) => ActionPicturesSetting.Set(instance, record.IsChecked == true);
+        ToolTip.SetTip(record, ActionPicturesSetting.Tip);
+        Content = new StackPanel
+        {
+            Spacing = 6, Margin = new Thickness(0, 8, 0, 0),
+            Children =
+            {
+                new TextBlock { Text = $"DEBUG · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") },
+                record,
+                new TextBlock { Text = "When this instance runs, hidden Browser steps save a picture before every action (red border round the element) and a window opens to browse them. It slows the run and fills the disk: use few rows. Lasts until the app is closed.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") },
+            },
+        };
+    }
+}

@@ -339,6 +339,9 @@
                           <TabItem Header="Rows" IsVisible="{Binding HasExecution}">
                             <vm:ExecutionPanel DataContext="{Binding Execution}" Margin="0,8,0,0" />
                           </TabItem>
+                          <TabItem Header="Debug" IsVisible="{Binding HasExecution}">
+                            <vm:DebugPanel DataContext="{Binding Execution}" />
+                          </TabItem>
                         </TabControl>
                       </Flyout>
                     </Button.Flyout>

@@ -557,7 +557,7 @@ public sealed partial class MainWindow
             spoolResults,
             DashboardStyle.Action("Save row storage", () => SaveBoundedRowSettings(item, item.MaxParallelRows.ToString(), spoolResults.IsChecked == true), "primary")
         }});
-        var recordPictures = new CheckBox { Content = "Debug: record a picture of every Browser action (hidden browsers; slows the run, use few rows)", IsChecked = item.RecordActionPictures, Tag = "record-action-pictures" };
+        var recordPictures = new CheckBox { Content = ActionPicturesSetting.Text, IsChecked = item.RecordActionPictures, Tag = "record-action-pictures" };
         recordPictures.IsCheckedChanged += (_, _) => item.RecordActionPictures = recordPictures.IsChecked == true;
         _configurationPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { recordPictures, DashboardStyle.Action("Action pictures…", () => OpenActionPictures(item)) } });
         var generateResults = new CheckBox { Content = "Generate technical Results artifacts", IsChecked = item.GenerateResults };
