@@ -34,6 +34,10 @@ public sealed class InstanceInfo
     public int IterationIntervalMs { get; set; }
     public bool SpoolResultsToDisk { get; set; } = true;
     public bool GenerateResults { get; set; } = true;
+    /// <summary>Debug, for this session only: a run of this instance saves a picture before every Browser action (hidden browsers) and shows them in a window.</summary>
+    public bool RecordActionPictures { get; set; }
+    /// <summary>Where the pictures of a run go: Logs/ActionPictures/&lt;run id&gt;.</summary>
+    public string ActionPicturesFolder(string runId) => Path.Combine(LogsFolder, "ActionPictures", runId);
     public bool GenerateAggregateHistory { get; set; }
     public bool GenerateRowHistory { get; set; } = true;
     public Reporting.HistoryStorage HistoryStorage { get; set; } = Reporting.HistoryStorage.Files;
@@ -749,6 +753,15 @@ public sealed partial class MainWindow : Window
                 RedirectStandardError = true
             };
             if (runnerIsDll) start.ArgumentList.Add(runner);
+            string? picturesFolder = null;
+            if (item.RecordActionPictures)
+            {
+                // the window opens first, the run starts after it: the runner saves the pictures there and the window reads them while the run goes on
+                picturesFolder = item.ActionPicturesFolder(item.CurrentRunId);
+                Directory.CreateDirectory(picturesFolder);
+                start.Environment[LoadTestingTool.Execution.ActionPictures.EnvironmentVariable] = picturesFolder;
+                new ActionPicturesWindow(picturesFolder, $"Action pictures · {item.Name}").Show();
+            }
             void Arg(string name, string value) { start.ArgumentList.Add(name); start.ArgumentList.Add(value); }
             Arg("--config", _config.SettingsFile); Arg("--instance", item.Name);
             Arg("--ui-launch-id", uiLaunchId); Arg("--ui-launch-at", uiLaunchAt.ToString("O"));

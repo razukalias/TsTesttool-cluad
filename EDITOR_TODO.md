@@ -1675,3 +1675,8 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] Tests: a mock page that opens a popup, the action in the popup fails, the screenshot is of the popup, the main page is the extra file.
 - Note: the diagnostic snapshot (`Logs/<step>-<time>/snapshot.txt` + `pageN.png` + HTML) already lists and shots every open window and marks "the step's page"; only the single screenshot is wrong. Where: `BrowserStep.cs` catch block (`TakeScreenshotAsync(page, …)`), tab tracking (`tabs`).
 - [x] (built 2026-12-11; real browser test still to do on the PC) Draw a red border around the element that caused the failure in that screenshot (find the element from the failed action's locator; if it is not on the page, say "element not found" in the error instead).
+
+## Action pictures of a hidden Browser run (debug) — built 2026-12-11
+- [x] Instance option "Debug: record a picture of every Browser action", Action pictures window (rows buttons, previous / next / follow, delete row / all, open folder); runner saves `Logs/ActionPictures/<run>/<row>/NNN-step-action.png` + `index.ndjson`.
+- [ ] Test on the real PC with 3–5 parallel rows: pictures show the right window and red border, the window follows, the delete buttons work, the run is not much slower.
+- [ ] Later: record visible / stepped runs too; keep pictures only of failed rows; a step option (instead of the instance option); full-page pictures.

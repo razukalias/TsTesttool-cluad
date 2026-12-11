@@ -50,6 +50,38 @@ public static class FailedElement
         return -1;
     }
 
+    /// <summary>Outlines the element of an action (scrolled into view), runs <paramref name="shoot"/>, and puts the page back as it was. True when the element was outlined; the shot is taken either way.</summary>
+    public static async Task<bool> ShootWithBorderAsync(string code, BrowserGlobals globals, ScriptOptions options, Func<Task> shoot)
+    {
+        ILocator? locator = null;
+        try
+        {
+            var expression = LocatorExpression(code);
+            if (expression is not null)
+            {
+                var tabs = Regex.Matches(expression, @"\bpage(\d+)\b").Select(m => int.Parse(m.Groups[1].Value)).Where(n => n >= 2).Distinct();
+                var prefix = string.Concat(tabs.Select(n => $"var page{n} = Tab({n - 1});\n"));
+                var value = await CSharpScript.EvaluateAsync<object?>(prefix + CSharpScriptStepExecutor.ExpandRuntimePlaceholders(expression), options, globals, typeof(BrowserGlobals));
+                if (value is ILocator found && await found.CountAsync() > 0) locator = found.First;
+            }
+        }
+        catch (Exception) { locator = null; }
+        if (locator is null) { await shoot(); return false; }
+        var drawn = false;
+        try
+        {
+            await locator.EvaluateAsync("e => { e.scrollIntoView({block: 'center', inline: 'center'}); e.__tst = [e.style.outline, e.style.outlineOffset, e.style.boxShadow]; e.style.outline = '4px solid red'; e.style.outlineOffset = '2px'; e.style.boxShadow = '0 0 0 6px rgba(255,0,0,0.25)'; }", null, new() { Timeout = 2000 });
+            drawn = true;
+        }
+        catch (Exception) { }
+        try { await shoot(); }
+        finally
+        {
+            if (drawn) try { await locator.EvaluateAsync("e => { if (e.__tst) { e.style.outline = e.__tst[0]; e.style.outlineOffset = e.__tst[1]; e.style.boxShadow = e.__tst[2]; } }", null, new() { Timeout = 2000 }); } catch (Exception) { }
+        }
+        return drawn;
+    }
+
     /// <summary>Draws the border on the element of the failed action. False when it could not (no element in the action, element not on the page, or the page is gone).</summary>
     public static async Task<bool> MarkAsync(string code, BrowserGlobals globals, ScriptOptions options, CancellationToken cancel)
     {

@@ -191,3 +191,32 @@ public class FailedElementTests
     [InlineData("")]
     public void An_action_without_an_element_gives_nothing(string code) => Assert.Null(FailedElement.LocatorExpression(code));
 }
+
+public class ActionPicturesTests
+{
+    [Fact]
+    public void A_recording_script_takes_a_picture_after_each_mark_and_a_normal_one_does_not()
+    {
+        var code = "await page.GotoAsync(\"http://x\");\nawait page.Locator(\"#a\").ClickAsync();";
+        var recorded = ActionTrace.Prepare(code, code, pictures: true).Script;
+        Assert.Contains("Mark(0);\nawait Picture(0);".Replace("\n", Environment.NewLine), recorded);
+        Assert.Contains("await Picture(1);", recorded);
+        Assert.DoesNotContain("Picture(", ActionTrace.Prepare(code, code).Script);
+    }
+
+    [Fact]
+    public void Without_the_run_folder_nothing_is_recorded_and_with_it_each_row_gets_its_folder_and_index()
+    {
+        if (Environment.GetEnvironmentVariable(ActionPictures.EnvironmentVariable) is null) Assert.Null(ActionPictures.Open("Login · 1", "Open"));
+        var root = Path.Combine(Path.GetTempPath(), "pics-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var one = ActionPictures.Open("Login · 1", "Open", root)!;
+            one.StepStarted(); one.StepEnded(false, "boom");
+            Assert.True(File.Exists(Path.Combine(root, "Login_1", "index.ndjson")) || Directory.GetDirectories(root).Length == 1);
+            var index = File.ReadAllText(Directory.GetFiles(root, "index.ndjson", SearchOption.AllDirectories).Single());
+            Assert.Contains("\"kind\":\"row\"", index); Assert.Contains("\"status\":\"failed\"", index); Assert.Contains("boom", index);
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+}

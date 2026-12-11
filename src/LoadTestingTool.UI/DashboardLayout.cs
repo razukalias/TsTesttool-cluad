@@ -557,6 +557,9 @@ public sealed partial class MainWindow
             spoolResults,
             DashboardStyle.Action("Save row storage", () => SaveBoundedRowSettings(item, item.MaxParallelRows.ToString(), spoolResults.IsChecked == true), "primary")
         }});
+        var recordPictures = new CheckBox { Content = "Debug: record a picture of every Browser action (hidden browsers; slows the run, use few rows)", IsChecked = item.RecordActionPictures, Tag = "record-action-pictures" };
+        recordPictures.IsCheckedChanged += (_, _) => item.RecordActionPictures = recordPictures.IsChecked == true;
+        _configurationPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { recordPictures, DashboardStyle.Action("Action pictures…", () => OpenActionPictures(item)) } });
         var generateResults = new CheckBox { Content = "Generate technical Results artifacts", IsChecked = item.GenerateResults };
         _configurationPanel.Children.Add(generateResults);
         _configurationPanel.Children.Add(DashboardStyle.Text("When disabled, the Excel History files and live UI events remain available, but persistent Results run folders and metrics.json are not generated.", 11, false, DashboardStyle.Muted));
@@ -1281,6 +1284,16 @@ public sealed partial class MainWindow
             list.Add((label, path));
         }
         return list;
+    }
+
+    /// <summary>Opens the picture window for the run that is recording now, or else the newest recorded run of the instance.</summary>
+    private void OpenActionPictures(InstanceInfo item)
+    {
+        var root = Path.Combine(item.LogsFolder, "ActionPictures");
+        var folder = item.CurrentRunId.Length > 0 && Directory.Exists(item.ActionPicturesFolder(item.CurrentRunId)) ? item.ActionPicturesFolder(item.CurrentRunId)
+            : Directory.Exists(root) ? Directory.GetDirectories(root).OrderByDescending(d => Directory.GetCreationTimeUtc(d)).FirstOrDefault() : null;
+        if (folder is null) { UiLog("No action pictures yet: tick the debug option and run the instance."); _details.Text = "No action pictures yet: tick \"record a picture of every Browser action\" and run the instance."; return; }
+        new ActionPicturesWindow(folder, $"Action pictures · {item.Name}").Show();
     }
 
     private void OpenNamedFile(string path)

@@ -22,7 +22,7 @@ public static class ActionTrace
     /// The script with a <c>Mark(n);</c> line (and the action's name, <c>At("name");</c>, when it has one) before each action, and the actions as the person knows them.
     /// <paramref name="shown"/> is the script before any rewriting (fallbacks), so the list shows the code as it was recorded. Returns the script unchanged when it cannot be cut.
     /// </summary>
-    public static (string Script, List<StepAction> Actions) Prepare(string shown, string toRun)
+    public static (string Script, List<StepAction> Actions) Prepare(string shown, string toRun, bool pictures = false)
     {
         List<StepThroughItem> display, running;
         try { display = BrowserStepThrough.Split(shown).Items; running = BrowserStepThrough.Split(toRun).Items; }
@@ -38,6 +38,7 @@ public static class ActionTrace
             if (at < 0) return (toRun, actions);   // cannot place the marks: run as it is, the list has no result
             text.Append(toRun, cursor, at - cursor);
             text.Append($"Mark({i});{Environment.NewLine}");
+            if (pictures) text.Append($"await Picture({i});{Environment.NewLine}");
             var name = BrowserCode.SplitName(running[i].Code).Name;
             if (name.Length > 0) text.Append($"At({BrowserCode.Literal(name)});{Environment.NewLine}");
             text.Append(running[i].Code);
@@ -79,8 +80,14 @@ public static class ActionTrace
         if (seen.Count == 0) return 0;
         var action = actions.FirstOrDefault(a => a.Number - 1 == seen[^1].Index);
         if (action is null) return 0;
+        return TabOf(action.Code);
+    }
+
+    /// <summary>The tab (0 is the first page) one action's code works in: the highest <c>pageN</c> it names (<c>page2</c> is tab 1); 0 when it names none.</summary>
+    public static int TabOf(string code)
+    {
         var best = 0;
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(action.Code, @"\bpage(\d+)\b"))
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(code, @"\bpage(\d+)\b"))
             if (int.TryParse(m.Groups[1].Value, out var n) && n >= 2) best = Math.Max(best, n - 1);
         return best;
     }

@@ -111,6 +111,10 @@ public sealed class BrowserGlobals
     public ActionMarks Marks { get; } = new();
     public void Mark(int index) => Marks.Add(index);
 
+    /// <summary>Set when the run records action pictures: takes the picture before action <c>index</c> (the run puts <c>await Picture(n);</c> after each <c>Mark(n);</c>).</summary>
+    public Func<int, Task>? PictureHook { get; set; }
+    public async Task Picture(int index) { if (PictureHook is { } hook) await hook(index); }
+
     /// <summary>How the next pop-up (alert, confirm, prompt) is answered: <c>AnswerDialog(true);</c> presses OK, <c>AnswerDialog(false);</c> Cancel. Put it before the action that opens the pop-up.</summary>
     public void AnswerDialog(bool accept = true, string? text = null) => BrowserDialogs.Answer(context, accept, text);
 
@@ -473,7 +477,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
             // a visible run that is not stepped through still shows a panel with the progress: it runs the actions one by one, without waiting for a button
             var passive = visible && !stepThrough;
             var traced = new List<StepAction>();
-            if (!(stepThrough || passive)) { var shownScript = scriptCode; (scriptCode, traced) = ActionTrace.Prepare(shownScript, ApplyFallbacks(shownScript)); if (traced.Count == 0) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(shownScript)); }   // a stepped (or shown) run does it per action, when the action runs
+            var recording = stepThrough || passive ? null : ActionPictures.Open(request.RowLabel, request.Step.StepName);   // debug: a picture before every action of a hidden run
+            if (!(stepThrough || passive)) { var shownScript = scriptCode; (scriptCode, traced) = ActionTrace.Prepare(shownScript, ApplyFallbacks(shownScript), recording is not null); if (traced.Count == 0) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(shownScript)); }   // a stepped (or shown) run does it per action, when the action runs
             var headless = !visible;
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             if (shared is null)
@@ -508,6 +513,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
                 .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
                 .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+            if (recording is not null) { recording.StepStarted(); globals.PictureHook = i => recording.BeforeAsync(i, traced, globals, scriptOptions, page); }
             try
             {
                 var value = stepping is not null ? await stepping.RunAsync(scriptCode, scriptOptions, globals, timeout.Token) : await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
@@ -540,6 +546,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 result.Outputs["url"] = page.Url;
                 result.Outputs["title"] = await page.TitleAsync();
                 result.Succeeded = true;
+                if (recording is not null) { await recording.EndAsync(page, false, string.Empty, globals, scriptOptions, traced.Count + 1); recording.StepEnded(true); }
                 if (traced.Count > 0) result.Actions = ActionTrace.Build(traced, globals.Marks, true, string.Empty);
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
                 if (borrowed && shared is not null) shared.Page = page;   // the page the step ended on (it may have opened another) is the one the next step starts on
@@ -575,6 +582,12 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     result.Outputs["screenshot"] = await TakeScreenshotAsync(failedPage, request, result.StepName);
                     if (marked) result.Outputs["elementMarked"] = true;
                     if (!ReferenceEquals(failedPage, page) && !page.IsClosed) result.Outputs["screenshotMainPage"] = await TakeScreenshotAsync(page, request, result.StepName + "-main");
+                }
+                if (recording is not null && !request.CancellationToken.IsCancellationRequested)
+                {
+                    var failedCode = traced.FirstOrDefault(a => a.Number - 1 == globals.Marks.Snapshot().LastOrDefault().Index);
+                    await recording.EndAsync(failedPage, true, failedCode?.Code ?? string.Empty, globals, scriptOptions, failedCode?.Number ?? traced.Count + 1);
+                    recording.StepEnded(false, ex.Message.Length > 300 ? ex.Message[..300] : ex.Message);
                 }
                 var failedError = BrowserInstaller.Explain(ex.Message);
                 if (traced.Count > 0 && ex is not CompilationErrorException) result.Actions = ActionTrace.Build(traced, globals.Marks, false, failedError);
