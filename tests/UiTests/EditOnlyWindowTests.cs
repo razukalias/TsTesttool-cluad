@@ -34,7 +34,7 @@ public class EditOnlyWindowTests
     }
 
     [AvaloniaFact]
-    public void The_tools_menu_holds_history_compare_mock_server_storage_and_refresh_results()
+    public void The_tools_menu_holds_history_compare_mock_server_storage_report_and_refresh_results()
     {
         using var dir = new TempDir();
         var window = DataEditorWindow.Open(Samples.CreateLarge(dir, rows: 3), "Customers");
@@ -44,7 +44,7 @@ public class EditOnlyWindowTests
         Assert.True(tools.IsVisible);
         var list = (Panel)((Flyout)tools.Flyout!).Content!;
         var names = list.Children.OfType<Button>().Select(b => b.Name).ToArray();
-        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "StorageCleanupButton", "RerunCenterButton", "RerunRulesButton", "RefreshResultsButton" }, names);
+        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "StorageCleanupButton", "ReportButton", "RerunCenterButton", "RerunRulesButton", "RefreshResultsButton" }, names);
         // the theme is chosen in the same menu and applies at once
         var themeBox = window.FindControl<ComboBox>("ThemeBox")!;
         try

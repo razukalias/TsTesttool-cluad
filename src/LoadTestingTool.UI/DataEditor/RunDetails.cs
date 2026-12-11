@@ -29,6 +29,9 @@ public interface IRunDetails
     /// <summary>Opens the Storage &amp; Cleanup window (backups, logs, history and results).</summary>
     void OpenStorageCleanup() { }
 
+    /// <summary>Opens the Report window (a report of chosen instances and runs as HTML or PDF).</summary>
+    void OpenReport() { }
+
     /// <summary>Opens the Mock server window (a configurable local test server and its monitor).</summary>
     void OpenMockServer() { }
     void OpenRerunCenter() { }

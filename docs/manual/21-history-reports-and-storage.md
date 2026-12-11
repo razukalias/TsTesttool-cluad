@@ -14,6 +14,22 @@
 
 Read [Running in a pipeline](ci-cd.md) for exit codes, `--fail-on`, retries, comparison with the previous run and webhooks.
 
+## Report of chosen instances and runs
+
+Press **Report…** in the editor's left panel (under *Storage & cleanup…*). The window lists all instances; tick the ones you want and narrow the runs with the filters, then press **Save HTML…** or **Save PDF…**.
+
+| Filter | Meaning |
+|---|---|
+| Instance names | Words the instance name must contain (`&` = and, `|` or `,` = or); also narrows the list |
+| Testcase / Environment | Only the steps of the matching testcases / environments; a run with none of them is left out |
+| Results | All, passed runs only, failed runs only |
+| From date / To date | Only runs that started inside the dates |
+| Runs | The newest run of each instance, or every run inside the dates |
+
+The report holds a summary (runs, steps, passed, failed, pass rate), a table of the runs (result, counts, duration, average and p95 time) and, for each run, the run issues (errors raised without a step, such as a startup problem) and the failed steps per testcase with their error text. *Every step* adds the passed ones; *Durations* shows or hides the times. A run is read from its saved event file, the same one the Overview replays, so the numbers match the Overview. The HTML file is one file with everything inside it; the PDF holds the same content on A4 pages with page numbers.
+
+Not in the report yet: screenshots, request and response bodies, and the Actions list of a step (it lives in the step log, not in the event file).
+
 ## Choosing what is kept: History & logs…
 
 Press **History & logs…** in the editor's left panel. Tick what a run writes:

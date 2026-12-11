@@ -45,6 +45,8 @@ public sealed partial class MainWindow
 
         public void OpenStorageCleanup() => window.ShowStorageCleanup();
 
+        public void OpenReport() => window.ShowReport();
+
         public void OpenMockServer() => window.ShowMockServer();
 
         public void OpenRerunCenter() => window.OpenRerunCenter();

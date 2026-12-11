@@ -1,0 +1,84 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using LoadTestingTool.UI;
+using Xunit;
+
+namespace UiTests;
+
+public class ReportTests
+{
+    private const string OldRun = "20261110_090000_aaaaaaaaa";
+
+    private static (MainWindow Window, List<InstanceInfo> Instances, string Root, string Previous) Build()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "report_" + Guid.NewGuid().ToString("N")[..8]);
+        InstanceInfo Make(string name)
+        {
+            var folder = Path.Combine(root, "Instances", name);
+            Directory.CreateDirectory(folder);
+            return new InstanceInfo { Name = name, FolderPath = folder };
+        }
+        var shop = Make("Shop"); var crm = Make("Crm");
+        // Shop: an older run (passed) and a newer one with a failed step; Crm: one passed run.
+        FakeRun.Write(FakeRun.Folder(Path.Combine(shop.FolderPath, "x.xlsx"), "passed", "Run_old"), $"events_{OldRun}.ndjson", FakeRun.Request(1, "D1", "Login"));
+        FakeRun.Write(FakeRun.Folder(Path.Combine(shop.FolderPath, "x.xlsx"), "failed", "Run_new"), $"events_{FakeRun.RunId}.ndjson", FakeRun.Request(1, "D1", "Login"), FakeRun.Request(1, "D2", "Pay", "FAIL", 500, 300, "", "HttpStatus"), FakeRun.Request(2, "D1", "Search", "FAIL", 0, 50, "Timeout 60000ms exceeded", "Runtime"));
+        FakeRun.Write(FakeRun.Folder(Path.Combine(crm.FolderPath, "x.xlsx"), "passed", "Run_1"), $"events_{FakeRun.RunId}.ndjson", FakeRun.Request(1, "C1", "Open"));
+        File.WriteAllText(Path.Combine(root, "appsettings.json"), "{\"InstancesRoot\":\"Instances\",\"WorkbookName\":\"DataEngine.xlsx\"}");
+        var previous = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(root);
+        return (new MainWindow(), [shop, crm], root, previous);
+    }
+
+    [AvaloniaFact]
+    public void A_report_holds_the_chosen_runs_with_failed_steps_and_their_errors_and_the_filters_narrow_it()
+    {
+        var (window, instances, root, previous) = Build();
+        try
+        {
+            var all = window.CollectReportRuns(instances, new ReportFilter());
+            Assert.Equal(["Crm", "Shop"], all.Select(r => r.Instance).OrderBy(x => x));            // the newest run of each
+            var shop = all.Single(r => r.Instance == "Shop");
+            Assert.Equal("FAILED", shop.Result);
+            Assert.Equal(1, shop.Failed); Assert.Equal(1, shop.Unexpected); Assert.Equal(1, shop.Passed);
+
+            var html = ReportBuilder.ToHtml(all, new ReportOptions { Title = "Nightly" });
+            Assert.Contains("<title>Nightly</title>", html);
+            Assert.Contains("Pay", html);                                                         // the failed step is listed
+            Assert.Contains("Timeout 60000ms exceeded", html);                                    // with its error
+            Assert.DoesNotContain(">Login<", html);                                               // a passed step is left out unless every step is asked for
+            Assert.Contains(">Login<", ReportBuilder.ToHtml(all, new ReportOptions { AllSteps = true }).Replace("Login <span", "Login<"));
+
+            Assert.Equal(["Shop"], window.CollectReportRuns(instances, new ReportFilter { Instance = "sho" }).Select(r => r.Instance));
+            Assert.Equal(2, window.CollectReportRuns(instances, new ReportFilter { Instance = "Shop", LatestOnly = false }).Count);   // every run
+            Assert.Equal(["Crm"], window.CollectReportRuns(instances, new ReportFilter { Status = "passed" }).Select(r => r.Instance));
+            Assert.Equal(["Shop"], window.CollectReportRuns(instances, new ReportFilter { Status = "failed" }).Select(r => r.Instance));
+            Assert.Equal(["Shop"], window.CollectReportRuns(instances, new ReportFilter { Testcase = "", Instance = "Shop", From = new DateTime(2026, 11, 12), To = new DateTime(2026, 11, 14) }).Select(r => r.Instance));
+            Assert.Empty(window.CollectReportRuns(instances, new ReportFilter { From = new DateTime(2027, 1, 1) }));
+        }
+        finally { Directory.SetCurrentDirectory(previous); try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [AvaloniaFact]
+    public void The_report_window_saves_a_html_file_and_a_pdf_of_the_ticked_instances()
+    {
+        var (window, instances, root, previous) = Build();
+        try
+        {
+            var report = new ReportWindow(instances, window.CollectReportRuns);
+            report.Show();
+            Assert.Equal(0, report.Create(Path.Combine(root, "none.html")));                     // nothing ticked: nothing in it
+            foreach (var box in report.GetVisualDescendants().OfType<CheckBox>().Where(b => (b.Tag as string)?.StartsWith("report-instance-") == true)) box.IsChecked = true;
+            var html = Path.Combine(root, "report.html"); var pdf = Path.Combine(root, "report.pdf");
+            Assert.Equal(2, report.Create(html));
+            Assert.Equal(2, report.Create(pdf));
+            Assert.Contains("Shop", File.ReadAllText(html));
+            var bytes = File.ReadAllBytes(pdf);
+            Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+            Assert.True(bytes.Length > 1500);
+            if (Environment.GetEnvironmentVariable("UI_SCREENSHOT_DIR") is { } shots) File.Copy(pdf, Path.Combine(shots, "report.pdf"), true);
+            report.Close();
+        }
+        finally { Directory.SetCurrentDirectory(previous); try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+}

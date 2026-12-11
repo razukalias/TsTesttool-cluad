@@ -39,6 +39,15 @@ public partial class MainWindow
     internal bool LoadSavedRun(InstanceInfo item, SavedRun run)
     {
         if (item.Process is { HasExited: false }) { UiLog($"Saved run not loaded. instance={item.Name}; runId={run.RunId}; reason=instance-is-running"); return false; }
+        ReplayRun(item, run);
+        // The table follows: it shows this run too (no choice = the newest run)
+        DataEditor.ShownRunChoice.Set(item.ResultsFolder, SavedRuns(item).FirstOrDefault()?.RunId.Equals(run.RunId, StringComparison.OrdinalIgnoreCase) == true ? null : run.RunId);
+        return true;
+    }
+
+    /// <summary>Fills the item (its requests, issues, times) from the run's event file. Used to show a run and to build reports.</summary>
+    internal void ReplayRun(InstanceInfo item, SavedRun run)
+    {
         item.Requests.Clear();
         item.Assertions.Clear();
         item.ManualActions.Clear();
@@ -54,9 +63,6 @@ public partial class MainWindow
         item.CurrentRunFolder = run.Folder;
         UiLog($"Loading a saved run. instance={item.Name}; runId={run.RunId}; folder={run.Folder}");
         ReadEvents(item);   // replays the event file now, so the panel is complete when it redraws
-        // The table follows: it shows this run too (no choice = the newest run)
-        DataEditor.ShownRunChoice.Set(item.ResultsFolder, SavedRuns(item).FirstOrDefault()?.RunId.Equals(run.RunId, StringComparison.OrdinalIgnoreCase) == true ? null : run.RunId);
-        return true;
     }
 
     /// <summary>The table's Run drop-down (or "Show the latest run") changed the shared choice: show that run in the dashboard too.</summary>
