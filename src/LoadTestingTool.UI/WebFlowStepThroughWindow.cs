@@ -66,7 +66,7 @@ public sealed class WebFlowStepThroughWindow : Window
     {
         var more = !_stepper.Done;
         _next.IsEnabled = more; _all.IsEnabled = more;
-        if (more && string.IsNullOrEmpty(_sent.Text)) { _title.Text = $"{_stepper.Count} requests. Next: {_stepper.Peek.Method} {_stepper.Peek.Url}"; _verdict.Text = "Press “Send next request” to send it and see what happens."; }
+        if (more && string.IsNullOrEmpty(_sent.Text)) { _title.Text = $"{_stepper.Count} requests. Next: {_stepper.Peek.Method} {_stepper.Peek.Url}"; _verdict.Text = "Press “Send next request” to send it and see what happens."; _verdict.Foreground = Brushes.Gray; }
         else if (!more) _next.Content = "All requests sent";
     }
 
