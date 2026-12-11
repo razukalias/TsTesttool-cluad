@@ -1018,7 +1018,7 @@ public sealed partial class MainWindow
     }
 
     private string StepSearchText(DashboardRequest request)
-        => $"{request.StepType} {request.StepName} {request.Testcase} {request.DataId} {request.Environment} {request.Result} {request.FailureCategory} {request.Error} {AssertionTextOf(request)}";
+        => $"{request.StepType} {request.StepName} {request.Testcase} {request.DataId} {request.Environment} {request.Result} {request.FailureCategory} {request.Error} {AssertionTextOf(request)} {request.Agent}";
 
     // What the step's assertions say (path, verb, expected, actual, message), so the show / exclude boxes can look for a value
     private Dictionary<string, string> _assertionTextByStep = new(StringComparer.OrdinalIgnoreCase);
@@ -1194,7 +1194,7 @@ public sealed partial class MainWindow
             _overviewPanel.Children.Add(DashboardStyle.Section("Run issues", $"{issues.Count(i => i.Severity.Equals("Error", StringComparison.OrdinalIgnoreCase))} error(s) / {issues.Count(i => i.Severity.Equals("Warning", StringComparison.OrdinalIgnoreCase))} warning(s)"));
             foreach (var issue in issues.Where(i => MatchesTerms($"{i.Severity} {i.Category} {i.Environment} {i.Testcase} {i.DataId} {i.StepName} {i.Message}", _overviewFilter.Text)).OrderByDescending(i => i.OccurredAt))
             {
-                var color = issue.Severity.Equals("Warning", StringComparison.OrdinalIgnoreCase) ? DashboardStyle.Brush("#FFB36B") : DashboardStyle.Red;
+                var color = issue.Severity.Equals("Warning", StringComparison.OrdinalIgnoreCase) ? DashboardStyle.Brush("#FFB36B") : issue.Severity.Equals("Info", StringComparison.OrdinalIgnoreCase) ? DashboardStyle.Muted : DashboardStyle.Red;
                 var scope = string.Join(" / ", new[] { issue.Environment, issue.Testcase, issue.DataId, issue.StepName }.Where(x => !string.IsNullOrWhiteSpace(x)));
                 var content = new StackPanel { Spacing = 3, Children =
                 {
@@ -1241,7 +1241,7 @@ public sealed partial class MainWindow
             top.Children.Add(DashboardStyle.Badge(statusText));
             top.Children.Add(DashboardStyle.Action("View details", () => LaunchStepDetails(request), "primary"));
             var position = stepPositions[rowKey];
-            var context = DashboardStyle.Text($"{request.Testcase} / Row {request.DataId} · {request.Environment} · Step {position}/{stepTotals.GetValueOrDefault(rowKey, position)}{(request.LoopRound.Length > 0 ? $" · {request.LoopRound}" : "")} · {request.DurationMs} ms", 10, false, DashboardStyle.Muted);
+            var context = DashboardStyle.Text($"{request.Testcase} / Row {request.DataId} · {request.Environment} · Step {position}/{stepTotals.GetValueOrDefault(rowKey, position)}{(request.LoopRound.Length > 0 ? $" · {request.LoopRound}" : "")} · {request.DurationMs} ms{(request.Agent.Length > 0 ? $" · on {request.Agent}" : "")}", 10, false, DashboardStyle.Muted);
             context.TextWrapping = TextWrapping.Wrap;
             var line = new StackPanel { Spacing = 3, Children = { top, context } };
             var hasCategory = !string.IsNullOrWhiteSpace(request.FailureCategory) && request.FailureCategory != "None";
@@ -1828,7 +1828,7 @@ public sealed partial class MainWindow
         var type = Str("eventType");
         if (type == "request-completed")
         {
-            item.Requests.Add(new DashboardRequest(Str("stepName"), Str("stepType"), Str("testcase"), Str("dataId"), Str("environment"), Str("result"), Long("durationMs"), Str("failureCategory"), Str("errorMessage"), (int)Long("testcaseIndex"), (int)Long("excelRow"), (int)Long("stepOrder"), "", Str("loopRound"), Str("controlOutput"), Str("controlIndex")));
+            item.Requests.Add(new DashboardRequest(Str("stepName"), Str("stepType"), Str("testcase"), Str("dataId"), Str("environment"), Str("result"), Long("durationMs"), Str("failureCategory"), Str("errorMessage"), (int)Long("testcaseIndex"), (int)Long("excelRow"), (int)Long("stepOrder"), "", Str("loopRound"), Str("controlOutput"), Str("controlIndex"), Str("agent")));
             item.EventMessages.Add($"{DateTime.Now:HH:mm:ss}  {Str("result"),-5}  {Str("stepType")} / {Str("stepName")} / {Long("durationMs")} ms / {Str("failureCategory")}");
         }
         else if (type == "run-completed")
@@ -1842,7 +1842,7 @@ public sealed partial class MainWindow
 }
 
 /// <param name="TestcaseIndex">The testcase's number in the workbook, with <paramref name="ExcelRow"/> and <paramref name="StepOrder"/> the sort key that lists steps in workbook order (0 when an older run did not record them).</param>
-public sealed record DashboardRequest(string StepName, string StepType, string Testcase, string DataId, string Environment, string Result, long DurationMs, string FailureCategory, string Error, int TestcaseIndex = 0, int ExcelRow = 0, int StepOrder = 0, string RunResult = "", string LoopRound = "", string ControlOutput = "", string ControlIndex = "")
+public sealed record DashboardRequest(string StepName, string StepType, string Testcase, string DataId, string Environment, string Result, long DurationMs, string FailureCategory, string Error, int TestcaseIndex = 0, int ExcelRow = 0, int StepOrder = 0, string RunResult = "", string LoopRound = "", string ControlOutput = "", string ControlIndex = "", string Agent = "")
 {
     /// <summary>Steps in workbook order: environment, then testcase, then the data row's position in the sheet, then the step's position. Ties keep the order they finished in.</summary>
     public static List<DashboardRequest> InWorkbookOrder(IEnumerable<DashboardRequest> requests)

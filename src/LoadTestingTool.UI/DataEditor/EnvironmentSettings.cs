@@ -64,6 +64,16 @@ public interface IEnvironmentSettings
 
     /// <summary>Saves the profiles and the default of the global scope or of one instance. Returns null on success, otherwise why not.</summary>
     string? SaveAuth(string? instance, LoadTestingTool.Execution.AuthSettings settings) => "Authentication settings are not available here.";
+
+    /// <summary>Where the rows go (this PC or agents): for <c>null</c> the global settings, for an instance its own or null when it uses the global ones.</summary>
+    LoadTestingTool.Domain.AgentRunSettings? GetAgents(string? instance) => instance is null ? new() : null;
+
+    /// <summary>Saves them; null for an instance removes its own (it uses the global ones). Returns null on success, otherwise why not.</summary>
+    string? SaveAgents(string? instance, LoadTestingTool.Domain.AgentRunSettings? settings) => "Agent settings are not available here.";
+
+    /// <summary>The shared folder of the agents (AgentShare in appsettings.json).</summary>
+    string AgentShare => string.Empty;
+    string? SaveAgentShare(string path) => "Agent settings are not available here.";
 }
 
 /// <summary>One environment with a tick box, in an instance's or the global environment drop-down.</summary>

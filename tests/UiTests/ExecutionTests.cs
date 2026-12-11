@@ -26,6 +26,13 @@ public class ExecutionTests
         public string InstancesRoot => Path.GetTempPath();
         public string WorkbookName => "DataEngine.xlsx";
         public string? RegisterInstance(string name, string? copyFrom) => null;
+        public LoadTestingTool.Domain.AgentRunSettings GlobalAgents { get; set; } = new();
+        public Dictionary<string, LoadTestingTool.Domain.AgentRunSettings> OwnAgents { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string Share { get; set; } = string.Empty;
+        public LoadTestingTool.Domain.AgentRunSettings? GetAgents(string? instance) => instance is null ? GlobalAgents : OwnAgents.GetValueOrDefault(instance);
+        public string? SaveAgents(string? instance, LoadTestingTool.Domain.AgentRunSettings? settings) { if (instance is null) GlobalAgents = settings ?? new(); else if (settings is null) OwnAgents.Remove(instance); else OwnAgents[instance] = settings; return null; }
+        public string AgentShare => Share;
+        public string? SaveAgentShare(string path) { Share = path; return null; }
 
         public ExecutionValues GetExecution(string? instance)
         {
@@ -185,6 +192,48 @@ public class ExecutionTests
         panel.DataContext = shell.Execution;   // the global scope has no debug switch
         Assert.Null(panel.Content);
         ActionPicturesSetting.Set(name, false);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_agents_tab_saves_where_the_rows_run_and_an_instance_can_go_back_to_the_global_settings()
+    {
+        using var dir = new TempDir();
+        var (shell, settings) = Open(dir);
+        var name = shell.Instances[0].Execution!.Instance!;
+        var panel = new AgentsPanel { DataContext = shell.Instances[0].Execution };
+        var window = new Window { Content = panel }; window.Show();
+        T Find<T>(string tag) where T : Control => panel.GetVisualDescendants().OfType<T>().First(c => Equals(c.Tag, tag));
+        Assert.True(Find<CheckBox>("agents-inherit").IsChecked);
+        Find<CheckBox>("agents-inherit").IsChecked = false;
+        Find<ComboBox>("agents-run-on").SelectedItem = "all agents";
+        Find<ComboBox>("agents-split").SelectedItem = "by iterations";
+        Find<CheckBox>("agents-also-local").IsChecked = true;
+        Assert.Equal("all agents", settings.OwnAgents[name].RunOn);
+        Assert.Equal("by iterations", settings.OwnAgents[name].Split);
+        Assert.True(settings.OwnAgents[name].AlsoThisPc);
+        Assert.False(Find<TextBox>("agents-parts").IsVisible);   // parts only for the shared queue
+        Find<CheckBox>("agents-inherit").IsChecked = true;
+        Assert.False(settings.OwnAgents.ContainsKey(name));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_agents_window_lists_online_and_offline_agents_from_the_shared_folder()
+    {
+        using var dir = new TempDir(); Directory.CreateDirectory(dir.Path);
+        var share = new LoadTestingTool.Execution.Agents.AgentShare(dir.Path);
+        LoadTestingTool.Execution.Agents.AgentShare.WriteWhole(share.AgentFile("VM1"), System.Text.Json.JsonSerializer.Serialize(new LoadTestingTool.Execution.Agents.AgentStatus { Name = "VM1", Machine = "M1", Version = LoadTestingTool.Execution.Agents.AgentShare.Version, LastSeen = DateTimeOffset.UtcNow }, LoadTestingTool.Execution.Agents.AgentShare.Json));
+        LoadTestingTool.Execution.Agents.AgentShare.WriteWhole(share.AgentFile("VM2"), System.Text.Json.JsonSerializer.Serialize(new LoadTestingTool.Execution.Agents.AgentStatus { Name = "VM2", Machine = "M2", Version = LoadTestingTool.Execution.Agents.AgentShare.Version, LastSeen = DateTimeOffset.UtcNow.AddHours(-1) }, LoadTestingTool.Execution.Agents.AgentShare.Json));
+        var settings = new Settings { Share = dir.Path };
+        var window = new AgentsWindow(settings); window.Show(); window.Refresh();
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Assert.Contains(texts, t => t.Contains("VM1") && t.Contains("online"));
+        Assert.Contains(texts, t => t.Contains("VM2") && t.Contains("offline"));
+        var remove = window.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Tag, "agents-remove-VM2"));
+        Assert.True(remove.IsEnabled);
+        remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.False(File.Exists(share.AgentFile("VM2")));
         window.Close();
     }
 

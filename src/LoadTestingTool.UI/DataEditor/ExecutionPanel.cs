@@ -107,3 +107,91 @@ public sealed class DebugPanel : UserControl
         };
     }
 }
+
+/// <summary>The "Agents" tab of the run settings: whether the rows run on this PC or are shared out over agents (other computers), and how.</summary>
+public sealed class AgentsPanel : UserControl
+{
+    public AgentsPanel() { DataContextChanged += (_, _) => Build(); }
+
+    internal static readonly string[] RunOnChoices = ["this pc", "all agents", "chosen agents"];
+    internal static readonly string[] SplitChoices = ["shared queue", "by rows", "by iterations"];
+
+    private void Build()
+    {
+        if (DataContext is not ExecutionSettings vm) { Content = null; return; }
+        var settings = vm.Settings;
+        var instance = vm.Instance;
+        var own = settings.GetAgents(instance);
+        var inherit = instance is not null && own is null;
+        var current = own ?? settings.GetAgents(null) ?? new LoadTestingTool.Domain.AgentRunSettings();
+        var stack = new StackPanel { Spacing = 6, Width = 300, Margin = new Thickness(0, 8, 0, 0) };
+        stack.Children.Add(new TextBlock { Text = instance is null ? "AGENTS · ALL INSTANCES" : $"AGENTS · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
+        var useGlobal = new CheckBox { Content = "Use the settings of all instances", IsChecked = inherit, Tag = "agents-inherit", IsVisible = instance is not null, FontSize = 12 };
+        var runOn = new ComboBox { ItemsSource = RunOnChoices, SelectedItem = RunOnChoices.FirstOrDefault(c => c.Equals(current.RunOn, StringComparison.OrdinalIgnoreCase)) ?? "this pc", HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "agents-run-on" };
+        var names = new WrapPanel { Tag = "agents-names" };
+        var split = new ComboBox { ItemsSource = SplitChoices, SelectedItem = SplitChoices.FirstOrDefault(c => c.Equals(current.Split, StringComparison.OrdinalIgnoreCase)) ?? "shared queue", HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "agents-split" };
+        var parts = new TextBox { Text = current.Parts > 0 ? current.Parts.ToString() : string.Empty, Watermark = "auto (2 × agents)", Tag = "agents-parts", MinHeight = 28, Padding = new Thickness(6, 3) };
+        var local = new CheckBox { Content = "Also run rows on this PC", IsChecked = current.AlsoThisPc, Tag = "agents-also-local", FontSize = 12 };
+        var message = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1"), Tag = "agents-message" };
+        var known = new List<string>();
+        if (settings.AgentShare is { Length: > 0 } shareRoot)
+            try { known.AddRange(new LoadTestingTool.Execution.Agents.AgentShare(shareRoot).Agents(all: true).Select(a => a.Online ? a.Name : a.Name + " (offline)")); } catch (Exception) { }
+        foreach (var n in current.Names.Where(n => !known.Any(k => k.StartsWith(n, StringComparison.OrdinalIgnoreCase)))) known.Add(n);
+        var boxes = known.Select(k => new CheckBox { Content = k, IsChecked = current.Names.Any(n => k.Split(" (")[0].Equals(n, StringComparison.OrdinalIgnoreCase)), Margin = new Thickness(0, 0, 8, 0), FontSize = 12 }).ToList();
+        foreach (var b in boxes) names.Children.Add(b);
+        if (boxes.Count == 0) names.Children.Add(new TextBlock { Text = settings.AgentShare.Length == 0 ? "No shared folder yet (Tools → Agents…)." : "No agent has spoken in the shared folder yet.", FontSize = 11, Foreground = Palette.Brush("#6F87A1") });
+
+        var loading = true;
+        void Refresh()
+        {
+            var off = useGlobal.IsChecked == true;
+            var agents = !string.Equals(runOn.SelectedItem as string, "this pc", StringComparison.OrdinalIgnoreCase);
+            runOn.IsEnabled = !off; names.IsEnabled = !off; split.IsEnabled = !off && agents; parts.IsEnabled = !off && agents; local.IsEnabled = !off && agents;
+            names.IsVisible = string.Equals(runOn.SelectedItem as string, "chosen agents", StringComparison.OrdinalIgnoreCase);
+            parts.IsVisible = string.Equals(split.SelectedItem as string, "shared queue", StringComparison.OrdinalIgnoreCase);
+        }
+        void Save()
+        {
+            if (loading) return;
+            Refresh();
+            LoadTestingTool.Domain.AgentRunSettings? value = null;
+            if (useGlobal.IsChecked != true)
+            {
+                var count = int.TryParse(parts.Text, out var p) ? Math.Clamp(p, 0, 1000) : 0;
+                value = new LoadTestingTool.Domain.AgentRunSettings
+                {
+                    RunOn = runOn.SelectedItem as string ?? "this pc", Split = split.SelectedItem as string ?? "shared queue", Parts = count, AlsoThisPc = local.IsChecked == true,
+                    Names = boxes.Where(b => b.IsChecked == true).Select(b => (b.Content as string ?? string.Empty).Split(" (")[0]).Where(n => n.Length > 0).ToList(),
+                };
+            }
+            message.Text = settings.SaveAgents(instance, value) ?? "Saved.";
+        }
+        useGlobal.IsCheckedChanged += (_, _) => Save();
+        runOn.SelectionChanged += (_, _) => Save();
+        split.SelectionChanged += (_, _) => Save();
+        local.IsCheckedChanged += (_, _) => Save();
+        foreach (var b in boxes) b.IsCheckedChanged += (_, _) => Save();
+        parts.LostFocus += (_, _) => Save();
+        parts.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Save(); e.Handled = true; } };
+
+        Control Row(string label, Control input, string tip)
+        {
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("110,*") };
+            grid.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+            Grid.SetColumn(input, 1); grid.Children.Add(input);
+            ToolTip.SetTip(grid, tip);
+            return grid;
+        }
+        stack.Children.Add(useGlobal);
+        stack.Children.Add(Row("Run on", runOn, "this pc: everything runs here. all agents: the rows go to every agent that is online in the shared folder. chosen agents: only to the ticked ones."));
+        stack.Children.Add(names);
+        stack.Children.Add(Row("Split", split, "shared queue: the run is cut into parts and a free agent takes the next one (a fast agent does more). by rows: each agent its own rows with all their iterations. by iterations: each agent its own iterations of every row. In sequential mode the iterations of a row always stay together."));
+        stack.Children.Add(Row("Parts", parts, "How many parts the shared queue has. Empty: twice the number of agents."));
+        stack.Children.Add(local);
+        stack.Children.Add(new TextBlock { Text = "Max parallel rows (Rows tab) counts per agent. Each agent writes its own events, results and log; the run shows them together, with the agent on every step.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") });
+        stack.Children.Add(message);
+        Refresh();
+        loading = false;
+        Content = stack;
+    }
+}

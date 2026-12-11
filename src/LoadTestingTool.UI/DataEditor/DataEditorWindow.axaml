@@ -247,6 +247,9 @@
                     <TabItem Header="Rows" IsVisible="{Binding HasExecution}">
                       <vm:ExecutionPanel DataContext="{Binding Execution}" Margin="0,8,0,0" />
                     </TabItem>
+                    <TabItem Header="Agents" IsVisible="{Binding HasExecution}">
+                      <vm:AgentsPanel DataContext="{Binding Execution}" />
+                    </TabItem>
                   </TabControl>
                 </Flyout>
               </Button.Flyout>
@@ -275,6 +278,8 @@
                 ToolTip.Tip="Configure a local test server (any HTTP method, headers, status and body per route), run it as its own process and watch the requests it gets." />
         <Button x:Name="StorageCleanupButton" Content="Storage &amp; cleanup…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Preview and permanently delete old workbook backups, logs, history and results." />
+        <Button x:Name="AgentsButton" Content="Agents…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
+                ToolTip.Tip="The shared folder of the agents (other computers that take rows of a run) and which agents are online." />
         <Button x:Name="ReportButton" Content="Report…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Make a report of chosen instances and runs (filter by name, testcase, environment, result and dates) and save it as HTML or PDF." />
                 <Button x:Name="RerunCenterButton" Content="Re-run center…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12" Margin="0,0,0,6"
@@ -341,6 +346,9 @@
                           </TabItem>
                           <TabItem Header="Debug" IsVisible="{Binding HasExecution}">
                             <vm:DebugPanel DataContext="{Binding Execution}" />
+                          </TabItem>
+                          <TabItem Header="Agents" IsVisible="{Binding HasExecution}">
+                            <vm:AgentsPanel DataContext="{Binding Execution}" />
                           </TabItem>
                         </TabControl>
                       </Flyout>

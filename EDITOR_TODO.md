@@ -1687,5 +1687,8 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] Real PC: screenshot / ExpectImage of an element via PrintWindow is not black.
 - [ ] Mouse/key actions give the "cannot run on the hidden desktop" message before the start.
 
-## Distributed run: agents for every step type (to discuss, 2026-12-11)
-- [ ] Rows or threads of a run split over agents (VMs); see the chat notes: HTTP agent (exists for Desktop) vs. shared folder with command files.
+## Agents: a run's rows on other computers — built 2026-12-12 (manual chapter 26)
+- [x] Shared folder; `--agent --share --name --max-jobs`; heartbeat; jobs with claim/done; runner `--share-part k/n --share-by items|rows|iterations`; coordinator copies workspace + settings, mirrors events (agent field), passes stop, reports a lost agent, writes run-completed and agents.md.
+- [x] UI: ✎ → Agents tab (instance + global), Tools → Agents… (shared folder, list, copy start command, stop jobs, remove), "· on VM" on Overview step cards.
+- [ ] Real Windows test: UNC share, 2 VMs, Browser + HTTP steps, stop, closing a VM mid-run.
+- [ ] Later: give the part of a lost agent to another agent (shared queue); "max for the whole run"; history of all agents in this PC's history; agent filter box in the Overview; per-agent section in Report…; secrets not copied in plain text; an agent as a Windows service.

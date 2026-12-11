@@ -418,6 +418,54 @@ public sealed partial class MainWindow
             }
         }
 
+        public LoadTestingTool.Domain.AgentRunSettings? GetAgents(string? instance)
+        {
+            try
+            {
+                var root = ReadRoot();
+                var node = instance is null ? root["Agents"] : (root["Instances"] as JsonObject)?[instance] is JsonObject own ? own["Agents"] : null;
+                if (node is null) return instance is null ? new LoadTestingTool.Domain.AgentRunSettings() : null;
+                return node.Deserialize<LoadTestingTool.Domain.AgentRunSettings>(new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+            }
+            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { return instance is null ? new LoadTestingTool.Domain.AgentRunSettings() : null; }
+        }
+
+        public string? SaveAgents(string? instance, LoadTestingTool.Domain.AgentRunSettings? settings)
+        {
+            try
+            {
+                var root = ReadRoot();
+                var node = settings is null ? null : System.Text.Json.JsonSerializer.SerializeToNode(settings);
+                if (node is JsonObject o) o.Remove("UsesAgents");
+                if (instance is null) root["Agents"] = node ?? JsonSerializer.SerializeToNode(new LoadTestingTool.Domain.AgentRunSettings());
+                else
+                {
+                    var instances = root["Instances"] as JsonObject ?? new JsonObject();
+                    var own = instances[instance] as JsonObject ?? new JsonObject();
+                    if (node is null) own.Remove("Agents"); else own["Agents"] = node;
+                    instances[instance] = own; root["Instances"] = instances;
+                }
+                Write(root);
+                window.UiLog($"Agent settings saved. scope={instance ?? "global"}; runOn={settings?.RunOn ?? "(global)"}");
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return $"Could not save the agent settings to {Path.GetFileName(window._config.SettingsFile)}: {ex.Message}";
+            }
+        }
+
+        public string AgentShare
+        {
+            get { try { return ReadRoot()["AgentShare"]?.ToString() ?? string.Empty; } catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { return string.Empty; } }
+        }
+
+        public string? SaveAgentShare(string path)
+        {
+            try { var root = ReadRoot(); root["AgentShare"] = path.Trim(); Write(root); window.UiLog($"Agent shared folder set to {path}"); return null; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return $"Could not save the shared folder: {ex.Message}"; }
+        }
+
         public string? SaveExecution(string? instance, string key, string? value)
         {
             if (value is not null)

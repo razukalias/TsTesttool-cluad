@@ -79,6 +79,8 @@ public sealed partial class ExecutionSettings : ObservableObject
     }
 
     public string? Instance { get; }
+    /// <summary>Where these settings are read and saved (the Agents tab uses it too).</summary>
+    public IEnvironmentSettings Settings => _settings;
     public bool IsGlobal => Instance is null;
 
     /// <summary>Raised after a value was saved (or reloaded), so summaries and the instances' watermarks refresh.</summary>
