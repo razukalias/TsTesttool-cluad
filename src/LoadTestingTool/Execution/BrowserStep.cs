@@ -411,7 +411,9 @@ public static class BrowserInstaller
 
     /// <summary>The text of a failure that means the browser is missing, turned into what to do about it.</summary>
     public static string Explain(string message)
-        => message.Contains("Executable doesn't exist", StringComparison.OrdinalIgnoreCase) || message.Contains("playwright install", StringComparison.OrdinalIgnoreCase)
+        => message.Contains("Headless mode is disallowed", StringComparison.OrdinalIgnoreCase)
+            ? "Headless mode is blocked on this computer by a group policy (set by the administrator) for the browser that was started (Edge or Chrome). Nothing needs to be installed. Either set Window to visible on the Browser step, or set Browser to chromium (the browser that comes with Playwright, which the policy does not cover; install it once with Install browser), or ask the administrator to allow headless mode."
+            : message.Contains("Executable doesn't exist", StringComparison.OrdinalIgnoreCase) || message.Contains("playwright install", StringComparison.OrdinalIgnoreCase)
             ? "The browser is not installed on this computer. Install it once: in the editor press Install browser in the Browser step, or run  playwright install chromium  (firefox, webkit)."
             : message;
 }
