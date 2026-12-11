@@ -72,6 +72,19 @@ public static class ActionTrace
         return failed is null ? string.Empty : $"Action {failed.Number} of {actions.Count} ({Short(failed.Code)}): ";
     }
 
+    /// <summary>The tab (0 is the first page) the action that was running last works in: the highest <c>pageN</c> its code names (<c>page2</c> is tab 1); 0 when it names none.</summary>
+    public static int LastActionTab(IReadOnlyList<StepAction> actions, ActionMarks marks)
+    {
+        var seen = marks.Snapshot();
+        if (seen.Count == 0) return 0;
+        var action = actions.FirstOrDefault(a => a.Number - 1 == seen[^1].Index);
+        if (action is null) return 0;
+        var best = 0;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(action.Code, @"\bpage(\d+)\b"))
+            if (int.TryParse(m.Groups[1].Value, out var n) && n >= 2) best = Math.Max(best, n - 1);
+        return best;
+    }
+
     public static string Short(string code)
     {
         var line = code.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && !l.StartsWith("//")) ?? code.Trim();

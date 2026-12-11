@@ -562,13 +562,20 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 result.Checks.AddRange(globals.Checks);
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
                 string? snapshotFolder = null;
+                // the window the failed action worked in (a site that opens another window): the screenshot is of that one, the main page's is kept as a second file
+                var failedPage = page;
+                try { var tab = ActionTrace.LastActionTab(traced, globals.Marks); if (tab > 0) { var other = globals.Tab(tab); if (!other.IsClosed) failedPage = other; } } catch (Exception) { }
                 if (diagnostics is not null && (stepping is null || stepping.Passive) && !request.CancellationToken.IsCancellationRequested)
-                    try { snapshotFolder = await diagnostics.CaptureAsync(context, page, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
-                if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
+                    try { snapshotFolder = await diagnostics.CaptureAsync(context, failedPage, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
+                if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Outputs["screenshot"] = await TakeScreenshotAsync(failedPage, request, result.StepName);
+                    if (!ReferenceEquals(failedPage, page) && !page.IsClosed) result.Outputs["screenshotMainPage"] = await TakeScreenshotAsync(page, request, result.StepName + "-main");
+                }
                 var failedError = BrowserInstaller.Explain(ex.Message);
                 if (traced.Count > 0 && ex is not CompilationErrorException) result.Actions = ActionTrace.Build(traced, globals.Marks, false, failedError);
                 var actionLabel = globals.CurrentAction.Length > 0 && ex is not CompilationErrorException ? $"Action \"{globals.CurrentAction}\": " : ex is CompilationErrorException ? string.Empty : ActionTrace.FailedLabel(result.Actions);
-                result.ErrorMessage = actionLabel + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot: {path})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
+                result.ErrorMessage = actionLabel + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot{(result.Outputs.ContainsKey("screenshotMainPage") ? " of the window that failed" : string.Empty)}: {path})" : string.Empty) + (result.Outputs.TryGetValue("screenshotMainPage", out var mainShot) && mainShot is string mainPath && mainPath.Length > 0 ? $" (main page: {mainPath})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
             }
             }
             finally

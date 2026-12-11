@@ -150,3 +150,28 @@ public class BrowserLocatorTests
         Assert.Contains("e.altKey", BrowserRecorder.RecorderScript);
     }
 }
+
+public class FailedWindowTests
+{
+    private static List<StepAction> Actions() =>
+    [
+        new(1, "", "await page.GotoAsync(\"/\");", "passed", 0, string.Empty),
+        new(2, "", "var page2 = await page.RunAndWaitForPopupAsync(async () => { await page.Locator(\"#o\").ClickAsync(); });", "passed", 0, string.Empty),
+        new(3, "", "await page2.Locator(\"#save\").ClickAsync();", "failed", 0, "x"),
+    ];
+
+    [Fact]
+    public void The_failed_action_that_works_in_a_second_window_names_that_tab()
+    {
+        var marks = new ActionMarks(); marks.Add(0); marks.Add(1); marks.Add(2);
+        Assert.Equal(1, ActionTrace.LastActionTab(Actions(), marks));
+    }
+
+    [Fact]
+    public void A_failed_action_on_the_main_page_names_tab_zero_and_no_marks_too()
+    {
+        var marks = new ActionMarks(); marks.Add(0);
+        Assert.Equal(0, ActionTrace.LastActionTab(Actions(), marks));
+        Assert.Equal(0, ActionTrace.LastActionTab(Actions(), new ActionMarks()));
+    }
+}
