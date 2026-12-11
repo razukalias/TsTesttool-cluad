@@ -1659,3 +1659,11 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] WebFlow later: test accounts with passwords per virtual user, cache/simulate static files, detect values computed by page scripts, edit headers and cookies in the panel, rename a taken-out value everywhere it is used.
 
 - [x] WebFlow mock portal site + instance (`Instances/WebFlow_PortalSite`): login, JS home, new tab, card list, iframe cards, 4 rows with separate sessions – passes here. Still to test on a real PC: Windows sign-in and live recording.
+
+## Reports: build a report of chosen instances / testcases
+- [ ] A **Report…** button in the main menu opens a window that lists all instances (and their testcases/runs) with filter fields: instance name (text, `&` terms), testcase, environment, status (passed/failed), date from – to, run id; tick the ones to include (Select shown / Clear).
+- [ ] Choose what goes in: summary (counts, duration, pass rate), per testcase and step results, failed steps with expected/actual and the Actions list (which action failed, with its name), timings (avg/p95), flaky rows, comparison with the previous run, optional screenshots and step details.
+- [ ] Output: **HTML** (one self-contained file, no external files) and **PDF** (made from the same page); save where you choose, open after saving; same function from the command line (`--report <file> --instances … --from … --to …`) for pipelines.
+- [ ] Source: the History (database or workbooks) and the run's Results folder (report.md, summary.json); runs that have no history are listed as "no data".
+- [ ] Tests: report of a run with passed and failed steps (HTML contains the failed step and its action), filters by instance/date, PDF file is written and not empty.
+- Notes: today a run writes report.md, junit.xml and summary.json per run (manual chapter "Reports, history and storage"); nothing builds one report across chosen instances or testcases.
