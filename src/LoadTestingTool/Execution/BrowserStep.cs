@@ -184,6 +184,40 @@ public sealed class BrowserGlobals
     }
 
     /// <summary>A check on a list: waits (like Playwright's own checks) until the list reads as expected, otherwise it fails with what was expected and what was found.</summary>
+    /// <summary>Where the saved pictures are (Baselines in the workbook folder); the step sets it.</summary>
+    public string BaselineFolder { get; set; } = "Baselines";
+
+    /// <summary>
+    /// Checks that an area of the page ("x,y,width,height" in CSS pixels of the window, then optionally "|x,y,w,h; …" parts of the area to ignore) looks like the saved picture
+    /// <paramref name="name"/> (Baselines/name.png). The first time it is saved; a different picture fails with the share of pixels that differ, and the seen and difference pictures are saved next to it.
+    /// </summary>
+    public async Task ExpectArea(IPage tab, string name, string area, double tolerance = 0.01, int timeoutMs = 5000)
+    {
+        var parts = area.Split('|', 2);
+        var n = parts[0].Split(',').Select(v => float.Parse(v.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        if (n.Length != 4) throw new ArgumentException($"An area looks like 'x,y,width,height', not '{parts[0]}'.");
+        var ignore = parts.Length > 1 ? parts[1] : null;
+        async Task<LoadTestingTool.Execution.Desktop.PngImage> Shot() => LoadTestingTool.Execution.Desktop.PngImage.Decode(await tab.ScreenshotAsync(new PageScreenshotOptions { Clip = new Clip { X = n[0], Y = n[1], Width = n[2], Height = n[3] }, Animations = ScreenshotAnimations.Disabled }));
+        var safe = string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
+        var file = Path.Combine(BaselineFolder, safe + ".png");
+        if (!File.Exists(file)) { Directory.CreateDirectory(BaselineFolder); await File.WriteAllBytesAsync(file, (await Shot()).Encode()); return; }
+        var baseline = LoadTestingTool.Execution.Desktop.PngImage.Decode(await File.ReadAllBytesAsync(file));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        LoadTestingTool.Execution.Desktop.PngImage actual; double difference;
+        while (true)
+        {
+            actual = await Shot();
+            LoadTestingTool.Execution.Desktop.DesktopImages.Mask(ignore, baseline, actual);
+            difference = LoadTestingTool.Execution.Desktop.DesktopImages.Difference(baseline, actual);
+            if (difference <= tolerance || watch.ElapsedMilliseconds >= timeoutMs) break;
+            await Task.Delay(200, Cancel);
+        }
+        if (difference <= tolerance) return;
+        await File.WriteAllBytesAsync(Path.ChangeExtension(file, ".actual.png"), actual.Encode());
+        await File.WriteAllBytesAsync(Path.ChangeExtension(file, ".diff.png"), LoadTestingTool.Execution.Desktop.DesktopImages.DiffImage(baseline, actual).Encode());
+        throw new PlaywrightException($"The area {parts[0]} does not look like '{name}': {difference * 100:0.##} % of it differs (see {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}).");
+    }
+
     public async Task ExpectItems(ILocator container, string itemSelector, string what, string expected, int timeoutMs = 5000)
     {
         static string Norm(string text) => string.Join("|", (text ?? string.Empty).Split('|').Select(part => Regex.Replace(part, @"\s+", " ").Trim()));
@@ -507,7 +541,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             page = shared?.Page ?? await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;
             if (stepping is not null) stepping.WaitSeconds = stepWait;
-            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken };
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines") };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null || stepping.Passive) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)

@@ -365,6 +365,16 @@ The Browser step's settings are in three tabs: **Recording** (Record…, Edit re
 
 The bar and the popups of the recorder are drawn by the top page, over every frame, so a small frame (a narrow menu, a thin strip) can no longer cut them off. Drag the bar by its **⠿** grip and a popup by its title line; they stay where you put them. An element in a frame, also one inside a frame inside a frame, gets its options in the top page, next to where the element is. If a frameset page cannot show anything of its own, the biggest frame carries the bar as before (and the bar wraps to fit that frame).
 
+### The smarter picker (check, wait and pick modes)
+
+- **While hovering**, the label over the element shows the locator the recorder would use and whether it finds only this element (**✓ unique**) or **matches N**. Its colour says how well it will hold: **green** a test id, a stable id or a role with its name; **amber** a label, placeholder, text or attribute; **red** a position in the page or a number in a list.
+- **Keyboard**: ↑ the element around it, ↓ the first one inside, ← → the one before / after. **Enter** or **P** takes the framed element without clicking, so a menu that opens on hover stays open.
+- **Labels**: over a label the field it belongs to is meant. Hold **Ctrl** to take the label itself.
+- **Several at once** (check mode): **Shift+click** elements (cyan frames), then **Enter**: one popup lists them all, untick what you don't want, and each gets a check of how it is now (a field its value, other elements their text).
+- **An area** (check mode): drag a rectangle. The step then compares that part of the page with a saved picture (`ExpectArea`); the first run saves it in the workspace's **Baselines** folder, later runs fail when it differs (an `.actual` and a `.diff` picture are saved next to it). **Alt+drag** inside the rectangle marks parts that change by themselves (a clock) and are left out.
+- **Search**: press **/**, type a word: the elements whose text, value, id, name, label or placeholder hold it light up; **Enter** opens the checks of the first one.
+- **Patterns**: for a text with digits (an order number, an amount) the checks include **Looks like it (any digits)**: `Order ORD-12345` becomes `^Order ORD-\d{5}$`, so the next order number passes too; you can change the pattern before Add. A text that is only a number also gets **Is a number**.
+
 ### The step-through panel: moving it and the help
 
 Drag the panel by its title bar to move it out of the way. The **?** next to the title shows what every button does. Buttons that cannot work right now are hidden (Snapshot and Copy snapshot when the diagnostic log is off; Pick element and Apply code in the pause after a check in "asserts only").

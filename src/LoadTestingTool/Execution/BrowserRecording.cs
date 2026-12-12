@@ -48,13 +48,13 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
 
     /// <summary>The checks the toolbar in the recorded page adds (<c>expectvisible</c>, <c>expectvalue</c>, …): they take an element, and some a value.</summary>
-    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expectitems", "expectvalues", "expectselected", "expecturlis", "expecttitleis"];
+    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expectitems", "expectvalues", "expectselected", "expecturlis", "expecttitleis", "expectmatch", "expectarea"];
 
     /// <summary>Waits: until an element shows or goes away, until the address has changed, until the network is quiet (value: at most this many seconds) and a plain pause (value: milliseconds).</summary>
     public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause", "withinvisible", "withingone", "withinidle"];
 
     /// <summary>True for a check whose expected value can come from a request column.</summary>
-    public static bool TakesValue(string kind) => kind is "fill" or "upload" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual";
+    public static bool TakesValue(string kind) => kind is "fill" or "upload" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual" or "expectmatch" or "expectarea";
 
     private string Named(string text) => Name.Trim().Length > 0 ? $"{Name.Trim()}  ·  {text}" : text;
 
@@ -88,6 +88,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "withinvisible" => $"Check {target}{InFrame} shows up within {Value} ms", "withingone" => $"Check {target}{InFrame} is gone within {Value} ms", "withinidle" => $"Check the network is quiet within {Value} ms",
             "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
             "note" => $"Note on {target}: {shown}", "manual" => $"Manual check on {target}: {shown}",
+            "expectmatch" => $"Check the text of {target} matches /{Value}/", "expectarea" => $"Check the area {Extra.Split('|')[0]} of the page looks like the saved picture '{Value}'",
             "code" => Value.Replace("\r", " ").Replace("\n", " ") is var flat && System.Text.RegularExpressions.Regex.Replace(flat, @"\s+", " ").Trim() is var one ? (one.Length > 150 ? one[..150] + "…" : one) : Value,
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
@@ -294,6 +295,8 @@ public static class BrowserCode
             "expectempty" => $"await Assertions.Expect({loc}).ToBeEmptyAsync();",
             "expectvalue" => $"await Assertions.Expect({loc}).ToHaveValueAsync({ValueOf(a)});",
             "expecttext" => $"await Assertions.Expect({loc}).ToHaveTextAsync({ValueOf(a)});",
+            "expectmatch" => $"await Assertions.Expect({loc}).ToHaveTextAsync(new Regex({ValueOf(a)}));",
+            "expectarea" => $"await ExpectArea({pv}, {Literal(a.Value)}, {Literal(a.Extra)});",
             "expectcontains" => $"await Assertions.Expect({loc}).ToContainTextAsync({ValueOf(a)});",
             "expectattr" => $"await Assertions.Expect({loc}).ToHaveAttributeAsync({Literal(a.Extra)}, {ValueOf(a)});",
             "expectcount" => $"await Assertions.Expect({(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}).ToHaveCountAsync({(int.TryParse(a.Value, out var count) ? count : 0)});",
@@ -1266,13 +1269,26 @@ public sealed class BrowserRecorder : IAsyncDisposable
             try { new MutationObserver(() => { if (ui && !ui.host.isConnected) keep(); }).observe(document, { childList: true, subtree: false }); } catch (e) {}
             setInterval(keep, 500);
           }
+          // how well the locator the recorder would use holds: green a test id, a stable id or a role with its name; amber a label, placeholder, text or attribute; red a position or an index
+          const quality = el => {
+            const c = locate(el), n = found(c).length;
+            const how = c.strategy === 'role' ? c.role + ' "' + c.value + '"' : c.strategy === 'css' ? c.value : c.strategy + ' "' + c.value + '"';
+            const fragile = c.index !== undefined || n !== 1 || (c.strategy === 'css' && !/^#[^ >.:\[]+$/.test(c.value) && (/:nth-|>/.test(c.value) || c.value === cssPath(el)));
+            const level = fragile ? 'fragile' : (c.strategy === 'testid' || c.strategy === 'role' || (c.strategy === 'css' && /^#/.test(c.value))) ? 'stable' : 'fair';
+            return { how: how.length > 70 ? how.slice(0, 70) + '…' : how, n, level };
+          };
+          const qualityColor = { stable: '#1e8e3e', fair: '#c77700', fragile: '#c5221f' };
           const showBox = el => {
             if (!ensureUi()) return;
             const r = el.getBoundingClientRect();
             Object.assign(ui.box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
             const role = roleOf(el), name = nameOf(el).slice(0, 40);
-            ui.tag.textContent = (role || el.tagName.toLowerCase()) + (name ? ' "' + name + '"' : '');
-            Object.assign(ui.tag.style, { display: 'block', left: Math.max(0, r.left) + 'px', top: Math.max(0, r.top - 20) + 'px' });
+            let q = null; try { q = quality(el); } catch (e) {}
+            ui.tag.textContent = (role || el.tagName.toLowerCase()) + (name ? ' "' + name + '"' : '') + (q ? '  ·  ' + q.how + '  ' + (q.n === 1 ? '✓ unique' : 'matches ' + q.n) : '');
+            ui.tag.style.background = q ? qualityColor[q.level] : '#2a6df4';
+            ui.box.style.borderColor = q ? qualityColor[q.level] : '#2a6df4';
+            ui.tag.title = '↑ ↓ ← → other element · Enter or P pick it without clicking · Shift+click several · drag an area · / search · Ctrl+click a label itself';
+            Object.assign(ui.tag.style, { display: 'block', left: Math.max(0, r.left) + 'px', top: Math.max(0, r.top - 20) + 'px', maxWidth: '90vw', overflow: 'hidden', textOverflow: 'ellipsis' });
           };
           const placePop = rect => {
             const p = ui.pop; p.style.display = 'block'; popOpen = true;
@@ -1404,6 +1420,11 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (el.value) add('Button text equals', 'expectvalue', el.value);
             } else {
               if (text) { add('Text equals', 'expecttext', text.slice(0, 300)); add('Text contains', 'expectcontains', picked || text.slice(0, 60)); }
+              // a text with numbers that change (an order number, an amount, a date): the same shape, any digits
+              if (text && /\d/.test(text) && text.length <= 80) {
+                add('Looks like it (any digits)', 'expectmatch', '^' + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d+/g, m => '\\d{' + m.length + '}') + '$');
+                if (/^[\s\d.,'’+\-%€$£]+$/.test(text)) add('Is a number', 'expectmatch', '^\\s*[-+]?[\\d\\s.,\'’]+\\s*%?$');
+              }
               if (tag === 'a' && el.getAttribute('href') !== null) add('Link target equals', 'expectattr', el.getAttribute('href'), 'href');
               if (tag === 'ul' || tag === 'ol') { add('Number of items', 'expectcount', String(el.children.length), ':scope > li'); addList(out, el, ':scope > li'); }
               if (tag === 'table') { add('Number of rows', 'expectcount', String(el.rows.length), 'tr'); addTable(out, el); }
@@ -1438,7 +1459,8 @@ public sealed class BrowserRecorder : IAsyncDisposable
             ];
             showPop('Check the page', options, null, (o, v) => { send({ kind: o.kind, text: v }); closePop(); });
           };
-          const target = el => { try { return el.closest('a[href], button, input, select, textarea, label, [role=button], [role=link], [role=checkbox], [role=tab], summary') || el; } catch (e) { return el; } };
+          // over a label its field is meant (Ctrl+click: the label itself)
+          const target = (el, keepLabel) => { try { const t = el.closest('a[href], button, input, select, textarea, label, [role=button], [role=link], [role=checkbox], [role=tab], summary') || el; return !keepLabel && t.tagName === 'LABEL' && t.control ? t.control : t; } catch (e) { return el; } };
           // every field of a form with the value it has now: a tick-list, then one check per ticked field
           const fieldsOf = root => [...root.querySelectorAll('input,select,textarea')].filter(f => {
             const type = (f.getAttribute('type') || '').toLowerCase();
@@ -1537,10 +1559,17 @@ public sealed class BrowserRecorder : IAsyncDisposable
               return;
             }
             if (mode === 'record' || mode === 'pause' || fromUi(e)) return;
+            if (t === 'pointerdown') areaDown(e); else if (t === 'pointerup') areaUp(e);   // a dragged area (this listener stops the page from seeing the press)
             e.preventDefault(); e.stopImmediatePropagation();
             if (t !== 'click') return;
+            if (areaSuppress || areaRect) { areaSuppress = false; return; }   // the end of a dragged area (or a click while its popup is open), not a click on an element
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
-            const el = target(raw);
+            const el = target(raw, e.ctrlKey);
+            if (e.shiftKey && mode === 'assert') { toggleMulti(el); return; }
+            act(el);
+          }, true));
+          // what a click (or Enter / P on the framed element) does in the check, wait and pick modes
+          const act = el => {
             if (mode === 'pick') {
               const l = withAlts(el); send({ kind: 'pick', ...l });
               if (window.__tstPickOnly) { finish(); return; }   // the step-through panel shows the choices: back to normal at once
@@ -1550,13 +1579,122 @@ public sealed class BrowserRecorder : IAsyncDisposable
             }
             // after the click has finished: during it the browser has already flipped a checkbox it is about to put back
             setTimeout(() => openFor(el), 0);
-          }, true));
+          };
+          // ---- several elements at once (Shift+click, then Enter): one check each, as they are now
+          const multi = [];
+          const toggleMulti = el => {
+            const at = multi.findIndex(m => m.el === el);
+            if (at >= 0) { multi[at].n.remove(); multi.splice(at, 1); }
+            else if (ensureUi()) { const n = mk('div', 'position:fixed;pointer-events:none;border:3px solid #00bcd4;border-radius:3px;box-sizing:border-box'); ui.root.append(n); multi.push({ el, n }); }
+            placeMulti();
+          };
+          const placeMulti = () => { for (const m of multi) { const r = m.el.getBoundingClientRect(); Object.assign(m.n.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); } if (ui && multi.length) { ui.tag.textContent = multi.length + ' picked · Enter: check them all as they are now · Shift+click: add or remove'; Object.assign(ui.tag.style, { display: 'block', left: '8px', top: '56px', background: '#00838f' }); } };
+          setInterval(() => { if (multi.length) placeMulti(); }, 400);
+          const clearMulti = () => { multi.splice(0).forEach(m => m.n.remove()); };
+          const showMany = () => {
+            const items = multi.map(m => {
+              const el = m.el;
+              if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return { el, info: fieldInfo(el) };
+              const text = clean(el.innerText).slice(0, 300);
+              return { el, info: { label: clean(nameOf(el) || el.tagName.toLowerCase()).slice(0, 40), kind: text ? 'expecttext' : 'expectvisible', text, shown: text || 'visible' } };
+            });
+            const box = multi[0].el.getBoundingClientRect();
+            showSpec({ title: 'Untick what should not be checked', rows: [{ t: 'fields', items: items.map(x => ({ label: x.info.label, shown: x.info.shown })) }] }, box, a => {
+              if (!a.fields) return;
+              const chosen = a.fields.map(i => items[i]);
+              chosen.forEach(x => send({ kind: x.info.kind, ...withAlts(x.el), text: x.info.text, label: x.info.label, batch: chosen.length }));
+              closePop(); clearMulti(); hideBox(); finish();
+            });
+          };
+          // ---- an area of the page (drag in the check mode): a picture check of it; Alt+drag inside marks parts that change by themselves (a clock), left out of the comparison
+          let areaFrom = null, areaSuppress = false, areaRect = null, areaBox = null, ignoreFrom = null;
+          const areaIgnore = [];
+          const rectOf = (a, b) => ({ x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)), w: Math.round(Math.abs(a.x - b.x)), h: Math.round(Math.abs(a.y - b.y)) });
+          const drawRect = (n, r) => Object.assign(n.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+          const areaDown = e => {
+            if (mode !== 'assert' || fromUi(e) || e.button !== 0) return;
+            if (areaRect && e.altKey) { ignoreFrom = { x: e.clientX, y: e.clientY }; e.preventDefault(); return; }
+            if (popOpen) return;
+            areaFrom = { x: e.clientX, y: e.clientY, moved: false };
+          };
+          document.addEventListener('pointermove', e => {
+            if (!areaFrom || mode !== 'assert') return;
+            if (!areaFrom.moved && Math.hypot(e.clientX - areaFrom.x, e.clientY - areaFrom.y) > 8) areaFrom.moved = true;
+            if (areaFrom.moved && ensureUi()) {
+              if (!areaBox) { areaBox = mk('div', 'position:fixed;pointer-events:none;border:2px dashed #f9a825;background:rgba(249,168,37,.12);box-sizing:border-box'); ui.root.append(areaBox); }
+              drawRect(areaBox, rectOf(areaFrom, { x: e.clientX, y: e.clientY })); hideBoxOnly();
+            }
+          }, true);
+          const areaUp = e => {
+            if (ignoreFrom && areaRect) {
+              const r = rectOf(ignoreFrom, { x: e.clientX, y: e.clientY }); ignoreFrom = null;
+              areaSuppress = true; setTimeout(() => { areaSuppress = false; }, 400);
+              const x = Math.max(r.x, areaRect.x), y = Math.max(r.y, areaRect.y), w = Math.min(r.x + r.w, areaRect.x + areaRect.w) - x, h = Math.min(r.y + r.h, areaRect.y + areaRect.h) - y;
+              if (w > 2 && h > 2) { const n = mk('div', 'position:fixed;pointer-events:none;background:rgba(0,0,0,.45);border:1px solid #888'); drawRect(n, { x, y, w, h }); ui.root.append(n); areaIgnore.push({ x: x - areaRect.x, y: y - areaRect.y, w, h, n }); showArea(); }
+              return;
+            }
+            const a = areaFrom; areaFrom = null;
+            if (!a || !a.moved || mode !== 'assert') return;
+            areaSuppress = true; setTimeout(() => { areaSuppress = false; }, 400);
+            areaRect = rectOf(a, { x: e.clientX, y: e.clientY });
+            if (areaRect.w < 4 || areaRect.h < 4) { endArea(); return; }
+            showArea();
+          };
+          const hideBoxOnly = () => { if (ui) { ui.box.style.display = 'none'; ui.tag.style.display = 'none'; } };
+          const endArea = () => { areaRect = null; if (areaBox) { areaBox.remove(); areaBox = null; } areaIgnore.splice(0).forEach(i => i.n.remove()); };
+          const showArea = () => {
+            const r = areaRect;
+            showSpec({ title: 'Picture check of the area ' + r.x + ',' + r.y + ' ' + r.w + '×' + r.h + (areaIgnore.length ? ' (' + areaIgnore.length + ' part(s) left out)' : ' — Alt+drag inside it: a part to leave out'), rows: [{ t: 'opt', i: 0, label: 'Name of the saved picture', val: 'area', btn: 'Add check' }, { t: 'opt', i: 1, label: 'Cancel' }] },
+              { left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h }, ans => {
+                if (ans.i === 0) {
+                  const extra = r.x + ',' + r.y + ',' + r.w + ',' + r.h + (areaIgnore.length ? '|' + areaIgnore.map(i => i.x + ',' + i.y + ',' + i.w + ',' + i.h).join('; ') : '');
+                  const uid = ++uidN; added.push({ uid, text: 'Area picture ' + String(ans.v || 'area').slice(0, 30) });
+                  send({ kind: 'expectarea', text: String(ans.v || 'area').trim() || 'area', extra, uid });
+                }
+                closePop(); endArea(); finish();
+              });
+          };
+          // ---- search the page (/): the elements whose text or attributes hold the words light up; Enter takes the first
+          let searchBox = null; const searchMarks = [];
+          const clearSearch = () => { searchMarks.splice(0).forEach(n => n.remove()); };
+          const openSearch = () => {
+            if (!ensureUi()) return;
+            if (!searchBox) {
+              searchBox = mk('input', 'position:fixed;top:56px;left:50%;transform:translateX(-50%);width:300px;height:28px;box-sizing:border-box;border:2px solid #9c27b0;border-radius:6px;padding:0 8px;font:13px system-ui;background:#fff;color:#1a1a1a');
+              searchBox.placeholder = 'search the page … (Enter: check the first, Esc: close)';
+              searchBox.addEventListener('input', () => {
+                clearSearch(); const q = searchBox.value.trim().toLowerCase(); if (q.length < 2) return;
+                const hits = all('body *').filter(el => el.children.length === 0 || ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A'].includes(el.tagName)).filter(el => {
+                  const words = [clean(el.innerText), el.value, el.id, el.getAttribute('name'), el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('title')].filter(Boolean).join(' ').toLowerCase();
+                  return words.includes(q);
+                }).slice(0, 80);
+                for (const el of hits) { const r = el.getBoundingClientRect(); if (!r.width && !r.height) continue; const n = mk('div', 'position:fixed;pointer-events:none;border:2px solid #9c27b0;background:rgba(156,39,176,.12);box-sizing:border-box'); drawRect(n, { x: r.left, y: r.top, w: r.width, h: r.height }); n.__el = el; ui.root.append(n); searchMarks.push(n); }
+              });
+              searchBox.addEventListener('keydown', e => {
+                e.stopPropagation();
+                if (e.key === 'Escape') { searchBox.remove(); searchBox = null; clearSearch(); }
+                if (e.key === 'Enter' && searchMarks[0]) { const el = searchMarks[0].__el; searchBox.remove(); searchBox = null; clearSearch(); hotEl = el; showBox(el); act(el); }
+              });
+            }
+            ui.root.append(searchBox); setTimeout(() => searchBox && searchBox.focus(), 0);
+          };
           document.addEventListener('mousemove', e => {
             if ((mode !== 'assert' && mode !== 'pick' && mode !== 'wait') || popOpen || fromUi(e)) return;
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
-            const el = target(raw); if (el !== hotEl) { hotEl = el; showBox(el); }
+            const el = target(raw, e.ctrlKey); if (el !== hotEl) { hotEl = el; showBox(el); }
           }, true);
-          document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'record' && mode !== 'pause') { e.preventDefault(); closePop(); hideBox(); finish(); } }, true);
+          document.addEventListener('keydown', e => {
+            if (mode === 'record' || mode === 'pause' || searchBox) return;   // the search box handles its own keys
+            if (e.key === 'Escape') { e.preventDefault(); if (areaRect) { closePop(); endArea(); return; } clearMulti(); closePop(); hideBox(); finish(); return; }
+            if (popOpen || fromUi(e) || e.ctrlKey || e.altKey || e.metaKey) return;
+            const tag = (e.composedPath()[0] || {}).tagName; if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && e.key !== 'Enter') return;
+            // the keyboard walks from the framed element (a hover menu stays open: nothing is clicked)
+            const step = { ArrowUp: el => el.parentElement, ArrowDown: el => el.firstElementChild, ArrowLeft: el => el.previousElementSibling, ArrowRight: el => el.nextElementSibling }[e.key];
+            if (step && hotEl) { const next = step(hotEl); if (next && next !== document.body && next !== document.documentElement && !(ui && next === ui.host)) { hotEl = next; showBox(next); } e.preventDefault(); e.stopImmediatePropagation(); return; }
+            if (e.key === 'Enter' && mode === 'assert' && multi.length) { e.preventDefault(); e.stopImmediatePropagation(); showMany(); return; }
+            if ((e.key === 'Enter' || e.key === 'p' || e.key === 'P') && hotEl) { e.preventDefault(); e.stopImmediatePropagation(); act(hotEl); return; }
+            if (e.key === '/') { e.preventDefault(); e.stopImmediatePropagation(); openSearch(); }
+          }, true);
           const clickable = el => el.closest('a[href], button, input[type=button], input[type=submit], input[type=reset], [role=button], [role=link], [role=menuitem], [role=tab], summary') || el;
           const isField = el => ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
           document.addEventListener('click', e => {
