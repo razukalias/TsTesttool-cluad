@@ -164,7 +164,29 @@ public static class BrowserLaunch
             options.IgnoreDefaultArgs = ["--enable-automation"];
         }
         if (maximized && !headless && browser.Trim().ToLowerInvariant() is not ("firefox" or "webkit")) options.Args = [.. options.Args ?? [], "--start-maximized"];
+        AddWindowsSignIn(options, browser, WindowsSignInSites);
         return options;
+    }
+
+    /// <summary>The sites every browser of this program may sign in to with the Windows account (setting WindowsSignInSites); a Browser step can name its own.</summary>
+    public static string WindowsSignInSites { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Windows integrated sign-in (Negotiate/Kerberos, NTLM) for the sites named: Chrome and Edge get <c>--auth-server-allowlist</c>, Firefox its
+    /// trusted-sites settings. A browser started by a program does not always count a site as "intranet" the way your own browser does, unless a
+    /// company policy says so; this says it.
+    /// </summary>
+    public static void AddWindowsSignIn(BrowserTypeLaunchOptions options, string browser, string? sites)
+    {
+        var list = string.Join(",", (sites ?? string.Empty).Split([',', ';', '\n', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (list.Length == 0) return;
+        if (ResolveDefault(browser).Trim().ToLowerInvariant() == "firefox")
+        {
+            var trusted = string.Join(",", list.Split(',').Select(s => s.TrimStart('*')));
+            options.FirefoxUserPrefs = new Dictionary<string, object>(options.FirefoxUserPrefs ?? new Dictionary<string, object>()) { ["network.negotiate-auth.trusted-uris"] = trusted, ["network.automatic-ntlm-auth.trusted-uris"] = trusted };
+            return;
+        }
+        options.Args = [.. (options.Args ?? []).Where(a => !a.StartsWith("--auth-server-allowlist=", StringComparison.Ordinal)), "--auth-server-allowlist=" + list];
     }
 }
 

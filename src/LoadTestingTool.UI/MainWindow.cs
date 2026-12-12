@@ -205,6 +205,13 @@ public sealed partial class MainWindow : Window
         Width = 1250;
         Height = 700;
         _config = LoadConfig();
+        // the recorders' browsers sign in with the Windows account on the sites the settings file names (WindowsSignInSites)
+        try
+        {
+            if (File.Exists(_config.SettingsFile) && System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(_config.SettingsFile))?["WindowsSignInSites"]?.ToString() is { Length: > 0 } sites)
+                LoadTestingTool.Execution.BrowserLaunch.WindowsSignInSites = sites;
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { }
         UiLog("UI started.");
         DataEditor.ShownRunChoice.Subscribe(this, static (window, key, runId) => window.OnShownRunChosen(key, runId));
         BuildLayout();

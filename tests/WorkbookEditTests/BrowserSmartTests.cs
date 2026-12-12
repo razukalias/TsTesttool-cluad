@@ -277,3 +277,106 @@ public class BrowserToWebFlowTests
         finally { server.Stop(); try { Directory.Delete(root, true); } catch (IOException) { } }
     }
 }
+
+/// <summary>A hybrid load in one Browser step: the first row drives the browser, the others send its requests with their own values.</summary>
+public class HybridLoadTests
+{
+    [Fact]
+    public async Task The_first_row_drives_the_browser_and_the_others_send_its_requests_as_their_own_users()
+    {
+        if (!File.Exists("/opt/google/chrome/chrome")) return;
+        HybridLoad.Clear();
+        var root = Path.Combine(Path.GetTempPath(), "hyb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "Templates"));
+        var port = new Random().Next(50001, 60000);
+        var signedIn = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var ordersSeen = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add($"http://localhost:{port}/");
+        server.Start();
+        _ = Task.Run(async () =>
+        {
+            while (server.IsListening)
+            {
+                System.Net.HttpListenerContext c;
+                try { c = await server.GetContextAsync(); } catch (Exception) { return; }
+                var path = c.Request.Url!.AbsolutePath;
+                string html;
+                if (path == "/") html = "<html><head><title>Sign in</title></head><body><form method='post' action='/signin'><input name='user' id='user'><button id='go'>Sign in</button></form></body></html>";
+                else if (path == "/signin")
+                {
+                    var user = new StreamReader(c.Request.InputStream).ReadToEnd().Split('=')[1];
+                    signedIn.Add(user);
+                    c.Response.AppendCookie(new System.Net.Cookie("sid", "S-" + user, "/"));
+                    c.Response.StatusCode = 302; c.Response.RedirectLocation = "/orders"; c.Response.Close(); continue;
+                }
+                else if (path == "/orders" && c.Request.Cookies["sid"] is { } sid) { ordersSeen.Add(sid.Value); html = $"<html><head><title>Orders of {sid.Value[2..]}</title></head><body><a id='o' href='/orders/7'>Order 7</a></body></html>"; }
+                else if (path == "/orders/7" && c.Request.Cookies["sid"] is not null) html = "<html><head><title>Order 7</title></head><body>ok</body></html>";
+                else html = "<html><head><title>Sign in</title></head><body>who are you?</body></html>";
+                c.Response.ContentType = "text/html"; var bytes = System.Text.Encoding.UTF8.GetBytes(html); c.Response.OutputStream.Write(bytes); c.Response.Close();
+            }
+        });
+        try
+        {
+            var script = $"""
+                await page.GotoAsync("http://localhost:{port}/");
+                // tst-name: Fill in the user name
+                await page.Locator("#user").FillAsync(Runtime.Text("user"));
+                // tst-name: Sign in
+                await page.Locator("#go").ClickAsync();
+                await page.WaitForURLAsync("**/orders");
+                // tst-name: Open order 7
+                await page.Locator("#o").ClickAsync();
+                await page.WaitForURLAsync("**/orders/7");
+                """;
+            var template = Path.Combine(root, "Templates", "shop.cs");
+            File.WriteAllText(template, script);
+            var step = new RequestStep { StepName = "Shop", StepType = StepType.Browser, StepConfig = "{\"Channel\":\"chrome\",\"TimeoutSeconds\":30,\"HybridLoad\":\"yes\",\"HybridSla\":\"* 60000\"}" };
+            Task<StepResult> Row(string id, string user)
+            {
+                var context = new LoadTestingTool.Domain.ExecutionContext();
+                context.Set("user", user);
+                return new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest { Step = step, Context = context, WorkspaceRoot = root, TemplateText = script, TemplatePath = template, RowLabel = "Load · " + id, CancellationToken = CancellationToken.None });
+            }
+            var first = Row("D1", "anna");
+            await Task.Delay(300);   // the browser row takes the step first
+            var loads = new[] { Row("D2", "bob"), Row("D3", "cid") };
+            var results = await Task.WhenAll(loads.Prepend(first));
+            Assert.All(results, r => Assert.True(r.Succeeded, r.ErrorMessage));
+            Assert.Equal("browser user", results[0].Outputs["hybrid"]);
+            Assert.Equal("load user", results[1].Outputs["hybrid"]);
+            Assert.Equal(["anna", "bob", "cid"], signedIn.Order().ToArray());   // every load user signed in as its own row's user
+            Assert.Contains("S-bob", ordersSeen);
+            var saved = HybridLoad.SavedPath(new StepExecutionRequest { Step = step, Context = new(), WorkspaceRoot = root, TemplatePath = template, CancellationToken = default });
+            var flow = LoadTestingTool.Execution.WebFlow.WebFlowDefinition.Parse(File.ReadAllText(saved));
+            Assert.Contains(flow.Requests, r => r.Body?.Contains("{{user}}", StringComparison.Ordinal) == true);
+            Assert.True(flow.Requests.Any(r => r.Transaction == "Sign in"), string.Join(" / ", flow.Requests.Select(r => r.Method + " " + r.Url + " = " + r.Transaction)));
+            Assert.Contains(flow.Requests, r => r.Transaction == "Open order 7");
+            Assert.Contains(flow.Requests, r => r.Transaction == "Open /");
+            Assert.Contains(results[1].Checks, c => c.Passed && c.Name.StartsWith("Transaction “Sign in”", StringComparison.Ordinal));
+            // a new run: the load users start at once with the saved requests
+            HybridLoad.Clear();
+            var quick = System.Diagnostics.Stopwatch.StartNew();
+            HybridLoad.RunAsync(new StepExecutionRequest { Step = step, Context = new(), WorkspaceRoot = root, TemplateText = script, TemplatePath = template, RowLabel = "Load · D9", CancellationToken = CancellationToken.None }, new BrowserStepOptions(), _ => Task.FromResult(new StepResult())).Wait();   // D9 takes the browser part (a fake one here)
+            var again = await Row("D4", "dan");
+            Assert.True(again.Succeeded, again.ErrorMessage);
+            Assert.Contains("dan", signedIn);
+            Assert.True(quick.ElapsedMilliseconds < 10000);
+        }
+        finally { server.Stop(); HybridLoad.Clear(); try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public void A_row_can_sign_in_with_its_own_Windows_account_and_browsers_get_the_sites()
+    {
+        var account = LoadTestingTool.Execution.WebFlow.WebFlowSession.WindowsAccount(new Dictionary<string, object?> { ["WindowsUser"] = "CORP\\tester7", ["WindowsPassword"] = "pw" })!;
+        Assert.Equal(("tester7", "CORP", "pw"), (account.UserName, account.Domain, account.Password));
+        Assert.Null(LoadTestingTool.Execution.WebFlow.WebFlowSession.WindowsAccount(new Dictionary<string, object?> { ["user"] = "x" }));
+        var chrome = BrowserLaunch.Options("chrome", true, null, false);
+        BrowserLaunch.AddWindowsSignIn(chrome, "chrome", "*.corp.local; intranet");
+        Assert.Contains("--auth-server-allowlist=*.corp.local,intranet", chrome.Args!);
+        var firefox = BrowserLaunch.Options("firefox", true, null, false);
+        BrowserLaunch.AddWindowsSignIn(firefox, "firefox", "*.corp.local");
+        Assert.Contains(firefox.FirefoxUserPrefs!, p => p.Key == "network.negotiate-auth.trusted-uris" && Equals(p.Value, ".corp.local"));
+    }
+}

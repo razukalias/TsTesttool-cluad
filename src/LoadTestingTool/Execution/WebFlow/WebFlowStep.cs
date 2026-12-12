@@ -224,14 +224,15 @@ public sealed class WebFlowStepExecutor : IStepExecutor
     /// The checks a recording gives for free: the page must show the title it had when it was recorded, and must not land on a sign-in page that the
     /// recording did not land on. Empty when the answer passes them.
     /// </summary>
-    public static string AutoCheck(WebFlowRequest item, int status, string url, string body)
+    public static string AutoCheck(WebFlowRequest item, int status, string url, string body, string? expectFilled = null)
     {
         if (status >= 300) return string.Empty;
-        if (!string.IsNullOrWhiteSpace(item.ExpectText))
+        var expected = expectFilled ?? item.ExpectText;
+        if (!string.IsNullOrWhiteSpace(expected))
         {
             static string Flat(string text) => Regex.Replace(System.Net.WebUtility.HtmlDecode(text ?? string.Empty), @"\s+", " ").Trim();
-            if (!Flat(body).Contains(Flat(item.ExpectText), StringComparison.OrdinalIgnoreCase))
-                return $"the page did not show “{item.ExpectText}” as it did in the recording" + (WebFlowHar.TitleOf(body) is { } title ? $" (its title is “{title}”)" : string.Empty);
+            if (!Flat(body).Contains(Flat(expected), StringComparison.OrdinalIgnoreCase))
+                return $"the page did not show “{expected}” as it did in the recording" + (WebFlowHar.TitleOf(body) is { } title ? $" (its title is “{title}”)" : string.Empty);
         }
         foreach (var word in new[] { "login", "signin", "sign-in", "logon" })
             if (url.Contains(word, StringComparison.OrdinalIgnoreCase) && !(item.RecordedUrl ?? item.Url).Contains(word, StringComparison.OrdinalIgnoreCase) && !item.Url.Contains(word, StringComparison.OrdinalIgnoreCase))
@@ -253,7 +254,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             outcome.Status = status; outcome.Ms = ms; outcome.Headers = headers; outcome.Body = body; outcome.Bytes = body.Length; outcome.Url = finalUrl; outcome.Tries = tries;
             outcome.Good = item.ExpectStatus > 0 ? status == item.ExpectStatus : status < 400;
             if (!outcome.Good) { outcome.Problem = $"{item.Method} {ShortPath(finalUrl)} answered {status}"; if (stopOnFailure) return outcome; }
-            if (outcome.Good && !options.AutoChecks.Equals("no", StringComparison.OrdinalIgnoreCase) && AutoCheck(item, status, finalUrl, body) is { Length: > 0 } wrongPage)
+            if (outcome.Good && !options.AutoChecks.Equals("no", StringComparison.OrdinalIgnoreCase) && AutoCheck(item, status, finalUrl, body, item.ExpectText?.Contains("{{", StringComparison.Ordinal) == true ? session.Fill(item.ExpectText, row) : null) is { Length: > 0 } wrongPage)
             {
                 outcome.Good = false; outcome.Problem = wrongPage;
                 if (stopOnFailure) return outcome;

@@ -41,6 +41,8 @@ public sealed class WebFlowRequest
 public sealed class WebFlowDefinition
 {
     public List<WebFlowRequest> Requests { get; set; } = [];
+    /// <summary>For requests a Browser step made (hybrid load): the script they came from, so a changed script makes new ones.</summary>
+    public string? Source { get; set; }
     /// <summary>Cookies the recording had that no answer set (page scripts made them); put into the session before the first request.</summary>
     public Dictionary<string, string> Cookies { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -89,19 +91,33 @@ public sealed class WebFlowSession
         };
     }
 
-    private WebFlowSession(bool windowsSignIn, bool followRedirects)
+    private WebFlowSession(bool windowsSignIn, bool followRedirects, System.Net.ICredentials? account)
     {
         var handler = new SocketsHttpHandler
         {
             UseCookies = true, CookieContainer = Jar, AllowAutoRedirect = followRedirects, MaxAutomaticRedirections = 20,
             AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30), PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
-        if (windowsSignIn) handler.Credentials = System.Net.CredentialCache.DefaultCredentials;
+        if (windowsSignIn) handler.Credentials = account ?? System.Net.CredentialCache.DefaultCredentials;
         Client = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     public static WebFlowSession For(LoadTestingTool.Domain.ExecutionContext context, bool windowsSignIn, bool followRedirects)
-        => Sessions.GetValue(context, _ => new WebFlowSession(windowsSignIn, followRedirects));
+        => Sessions.GetValue(context, _ => new WebFlowSession(windowsSignIn, followRedirects, WindowsAccount(context.Snapshot())));
+
+    /// <summary>
+    /// The Windows account a data row signs in with: the columns WindowsUser (DOMAIN\user or user@domain) and WindowsPassword (keep it a secret,
+    /// ${NAME}). Null when the row has none: the account that runs the test signs in.
+    /// </summary>
+    public static System.Net.NetworkCredential? WindowsAccount(IReadOnlyDictionary<string, object?> row)
+    {
+        string? Cell(string name) => row.FirstOrDefault(r => r.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value?.ToString();
+        var user = Cell("WindowsUser");
+        var password = Cell("WindowsPassword");
+        if (string.IsNullOrWhiteSpace(user) || password is null) return null;
+        var slash = user.IndexOf('\\');
+        return slash > 0 ? new System.Net.NetworkCredential(user[(slash + 1)..], password, user[..slash]) : new System.Net.NetworkCredential(user, password);
+    }
 
     private static readonly Regex Placeholder = new(@"\{\{\s*([^{}]+?)\s*\}\}", RegexOptions.Compiled);
 

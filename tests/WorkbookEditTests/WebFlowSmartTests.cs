@@ -197,7 +197,27 @@ public class WebFlowSmartTests : IDisposable
     }
 
     [Fact]
-    public async Task Requests_per_second_are_kept_to_the_target()
+    public void One_user_only_lets_the_first_row_run_the_step_in_every_iteration()
+    {
+        OneUser.Clear();
+        Assert.True(OneUser.Claim("Load", "Measure", "qa", "D1"));
+        Assert.False(OneUser.Claim("Load", "Measure", "qa", "D2"));
+        Assert.True(OneUser.Claim("Load", "Measure", "qa", "D1"));
+        Assert.True(OneUser.Claim("Load", "Measure", "prod", "D2"));
+        Assert.True(OneUser.Wanted(new RequestStep { StepName = "Measure", StepType = StepType.Browser, StepConfig = "{\"OneUserOnly\":\"yes\"}" }));
+        Assert.False(OneUser.Wanted(new RequestStep { StepName = "Measure", StepType = StepType.Browser, StepConfig = "{}" }));
+        OneUser.Clear();
+    }
+}
+
+[CollectionDefinition("Request pacer", DisableParallelization = true)]
+public sealed class RequestPacerCollection;
+
+/// <summary>The pacer is one for the whole process: while this runs no other test may send requests, so it runs alone.</summary>
+[Collection("Request pacer")]
+public class RequestPacerTests
+{
+    public static async Task Run()
     {
         RequestPacer.PerSecond = 20;
         try
@@ -213,15 +233,5 @@ public class WebFlowSmartTests : IDisposable
     }
 
     [Fact]
-    public void One_user_only_lets_the_first_row_run_the_step_in_every_iteration()
-    {
-        OneUser.Clear();
-        Assert.True(OneUser.Claim("Load", "Measure", "qa", "D1"));
-        Assert.False(OneUser.Claim("Load", "Measure", "qa", "D2"));
-        Assert.True(OneUser.Claim("Load", "Measure", "qa", "D1"));
-        Assert.True(OneUser.Claim("Load", "Measure", "prod", "D2"));
-        Assert.True(OneUser.Wanted(new RequestStep { StepName = "Measure", StepType = StepType.Browser, StepConfig = "{\"OneUserOnly\":\"yes\"}" }));
-        Assert.False(OneUser.Wanted(new RequestStep { StepName = "Measure", StepType = StepType.Browser, StepConfig = "{}" }));
-        OneUser.Clear();
-    }
+    public async Task Requests_per_second_are_kept_to_the_target_alone() => await Run();
 }

@@ -64,6 +64,7 @@ internal static class Program
             Secrets.SetOverrides(ParseSetValues(args));
             if (args.Any(x => x.Equals("--run-all", StringComparison.OrdinalIgnoreCase))) return await RunAllInstancesAsync(settingsPath);
             var config = LoadConfig(settingsPath, instanceKey);
+            BrowserLaunch.WindowsSignInSites = config.WindowsSignInSites;   // Windows sign-in for the browsers of Browser steps
             loadedConfig = config;
             var workbookPath = GetCommandLineValue(args, "--excel", "--workbook") ?? config.ExcelFilePath;
             if (string.IsNullOrWhiteSpace(workbookPath)) throw new InvalidOperationException("No Excel workbook was specified.");

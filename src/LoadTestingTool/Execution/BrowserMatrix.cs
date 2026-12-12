@@ -35,7 +35,7 @@ public static class BrowserMatrix
     public static BrowserStepOptions Apply(BrowserStepOptions options, Variant variant)
     {
         var copy = JsonSerializer.Deserialize<BrowserStepOptions>(JsonSerializer.Serialize(options))!;
-        copy.Sizes = string.Empty; copy.Browsers = string.Empty;
+        copy.Sizes = string.Empty; copy.Browsers = string.Empty; copy.Capture = options.Capture;
         if (variant.Browser.Length > 0) copy.Browser = variant.Browser;
         if (Regex.Match(variant.Size, @"^(\d{2,5})\s*[x×]\s*(\d{2,5})$") is { Success: true } m)
         {

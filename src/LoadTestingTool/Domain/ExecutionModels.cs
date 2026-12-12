@@ -107,6 +107,8 @@ public sealed class StepExecutionRequest
     public required CancellationToken CancellationToken { get; init; }
     /// <summary>Which testcase and data row the step runs for ("Login · row 3"); the Browser step's panel shows it. Empty when unknown.</summary>
     public string RowLabel { get; init; } = string.Empty;
+    /// <summary>The environment the row runs in (empty: the default one).</summary>
+    public string Environment { get; init; } = string.Empty;
 }
 
 public interface IStepExecutor
@@ -326,6 +328,20 @@ public sealed class BrowserStepOptions
     public string SaveAsWebFlow { get; set; } = string.Empty;
     /// <summary>yes: only one data row of the run (the first that gets here) runs this step; the others skip it. One real browser user measures the pages while the other rows (WebFlow steps) make the load.</summary>
     public string OneUserOnly { get; set; } = "no";
+    /// <summary>
+    /// yes: a hybrid load test in one step. The first data row runs the real browser (every round: it measures and checks); every other row sends
+    /// the same requests the browser sent, as a WebFlow, with its own row values: many users, no browsers.
+    /// </summary>
+    public string HybridLoad { get; set; } = "no";
+    /// <summary>Hybrid load: the load users also fetch the pages' pictures, scripts and styles (yes/no).</summary>
+    public string HybridPageResources { get; set; } = "no";
+    /// <summary>Hybrid load: the limits of the transactions (the browser's actions), one per line: "Sign in &lt; 2000", "* 5000".</summary>
+    public string HybridSla { get; set; } = string.Empty;
+    /// <summary>The sites that may sign in with the Windows account (integrated authentication), commas between: *.corp.local, intranet. Empty: the browser's own rules (company policy).</summary>
+    public string WindowsSignInSites { get; set; } = string.Empty;
+    /// <summary>Filled by the hybrid load (not a setting): what the browser sent and when its actions started, for the load users' requests.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public LoadTestingTool.Execution.HybridCapture? Capture { get; set; }
     public string? Source { get; set; }
     public string? Inline { get; set; }
 }

@@ -335,6 +335,18 @@ Values that are the same in both recordings stay as recorded. A page title that 
 
 **From a Browser step.** A Browser step with **Save what the browser sends as a WebFlow** (`SaveAsWebFlow: checkout-load.json`) writes everything the browser sent while it ran to Templates as WebFlow requests, noise left out and values that travel already connected. Record a flow once, test it with a real browser, and use the same flow for a load test.
 
+**Hybrid load in one Browser step (Browser tab › Hybrid load: yes).** You only make the Browser step. The first data row runs the real browser every round (it measures and checks); every other row sends the same requests the browser sent, without a browser:
+
+- **What they send.** In its first round the browser records what it sends. That becomes the load users' requests: noise left out, values that travel from answer to request connected, and the browser user's row values replaced by their columns. If the browser typed `anna` from the column `user`, row 2 sends its own user. The same goes for a page title that holds the value: "Orders of anna" becomes "Orders of {{user}}".
+- **When they start.** On the first run of a script the load rows wait until the browser has done one round. The requests are saved next to the template (`shop.hybrid.json`), so later runs start the load at once, until the script changes.
+- **Transactions.** Each request belongs to the action that sent it: its name in the recording (`Sign in`), or "Open /orders" for a page the script opens. **Transaction limits** (`Sign in < 2000`, `* 5000`) give every load user PASS/FAIL rows, and Report… shows count, average and p95.
+- **Checks.** The browser row runs your checks; the load users check that each page shows the title it had in the browser and does not end on a sign-in page. **Load users fetch pictures, scripts and styles** adds the page resources.
+- **Results.** The step's output `hybrid` says `browser user` or `load user`.
+
+Values a page's own JavaScript calculates (a signature) and live connections (WebSockets) cannot be sent by the load users; a value like that is listed in a row of the browser user.
+
+**Windows sign-in (integrated authentication).** WebFlow steps and the load users of a hybrid load sign in with the Windows account that runs the test (Kerberos or NTLM), as long as **Windows sign-in** is on (default). For one account per user, give the data rows the columns **WindowsUser** (`CORP\tester7`) and **WindowsPassword** (a secret, `${NAME}`). A browser started by the program signs in by itself only on sites your company's policy names. **Sites that sign in with Windows** (Browser tab, `*.corp.local, intranet`) or the settings-file key `WindowsSignInSites` (for every browser, the recorders too) adds sites; Firefox gets the same through its trusted-sites settings. If the browser shows a sign-in box or a 401 page, the site is missing from that list.
+
 **Hybrid load test.** Put a WebFlow step and a Browser step with **One user only** (`OneUserOnly: yes`) and **Measure page speed at the end** in the same testcase. Every row runs the WebFlow step and makes the load; one row runs the browser and measures how the pages feel meanwhile. Use the load profile of the instance (ramp-up, pacing, run for, requests per second) to shape the load.
 
 ## If, For, ForEach, While

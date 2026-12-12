@@ -45,6 +45,8 @@ public sealed class AppConfig
     public int RunForMinutes { get; set; }
     /// <summary>Load profile: at most this many HTTP requests per second, all steps together (per testcase and environment); 0: no limit.</summary>
     public double TargetRequestsPerSecond { get; set; }
+    /// <summary>The sites a browser (recorder and Browser steps) may sign in to with the Windows account, commas between (*.corp.local). Empty: the browser's own rules.</summary>
+    public string WindowsSignInSites { get; set; } = string.Empty;
     public bool SpoolResultsToDisk { get; set; } = true;
     public bool RunEnvironmentsParallel { get; set; }
     public string RowsExecutionMode { get; set; } = "parallel";

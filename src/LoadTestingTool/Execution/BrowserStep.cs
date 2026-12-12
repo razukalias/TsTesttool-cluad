@@ -498,6 +498,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
         try { options = StepConfig.Read<BrowserStepOptions>(request.Step); }
         catch (Exception ex) { return new StepResult { StepType = StepType, StepName = request.Step.StepName, ErrorMessage = ex.Message }; }
         var variants = BrowserMatrix.Variants(options);
+        if (HybridLoad.Wanted(options) && variants.Count <= 1 && (options.StepThrough.Trim().Length == 0 || options.StepThrough.Trim().Equals("no", StringComparison.OrdinalIgnoreCase)))
+            return await HybridLoad.RunAsync(request, options, o => ExecuteAsync(request, o, variants.FirstOrDefault()));
         return variants.Count <= 1 ? await ExecuteAsync(request, options, variants.FirstOrDefault()) : await BrowserMatrix.RunAsync(request, options, variants, (o, v) => ExecuteAsync(request, o, v));
     }
 
@@ -545,13 +547,15 @@ public sealed class BrowserStepExecutor : IStepExecutor
             {
                 playwright = await Playwright.CreateAsync();
                 var browserType = BrowserLaunch.TypeFor(playwright, options.Browser);
-                browser = await browserType.LaunchAsync(BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize));
+                var launch = BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize);
+                BrowserLaunch.AddWindowsSignIn(launch, options.Browser, options.WindowsSignInSites);   // the step's own list wins over the program's
+                browser = await browserType.LaunchAsync(launch);
                 var useLogin = string.IsNullOrWhiteSpace(options.UseLogin) ? null : BrowserLogins.NameFor(options.UseLogin, runtimeForNames);
                 var startState = useLogin is null ? null : BrowserLogins.Find(useLogin);
                 if (useLogin is not null) result.Outputs["login"] = startState is null ? $"no login saved as '{useLogin}': started clean" : $"started with the login saved as '{useLogin}'";
                 var contextOptions = new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport, StorageState = startState };
                 if (!string.IsNullOrWhiteSpace(options.Device)) { contextOptions = BrowserMatrix.DeviceOptions(playwright, options.Device); contextOptions.StorageState = startState; result.Outputs["device"] = options.Device.Trim(); }
-                if (!string.IsNullOrWhiteSpace(options.SaveAsWebFlow)) { harPath = Path.Combine(Path.GetTempPath(), $"tst-{Guid.NewGuid():N}.har"); contextOptions.RecordHarPath = harPath; contextOptions.RecordHarContent = HarContentPolicy.Embed; }
+                if (!string.IsNullOrWhiteSpace(options.SaveAsWebFlow) || options.Capture is not null) { harPath = Path.Combine(Path.GetTempPath(), $"tst-{Guid.NewGuid():N}.har"); contextOptions.RecordHarPath = harPath; contextOptions.RecordHarContent = HarContentPolicy.Embed; }
                 context = await browser.NewContextAsync(contextOptions);
             }
             else { borrowed = true; playwright = shared.Playwright; browser = shared.Browser; context = shared.Context; tabs = shared.Tabs; result.Outputs["sharedBrowserOf"] = options.UseBrowserOf!.Trim(); }
@@ -577,6 +581,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var network = new NetworkLog();
             network.Attach(context);
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), Network = network };
+            if (options.Capture is { } hybridCapture)
+                context.Request += (_, sent) => { var action = HybridLoad.ActionAt(traced, globals.Marks.Snapshot()); lock (hybridCapture.Sent) hybridCapture.Sent.Add((sent.Method, sent.Url, action)); };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null || stepping.Passive) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
@@ -706,6 +712,16 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     playwright.Dispose();
                     if (harPath is not null && File.Exists(harPath))
                     {
+                        if (options.Capture is { } capture)
+                        {
+                            // the hybrid load: what was sent, and when each action began (the marks are stopwatch times, the HAR has clock times)
+                            try
+                            {
+                                capture.Har = File.ReadAllText(harPath);
+                            }
+                            catch (IOException) { }
+                        }
+                        if (!string.IsNullOrWhiteSpace(options.SaveAsWebFlow))
                         try { result.Outputs["webflow"] = BrowserToWebFlow.Save(harPath, request.WorkspaceRoot, options.SaveAsWebFlow.Trim()); }
                         catch (Exception ex) { result.Outputs["webflowError"] = ex.Message; }
                         finally { try { File.Delete(harPath); } catch (IOException) { } }
