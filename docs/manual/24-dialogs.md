@@ -40,6 +40,12 @@ tabs: *Request | Response | Response header
 [Choose a sample file…] [Help] [Close] [Add ticked columns]
 ```
 
+**The Response tab** shows a step's response as a tree. Pick the **Step** and the **Row** (◀ ▶ move between rows; each row shows its own last response), or bring a sample: **Paste a response…** (paste the text, then **Use this response**) or **Pick a file…**. **‹/› Raw response** shows the text as the server sent it.
+
+* Tick a field to make it one column. On an array or object, tick to check its count, or right-click for more: *Flatten this array / object* to a depth (every field below becomes a column, using the first element of each array), *Flatten, taking more array elements* (the first 2, 3, 5 … elements of every array), *Remove the choice*, *Untick everything below* and *Copy the path*.
+* The right side lists the columns this gives, each with its verb (`eq`, `contains`, `count` …). A name with a dot or a bracket in it is marked: the runner cannot tell it from a nested path.
+* **Cells of the new columns:** *Leave the cells empty*, *Fill the row shown* (the expected values of this row come from its response) or *Fill every row from its own response* (each row gets the values of its own last run).
+
 * Ticked request fields become `Create.customer` columns of the request sheet; ticked response fields become expected columns of the response sheet.
 * **Fill the expected values for this row from the response** copies the sample's values into the expected cells, a quick start for a new step.
 

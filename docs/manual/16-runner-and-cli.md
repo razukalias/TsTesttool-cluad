@@ -62,7 +62,9 @@ Without `--instance` the folders of the settings file itself are used and `--exc
 | `--testcases` | `0` = all, or `1,3`, or `2-5`, or `1,4-6` (testcase indexes) |
 | `--dataids` | `1:A1,A2;2:D1`: only these data rows of these testcases |
 | `--steps` | A JSON object with the steps to run (the editor writes it for "run this step") |
-| `--environments` | The environment names to run, e.g. `qa,staging`; `--environments-parallel true` runs them at the same time |
+| `--environments` | The environment names to run, e.g. `qa,staging`; `--environments-parallel true` runs them at the same time (`--scenarios-parallel` is the older name) |
+| `--environments-json` | The environments as a JSON list, `["qa","staging"]`; `""` in the list is the default environment (what the app sends when you choose environments) |
+| `--max-parallel-rows N` | Max parallel rows for this run only (1–100) |
 | `--rows-execution-mode`, `--execution-mode` | `parallel` (default) or `sequential` |
 | `--rows-by-environment` | `{"qa":["D2","D5"]}`: rows only in those environments (used by "re-run failed rows") |
 | `--rerun`, `--rerun-steps`, `--rerun-of` | Reuse the generated values and responses of the last (or a given) run, see [Running and results](running-and-results.md) |
@@ -80,6 +82,8 @@ Without `--instance` the folders of the settings file itself are used and `--exc
 | `--run-all` | One process per enabled instance |
 | `--serve`, `--port` | Run a mock server instead of a test run |
 
+The app also starts the runner with a few switches of its own; you do not need them: `--share-part` and `--share-by` (the part of a run an agent does), `--ui-launch-id` and `--ui-launch-at` (match the runner's log to the click in the app).
+
 More about reports, retries, exit codes and secrets: [Running in a pipeline](ci-cd.md).
 
 ## appsettings.json
@@ -93,12 +97,26 @@ More about reports, retries, exit codes and secrets: [Running in a pipeline](ci-
 | `MaxParallelRows` | 100 | How many rows run at the same time |
 | `RunEnvironmentsParallel` | false | Run the environments at the same time |
 | `TestcaseSelection` | `0` | Which testcases when `--testcases` is not given (`0` = all) |
+| `StepSelection`, `EnvironmentSelection`, `DataIdSelection` | empty (all) | The steps, environments and data rows of the last choice (see [Run settings](instances.md#run-settings-how-many-rows-how-often-how-fast)) |
+| `PromptForTestcaseSelection` | false | The command-line runner asks which testcases to run when none are given |
+| `Iterations` | 1 | How many times every row runs |
+| `ParallelRowStartIntervalMs`, `IterationIntervalMs` | 0 | Ramp-up between parallel rows; pause between iterations (sequential) |
+| `SpoolResultsToDisk` | true | Finished rows go to a file instead of staying in memory |
+| `Threads` | 1 | Old; changes nothing (only log file names). Use `MaxParallelRows` |
 | `RequestTimeoutSeconds` | 300 | The default timeout of a request |
 | `GenerateResults` | true | Write the Results folder (events, reports) |
 | `HistoryStorage` | `Files` | `Files`, `Database` or both |
 | `HistoryRetentionDays`, `HistoryRetentionRuns`, `HistoryRetentionMaxMb` | 0 (keep all) | Database history: how much to keep |
 | `SaveRequestBodyToHistory`, `SaveResponseBodyToHistory` | true | Keep request and response bodies in history |
 | `MaskSensitiveData` | true | Hide values of columns marked `_NoLog` and secrets |
+| `GenerateRowHistory`, `GenerateAggregateHistory` | true, false | History workbook per row / one for the whole run |
+| `InternalLoggingEnabled`, `InternalLogErrorsOnly` | –, false | Write the internal log; only warnings and errors in it |
+| `HistoryDetail`, `HistorySampleEvery`, `HistorySheets` | `All`, 100, all sheets | How much detail and which sheets history keeps, see [History & logs](history-reports-and-storage.md#choosing-what-is-kept-history-logs) |
+| `HistoryLogsInDatabase`, `HistoryDeleteLogFiles`, `HistorySnapshotWorkbook` | true, false, true | Database history: copy logs in, delete the log files, keep a copy of the workbook |
+| `DataEngineBackupFolder` | `backup` | Where a copy of a workbook goes before the Spreadsheet preview saves into it |
+| `WorkspaceRoot` | the instance folder | The folder relative paths of steps start from (Files, Baselines, Screens.json …) |
+| `InstanceId`, `RunId` | `default`, new | Names for this instance and run in the output (`--instance-id`, `--run-id`) |
+| `AgentShare`, `Agents` | empty, this PC | The shared folder of the agents and how a run is shared out, see [Agents](agents.md#settings-file) |
 | `Environments` | list | The environment names of the instances |
 | `Connections` | – | SQL connection profiles (the older way). A SQL step can carry its own connection string and an encrypted password instead, see [SQL step](step-types.md#sql) |
 | `Auth` | – | Authentication profiles, see [Authentication](authentication.md) |

@@ -69,6 +69,23 @@ Program tab → **System changes: allowed** lets these change the computer (othe
 
 `ExpectImage("main", ignore: "700,5,90,20")` leaves areas that change every run (a clock) out of the comparison. **Action pictures** (Data editor → ✎ → Debug) now record Desktop steps too: a picture of the window before every action with a red frame round its control.
 
+## What a field holds: patterns, numbers, dates, an area
+
+The picker offers these checks when a field's text fits; you can also write them:
+
+| Function | What it checks |
+|---|---|
+| `await ExpectMatch("id=txtOrder", @"^ORD-\d{5}$")` | The text matches the pattern (a regular expression), so `ORD-12345` and `ORD-67890` both pass |
+| `await ExpectNumber("id=lblTotal", min: 0, max: 1000)` | The text is a number (`1 234,50` and `1,234.50` are read too), between min and max when given; kept as `<selector>_number` |
+| `await ExpectDate("id=txtDate")` | The text is a date (this computer's format, or yyyy-MM-dd) |
+| `ReadNumber("Total: 1 234,50 kr")` | The number in a text (1234.5), or null; for your own calculations |
+| `await ExpectImageArea("logo", 10, 10, 200, 60, ignore: "150,0,50,20")` | A rectangle of the window (pixels from its top left) looks like *logo.png* in **Baselines**; the first run saves it |
+| `AppType()` | What kind of program the window belongs to (WPF, WinForms, Win32, Java, Electron, Citrix/RDP, SAP, picture-only …) with advice: what the Inspector shows as *kind* |
+
+Two settings a script can change: `TimeoutMs` (how long a wait looks, default from *Wait for a window or control*, 15000) and `PollMs` (how often it looks again, 100). `Exists("id=btnSave")` is true when the control is there now, without waiting or failing (for an `if` in the script). The step's outputs also list `dialogsAnswered` (what the dialog rules pressed, from `DialogsHandled`) and `fallbacksUsed` (the other ways that found a control, from `FallbacksUsed`). `Marks` and `PictureHook` are filled by the run (which action is running, and the action picture).
+
+Behind the picture checks: OCR results come as words with their place (`OcrWord`, `OcrResult`), and `FindPhrase` finds words that stand next to each other; `ReadText`, `FindText` and `ClickText` use them. `BaselineFolder` and `ScreensFolder` are where *Baselines* and *Screens.json* are (the workbook folder); `SystemChangesAllowed` is the step's *System changes* setting. A dialog rule that says `fail` stops the step with a `DesktopDialogException` that names the window and its text.
+
 ## SAP GUI for Windows (SAP GUI Scripting)
 
 SAP GUI is driven through **SAP GUI Scripting**, SAP's own automation interface. It must be switched on:

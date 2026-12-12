@@ -44,11 +44,20 @@ Press **History & logs…** in the editor's left panel. Tick what a run writes:
 | Mask sensitive data | Hide secrets and `_NoLog` columns |
 | ResolvedValues (always written) | The values a re-run with old data reads |
 
-There are profiles for functional tests, debugging and load tests: a load test keeps full detail only for failed requests and a sample of the passing ones.
+| Where history is kept | `HistoryStorage`: the history workbooks (`Files`, default), the database (`Database`), or both while you compare them |
+| How much detail history keeps | `HistoryDetail`: *Full detail for every request* (`All`) or *Full detail for failed requests and a sample of passing ones* (`FailedAndSample`) |
+| Sample: one passing request in | `HistorySampleEvery` (default 100): with the sample setting, every 100th passing request keeps its full detail; the others keep only their result and time |
+| Sheets | `HistorySheets`: which sheets a history workbook gets — RunSummary, Metrics, TestcaseSummary, RequestHistory, RuntimeReferenceErrors, AssertionHistory, Variables, CorrelationHistory, DataEngineRequestRows, DataEngineConfig, Config, Request, Response |
+
+The settings file names of the switches above: `GenerateRowHistory`, `GenerateAggregateHistory`, `InternalLoggingEnabled`, `InternalLogErrorsOnly`, `SaveRequestBodyToHistory`, `SaveResponseBodyToHistory`, `MaskSensitiveData`.
+
+There are profiles for functional tests, debugging and load tests: a load test keeps full detail only for failed requests and a sample of the passing ones, writes no row history, keeps the internal log to warnings and errors, and writes only the RunSummary, Metrics, TestcaseSummary, RequestHistory, AssertionHistory and RuntimeReferenceErrors sheets. The window warns when a run is large (1000 or more row runs) and still keeps full detail.
 
 ## The database history
 
 With `HistoryStorage` = `Database` (or both), every run is also stored in a SQLite file per instance: requests, compressed bodies, assertions, logs and a copy of the workbook as the run read it. Retention can be set by age (`HistoryRetentionDays`), count (`HistoryRetentionRuns`) and size (`HistoryRetentionMaxMb`). A run can be **exported to Excel** to share it.
+
+Three more database settings: `HistoryLogsInDatabase` (on) copies each testcase's internal log into the database when the run ends, so View details can show it later; `HistoryDeleteLogFiles` (off) then deletes the log file; `HistorySnapshotWorkbook` (on) keeps a copy of the workbook as the run read it (a copy that did not change is stored once).
 
 ## History Explorer
 

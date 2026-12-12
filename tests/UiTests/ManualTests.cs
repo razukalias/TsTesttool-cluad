@@ -172,3 +172,82 @@ public class ManualMockupTests
         Assert.True(problems.Count == 0, "Mock-up labels that the real step form does not have: " + string.Join(", ", problems.Distinct()));
     }
 }
+
+/// <summary>
+/// Nothing a user can set or call is left out of the manual: every step setting, every settings-file key, every function of a
+/// Browser or Desktop script and every command-line switch is named somewhere in it. A new one without manual text fails here.
+/// </summary>
+public class ManualCoverageTests
+{
+    private static readonly string Text = string.Join("\n", ManualLibrary.Shared.Pages.Select(p => p.Text));
+
+    private static bool Named(string name) => Text.Contains("`" + name, StringComparison.Ordinal) || Text.Contains(name + "`", StringComparison.Ordinal)
+        || Text.Contains("**" + name + "**", StringComparison.Ordinal) || Regex.IsMatch(Text, @"\b" + Regex.Escape(name) + @"\b(\(|\s*[|=])");
+
+    private static void AllNamed(string what, IEnumerable<string> names)
+    {
+        var missing = names.Distinct().Where(n => !Named(n)).OrderBy(n => n).ToList();
+        Assert.True(missing.Count == 0, $"{what} not in the manual: {string.Join(", ", missing)}");
+    }
+
+    private static IEnumerable<string> Settable(Type type) => type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+        .Where(p => p.CanWrite && p.SetMethod!.IsPublic).Select(p => p.Name);
+
+    [Theory]
+    [InlineData(typeof(LoadTestingTool.Domain.GraphQlStepOptions))] [InlineData(typeof(LoadTestingTool.Domain.FileStepOptions))]
+    [InlineData(typeof(LoadTestingTool.Domain.SqlStepOptions))] [InlineData(typeof(LoadTestingTool.Domain.WebFlowStepOptions))]
+    [InlineData(typeof(LoadTestingTool.Domain.DesktopStepOptions))] [InlineData(typeof(LoadTestingTool.Domain.BrowserStepOptions))]
+    [InlineData(typeof(LoadTestingTool.Domain.ScriptStepOptions))]
+    public void Every_step_setting_is_in_the_manual(Type options) => AllNamed(options.Name, Settable(options));
+
+    [Fact]
+    public void Every_settings_file_key_is_in_the_manual()
+    {
+        // SettingsPath and InstanceFolder are not read from the file (the program fills them in)
+        AllNamed("AppConfig", Settable(typeof(LoadTestingTool.Domain.AppConfig)).Except(["SettingsPath", "InstanceFolder"]));
+        AllNamed("Agents", Settable(typeof(LoadTestingTool.Domain.AgentRunSettings)));
+    }
+
+    private static IEnumerable<string> Members(Type type) => type.GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
+        .Where(m => m is System.Reflection.PropertyInfo || m is System.Reflection.MethodInfo { IsSpecialName: false })
+        .Where(m => !m.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false))
+        .Select(m => m.Name).Except(["ToString", "Equals", "GetHashCode", "GetType", "Dispose", "DisposeAsync", "Deconstruct", "<Clone>$"]);
+
+    [Fact]
+    public void Every_function_of_a_Browser_script_is_in_the_manual() => AllNamed("BrowserGlobals", Members(typeof(LoadTestingTool.Execution.BrowserGlobals)));
+
+    [Fact]
+    public void Every_function_of_a_Desktop_script_is_in_the_manual() => AllNamed("DesktopGlobals", Members(typeof(LoadTestingTool.Execution.Desktop.DesktopGlobals)));
+
+    [Fact]
+    public void Every_command_line_switch_is_in_the_manual()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !Directory.Exists(Path.Combine(root, "src", "LoadTestingTool"))) root = Path.GetDirectoryName(root);
+        if (root is null) return;   // run outside the repository: nothing to compare with
+        var code = string.Join("\n", Directory.EnumerateFiles(Path.Combine(root, "src", "LoadTestingTool"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
+        // the browser's own flags (Playwright arguments) are not ours
+        var switches = Regex.Matches(code, "\"(--[a-z][a-z-]+)\"").Select(m => m.Groups[1].Value).Except(["--enable-automation", "--start-maximized", "--no-sandbox"]);
+        var missing = switches.Distinct().Where(s => !Regex.IsMatch(Text, Regex.Escape(s) + "(?![a-z-])")).OrderBy(s => s).ToList();
+        Assert.True(missing.Count == 0, "Command-line switches not in the manual: " + string.Join(", ", missing));
+    }
+}
+
+public class ManualTableTests
+{
+    [Fact]
+    public void A_pipe_written_as_backslash_pipe_stays_inside_its_cell()
+    {
+        Assert.Equal(["`--generate-results true|false`", "Switch result files"], LoadTestingTool.UI.Manual.ManualRenderer.Cells("| `--generate-results true\\|false` | Switch result files |"));
+        Assert.Equal(["a", "b", "c"], LoadTestingTool.UI.Manual.ManualRenderer.Cells("| a | b | c |"));
+    }
+
+    [AvaloniaFact]
+    public void Every_page_of_the_manual_draws_without_an_error()
+    {
+        var window = new ManualWindow();
+        window.Show();
+        foreach (var page in ManualLibrary.Shared.Pages) { window.Navigate(page.Id); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Assert.Equal(page.Id, window.CurrentPageId); }
+        window.Close();
+    }
+}

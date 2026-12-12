@@ -1,0 +1,135 @@
+# Step settings (every setting of every step type)
+
+Every setting a step type has in the step form, with the name it has in the **StepConfig** cell (the JSON the form writes), its default and what it does. The step form shows the same help next to each field. This page is the reference; how to use a step type is in [Step types](step-types.md).
+
+> **Tip:** you rarely type StepConfig by hand: the step form writes it. The key names matter when you edit the workbook in Excel, compare two workbooks, or generate steps from another tool.
+
+## ActionManual
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Message | `Message` | – | What the person sees when the run stops here. May use _column_ values and <From_response_Step.path_r>. Example: Approve order _orderId_ for <From_response_Create.customer.name_r> in the test system, then press Pass. Empty = the ManualInfo column of the data sheet. |
+
+## GraphQL and CaseQL
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Operation name | `OperationName` | – | The operation to run when the query document has several (`query A {…} query B {…}`). Empty: the only one. |
+| Variables | `Variables` | – | Name and value rows sent as the GraphQL `variables`. A value may be `_column_` or a `<From_response_Step.path_r>` reference. |
+| Query file (older workbooks) | `Source` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string). Overrides the template. |
+| Query (older workbooks) | `Inline` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string). Used when no template is set. |
+
+## WCF (SOAP)
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| SOAP action | `SoapAction` | – | e.g. http://tempuri.org/IOrders/GetOrder |
+| SOAP version | `SoapVersion` | – | `1.1` · `1.2`.  |
+| User name | `Username` | – | Optional. Adds a WS-Security UsernameToken. Can use _column_ placeholders. |
+| Extra header XML | `HeaderXml` | – | Optional. Put inside the SOAP header. |
+
+## SQL
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Database | `Provider` | `SqlServer` | `SqlServer` · `Sqlite`.  |
+| Connection string | `ConnectionString` | – | e.g. Server=db1;Database=Shop;User Id=app;Password={password};TrustServerCertificate=true   or   Data Source=Files/sample.db. {password} marks where the saved password goes. |
+| Connection profile (older workbooks) | `ConnectionProfile` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string). A profile name from appsettings.json; used when there is no connection string. |
+| Command type | `CommandType` | `Text` | `Text` · `StoredProcedure`.  |
+| Procedure | `Procedure` | – | The name of the stored procedure (Command type `StoredProcedure`). |
+| Parameters | `Parameters` | – | Name and value; the value may be _column_ or a <From_response_Step.path_r> reference. |
+| Outputs | `Outputs` | – | Output name → variable to keep from the result |
+| Command (older workbooks) | `CommandText` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string).  |
+| Command file (older workbooks) | `Source` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string). Overrides the template. |
+
+## File
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Action | `Action` | `Read` | `Read` · `Json` · `Info` · `ReadBinary` · `Write` · `Append` · `WriteBinary` · `AppendBinary`. Read and Json read text, Info reads the file's properties (size, dates, photo data), ReadBinary reads any file, Write/Append write text (or a new Excel, Word or PDF file by its extension), WriteBinary/AppendBinary write bytes. See [File step](file-step.md). |
+| File | `Path` | – | The file. Relative paths start at the workbook folder; may use `_column_`. |
+| Content | `Content` | – | What Write and Append put in the file. May use `_column_` and references. |
+| JSON path | `JsonPath` | – | For Read or Json: take one value of the JSON file, e.g. $.items[0].id |
+| Text encoding | `TextEncoding` | – | Empty = UTF-8. Choose iso-8859-1 or windows-1252 for old Western files, utf-16 for files saved as Unicode by Windows tools, utf-8-bom to write a byte order mark. |
+| Include GPS position | `Gps` | – | `no` · `yes`. Info of a photo: `yes` adds its GPS position. Off by default, so a location does not end up in reports. |
+| Return as | `ReturnAs` | – | `(empty)` · `rows` · `csv` · `text` · `paragraphs` · `tables` · `markdown` · `pages`. Read of Excel/CSV: rows (JSON list of objects, default for Excel), csv, text. Word: text (default), paragraphs, tables, markdown. PDF: text (default), pages. Empty = plain text for text files. |
+| Sheet (Excel) | `Sheet` | – | Read: name or number, empty = first sheet. Write: the name of the new sheet (default Sheet1) |
+| Cell range (Excel) | `Range` | – | For example A1:D20; empty = all used cells |
+| First row has names | `Header` | `yes` | `yes` · `no`.  |
+| Delimiter (CSV) | `Delimiter` | – | Empty = found by itself |
+| Max rows | `MaxRows` | `10000` | Default 10000; a bigger sheet fails with a message (use a ForEach with Skip/Take instead) |
+| Output variable | `OutputVariable` | `fileContent` | The name the result is kept under (`<Step>.<name>` in later steps). |
+| Output mode | `OutputMode` | `Reference` | `Reference` · `Value` · `Base64`. ReadBinary: `Reference` keeps a small note of the file (path, size, SHA-256, content type) and the bytes are read only when a later step sends them, so large files stay out of memory and history; `Base64` puts the whole content in the output as Base64 text (needed when a later step must have the text itself). `Value` is the same as Reference for binary files. |
+| Content type | `ContentType` | `application/octet-stream` | The content type written into the file reference (used when a later HTTP step uploads the file). |
+| Max bytes | `MaxBytes` | `52428800` | ReadBinary, WriteBinary and AppendBinary refuse a file bigger than this (bytes; default 50 MB, 0 = no limit), so a wrong path cannot load a huge file into memory. |
+
+## Script
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Script file (older workbooks) | `Source` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string).  |
+| Inline script (older workbooks) | `Inline` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string). Used when no template is set. Ctrl+Space or a dot suggests C#. |
+
+## Desktop
+
+| Tab | In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|---|
+| Program | Run on | `RunOn` | `this pc` | this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  LoadTestingTool --desktop-agent --port 7710 --key SECRET |
+| Program | Window | `Window` | `normal` | `normal` · `hidden desktop`. normal: the program opens on your screen and the step uses your mouse and keyboard. hidden desktop: the program opens on a second, invisible Windows desktop, so you can keep working (Windows only). Click, Fill, Select, Tick, reading text and checks work there; MouseClick, DoubleClick, RightClick, Type and the picture or text search on the screen cannot, and the step says so before it starts. Pictures are taken of the window itself. |
+| Program | Wait for a window or control (s) | `WaitSeconds` | `15` | Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for. |
+| Program | Whole script within (s) | `TimeoutSeconds` | `120` | Default 120. |
+| Program | Close started programs at the end | `CloseAtEnd` | `yes` | `yes` · `no`.  |
+| Program | Dialog rules | `DialogRules` | – | One rule per line for windows that pop up while the step runs: 'Are you sure => Yes' presses Yes, 'Error => fail' fails the step with what the window says. /regex/ works too. A crash box of the program ('has stopped working') always fails the step, with its picture and the Windows event log entry. |
+| Program | System changes | `SystemChanges` | `not allowed` | `not allowed` · `allowed`. allowed: CloseRunning, CopyFile, ResetFolder, SetRegistry and DeleteRegistry may change this computer (to start the program clean). Not allowed: they refuse. |
+| Program | Names like _x_ in the template | `UnderscoreVariables` | `auto` | `auto` · `replace` · `ignore`. auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text. |
+| Program | Inline script (older workbooks) | `Inline` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string). Used when no template is set. |
+| Screenshot | Screenshot | `Screenshot` | `on failure` | `on failure` · `always` · `never`. A picture of the window (or of the screen) kept in the Screenshots folder. |
+| Screenshot | Viewport | `Viewport` | `none` | `none` · `frame`. frame: every window the script picks is put at the same place and size, inside a frame window when the step runs from the editor, so the picture is the same every run. none: the program keeps its own place. |
+| Screenshot | Viewport width (px) | `ViewportWidth` | `1024` | Default 1024. |
+| Screenshot | Viewport height (px) | `ViewportHeight` | `768` | Default 768. |
+
+## WebFlow
+
+| Tab | In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|---|
+| Requests | Each request within (s) | `RequestTimeoutSeconds` | `60` | Default 60. |
+| Requests | Stop at the first failure | `StopOnError` | `yes` | `yes` · `no`. yes: the flow ends at the first request that does not get the expected answer or does not give a value a later request needs. |
+| Requests | Windows sign-in | `WindowsSignIn` | `yes` | `yes` · `no`. yes: the Windows account of the runner signs in when the site asks (Negotiate/NTLM). Needs Windows, signed in to the domain. |
+| Requests | Follow redirects | `FollowRedirects` | `no` | `no` · `yes`. no: the recording holds every redirect hop, so the hops are sent as recorded. yes: the client follows a redirect itself (use it for a flow written by hand). |
+| Requests | Names like _x_ in the template | `UnderscoreVariables` | `auto` | `auto` · `replace` · `ignore`. auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text. |
+| Requests | Inline requests (older workbooks) | `Inline` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string). Used when no template is set. |
+| Timing | Keep the recorded pauses | `Think` | `no` | `no` · `yes`. yes: the pauses between the recorded requests are kept, up to the limit below (a more realistic load). |
+| Timing | Longest pause (ms) | `MaxThinkMs` | `3000` | Default 3000. |
+| Timing | Wait between requests (ms) | `WaitBetweenMs` | – | 0 = none. A pause before every request except the first. When it is set it is used instead of the recorded pauses. |
+| Timing | … up to (ms) | `WaitBetweenMaxMs` | – | Larger than the wait above: the pause is a random time between the two, so that many users do not send in step. |
+| Timing | Send a failed request again (times) | `RetryCount` | – | 0 = never. A request that failed is sent again this many times before the step fails. Careful with requests that change something on the server (POST, PUT, DELETE): a request that reached the server but got a 5xx answer may have been done. |
+| Timing | Wait before sending again (ms) | `RetryWaitMs` | `1000` | Default 1000. |
+| Timing | Send again when | `RetryOn` | `errors` | `errors` · `any failure`. errors: a connection error, a time-out, 408, 429 or a 5xx answer. any failure: also an answer that is not the expected one. |
+
+## Browser
+
+| Tab | In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|---|
+| Browser | Browser | `Browser` | `default` | `default` · `msedge` · `chrome` · `chromium` · `firefox` · `webkit`. default: Edge if it is installed, else Chrome, else the browser Playwright installs (TST_DEFAULT_BROWSER puts another one first). msedge and chrome use the browser installed on this computer (no separate channel setting is needed) |
+| Browser | Window | `Window` | `headless` | `headless` · `visible`. headless runs without a window; visible shows the browser while the step runs |
+| Browser | Timeout (seconds) | `TimeoutSeconds` | `60` | Each page action (click, fill, wait) must be done within this time. |
+| Browser | Pause between actions (ms) | `SlowMoMs` | – | 0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters |
+| Browser | Settle before reading the page (s) | `SettleSeconds` | – | 0 = off. Waits up to this long for the network to go quiet before the page text is read for the result |
+| Browser | Share this browser with later steps | `ShareBrowser` | `no` | `no` · `yes`. yes: the browser, its page and window stay open when this step has run, so a later Browser step of the same row can carry on in it (choose this step there). It is closed when the row ends, when a step closes it, or when nobody used it for the minutes below. If this step fails it is closed |
+| Browser | Close it when idle for (minutes) | `ShareMinutes` | `10` | Default 10 |
+| Browser | Work in the browser of step | `UseBrowserOf` | – | Choose an earlier Browser step that shares its browser: this step then works in that open browser (same page and window) and starts none of its own, so the browser settings of this step do not apply. Empty: this step starts its own browser |
+| Browser | Close that browser after this step | `CloseSharedBrowser` | `no` | `no` · `yes`.  |
+| Browser | Save the login as | `SaveLogin` | – | A name. When the script has run, the browser's login (cookies, local storage) is kept in memory under it while the program is open. May use _column_ (one login per user). Not written to a file |
+| Browser | Start with the login saved as | `UseLogin` | – | Choose a login another Browser step saves (the list), or type a name (a name with _column_ parts too). It is the name an earlier step (or row) saved the login under: the browser starts logged in, so the script does not log in again. Not found: it starts clean (the result's login output says so) |
+| Browser | Page size | `Viewport` | `auto` | `auto` · `fill the window` · `fixed size`. fill the window: the page follows the browser window (it opens maximized). fixed size: the width and height below. auto: the window when visible, unless a size other than 1280 x 720 is set; headless always has a fixed size |
+| Browser | Viewport width | `ViewportWidth` | `1280` | The page width with a fixed size (default 1280). |
+| Browser | Viewport height | `ViewportHeight` | `720` | The page height with a fixed size (default 720). |
+| Debug | Names like _x_ in the template | `UnderscoreVariables` | `auto` | `auto` · `replace` · `ignore`. auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text. |
+| Debug | Step through (debug) | `StepThrough` | `no` | `no` · `yes` · `asserts only`. asserts only: the run goes at its own speed and waits (Next) only at the checks, showing ✓/✗ and the values next to the element. yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs |
+| Debug | Wait for an element while stepping (s) | `StepWaitSeconds` | `10` | Default 10, 0 = the Timeout of the step. While stepping through, an action waits this long for its element, so a wrong locator fails soon and you can Retry, Edit or Pick. The panel shows how long an action has been working |
+| Debug | Diagnostic log | `Diagnostics` | `no` | `no` · `on failure`. on failure: a failed run saves a snapshot in the Logs folder next to the workbook: every page and frame (address, text, HTML), the browser console, failed requests and screenshots. Step through always takes one when an action fails and has a Snapshot button. Password values are left out |
+| Debug | Screenshot | `Screenshot` | `onfailure` | `onfailure` · `always` · `never`. When a picture of the page is kept in the Screenshots folder. |
+
+## HTTP
+
+An HTTP step needs no StepConfig: its settings are columns of the config sheet (Verb, Target URL, Content type, Expected status, Timeout, headers …), see [Config columns](config-columns.md). With the content type `multipart/form-data` the form shows the **parts** (`+ Text field`, `+ File`): each part is written to StepConfig as `Parts`.

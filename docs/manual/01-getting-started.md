@@ -10,6 +10,8 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 | Add or change steps, data and expected values | The editor: tree on the left, grid or step form on the right | [Data editor](data-editor.md) |
 | Know what a step type needs | The step form, or the manual | [Step types](step-types.md) |
 | Repeat things or branch | If, For, ForEach, While steps | [Loops and conditions](loops-and-conditions.md) |
+| Look up one setting of a step (its StepConfig name and default) | The step form | [Step settings](step-settings.md) |
+| Choose how many rows run at once, iterations, ramp-up | **✎** next to an instance | [Instances](instances.md#run-settings-how-many-rows-how-often-how-fast) |
 | Say what a good answer looks like | Response sheet columns | [Expected values](expected-values.md) |
 | Run, stop, see results | Run buttons, the Result column, the dashboard | [Running and results](running-and-results.md) |
 | Fake a service | **Tools ▾ › Mock server…** | [Mock server](mock-server.md) |

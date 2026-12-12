@@ -49,6 +49,32 @@ One row per data ID. The first columns are the request values (what each step se
 
 > **Tip:** Press Ctrl+Space in a cell to see suggestions (variables, functions, verbs).
 
+## Four ways to see a testcase
+
+Right-click a testcase › **View mode**, or the view box above the grid, switches how its rows are shown. All four edit the same workbook, and Undo works in all of them.
+
+| View | Best for |
+|---|---|
+| **▦ Table view** | The grid: many rows at once, filters, copy and paste |
+| **⚙ Config edit mode** | The steps of the testcase as forms, one under the other (the ⚙ next to a step in the tree opens this with only that step in view) |
+| **☰ Record view** | One data row at a time, one line per column, easy to read and to fill |
+| **{ } JSON view** | The response fields of a step as a tree, with what every row expects and what the run got |
+
+**Record view.** A bar on top has one button per row shown in Table view (its position and Data ID; a failed row is red); ← and → move to the previous and next row. Every column is a line: its name on the left, the value as coloured chips on the right (text, a variable, a reference, a function, an If), with a **＋** menu after the last chip to add a part, and the raw text with an example below. Two buttons help with whole rows:
+
+* **Choose steps ▾** on the `dontrun` line: tick the steps this row skips instead of typing their names.
+* **Copy to rows ▾**: writes this value into the same column of *all other rows of this testcase*, *all rows shown in Table view* or *all rows of the instance*. A random number, GUID or date still gives every row its own value when the test runs.
+
+**JSON view.** Choose the step and one of three tabs: **Response** (the fields of its answer), **Template** (the variables of its template) or **Config** (the other request columns). Pick an item in the tree on the left: the right side shows that item for every row shown, as its table cell would be — the value with its ✦ wizard, and what each environment got. Click a result for its detail:
+
+* **Assign the value the run got** writes the actual value into the expected cell of this row (an ordinary edit; Undo takes it back). Handy after a change in the system under test.
+* **Show the row in Table view** jumps to the row; **Show the response** opens the raw answer of that row.
+* **‹/› Raw** shows the raw response text of a row. You can paste or edit a response there: it becomes the response of the selected row, and the tree shows what it brought. **＋ Add N columns** adds the fields under an item as columns, with the same fill choice as the Template and response window.
+
+**The ✦ cell wizard** (on a table cell, a JSON view line or an entry of *Failed cells only*) shows the Record view line of that cell in a popup; when several rows are selected the result goes to all of them. On an expected-value cell it also has **⚑ Tag as known bug** (all environments or one) and **Remove tag**; a tagged cell that fails shows a bar with the bug's comment (**Save comment**, **Remove the bug tag**). A known bug is reported apart from new failures, see [CI/CD](ci-cd.md).
+
+**Set value in column.** Right-click selected rows › **Values of this row** (or *Values of N rows*) › **Set value in column** › a column (marked *request ·* or *expected ·*): type one value and it goes into that column of every selected row. *Clear request values* and *Clear expected values* empty them.
+
 ## The step form
 
 ```mock

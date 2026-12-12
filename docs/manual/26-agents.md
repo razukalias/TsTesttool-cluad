@@ -32,3 +32,22 @@ The runner on this PC copies the instance folder (workbook, templates, files —
 - The settings file is copied into the share **without** passwords, keys and tokens that are written in it as plain text: they become `${TST_SECRET_…}` placeholders, and the run says (as a warning) which names to set on every agent computer (environment variable, or `--set NAME=value`). Values that already are `${NAME}` stay as they are. Only when you tick *Copy passwords in the settings to the share* are they copied as written.
 - Values that one iteration takes from another, or saved logins, stay on the computer that made them.
 - Command line: the same settings work without the app (`--config … --instance …`); `--no-agents` runs everything on this PC once.
+
+## Settings file
+
+The Agents window and the ✎ Agents tab write these keys (`AgentShare` at the top of the settings file, `Agents` there for all instances or inside an instance for its own):
+
+| Key | In the app | Default | Meaning |
+|---|---|---|---|
+| `AgentShare` | Tools → Agents… shared folder | empty | The folder the app and the agents meet in |
+| `Agents.RunOn` | Run on | `this pc` | `this pc`, `all agents` or `chosen agents` |
+| `Agents.Names` | the ticked agents | – | The agents of `chosen agents` |
+| `Agents.Split` | Split | `shared queue` | `shared queue`, `by rows` or `by iterations` |
+| `Agents.Parts` | Parts | 0 | Parts of the shared queue; 0 = twice the number of agents |
+| `Agents.AlsoThisPc` | Also run rows on this PC | false | This PC takes parts too |
+| `Agents.MaxTotalRows` | Max whole run | 0 | Rows at the same time over all agents together; 0 = Max parallel rows per agent |
+| `Agents.Retries` | Give again | 1 | How often the part of an agent that went away is given to another one |
+| `Agents.CopySecrets` | Copy passwords in the settings to the share | false | Off: passwords, keys and tokens in the settings file reach the share as `${TST_SECRET_…}` placeholders, and each agent needs them as environment variables (the run tells you which). On: they are copied as they are — only for a share nobody else can read |
+
+An agent sets `TST_AGENT_NAME` for the runner it starts (that is how every step knows its agent); you do not set it yourself. Instead of `--share` you may set the environment variable `TST_AGENT_SHARE` on a VM, and instead of `--key` of a Desktop agent (`--desktop-agent`) the variable `TST_AGENT_KEY`, so the folder or the key is not on the command line.
+

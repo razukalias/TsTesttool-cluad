@@ -41,6 +41,30 @@ Both run **offline**: start the mock server first (**Tools ▾ › Mock server�
 
 Row H2 of testcase 1 also shows several accepted values in one cell (`PAID {or} CREATED`), see [OR and AND](or-and.md).
 
+## Run settings: how many rows, how often, how fast
+
+Every instance runs its data rows with the same few settings. Set them in the Data editor with **✎** next to the instance (the **✎** at the top sets them for all instances; an empty box means "use the setting of all instances", shown in grey). The Config tab of the dashboard shows the same values.
+
+| In the ✎ popup | Settings file key | Default | What it does |
+|---|---|---|---|
+| Rows run | `RowsExecutionMode` | `parallel` | `parallel`: several data rows (and iterations) run at the same time. `sequential`: one after another, in workbook order. |
+| Max parallel rows | `MaxParallelRows` | 100 | How many rows run at the same time (1–100), in parallel mode only. It counts row runs, so 10 rows × 3 iterations with 5 here keeps 5 busy at a time. With agents it counts per agent. |
+| Iterations | `Iterations` | 1 | How many times every chosen row runs. It adds work, not speed. Each iteration is its own result (and its own history), and random values are made again. |
+| Row start interval (ms) | `ParallelRowStartIntervalMs` | 0 | Parallel only: the second row starts this long after the first, the third twice as long … so a load test ramps up instead of hitting the server all at once. |
+| Iteration interval (ms) | `IterationIntervalMs` | 0 | Sequential only: a pause between the iterations of a row. |
+| Testcase order (dashboard Config tab) | `RunEnvironmentsParallel` | false | With several environments: run them one after another (default) or at the same time. |
+
+**Which rows, steps and environments.** The run buttons run what is chosen in the editor (a testcase, some rows, one step). The settings file keeps the last choice for a run without the UI: `TestcaseSelection` (`0` = all, or `1,3-5`), `StepSelection` (which steps, written by the editor), `EnvironmentSelection` (environment names) and `DataIdSelection` (`1:A1,A2;2:D1`: only these data rows). The dashboard shows them as *Testcases*, *Test steps*, *Environments* and *Data IDs*. `PromptForTestcaseSelection` = true makes the command-line runner ask which testcases to run when none are given.
+
+**Memory and files of a big run.**
+
+* **Spool completed rows to disk (NDJSON)** (`SpoolResultsToDisk`, on by default): each finished row is written to a file in the run's folder and let go from memory, so a run with many thousands of rows does not fill the memory. Turn it off only for small runs where you want everything kept in memory.
+* **Generate technical Results artifacts** (`GenerateResults`, on): writes the Results folder of each run (live events, `summary.json`, `junit.xml`, metrics). Off: history and the live dashboard still work, but there are no run folders for CI tools.
+* **Record action pictures** and **Action pictures…**: see [Action pictures](step-types.md#browser) (debugging hidden Browser and Desktop steps).
+* **Authentication…** and **Pipeline help** open the instance's sign-in profiles and the CI/CD instructions.
+
+> **Older settings files** may still use `ExecutionMode` (now `RowsExecutionMode`), `MaxConcurrentRows` (now `MaxParallelRows`), `ThreadIntervalMs` (now `ParallelRowStartIntervalMs`) and `Threads`. They are read and moved to the new names. `Threads` no longer changes anything (Max parallel rows does that job); it only appears in log file names (`_T1_`).
+
 ## The folders
 
 | Folder | What goes there |

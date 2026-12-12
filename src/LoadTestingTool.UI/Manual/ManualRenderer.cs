@@ -254,9 +254,18 @@ public sealed class ManualRenderer
         return block;
     }
 
+    /// <summary>The cells of a table row; <c>\|</c> is a pipe inside a cell (as in GitHub's Markdown), not a cell border.</summary>
+    internal static List<string> Cells(string row)
+    {
+        row = row.Trim();
+        if (row.StartsWith('|')) row = row[1..];
+        if (row.EndsWith('|') && !row.EndsWith("\\|", StringComparison.Ordinal)) row = row[..^1];
+        return Regex.Split(row, @"(?<!\\)\|").Select(c => c.Replace("\\|", "|").Trim()).ToList();
+    }
+
     private Control MockTable(List<string> rows)
     {
-        var parsed = rows.Where(r => !Regex.IsMatch(r, @"^\|[\s:|-]+\|?$")).Select(r => r.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToList()).ToList();
+        var parsed = rows.Where(r => !Regex.IsMatch(r, @"^\|[\s:|-]+\|?$")).Select(Cells).ToList();
         var columns = parsed.Max(r => r.Count);
         var grid = new Grid();
         for (var c = 0; c < columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto) { MinWidth = 70 });
@@ -314,7 +323,6 @@ public sealed class ManualRenderer
 
     private Control Table(List<string> rows)
     {
-        static List<string> Cells(string row) => row.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToList();
         var parsed = rows.Where(r => !Regex.IsMatch(r, @"^\|[\s:|-]+\|?$")).Select(Cells).ToList();
         if (parsed.Count == 0) return new Border();
         var columns = parsed.Max(r => r.Count);
