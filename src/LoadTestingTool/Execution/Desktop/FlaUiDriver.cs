@@ -58,7 +58,22 @@ public sealed class FlaUiDriver : IDesktopDriver
     }
 
     public IReadOnlyList<DesktopWindow> Windows()
-        => _automation.GetDesktop().FindAllChildren(f => f.ByControlType(ControlType.Window)).Select(e => (DesktopWindow)new FlaUiWindow(e)).ToList();
+        => _automation.GetDesktop().FindAllChildren(f => f.ByControlType(ControlType.Window)).Select(Wrap).ToList();
+
+    /// <summary>A Java window is read through the Java Access Bridge (when it is there and switched on); every other window through UI Automation.</summary>
+    private DesktopWindow Wrap(AutomationElement e)
+    {
+        var window = new FlaUiWindow(e);
+        try
+        {
+            if (!(e.Properties.ClassName.ValueOrDefault ?? string.Empty).StartsWith("SunAwt", StringComparison.Ordinal)) return window;
+            var hwnd = e.Properties.NativeWindowHandle.ValueOrDefault;
+            if (JavaAccessBridge.Get() is not { } bridge || !bridge.IsJavaWindow(hwnd)) return window;
+            var root = bridge.Root(hwnd, CaptureScreen, MouseClickAt, SendKeys);
+            return root is null ? window : new JabWindow(window, root);
+        }
+        catch (Exception) { return window; }
+    }
 
     public byte[]? CaptureScreen()
     {
@@ -76,6 +91,63 @@ public sealed class FlaUiDriver : IDesktopDriver
     {
         if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen("A click on a place of the screen");
         FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(x, y));
+    }
+
+    public void SendKeys(string keys)
+    {
+        if (HiddenDesktop.Inside) throw HiddenDesktop.NoScreen($"Keys(\"{keys}\")");
+        if (keys.StartsWith("{TEXT}", StringComparison.Ordinal)) { Keyboard.Type(keys[6..]); return; }
+        var codes = DesktopKeys.Parse(keys);
+        foreach (var code in codes) Keyboard.Press((VirtualKeyShort)code);
+        for (var i = codes.Count - 1; i >= 0; i--) Keyboard.Release((VirtualKeyShort)codes[i]);
+    }
+
+    public IDisposable WatchShortcuts(Action<string> onShortcut) => new ShortcutWatcher(onShortcut);
+
+    public IReadOnlyList<string> RecentErrors(string processName, DateTime since) => DesktopSystem.EventLog(processName, since, errorsOnly: true);
+
+    public string Clipboard() => NativeClipboard.Text();
+
+    public IReadOnlyList<string> Modules(int processId)
+    {
+        try { using var p = Process.GetProcessById(processId); return p.Modules.Cast<ProcessModule>().Select(m => m.FileName ?? m.ModuleName).ToList(); }
+        catch (Exception) { return []; }   // another bitness or no rights: the window class still tells most
+    }
+
+    /// <summary>Reports Ctrl/Alt + a key and F-keys the person presses (for the recorder).</summary>
+    private sealed class ShortcutWatcher : IDisposable
+    {
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _loop;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+
+        public ShortcutWatcher(Action<string> onShortcut)
+        {
+            var keys = Enumerable.Range(0x41, 26).Concat(Enumerable.Range(0x30, 10)).Concat(Enumerable.Range(0x70, 12)).Concat([0x2E, 0x0D, 0x1B]).ToArray();
+            _loop = Task.Run(async () =>
+            {
+                var down = new HashSet<int>();
+                while (!_stop.IsCancellationRequested)
+                {
+                    bool Down(int k) => (GetAsyncKeyState(k) & 0x8000) != 0;
+                    var ctrl = Down(0x11); var alt = Down(0x12); var shift = Down(0x10);
+                    foreach (var k in keys)
+                    {
+                        var now = Down(k);
+                        if (now && down.Add(k))
+                        {
+                            var fkey = k is >= 0x70 and <= 0x7B;
+                            if (ctrl || alt || fkey)
+                                onShortcut(string.Join("+", new[] { ctrl ? "Ctrl" : null, alt ? "Alt" : null, shift ? "Shift" : null, DesktopKeys.Name(k) }.Where(x => x is not null)));
+                        }
+                        else if (!now) down.Remove(k);
+                    }
+                    try { await Task.Delay(25, _stop.Token); } catch (OperationCanceledException) { }
+                }
+            });
+        }
+
+        public void Dispose() { _stop.Cancel(); try { _loop.Wait(500); } catch (Exception) { } _stop.Dispose(); }
     }
 
     public IDisposable WatchClicks(Action<DesktopClick> onClick) => new ClickWatcher(_automation, c => { if (c is not null) onClick(c); }, 0x01, Accept);
@@ -158,6 +230,9 @@ public sealed class FlaUiDriver : IDesktopDriver
             var top = element;
             while (top.Parent is { } parent && parent.Parent is not null) top = parent;   // the ancestor just below the desktop
             var wrapped = new FlaUiElement(element);
+            var label = string.Empty;
+            if (wrapped.ControlType is "Edit" or "ComboBox" or "Document" or "Spinner" or "List" or "Custom")
+                try { var all = top.FindAllDescendants().Take(3000).Select(e => (DesktopElement)new FlaUiElement(e)).ToList(); var mine = all.FirstOrDefault(e => automation.Compare(((FlaUiElement)e).Raw, element)); if (mine is not null) label = DesktopLabels.LabelFor(all, mine); } catch (Exception) { }
             return new DesktopClick(top.Properties.Name.ValueOrDefault ?? string.Empty, wrapped.AutomationId, wrapped.Name, wrapped.ClassName, wrapped.ControlType, wrapped.Text,
                 () => new FlaUiElement(element).Text,
                 selector =>
@@ -166,7 +241,7 @@ public sealed class FlaUiDriver : IDesktopDriver
                     var all = top.FindAllDescendants().Where(e => { var w = new FlaUiElement(e); return parsed.Matches(w.AutomationId, w.Name, w.ClassName, w.ControlType); }).ToList();
                     return (all.Count, all.FindIndex(e => automation.Compare(e, element)));
                 },
-                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault);
+                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault) { Label = label };
         }
 
         public void Dispose() { _stop.Cancel(); try { _loop.Wait(500); } catch (Exception) { } _stop.Dispose(); }
@@ -187,6 +262,7 @@ internal sealed class FlaUiProcess(Process process) : DesktopProcess
 internal class FlaUiElement(AutomationElement element) : DesktopElement
 {
     protected AutomationElement Element => element;
+    internal AutomationElement Raw => element;
 
     public override string Name => Safe(() => element.Properties.Name.ValueOrDefault) ?? string.Empty;
     public override string AutomationId => Safe(() => element.Properties.AutomationId.ValueOrDefault) ?? string.Empty;
@@ -212,6 +288,81 @@ internal class FlaUiElement(AutomationElement element) : DesktopElement
             catch (Exception) { }
             return null;
         }
+    }
+
+    public override DesktopBounds? Bounds => Safe(() => { var r = element.BoundingRectangle; return r.Width > 0 || r.Height > 0 ? new DesktopBounds(r.X, r.Y, r.Width, r.Height) : (DesktopBounds?)null; });
+    public override string LabeledBy => Safe(() => element.Properties.LabeledBy.ValueOrDefault?.Name) ?? string.Empty;
+    public override string FrameworkId => Safe(() => element.Properties.FrameworkId.ValueOrDefault) ?? string.Empty;
+    public override int ProcessId => Safe(() => element.Properties.ProcessId.ValueOrDefault);
+
+    public override IReadOnlyList<string> Patterns
+    {
+        get
+        {
+            var list = new List<string>();
+            void Add(string name, Func<bool> has) { try { if (has()) list.Add(name); } catch (Exception) { } }
+            Add("Invoke", () => element.Patterns.Invoke.IsSupported); Add("Value", () => element.Patterns.Value.IsSupported); Add("Toggle", () => element.Patterns.Toggle.IsSupported);
+            Add("SelectionItem", () => element.Patterns.SelectionItem.IsSupported); Add("Selection", () => element.Patterns.Selection.IsSupported); Add("ExpandCollapse", () => element.Patterns.ExpandCollapse.IsSupported);
+            Add("RangeValue", () => element.Patterns.RangeValue.IsSupported); Add("Grid", () => element.Patterns.Grid.IsSupported); Add("Table", () => element.Patterns.Table.IsSupported);
+            Add("Scroll", () => element.Patterns.Scroll.IsSupported); Add("Text", () => element.Patterns.Text.IsSupported); Add("Window", () => element.Patterns.Window.IsSupported);
+            Add("LegacyIAccessible", () => element.Patterns.LegacyIAccessible.IsSupported);
+            return list;
+        }
+    }
+
+    public override IReadOnlyList<DesktopElement> Children() => Safe(() => element.FindAllChildren().Select(e => (DesktopElement)new FlaUiElement(e)).ToList()) ?? [];
+
+    public override void Expand()
+    {
+        if (element.Patterns.ExpandCollapse.PatternOrDefault is { } ec) { ec.Expand(); return; }
+        throw new NotSupportedException($"{ControlType} '{Name}' cannot be opened (no ExpandCollapse).");
+    }
+
+    public override void Collapse() { if (element.Patterns.ExpandCollapse.PatternOrDefault is { } ec) ec.Collapse(); }
+    public override bool? Expanded => Safe(() => element.Patterns.ExpandCollapse.PatternOrDefault is { } ec ? ec.ExpandCollapseState.ValueOrDefault is ExpandCollapseState.Expanded or ExpandCollapseState.PartiallyExpanded : (bool?)null);
+
+    public override void SelectSelf()
+    {
+        if (element.Patterns.SelectionItem.PatternOrDefault is { } item) { item.Select(); return; }
+        Click();
+    }
+
+    public override (double Value, double Maximum)? Range => Safe(() => element.Patterns.RangeValue.PatternOrDefault is { } r ? (r.Value.ValueOrDefault, r.Maximum.ValueOrDefault) : ((double, double)?)null);
+
+    public override DesktopTable? Table()
+    {
+        try
+        {
+            var isGrid = element.Patterns.Grid.IsSupported || element.ControlType is FlaUI.Core.Definitions.ControlType.DataGrid or FlaUI.Core.Definitions.ControlType.Table or FlaUI.Core.Definitions.ControlType.List;
+            if (!isGrid) return null;
+            static string Read(AutomationElement e) => (e.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault ?? e.Properties.Name.ValueOrDefault ?? string.Empty).Trim();
+            var columns = new List<string>();
+            if (element.Patterns.Table.PatternOrDefault is { } table) columns.AddRange(table.ColumnHeaders.ValueOrDefault?.Select(h => h.Properties.Name.ValueOrDefault ?? string.Empty) ?? []);
+            if (columns.Count == 0) columns.AddRange(element.FindAllDescendants(f => f.ByControlType(FlaUI.Core.Definitions.ControlType.HeaderItem)).Select(h => h.Properties.Name.ValueOrDefault ?? string.Empty));
+            var rows = new List<DesktopTableRow>();
+            var rowElements = element.FindAllChildren().Where(c => c.ControlType is FlaUI.Core.Definitions.ControlType.DataItem or FlaUI.Core.Definitions.ControlType.ListItem or FlaUI.Core.Definitions.ControlType.TreeItem
+                || (c.ControlType == FlaUI.Core.Definitions.ControlType.Custom && c.FindAllChildren().Length > 0 && c.ControlType != FlaUI.Core.Definitions.ControlType.Header)).Take(5000).ToList();
+            if (rowElements.Count == 0) rowElements = element.FindAllDescendants(f => f.ByControlType(FlaUI.Core.Definitions.ControlType.DataItem)).Take(5000).ToList();
+            if (rowElements.Count > 0)
+                foreach (var r in rowElements)
+                {
+                    var cells = r.FindAllChildren().Where(c => c.ControlType is not FlaUI.Core.Definitions.ControlType.Header and not FlaUI.Core.Definitions.ControlType.HeaderItem).Select(Read).ToList();
+                    if (cells.Count == 0) cells.Add(Read(r));
+                    rows.Add(new DesktopTableRow(cells, new FlaUiElement(r)));
+                }
+            else if (element.Patterns.Grid.PatternOrDefault is { } grid)
+            {
+                var count = Math.Min(grid.RowCount.ValueOrDefault, 5000); var cols = grid.ColumnCount.ValueOrDefault;
+                for (var r = 0; r < count; r++)
+                {
+                    var cells = new List<string>(); AutomationElement? first = null;
+                    for (var c = 0; c < cols; c++) { var cell = grid.GetItem(r, c); first ??= cell; cells.Add(cell is null ? string.Empty : Read(cell)); }
+                    rows.Add(new DesktopTableRow(cells, first is null ? null : new FlaUiElement(first)));
+                }
+            }
+            return new DesktopTable(columns, rows);
+        }
+        catch (Exception) { return null; }
     }
 
     public override void Click()
@@ -318,4 +469,42 @@ internal sealed class FlaUiWindow(AutomationElement element) : DesktopWindow
     public override void SetChecked(bool on) => _inner.SetChecked(on);
     public override IReadOnlyList<DesktopElement> FindAll(DesktopSelector selector) => _inner.FindAll(selector);
     public override byte[]? Capture() => _inner.Capture();
+    public override DesktopBounds? Bounds => _inner.Bounds;
+    public override string FrameworkId => _inner.FrameworkId;
+    public override int ProcessId => _inner.ProcessId;
+    public override IReadOnlyList<string> Patterns => _inner.Patterns;
+    public override IReadOnlyList<DesktopElement> Children() => _inner.Children();
+    public override DesktopTable? Table() => _inner.Table();
+}
+
+/// <summary>The clipboard's text through the Windows API (no Windows Forms needed).</summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+internal static class NativeClipboard
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)] private static extern bool OpenClipboard(IntPtr owner);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool CloseClipboard();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetClipboardData(uint format);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr GlobalLock(IntPtr memory);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool GlobalUnlock(IntPtr memory);
+
+    public static string Text()
+    {
+        for (var tries = 0; tries < 10; tries++)
+        {
+            if (OpenClipboard(IntPtr.Zero))
+            {
+                try
+                {
+                    var handle = GetClipboardData(13);   // CF_UNICODETEXT
+                    if (handle == IntPtr.Zero) return string.Empty;
+                    var pointer = GlobalLock(handle);
+                    try { return System.Runtime.InteropServices.Marshal.PtrToStringUni(pointer) ?? string.Empty; }
+                    finally { GlobalUnlock(handle); }
+                }
+                finally { CloseClipboard(); }
+            }
+            Thread.Sleep(50);   // another program holds it
+        }
+        throw new InvalidOperationException("The clipboard is held by another program.");
+    }
 }

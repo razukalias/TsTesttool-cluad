@@ -5,13 +5,21 @@ namespace LoadTestingTool.Execution.Desktop;
 /// <summary>
 /// How a script names a control of a desktop window. Written as text: <c>id=btnOk</c>, <c>name=Save as</c>, <c>type=Button; name=OK</c>, <c>class=Edit</c>, <c>name~=Save</c> (the name contains),
 /// <c>index=2</c> (the third of those that match). Several parts are separated by <c>;</c> and must all match. A text without <c>=</c> is a name.
+/// Smarter parts: <c>label=Customer no.</c> (the input next to that label), <c>text=Save</c> (that word drawn on the screen, OCR) and <c>image=ok.png</c> (that picture on the screen);
+/// the last two are for programs that show only a picture (Citrix, remote desktop). Ways to find the same control are separated by <c>||</c> (see <see cref="DesktopLocator"/>).
 /// </summary>
 public sealed record DesktopSelector(string? AutomationId, string? Name, string? NameContains, string? ClassName, string? ControlType, int? Index, string Text)
 {
+    public string? Label { get; init; }
+    public string? ScreenText { get; init; }
+    public string? Image { get; init; }
+    /// <summary>Found by looking at the screen (text=, image=), not by the program's controls.</summary>
+    public bool OnScreen => ScreenText is not null || Image is not null;
+
     public static DesktopSelector Parse(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A control needs a selector such as id=btnOk or name=OK.", nameof(text));
-        string? id = null, name = null, contains = null, cls = null, type = null; int? index = null;
+        string? id = null, name = null, contains = null, cls = null, type = null, label = null, screenText = null, image = null; int? index = null;
         foreach (var raw in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var match = Regex.Match(raw, @"^(?<key>[A-Za-z]+)\s*(?<op>~=|=)\s*(?<value>.*)$");
@@ -24,11 +32,14 @@ public sealed record DesktopSelector(string? AutomationId, string? Name, string?
                 case "name" or "text" or "title": if (contain) contains = value; else name = value; break;
                 case "class" or "classname": cls = value; break;
                 case "type" or "controltype": type = value; break;
+                case "label": label = value; break;
+                case "ocr" or "screentext" or "ontext": screenText = value; break;
+                case "image" or "picture": image = value; break;
                 case "index": index = int.TryParse(value, out var n) && n >= 0 ? n : throw new ArgumentException($"index must be a number from 0: '{raw}'.", nameof(text)); break;
-                default: throw new ArgumentException($"Unknown part '{match.Groups["key"].Value}' in the selector '{text}'. Use id, name, name~, class, type or index.", nameof(text));
+                default: throw new ArgumentException($"Unknown part '{match.Groups["key"].Value}' in the selector '{text}'. Use id, name, name~, class, type, label, ocr, image or index.", nameof(text));
             }
         }
-        return new DesktopSelector(id, name, contains, cls, type, index, text.Trim());
+        return new DesktopSelector(id, name, contains, cls, type, index, text.Trim()) { Label = label, ScreenText = screenText, Image = image };
     }
 
     public override string ToString() => Text;
@@ -73,7 +84,34 @@ public abstract class DesktopElement
     public abstract IReadOnlyList<DesktopElement> FindAll(DesktopSelector selector);
     /// <summary>A picture (PNG) of the control, or null when it cannot be captured.</summary>
     public abstract byte[]? Capture();
+
+    // ---- what the smarter actions use; a driver that cannot tell leaves the defaults ----
+
+    /// <summary>Where the control is on the screen (pixels); null when unknown.</summary>
+    public virtual DesktopBounds? Bounds => null;
+    /// <summary>The name of the label Windows says belongs to this control (LabeledBy); empty when none.</summary>
+    public virtual string LabeledBy => string.Empty;
+    /// <summary>The UI framework Windows reports (WinForm, WPF, Win32, XAML, Chrome, Qt, Java …).</summary>
+    public virtual string FrameworkId => string.Empty;
+    public virtual int ProcessId => 0;
+    /// <summary>What the control can do: Invoke, Value, Toggle, SelectionItem, ExpandCollapse, RangeValue, Grid, Table, Scroll …</summary>
+    public virtual IReadOnlyList<string> Patterns => [];
+    /// <summary>The controls directly inside this one (for the inspector's tree).</summary>
+    public virtual IReadOnlyList<DesktopElement> Children() => [];
+    public virtual void Expand() => throw new NotSupportedException($"{ControlType} '{Name}' cannot be opened (no ExpandCollapse).");
+    public virtual void Collapse() { }
+    public virtual bool? Expanded => null;
+    /// <summary>Selects this item itself (a tab, a tree item, a list item, a grid row).</summary>
+    public virtual void SelectSelf() => Click();
+    /// <summary>A progress bar or slider: its value and maximum; null when it has none.</summary>
+    public virtual (double Value, double Maximum)? Range => null;
+    /// <summary>A grid, list view or table: its column names and rows (cell texts, with the row's control); null when it is none.</summary>
+    public virtual DesktopTable? Table() => null;
 }
+
+/// <summary>What a grid shows: the column names and every row (the texts of its cells and the row's control, to select it).</summary>
+public sealed record DesktopTable(IReadOnlyList<string> Columns, IReadOnlyList<DesktopTableRow> Rows);
+public sealed record DesktopTableRow(IReadOnlyList<string> Cells, DesktopElement? Element);
 
 /// <summary>A top-level window.</summary>
 public abstract class DesktopWindow : DesktopElement
@@ -116,6 +154,16 @@ public interface IDesktopDriver : IDisposable
     /// <summary>What the recorder is locked to, in words ("Notepad (process 4812)"); null when nothing is locked.</summary>
     string? TargetDescription() => null;
     IReadOnlyList<DesktopField> ListFields(string? windowHint) => throw new NotSupportedException("Picking on screen is not available for this driver.");
+    /// <summary>Presses keys: "Ctrl+S", "Alt+F4", "F5", "Enter", "Ctrl+Shift+N".</summary>
+    void SendKeys(string keys) => throw new NotSupportedException("Pressing keys is not available for this driver.");
+    /// <summary>Reports key combinations the person presses (Ctrl/Alt + a key, F-keys) until disposed. Used by the recorder.</summary>
+    IDisposable WatchShortcuts(Action<string> onShortcut) => throw new NotSupportedException("Recording keys is not available for this driver.");
+    /// <summary>The newest errors Windows logged for a program (Application log), for a crash: one text each.</summary>
+    IReadOnlyList<string> RecentErrors(string processName, DateTime since) => [];
+    /// <summary>What the clipboard holds as text.</summary>
+    string Clipboard() => throw new NotSupportedException("Reading the clipboard is not available for this driver.");
+    /// <summary>The files (DLLs) a process has loaded, to tell what kind of program it is.</summary>
+    IReadOnlyList<string> Modules(int processId) => [];
 }
 
 /// <summary>A window's place on the screen, in pixels.</summary>

@@ -28,8 +28,11 @@ public static class HiddenDesktop
     public static List<string> NeedsScreen(string script)
     {
         var found = new List<string>();
-        foreach (Match m in Regex.Matches(script, @"\b(MouseClick|DoubleClick|RightClick|Type|ClickImage|ClickText|FindImage|FindText|ExpectImageOnScreen)\s*\("))
-            if (!found.Contains(m.Groups[1].Value)) found.Add(m.Groups[1].Value);
+        foreach (Match m in Regex.Matches(script, @"\b(MouseClick|DoubleClick|RightClick|Type|Keys|ClickImage|ClickText|FindImage|FindText|ExpectImageOnScreen)\s*\(|\b(ocr|image)=(?=[^""]*"")"))
+        {
+            var name = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value + "=";
+            if (!found.Contains(name)) found.Add(name);
+        }
         return found;
     }
 

@@ -16,7 +16,8 @@ public sealed partial class DesktopGlobals
     /// the current one is saved and the check passes. A different picture is a FAIL row; the picture that was seen and a picture of the differences are saved next to the saved one.
     /// <paramref name="tolerance"/> is the share of pixels that may differ (0.01 = 1 %).
     /// </summary>
-    public async Task ExpectImage(string name, string? selector = null, double tolerance = 0.01)
+    /// <paramref name="ignore"/>: areas that change every run and are not compared, "x,y,width,height; …" in pixels of the picture (a clock, a date).
+    public async Task ExpectImage(string name, string? selector = null, double tolerance = 0.01, string? ignore = null)
         => await Check($"{(selector ?? "window")} looks like '{name}'", async () =>
         {
             var file = Path.Combine(BaselineFolder, Safe(name) + ".png");
@@ -35,6 +36,7 @@ public sealed partial class DesktopGlobals
             {
                 Cancel.ThrowIfCancellationRequested();
                 actual = PngImage.Decode(Picture(selector, element));
+                DesktopImages.Mask(ignore, baseline, actual);
                 difference = DesktopImages.Difference(baseline, actual);
                 if (difference <= tolerance || watch.ElapsedMilliseconds >= TimeoutMs) break;
                 await Task.Delay(Math.Max(PollMs, 200), Cancel);   // the program may still be drawing

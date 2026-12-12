@@ -14,13 +14,14 @@ public sealed record DesktopAction(string Kind, string Selector = "", string Val
         ["click"] = "Click", ["doubleclick"] = "DoubleClick", ["rightclick"] = "RightClick", ["fill"] = "Fill", ["select"] = "Select", ["tick"] = "Tick",
         ["expecttext"] = "ExpectText", ["expectchecked"] = "ExpectChecked", ["expectenabled"] = "ExpectEnabled", ["expectgone"] = "ExpectGone", ["expectocr"] = "ExpectOcr",
         ["window"] = "Window", ["launch"] = "Launch", ["capture"] = "Capture", ["expectimage"] = "ExpectImage",
+        ["keys"] = "Keys", ["menu"] = "Menu", ["tab"] = "Tab", ["treeitem"] = "TreeItem", ["waitidle"] = "WaitIdle", ["selectrow"] = "SelectRow", ["attach"] = "Attach",
     };
 
     /// <summary>Does this action take a text value (typed, chosen, expected)?</summary>
-    public bool TakesValue => Kind is "fill" or "select" or "expecttext" or "expectocr" or "window" or "launch" or "capture" or "expectimage";
+    public bool TakesValue => Kind is "fill" or "select" or "expecttext" or "expectocr" or "window" or "launch" or "capture" or "expectimage" or "keys" or "menu" or "tab" or "treeitem" or "selectrow" or "attach";
 
     /// <summary>Does it need a control (a selector)?</summary>
-    public bool TakesSelector => Kind is "click" or "doubleclick" or "rightclick" or "fill" or "select" or "tick" or "expecttext" or "expectchecked" or "expectenabled" or "expectgone" or "expectocr" or "capture" or "expectimage";
+    public bool TakesSelector => Kind is "click" or "doubleclick" or "rightclick" or "fill" or "select" or "tick" or "expecttext" or "expectchecked" or "expectenabled" or "expectgone" or "expectocr" or "capture" or "expectimage" or "selectrow";
 
     /// <summary>A check (the script goes on when it fails).</summary>
     public bool IsCheck => Kind.StartsWith("expect", StringComparison.Ordinal) || Kind == "capture";
@@ -50,6 +51,9 @@ public sealed record DesktopAction(string Kind, string Selector = "", string Val
             "expectocr" => $"await ExpectOcr({value}, {selector});",
             "capture" => $"await Capture({DesktopRecorder.Quote(Value)}, await Text({selector}));",
             "expectimage" => $"await ExpectImage({DesktopRecorder.Quote(Value)}, {selector});",
+            "keys" or "menu" or "tab" or "treeitem" or "attach" => $"await {method}({DesktopRecorder.Quote(Value)});",
+            "waitidle" => "await WaitIdle();",
+            "selectrow" => $"await SelectRow({selector}, {DesktopRecorder.Quote(Value)});",
             _ => Value,
         };
     }
@@ -59,7 +63,7 @@ public sealed record DesktopAction(string Kind, string Selector = "", string Val
     {
         "click" => "Click", "doubleclick" => "Double-click", "rightclick" => "Right-click", "fill" => "Type", "select" => "Choose", "tick" => Flag ? "Tick" : "Untick",
         "expecttext" => Flag ? "Text equals" : "Text contains", "expectchecked" => Flag ? "Is ticked" : "Is not ticked", "expectenabled" => Flag ? "Is enabled" : "Is disabled",
-        "expectgone" => "Is gone", "expectocr" => "Text on screen (OCR)", "window" => "Window", "launch" => "Start program", "capture" => "Keep text for response sheet", "expectimage" => "Image equals saved picture", "comment" => "Comment", _ => "Code",
+        "expectgone" => "Is gone", "expectocr" => "Text on screen (OCR)", "window" => "Window", "launch" => "Start program", "capture" => "Keep text for response sheet", "expectimage" => "Image equals saved picture", "keys" => "Press keys", "menu" => "Menu", "tab" => "Tab", "treeitem" => "Tree item", "waitidle" => "Wait until idle", "selectrow" => "Select grid row", "attach" => "Use running program", "comment" => "Comment", _ => "Code",
     };
 }
 
@@ -110,6 +114,9 @@ public static class DesktopActions
             case "expectchecked" or "expectenabled" when Is(0, ArgKind.Text) && (args.Count == 1 || (args.Count == 2 && args[1].Kind == ArgKind.Bool)): return new DesktopAction(kind, Text(0), Flag: args.Count == 1 || args[1].Value == "true", Raw: line);
             case "expectimage" when args.Count == 2 && Is(0, ArgKind.Text) && Is(1, ArgKind.Text): return new DesktopAction(kind, Text(1), Text(0), Raw: line);
             case "expectocr" when args.Count == 2 && Plain(0) && Is(1, ArgKind.Text): return new DesktopAction(kind, Text(1), Text(0), Col(0), Raw: line);
+            case "keys" or "menu" or "tab" or "treeitem" or "attach" when args.Count == 1 && Is(0, ArgKind.Text): return new DesktopAction(kind, Value: Text(0), Raw: line);
+            case "waitidle" when args.Count == 0: return new DesktopAction(kind, Raw: line);
+            case "selectrow" when args.Count == 2 && Is(0, ArgKind.Text) && Is(1, ArgKind.Text): return new DesktopAction(kind, Text(0), Text(1), Raw: line);
         }
         return code;
     }

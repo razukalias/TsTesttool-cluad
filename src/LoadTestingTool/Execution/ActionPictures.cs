@@ -68,6 +68,18 @@ public sealed class ActionPictures
         catch (Exception) { }
     }
 
+    /// <summary>Saves a picture taken some other way (the Desktop step): the frame is already drawn in it.</summary>
+    public void Save(byte[] png, int number, string name, string code, string title, bool last)
+    {
+        try
+        {
+            var file = $"{++_count:000}-{SafeName(_step)}-{(last ? name : number.ToString())}.png";
+            File.WriteAllBytes(Path.Combine(_folder, file), png);
+            Write(new { kind = "picture", file, step = _step, action = last ? 0 : number, name, code = last ? string.Empty : ActionTrace.Short(code), url = string.Empty, title, bordered = !last && code.Length > 0, at = DateTime.Now.ToString("HH:mm:ss") });
+        }
+        catch (Exception) { }
+    }
+
     private async Task ShootAsync(IPage window, string code, BrowserGlobals globals, ScriptOptions options, int number, string name, bool last)
     {
         var file = $"{++_count:000}-{SafeName(_step)}-{(last ? name : number.ToString())}.png";

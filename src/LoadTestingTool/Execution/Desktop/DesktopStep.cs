@@ -43,9 +43,27 @@ public sealed class DesktopStepExecutor : IStepExecutor
             if (HiddenDesktop.Inside) options.Viewport = "none";   // no frame window on a desktop nobody sees
             var script = CSharpScriptStepExecutor.ExpandRuntimePlaceholders(code);
             var traced = new List<StepAction>();
-            (script, traced) = ActionTrace.Prepare(script, script);
+            var recording = ActionPictures.Open(request.RowLabel, request.Step.StepName);   // debug: a picture before every action
+            (script, traced) = ActionTrace.Prepare(script, script, recording is not null);
             driver = DesktopDrivers.Factory();
-            globals = new DesktopGlobals(driver, new ScriptRuntime(request.Context, null), request.CancellationToken) { TimeoutMs = Math.Max(1, options.WaitSeconds) * 1000, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines") };
+            globals = new DesktopGlobals(driver, new ScriptRuntime(request.Context, null), request.CancellationToken)
+            {
+                TimeoutMs = Math.Max(1, options.WaitSeconds) * 1000, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), ScreensFolder = request.WorkspaceRoot,
+                SystemChangesAllowed = options.SystemChanges.Trim().Equals("allowed", StringComparison.OrdinalIgnoreCase),
+            };
+            globals.AddDialogRules(options.DialogRules);
+            if (recording is not null)
+            {
+                recording.StepStarted();
+                var g = globals;
+                globals.PictureHook = i =>
+                {
+                    var action = i >= 0 && i < traced.Count ? traced[i] : null;
+                    var png = g.PictureWithBorder(action?.Code ?? string.Empty);
+                    if (png is not null) recording.Save(png, action?.Number ?? i + 1, action?.Name ?? string.Empty, action?.Code ?? string.Empty, g.CurrentWindow?.Title ?? string.Empty, false);
+                    return Task.CompletedTask;
+                };
+            }
             if (options.Viewport.Trim().Equals("frame", StringComparison.OrdinalIgnoreCase))
             {
                 var w = Math.Clamp(options.ViewportWidth, 200, 7680); var h = Math.Clamp(options.ViewportHeight, 150, 4320);
@@ -60,6 +78,8 @@ public sealed class DesktopStepExecutor : IStepExecutor
             try
             {
                 var value = await CSharpScript.EvaluateAsync<object?>(script, scriptOptions, globals, typeof(DesktopGlobals), timeout.Token);
+                await Task.Delay(Math.Min(400, globals.PollMs * 3), CancellationToken.None);   // a dialog that the last action opened
+                if (globals.DialogFailure is { } dialog) throw new DesktopDialogException(dialog);
                 result.Outputs["result"] = value;
                 result.Checks.AddRange(globals.Checks);
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
@@ -71,6 +91,7 @@ public sealed class DesktopStepExecutor : IStepExecutor
                 result.Succeeded = true;
                 if (traced.Count > 0) result.Actions = ActionTrace.Build(traced, globals.Marks, true, string.Empty);
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(globals, request, result.StepName);
+                if (recording is not null) { var png = globals.PictureWithBorder(string.Empty); if (png is not null) recording.Save(png, traced.Count + 1, "end", string.Empty, globals.CurrentWindow?.Title ?? string.Empty, true); recording.StepEnded(true); }
             }
             catch (Exception ex)
             {
@@ -79,10 +100,19 @@ public sealed class DesktopStepExecutor : IStepExecutor
                 if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase) && !request.CancellationToken.IsCancellationRequested)
                     result.Outputs["screenshot"] = await TakeScreenshotAsync(globals, request, result.StepName);
                 if (traced.Count > 0 && ex is not CompilationErrorException) result.Actions = ActionTrace.Build(traced, globals.Marks, false, ex is OperationCanceledException && !request.CancellationToken.IsCancellationRequested ? $"The step took longer than {seconds} s." : ex.Message);
+                if (recording is not null)
+                {
+                    var failed = traced.FirstOrDefault(a => a.Number - 1 == globals.Marks.Snapshot().LastOrDefault().Index);
+                    var png = globals.PictureWithBorder(failed?.Code ?? string.Empty);
+                    if (png is not null) recording.Save(png, failed?.Number ?? traced.Count + 1, "failed", failed?.Code ?? string.Empty, globals.CurrentWindow?.Title ?? string.Empty, true);
+                    recording.StepEnded(false, ex.Message.Length > 300 ? ex.Message[..300] : ex.Message);
+                }
                 result.ErrorMessage = (ex is CompilationErrorException ? string.Empty : ActionTrace.FailedLabel(result.Actions)) + (ex is OperationCanceledException && !request.CancellationToken.IsCancellationRequested ? $"The step took longer than {seconds} s." : ex is CompilationErrorException ? ex.Message : ex.Message);
             }
             finally
             {
+                if (globals.FallbacksUsed.Count > 0) result.Outputs["fallbacksUsed"] = string.Join(" | ", globals.FallbacksUsed);
+                if (globals.DialogsHandled.Count > 0) result.Outputs["dialogsAnswered"] = string.Join(" | ", globals.DialogsHandled);
                 if (options.CloseAtEnd.Equals("yes", StringComparison.OrdinalIgnoreCase)) foreach (var process in globals.Started) { try { process.Dispose(); } catch (Exception) { } }
             }
         }

@@ -4,7 +4,11 @@ namespace LoadTestingTool.Execution.Desktop;
 
 /// <summary>One click of the person on a control of a program, as the recorder sees it.</summary>
 public sealed record DesktopClick(string WindowTitle, string AutomationId, string Name, string ClassName, string ControlType, string Text,
-    Func<string>? Reread = null, Func<string, (int Count, int Index)>? Locate = null, bool Enabled = true, bool? Checked = null, int ProcessId = 0);
+    Func<string>? Reread = null, Func<string, (int Count, int Index)>? Locate = null, bool Enabled = true, bool? Checked = null, int ProcessId = 0)
+{
+    /// <summary>The label next to the control (its LabeledBy, or the text to its left), for label= — empty when none.</summary>
+    public string Label { get; init; } = string.Empty;
+}
 
 /// <summary>Writes the Desktop script from the clicks of the person: the selector that names the control best, a Window line when the window changes, Fill for text boxes that were typed into.</summary>
 public sealed class DesktopRecorder
@@ -60,9 +64,50 @@ public sealed class DesktopRecorder
 
     private static bool IsTextBox(string type) => type is "Edit" or "Document";
 
+    /// <summary>
+    /// Every way that finds this control, best first, joined with || so the step still finds it when one way stops fitting:
+    /// <c>id=txtUser || type=Edit; label=User name || type=Edit; index=2</c>. Only ways that name exactly this control are kept.
+    /// </summary>
+    public static string WaysFor(DesktopClick click)
+    {
+        var first = SelectorFor(click);
+        if (first.Length == 0) return first;
+        var ways = new List<string> { first };
+        void Try(string way)
+        {
+            if (way.Length == 0 || ways.Contains(way) || click.Locate is not { } locate) return;   // only ways that are known to name exactly this control
+            var (count, _) = locate(way); if (count != 1) return;
+            ways.Add(way);
+        }
+        if (click.Name.Length > 0 && click.ControlType.Length > 0) Try($"type={click.ControlType}; name={click.Name}");
+        if (click.Label.Length > 0) ways.Add((click.ControlType.Length > 0 ? $"type={click.ControlType}; " : string.Empty) + $"label={click.Label}");
+        if (click.AutomationId.Length > 0) Try("id=" + click.AutomationId);
+        return string.Join(" || ", ways.Distinct().Take(3));
+    }
+
+    /// <summary>A key combination the person pressed in the program (Ctrl+S, F5).</summary>
+    public void AddKeys(string keys)
+    {
+        FlushEdit();
+        Put($"await Keys({Quote(keys)});");
+    }
+
+    /// <summary>A click in a window that shows only a picture (Citrix, remote desktop): the word under the pointer (OCR) when there is one, else the saved picture around it.</summary>
+    public void AddPictureClick(string windowTitle, string? word, string? pictureFile)
+    {
+        FlushEdit();
+        if (!string.Equals(_window, windowTitle, StringComparison.Ordinal) && windowTitle.Length > 0) { _window = windowTitle; Put($"await Window({Quote(windowTitle)});"); }
+        var ways = new[] { string.IsNullOrWhiteSpace(word) ? null : "ocr=" + word!.Trim(), string.IsNullOrWhiteSpace(pictureFile) ? null : "image=" + pictureFile }.Where(w => w is not null);
+        var selector = string.Join(" || ", ways);
+        if (selector.Length > 0) Put($"await Click({Quote(selector)});");
+    }
+
+    /// <summary>Record every way that finds a control (||), not only the shortest one.</summary>
+    public bool RecordFallbacks { get; set; } = true;
+
     public void Add(DesktopClick click)
     {
-        var selector = SelectorFor(click);
+        var selector = RecordFallbacks ? WaysFor(click) : SelectorFor(click);
         if (selector.Length == 0) return;
         FlushEdit();
         if (!string.Equals(_window, click.WindowTitle, StringComparison.Ordinal) && click.WindowTitle.Length > 0)

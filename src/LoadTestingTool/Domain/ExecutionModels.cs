@@ -245,6 +245,10 @@ public sealed class DesktopStepOptions
     public int ViewportHeight { get; set; } = 768;
     /// <summary>yes: the programs the script started are closed when the step ends.</summary>
     public string CloseAtEnd { get; set; } = "yes";
+    /// <summary>Rules for windows that pop up, one per line: "Are you sure => Yes" presses Yes, "Error => fail" fails the step. A crash box always fails it.</summary>
+    public string DialogRules { get; set; } = string.Empty;
+    /// <summary>"allowed": CloseRunning, CopyFile, ResetFolder, SetRegistry and DeleteRegistry may change this computer; otherwise they refuse.</summary>
+    public string SystemChanges { get; set; } = "not allowed";
     /// <summary>normal: the program opens on your screen. hidden desktop: on a second, invisible Windows desktop (the step does not take the screen, mouse or keyboard; mouse and key actions cannot run there).</summary>
     public string Window { get; set; } = "normal";
 }

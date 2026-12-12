@@ -125,6 +125,37 @@ public sealed class PngImage(int width, int height, byte[] rgba)
 /// <summary>Comparing and searching pictures.</summary>
 public static class DesktopImages
 {
+    /// <summary>Draws a red frame (4 px, inside the picture) round a rectangle, for the action pictures.</summary>
+    public static void DrawFrame(PngImage picture, int x, int y, int width, int height, int thickness = 4)
+    {
+        void Set(int px, int py)
+        {
+            if (px < 0 || py < 0 || px >= picture.Width || py >= picture.Height) return;
+            var i = (py * picture.Width + px) * 4;
+            picture.Rgba[i] = 255; picture.Rgba[i + 1] = 0; picture.Rgba[i + 2] = 0; picture.Rgba[i + 3] = 255;
+        }
+        for (var t = 0; t < thickness; t++)
+        {
+            for (var px = x - t; px < x + width + t; px++) { Set(px, y - t - 1); Set(px, y + height + t); }
+            for (var py = y - t - 1; py <= y + height + t; py++) { Set(x - t - 1, py); Set(x + width + t, py); }
+        }
+    }
+
+    /// <summary>Paints rectangles black in both pictures (parts that change every run: a clock, a date) so a comparison ignores them. "x,y,w,h; x,y,w,h".</summary>
+    public static void Mask(string? regions, params PngImage[] pictures)
+    {
+        if (string.IsNullOrWhiteSpace(regions)) return;
+        foreach (var part in regions.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var n = part.Split(',', StringSplitOptions.TrimEntries).Select(v => int.TryParse(v, out var i) ? i : throw new ArgumentException($"A masked area looks like 'x,y,width,height', not '{part}'.")).ToArray();
+            if (n.Length != 4) throw new ArgumentException($"A masked area looks like 'x,y,width,height', not '{part}'.");
+            foreach (var p in pictures)
+                for (var py = Math.Max(0, n[1]); py < Math.Min(p.Height, n[1] + n[3]); py++)
+                    for (var px = Math.Max(0, n[0]); px < Math.Min(p.Width, n[0] + n[2]); px++)
+                    { var i = (py * p.Width + px) * 4; p.Rgba[i] = 0; p.Rgba[i + 1] = 0; p.Rgba[i + 2] = 0; p.Rgba[i + 3] = 255; }
+        }
+    }
+
     /// <summary>The share (0..1) of pixels that differ by more than <paramref name="channelTolerance"/> in a colour. Different sizes count as 1 (everything differs).</summary>
     public static double Difference(PngImage a, PngImage b, int channelTolerance = 8)
     {

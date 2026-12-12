@@ -48,6 +48,8 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
     /// <summary>Waits for a window whose title is this text (or contains it with <paramref name="contains"/>) and makes it the window the next lines work in.</summary>
     public async Task<DesktopWindow> Window(string title, bool contains = true)
     {
+        if (title.StartsWith('@')) title = Screens.WindowOf(title[1..].Trim()) ?? throw new ArgumentException($"No screen '{title[1..]}' in {DesktopScreens.FileName}.");
+        StartDialogWatch();
         var found = await WaitAsync(() => driver.Windows().FirstOrDefault(w => contains ? w.Title.Contains(title, StringComparison.OrdinalIgnoreCase) : string.Equals(w.Title, title, StringComparison.OrdinalIgnoreCase)),
             $"a window titled '{title}'", () => string.Join(", ", driver.Windows().Select(w => $"'{w.Title}'")));
         _window = found;
@@ -59,12 +61,12 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
     /// <summary>Waits for the control and returns it.</summary>
     public async Task<DesktopElement> Find(string selector)
     {
-        var parsed = DesktopSelector.Parse(selector);
-        return await WaitAsync(() => Pick(parsed, FindNow(parsed)), $"the control {parsed}", () => Describe());
+        var locator = Locator(selector);
+        return await WaitAsync(() => Locate(locator), $"the control {locator}", () => Describe());
     }
 
     /// <summary>True when the control is there now (does not wait).</summary>
-    public bool Exists(string selector) => FindNow(DesktopSelector.Parse(selector)).Count > 0;
+    public bool Exists(string selector) => Locate(Locator(selector), quiet: true) is not null;
 
     public async Task Click(string selector) { var e = await Enabled(selector); e.Click(); }
     public async Task MouseClick(string selector) { var e = await Enabled(selector); e.MouseClick(); }
@@ -81,17 +83,17 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
     private async Task<DesktopElement> Enabled(string selector)
     {
         var element = await Find(selector);
-        var parsed = DesktopSelector.Parse(selector);
+        var locator = Locator(selector);
         // a control that is there but not ready (disabled) is waited for too
-        if (!element.Enabled) element = await WaitAsync(() => Pick(parsed, FindNow(parsed)) is { Enabled: true } e ? e : null, $"the control {parsed} to be enabled", () => Describe());
+        if (!element.Enabled) element = await WaitAsync(() => Locate(locator) is { Enabled: true } e ? e : null, $"the control {locator} to be enabled", () => Describe());
         return element;
     }
 
     /// <summary>Waits until the control is gone (a dialog closed, a spinner finished).</summary>
     public async Task WaitGone(string selector)
     {
-        var parsed = DesktopSelector.Parse(selector);
-        await WaitAsync(() => FindNow(parsed).Count == 0 ? new object() : null, $"the control {parsed} to go away", () => Describe());
+        var locator = Locator(selector);
+        await WaitAsync(() => Locate(locator, quiet: true) is null ? new object() : null, $"the control {locator} to go away", () => Describe());
     }
 
     public async Task ExpectText(string selector, string expected, bool contains = false)
@@ -101,13 +103,13 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
     public async Task ExpectChecked(string selector, bool on = true)
         => await Check($"{selector} is {(on ? "ticked" : "not ticked")}", () => ExpectAsync(selector, e => e.Checked == on, on ? "ticked" : "not ticked", e => e.Checked is null ? "has no tick" : e.Checked == true ? "ticked" : "not ticked"));
     public async Task ExpectGone(string selector)
-        => await Check($"{selector} is gone", async () => { var parsed = DesktopSelector.Parse(selector); try { await WaitAsync(() => FindNow(parsed).Count == 0 ? new object() : null, "gone", () => string.Empty); } catch (TimeoutException) { throw new CheckFailed("gone", "still there"); } });
+        => await Check($"{selector} is gone", async () => { var locator = Locator(selector); try { await WaitAsync(() => Locate(locator, quiet: true) is null ? new object() : null, "gone", () => string.Empty); } catch (TimeoutException) { throw new CheckFailed("gone", "still there"); } });
 
     private async Task ExpectAsync(string selector, Func<DesktopElement, bool> ok, string expected, Func<DesktopElement, string> actual)
     {
-        var parsed = DesktopSelector.Parse(selector);
+        var locator = Locator(selector);
         DesktopElement? last = null;
-        try { await WaitAsync(() => { last = Pick(parsed, FindNow(parsed)); return last is not null && ok(last) ? last : null; }, expected, () => string.Empty); }
+        try { await WaitAsync(() => { last = Locate(locator); return last is not null && ok(last) ? last : null; }, expected, () => string.Empty); }
         catch (TimeoutException) { throw new CheckFailed(expected, last is null ? "the control was not found" : actual(last)); }
     }
 
