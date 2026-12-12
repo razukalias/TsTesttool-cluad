@@ -8,6 +8,8 @@ public sealed record DesktopClick(string WindowTitle, string AutomationId, strin
 {
     /// <summary>The label next to the control (its LabeledBy, or the text to its left), for label= — empty when none.</summary>
     public string Label { get; init; } = string.Empty;
+    /// <summary>For a menu item or tree item: the names from the top down to it ("File", "Save as"), when the program shows them as parents; empty otherwise.</summary>
+    public IReadOnlyList<string> Path { get; init; } = [];
     /// <summary>Where on the screen the person clicked (pixels); -1 when unknown.</summary>
     public int ScreenX { get; init; } = -1;
     public int ScreenY { get; init; } = -1;
@@ -119,8 +121,37 @@ public sealed class DesktopRecorder
             Put($"await Window({Quote(click.WindowTitle)});");
         }
         if (IsTextBox(click.ControlType)) { _pendingEdit = (selector, click.Text, click.Reread); return; }   // what is typed becomes one Fill when the person goes on
+        if (click.ControlType == "TabItem" && click.Name.Length > 0) { Put($"await Tab({Quote(click.Name)});"); return; }
+        if (click.ControlType is "MenuItem" or "TreeItem" && click.Name.Length > 0) { AddPathItem(click); return; }
         Put($"await Click({Quote(selector)});");
     }
+
+    /// <summary>
+    /// A click on a menu or tree item: one Menu("File > Save as") / TreeItem("A > B") line for the whole way down. The program's own parents give the path; when it shows
+    /// none (Win32 pop-up menus), the menu clicks right after each other are the path. A deeper click on the same way replaces the line before.
+    /// </summary>
+    private void AddPathItem(DesktopClick click)
+    {
+        var menu = click.ControlType == "MenuItem";
+        var method = menu ? "Menu" : "TreeItem";
+        var path = click.Path.Count > 0 ? click.Path.ToList() : [click.Name];
+        var last = (_insertAt ?? _lines.Count) - 1;
+        var previous = last >= 0 && last < _lines.Count ? _lines[last] : string.Empty;
+        var prefix = $"await {method}(\"";
+        if (previous.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            var before = previous[prefix.Length..^3].Replace("\\\"", "\"").Split(" > ").ToList();
+            void DropPrevious() { _lines.RemoveAt(last); if (_insertAt is { } at) _insertAt = at - 1; }
+            if (click.Path.Count <= 1 && menu && Clock() - _lastMenuClick < TimeSpan.FromSeconds(4)) { path = [.. before, click.Name]; DropPrevious(); }   // the next level of the same open menu
+            else if (path.Count > before.Count && path.Take(before.Count).SequenceEqual(before)) DropPrevious();   // the same way, one step deeper
+        }
+        Put($"await {method}({Quote(string.Join(" > ", path))});");
+        if (menu) _lastMenuClick = Clock();
+    }
+
+    private TimeSpan _lastMenuClick = TimeSpan.MinValue / 2;
+    /// <summary>The time the recorder goes by (a test sets it).</summary>
+    public Func<TimeSpan> Clock { get; set; } = () => TimeSpan.FromMilliseconds(Environment.TickCount64);
 
     /// <summary>Writes the Fill of a text box that was typed into, when its text changed.</summary>
     public void FlushEdit()

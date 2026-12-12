@@ -97,7 +97,18 @@ public sealed class DesktopInspectorWindow : Window
         var info = DesktopAppInfo.Detect(window.ClassName, window.FrameworkId, modules, _all.Count, window.FrameworkId == "JavaAccessBridge");
         _app.Text = $"{info.Label}  ·  class {window.ClassName}{(window.FrameworkId.Length > 0 ? $"  ·  framework {window.FrameworkId}" : string.Empty)}  ·  {_all.Count} control(s)";
         _advice.Text = info.Advice;
-        _tree.ItemsSource = new[] { Node(window, 0) };
+        DesktopElement root = window;
+        if (info.Kind == DesktopAppKind.SapGui && OperatingSystem.IsWindows())
+        {
+            // SAP GUI: the controls come from SAP GUI Scripting, with their SAP ids
+            try
+            {
+                var sap = SapGui.Attach();
+                if (sap.Find("wnd[0]") is { } main) { root = main; _all = main.FindAll(DesktopSelector.Parse("name~=")).ToList(); _app.Text += $"  ·  SAP GUI Scripting: {_all.Count} control(s)"; }
+            }
+            catch (Exception ex) { _advice.Text = info.Advice + "  —  " + ex.Message; }
+        }
+        _tree.ItemsSource = new[] { Node(root, 0) };
     }
 
     private TreeViewItem Node(DesktopElement element, int depth)
@@ -145,6 +156,7 @@ public sealed class DesktopInspectorWindow : Window
     internal void BuildSelector()
     {
         if (_selected is not { } e) return;
+        if (e.FrameworkId == "SAPGUI" && e.AutomationId.Length > 0) { _selector.Text = "sap=" + e.AutomationId; _result.Text = "SAP ids are unique: found by SAP GUI Scripting when the step runs."; _result.Foreground = Brushes.SeaGreen; return; }
         var parts = new List<string>();
         if (_useType.IsChecked == true && e.ControlType.Length > 0) parts.Add("type=" + e.ControlType);
         if (_useId.IsChecked == true && e.AutomationId.Length > 0) parts.Add("id=" + e.AutomationId);

@@ -17,24 +17,57 @@ public sealed class JavaAccessBridge
     private static JavaAccessBridge? _instance;
     private static bool _tried;
     private static readonly object Gate = new();
+    private static readonly HashSet<string> TriedFolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly BlockingCollection<Action> _work = new();
     private readonly Thread _thread;
 
     public static string? Problem { get; private set; }
 
-    /// <summary>The bridge, started on first use; null when the DLL is not there (no Java on the computer, or a 32-bit Java only).</summary>
-    public static JavaAccessBridge? Get()
+    /// <summary>
+    /// The bridge, started on first use; null when its DLL cannot be found. The 64-bit bridge also reaches programs that run on a 32-bit Java.
+    /// It is looked for in Windows, next to this program, in JAVA_HOME, in the usual Java folders, and in the Java program's own folder (a bundled runtime).
+    /// </summary>
+    public static JavaAccessBridge? Get(string? programFolder = null)
     {
         lock (Gate)
         {
-            if (_tried) return _instance;
-            _tried = true;
-            try { _instance = new JavaAccessBridge(); }
+            if (_instance is not null || (_tried && !TriedFolders.Add(programFolder ?? string.Empty))) return _instance;   // each program folder is tried once
+            _tried = true; TriedFolders.Add(programFolder ?? string.Empty);
+            Preload(programFolder);
+            try { _instance = new JavaAccessBridge(); Problem = null; }
             catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TimeoutException)
             {
-                Problem = $"The Java Access Bridge is not available ({ex.Message}). Install a 64-bit Java (8 or newer) or copy WindowsAccessBridge-64.dll from its bin folder next to this program, and run 'jabswitch -enable'.";
+                var only32 = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "WindowsAccessBridge-32.dll"));
+                Problem = only32
+                    ? "Only a 32-bit Java is on this computer; this program (64-bit) needs the 64-bit bridge. Install any 64-bit Java 8 or newer (only for its bridge; the program may keep its 32-bit Java), or copy WindowsAccessBridge-64.dll from a 64-bit Java's bin folder next to this program. Then run 'jabswitch -enable' and restart the Java program."
+                    : $"The Java Access Bridge is not available ({ex.Message}). Install a 64-bit Java (8 or newer) or copy WindowsAccessBridge-64.dll from its bin folder next to this program, and run 'jabswitch -enable'.";
             }
             return _instance;
+        }
+    }
+
+    /// <summary>Loads WindowsAccessBridge-64.dll from the first place it is found, so the calls below find it by name.</summary>
+    private static void Preload(string? programFolder)
+    {
+        if (System.Runtime.InteropServices.NativeLibrary.TryLoad(Dll, typeof(JavaAccessBridge).Assembly, DllImportSearchPath.System32 | DllImportSearchPath.AssemblyDirectory, out _)) return;
+        foreach (var folder in Candidates(programFolder))
+        {
+            var file = Path.Combine(folder, Dll);
+            if (File.Exists(file) && System.Runtime.InteropServices.NativeLibrary.TryLoad(file, out _)) return;
+        }
+    }
+
+    internal static IEnumerable<string> Candidates(string? programFolder)
+    {
+        if (!string.IsNullOrWhiteSpace(programFolder))
+            foreach (var sub in new[] { "", "bin", "jre\\bin", "runtime\\bin", "jdk\\bin", "..\\jre\\bin", "..\\runtime\\bin" }) yield return Path.GetFullPath(Path.Combine(programFolder, sub));
+        if (Environment.GetEnvironmentVariable("JAVA_HOME") is { Length: > 0 } home) yield return Path.Combine(home, "bin");
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        foreach (var vendor in new[] { "Java", "Eclipse Adoptium", "Eclipse Foundation", "Microsoft", "Zulu", "Amazon Corretto", "BellSoft", "Semeru", "OpenJDK", "AdoptOpenJDK" })
+        {
+            var root = Path.Combine(programFiles, vendor);
+            if (!Directory.Exists(root)) continue;
+            foreach (var jdk in Directory.GetDirectories(root).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)) { yield return Path.Combine(jdk, "bin"); yield return Path.Combine(jdk, "jre", "bin"); }
         }
     }
 

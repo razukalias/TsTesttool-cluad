@@ -128,7 +128,7 @@ public sealed record DesktopAppInfo(DesktopAppKind Kind, string Label, string Ad
             DesktopAppKind.Qt => ("Qt", "Works when the program has Qt's accessibility on (it usually is); otherwise use label=, ocr= and image=."),
             DesktopAppKind.Delphi => ("Delphi", "Standard controls work; custom-drawn ones need label=, ocr= or image=."),
             DesktopAppKind.Vb6 => ("Visual Basic 6", "Standard controls work (names may be empty: use type, label= or index)."),
-            DesktopAppKind.SapGui => ("SAP GUI", "Partly visible to Windows; for full control SAP GUI Scripting must be on (server and client)."),
+            DesktopAppKind.SapGui => ("SAP GUI", "Use SAP GUI Scripting: await SapConnect(); then sap=wnd[0]/usr/… selectors, SapTransaction(\"VA01\"), ExpectSapStatus. Scripting must be on in SAP GUI Options and on the server (sapgui/user_scripting = TRUE, RZ11). SAP's own recording (.vbs) can be imported."),
             DesktopAppKind.Citrix => ("Citrix", "Only a picture of the remote screen reaches this PC: use Click(\"ocr=Save\"), image= and picture checks."),
             DesktopAppKind.RemoteDesktop => ("Remote Desktop", "Only a picture of the remote screen reaches this PC: use ocr= and image=, or run an agent inside the remote computer."),
             DesktopAppKind.PictureOnly => ("Drawn by the program itself", "Windows sees no controls in this window (a game, DirectX or custom drawing): use ocr=, image= and picture checks."),

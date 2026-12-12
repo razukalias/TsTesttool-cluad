@@ -68,3 +68,25 @@ Program tab → **System changes: allowed** lets these change the computer (othe
 ## Pictures
 
 `ExpectImage("main", ignore: "700,5,90,20")` leaves areas that change every run (a clock) out of the comparison. **Action pictures** (Data editor → ✎ → Debug) now record Desktop steps too: a picture of the window before every action with a red frame round its control.
+
+## SAP GUI for Windows (SAP GUI Scripting)
+
+SAP GUI is driven through **SAP GUI Scripting**, SAP's own automation interface. It must be switched on:
+1. On the SAP server: profile parameter `sapgui/user_scripting = TRUE` (transaction RZ11, by the Basis admins; often only in test systems).
+2. In SAP GUI: Options → Accessibility & Scripting → Scripting → *Enable scripting*; untick *Notify when a script attaches to SAP GUI* and *Notify when a script opens a connection*, or SAP GUI asks every time.
+
+In the script:
+- `await SapConnect();` — the running SAP GUI (first connection and session); `SapConnect("ERP Test")` opens that SAP Logon entry when it is not open. The first `sap=` selector connects by itself too.
+- `sap=wnd[0]/usr/ctxtVBAK-AUART` — a control by its SAP id; Fill, Click (presses buttons, selects tabs and radio buttons), Tick, Select (combo box by key or text), ExpectText and the grid actions work on it. ALV grids (`…/shellcont/shell`) and table controls are read by `Table`, `Cell`, `SelectRow`, `ExpectCell`.
+- `await SapTransaction("VA01");`, `await SapKey(0);` (0 Enter, 3 Back, 11 Save …), `Keys("F8")` / `Keys("Ctrl+S")` become SAP keys while SAP is used.
+- `SapStatus()` and `ExpectSapStatus("has been saved", "S")` check the status bar (S success, E error, W warning); a number in it (the new order) is kept as `sap_number`.
+
+**Import SAP recording…** (Desktop step → Recording tab): record with SAP GUI's own *Script Recording and Playback* (Alt+F12 → Script Recording and Playback), then import the .vbs: it becomes actions (`SapTransaction`, `Fill("sap=…")`, `Click`, `Tick`, `Select`, `SapKey`) and opens in the recorder to check and use. The **Inspector** shows a SAP window's controls with their SAP ids.
+
+## Java: where the bridge is found
+
+The step loads `WindowsAccessBridge-64.dll` from Windows (a 64-bit Java installs it), next to this program, `JAVA_HOME\bin`, the usual Java folders (Oracle, Adoptium, Microsoft, Zulu, Corretto, BellSoft …) or the Java program's own runtime (`jre\bin`, `runtime\bin`). The 64-bit bridge also reaches programs that run on a **32-bit Java**. When only a 32-bit Java is on the computer, install any 64-bit Java 8+ just for its bridge (the program keeps its own Java), or copy `WindowsAccessBridge-64.dll` next to this program; then `jabswitch -enable` and restart the Java program.
+
+## Recording menus, tabs and trees
+
+A click on a menu item, tab or tree item is recorded as `Menu("File > Save as")`, `Tab("Settings")` or `TreeItem("Customers > 2024 > Anna")` — one line for the whole way down (the clicks that only opened the menu or the tree are not written separately).

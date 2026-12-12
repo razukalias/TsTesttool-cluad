@@ -366,3 +366,103 @@ public class DesktopSmartStepTests : IDisposable
         Assert.Equal(255, png.Rgba[(3 * png.Width + 5) * 4]);   // red just above the button
     }
 }
+
+/// <summary>A made-up SAP GUI session: plain objects with the members SAP GUI Scripting has (they are called the same way, by name).</summary>
+public sealed class FakeSapObject
+{
+    public string Type { get; set; } = "GuiTextField"; public string SubType { get; set; } = ""; public string Id { get; set; } = ""; public string Name { get; set; } = "";
+    public string Text { get; set; } = ""; public string Changeable { get; set; } = "True"; public bool Selected { get; set; } public string MessageType { get; set; } = "";
+    public List<string> Log { get; } = [];
+    public void Press() => Log.Add("press"); public void Select() => Log.Add("select"); public void SetFocus() => Log.Add("focus"); public void SendVKey(int key) => Log.Add("vkey " + key);
+}
+
+public sealed class FakeSapSession
+{
+    public Dictionary<string, FakeSapObject> Controls { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public object? FindById(string id, bool raise) => Controls.TryGetValue(id, out var o) ? o : null;
+}
+
+public class SapAndRecorderTests
+{
+    [Fact]
+    public async Task Sap_controls_are_found_by_their_ids_filled_pressed_and_the_status_bar_is_checked()
+    {
+        var session = new FakeSapSession();
+        var okcd = session.Controls["wnd[0]/tbar[0]/okcd"] = new() { Type = "GuiOkCodeField", Id = "/app/con[0]/ses[0]/wnd[0]/tbar[0]/okcd" };
+        var main = session.Controls["wnd[0]"] = new() { Type = "GuiMainWindow" };
+        var type = session.Controls["wnd[0]/usr/ctxtVBAK-AUART"] = new() { Type = "GuiCTextField" };
+        var save = session.Controls["wnd[0]/tbar[0]/btn[11]"] = new() { Type = "GuiButton" };
+        session.Controls["wnd[0]/sbar"] = new() { Type = "GuiStatusbar", Text = "Standard Order 4711 has been saved", MessageType = "S" };
+        var d = new SmartDriver();
+        var g = new DesktopGlobals(d, new ScriptRuntime(new LoadTestingTool.Domain.ExecutionContext(), null), CancellationToken.None) { TimeoutMs = 300, PollMs = 20, SapFactory = () => new SapGui(session) };
+        await g.SapTransaction("VA01");
+        Assert.Equal("/nVA01", okcd.Text); Assert.Contains("vkey 0", main.Log);
+        await g.Fill("sap=wnd[0]/usr/ctxtVBAK-AUART", "OR");
+        Assert.Equal("OR", type.Text);
+        await g.Click("sap=wnd[0]/tbar[0]/btn[11]");
+        Assert.Contains("press", save.Log);
+        await g.Keys("Ctrl+S");
+        Assert.Contains("vkey 11", main.Log);
+        await g.ExpectSapStatus("has been saved", "S");
+        await g.ExpectSapStatus("saved", "E");
+        Assert.Equal([true, false], g.Checks.Select(c => c.Passed));
+        Assert.Equal("4711", g.Captured["sap_number"]);
+        Assert.Equal("wnd[0]/tbar[0]/okcd", new SapElement(new SapGui(session), okcd).AutomationId);
+    }
+
+    [Theory]
+    [InlineData("Enter", 0)] [InlineData("F3", 3)] [InlineData("Shift+F2", 14)] [InlineData("Ctrl+F1", 25)] [InlineData("Ctrl+Shift+F12", 48)] [InlineData("Ctrl+S", 11)] [InlineData("Esc", 12)]
+    public void Keys_become_SAP_virtual_keys(string keys, int code) => Assert.Equal(code, SapGui.VKey(keys));
+
+    [Fact]
+    public void A_SAP_GUI_recording_becomes_actions()
+    {
+        var vbs = """
+            If Not IsObject(application) Then
+               Set SapGuiAuto  = GetObject("SAPGUI")
+            End If
+            session.findById("wnd[0]").maximize
+            session.findById("wnd[0]/tbar[0]/okcd").text = "/nva01"
+            session.findById("wnd[0]").sendVKey 0
+            session.findById("wnd[0]/usr/ctxtVBAK-AUART").text = "OR"
+            session.findById("wnd[0]/usr/ctxtVBAK-AUART").caretPosition = 2
+            session.findById("wnd[0]/usr/chkX").selected = true
+            session.findById("wnd[0]/usr/cmbY").key = "02"
+            session.findById("wnd[0]/usr/tabsT/tabpT\02").select
+            session.findById("wnd[0]/tbar[0]/btn[11]").press
+            """;
+        Assert.Equal(string.Join("\n",
+            "await SapTransaction(\"/nva01\");", "await SapKey(0);", "await Fill(\"sap=wnd[0]/usr/ctxtVBAK-AUART\", \"OR\");", "await Tick(\"sap=wnd[0]/usr/chkX\");",
+            "await Select(\"sap=wnd[0]/usr/cmbY\", \"02\");", "await Click(\"sap=wnd[0]/usr/tabsT/tabpT\\\\02\");", "await Click(\"sap=wnd[0]/tbar[0]/btn[11]\");"), SapRecording.ToActions(vbs));
+        Assert.Equal("wnd[0]/usr/x", SapGui.Short("/app/con[0]/ses[1]/wnd[0]/usr/x"));
+        Assert.Equal("wnd[0]/usr/ctxtA", DesktopSelector.Parse("sap=wnd[0]/usr/ctxtA").Sap);
+    }
+
+    [Fact]
+    public void The_recorder_writes_one_Menu_TreeItem_and_Tab_line_for_clicks_on_their_items()
+    {
+        var now = TimeSpan.Zero;
+        var r = new DesktopRecorder { Clock = () => now };
+        r.Add(new DesktopClick("Editor", "", "File", "", "MenuItem", "") { Path = ["File"] });
+        now += TimeSpan.FromSeconds(1);
+        r.Add(new DesktopClick("Editor", "", "Save as", "", "MenuItem", "") { Path = ["File", "Save as"] });
+        r.Add(new DesktopClick("Editor", "", "Settings", "", "TabItem", ""));
+        r.Add(new DesktopClick("Editor", "", "2024", "", "TreeItem", "") { Path = ["Customers", "2024"] });
+        r.Add(new DesktopClick("Editor", "", "Anna", "", "TreeItem", "") { Path = ["Customers", "2024", "Anna"] });
+        // a Win32 pop-up menu shows no parents: clicks right after each other are one way down; later ones start again
+        r.Add(new DesktopClick("Editor", "", "Edit", "", "MenuItem", ""));
+        now += TimeSpan.FromSeconds(1);
+        r.Add(new DesktopClick("Editor", "", "Copy", "", "MenuItem", ""));
+        now += TimeSpan.FromSeconds(30);
+        r.Add(new DesktopClick("Editor", "", "Help", "", "MenuItem", ""));
+        Assert.Equal(["await Window(\"Editor\");", "await Menu(\"File > Save as\");", "await Tab(\"Settings\");", "await TreeItem(\"Customers > 2024 > Anna\");", "await Menu(\"Edit > Copy\");", "await Menu(\"Help\");"], r.Lines);
+    }
+
+    [Fact]
+    public void The_Java_bridge_is_looked_for_in_the_program_s_own_runtime_and_in_JAVA_HOME()
+    {
+        var places = JavaAccessBridge.Candidates(Path.Combine(Path.GetTempPath(), "app")).ToList();
+        Assert.Contains(places, p => p.EndsWith(Path.Combine("app", "runtime\\bin").Replace('\\', Path.DirectorySeparatorChar)) || p.Contains("runtime"));
+        Assert.Contains(places, p => p.Contains("jre"));
+    }
+}

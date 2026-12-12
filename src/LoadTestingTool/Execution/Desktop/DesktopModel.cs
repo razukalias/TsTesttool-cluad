@@ -13,13 +13,15 @@ public sealed record DesktopSelector(string? AutomationId, string? Name, string?
     public string? Label { get; init; }
     public string? ScreenText { get; init; }
     public string? Image { get; init; }
+    /// <summary>A SAP GUI control by its scripting id (sap=wnd[0]/usr/ctxtVBAK-AUART).</summary>
+    public string? Sap { get; init; }
     /// <summary>Found by looking at the screen (text=, image=), not by the program's controls.</summary>
     public bool OnScreen => ScreenText is not null || Image is not null;
 
     public static DesktopSelector Parse(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A control needs a selector such as id=btnOk or name=OK.", nameof(text));
-        string? id = null, name = null, contains = null, cls = null, type = null, label = null, screenText = null, image = null; int? index = null;
+        string? id = null, name = null, contains = null, cls = null, type = null, label = null, screenText = null, image = null, sap = null; int? index = null;
         foreach (var raw in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var match = Regex.Match(raw, @"^(?<key>[A-Za-z]+)\s*(?<op>~=|=)\s*(?<value>.*)$");
@@ -35,11 +37,12 @@ public sealed record DesktopSelector(string? AutomationId, string? Name, string?
                 case "label": label = value; break;
                 case "ocr" or "screentext" or "ontext": screenText = value; break;
                 case "image" or "picture": image = value; break;
+                case "sap": sap = value; break;
                 case "index": index = int.TryParse(value, out var n) && n >= 0 ? n : throw new ArgumentException($"index must be a number from 0: '{raw}'.", nameof(text)); break;
-                default: throw new ArgumentException($"Unknown part '{match.Groups["key"].Value}' in the selector '{text}'. Use id, name, name~, class, type, label, ocr, image or index.", nameof(text));
+                default: throw new ArgumentException($"Unknown part '{match.Groups["key"].Value}' in the selector '{text}'. Use id, name, name~, class, type, label, ocr, image, sap or index.", nameof(text));
             }
         }
-        return new DesktopSelector(id, name, contains, cls, type, index, text.Trim()) { Label = label, ScreenText = screenText, Image = image };
+        return new DesktopSelector(id, name, contains, cls, type, index, text.Trim()) { Label = label, ScreenText = screenText, Image = image, Sap = sap };
     }
 
     public override string ToString() => Text;

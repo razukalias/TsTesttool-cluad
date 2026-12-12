@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 
 namespace LoadTestingTool.UI.DataEditor;
@@ -191,7 +192,7 @@ public sealed class StepTypeSection : UserControl
                 var programPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 var picturePanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 recordPanel.Children.Add(Note("The C# script is the Template (Template tab); Edit script… opens it with suggestions and Validate. Launch(path) starts the program, Window(\"title\") picks its window, then Click(\"id=btnOk\"), Fill, Type, Select, ExpectText(...), WaitGone(...). A control is found by id=, name=, name~= (contains), class=, type= and index=; every wait stops after Wait (s) and says what it waited for."));
-                recordPanel.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), DesktopInspectorButton(), ScriptTemplateButton(desktop: true) } });
+                recordPanel.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), DesktopInspectorButton(), SapImportButton(), ScriptTemplateButton(desktop: true) } });
                 AddAll(programPanel,
                     new Spec("RunOn", "Run on", Kind.Combo, DesktopRunOnChoices(), Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  LoadTestingTool --desktop-agent --port 7710 --key SECRET"),
                     new Spec("Window", "Window", Kind.Combo, ["normal", "hidden desktop"], Hint: "normal: the program opens on your screen and the step uses your mouse and keyboard. hidden desktop: the program opens on a second, invisible Windows desktop, so you can keep working (Windows only). Click, Fill, Select, Tick, reading text and checks work there; MouseClick, DoubleClick, RightClick, Type and the picture or text search on the screen cannot, and the step says so before it starts. Pictures are taken of the window itself."),
@@ -660,6 +661,27 @@ public sealed class StepTypeSection : UserControl
         return button;
     }
 
+    /// <summary>Turns a recording made with SAP GUI's own "Script Recording and Playback" (.vbs) into Desktop actions and opens them in the recorder, to check and use.</summary>
+    private Control SapImportButton()
+    {
+        var import = new Button { Content = "Import SAP recording…", Tag = "desktop-sap-import" };
+        ToolTip.SetTip(import, "SAP GUI → Customize Local Layout (Alt+F12) → Script Recording and Playback records your clicks as a .vbs file. This turns it into actions (sap=… selectors, SapTransaction, Fill, Click, SapKey) and opens them in the recorder.");
+        import.Click += async (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this) is not Window owner) return;
+            var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "SAP GUI recording", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("SAP GUI script") { Patterns = ["*.vbs", "*.txt"] }] });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+            var actions = LoadTestingTool.Execution.Desktop.SapRecording.ToActions(await System.IO.File.ReadAllTextAsync(path));
+            if (actions.Length == 0) { import.Content = "Import SAP recording… (nothing found in that file)"; return; }
+            DesktopRecordFromScript = "await SapConnect();\n" + actions;
+            if (this.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => Equals(b.Tag, "desktop-record")) is { } record) record.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        };
+        return import;
+    }
+
+    /// <summary>Set by the SAP import: the recorder opens with this script added after the step's own.</summary>
+    private string? DesktopRecordFromScript { get; set; }
+
     private Control DesktopInspectorButton()
     {
         var inspect = new Button { Content = "🔍 Inspector…", Tag = "desktop-inspector" };
@@ -696,6 +718,7 @@ public sealed class StepTypeSection : UserControl
                 EnsureAssertColumn = (verb, path, expected) => editor.EnsureAssertColumn(stepName, verb, path, expected),
                 Folder = root,
             };
+            if (DesktopRecordFromScript is { } imported) { old = (string.IsNullOrWhiteSpace(old) ? string.Empty : old!.TrimEnd() + "\n") + imported; DesktopRecordFromScript = null; }
             var code = await new DesktopRecorderWindow(old, null, workbook).ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;
             System.IO.Directory.CreateDirectory(folder);

@@ -68,7 +68,9 @@ public sealed class FlaUiDriver : IDesktopDriver
         {
             if (!(e.Properties.ClassName.ValueOrDefault ?? string.Empty).StartsWith("SunAwt", StringComparison.Ordinal)) return window;
             var hwnd = e.Properties.NativeWindowHandle.ValueOrDefault;
-            if (JavaAccessBridge.Get() is not { } bridge || !bridge.IsJavaWindow(hwnd)) return window;
+            string? folder = null;
+            try { using var p = Process.GetProcessById(e.Properties.ProcessId.ValueOrDefault); folder = Path.GetDirectoryName(p.MainModule?.FileName); } catch (Exception) { }
+            if (JavaAccessBridge.Get(folder) is not { } bridge || !bridge.IsJavaWindow(hwnd)) return window;
             var root = bridge.Root(hwnd, CaptureScreen, MouseClickAt, SendKeys);
             return root is null ? window : new JabWindow(window, root);
         }
@@ -224,6 +226,25 @@ public sealed class FlaUiDriver : IDesktopDriver
         private static DesktopClick? Describe(UIA3Automation automation, int x, int y)
             => automation.FromPoint(new System.Drawing.Point(x, y)) is { } element && DescribeElement(automation, element) is { } click ? click with { ScreenX = x, ScreenY = y } : null;
 
+        /// <summary>For a menu or tree item: its name and the names of the menu or tree items above it, top first.</summary>
+        private static IReadOnlyList<string> ItemPath(UIA3Automation automation, AutomationElement element)
+        {
+            try
+            {
+                var type = element.ControlType;
+                if (type is not (ControlType.MenuItem or ControlType.TreeItem)) return [];
+                var names = new List<string>();
+                var walker = automation.TreeWalkerFactory.GetControlViewWalker();
+                for (var at = element; at is not null && names.Count < 12; at = walker.GetParent(at))
+                {
+                    if (at.ControlType == type) names.Insert(0, at.Properties.Name.ValueOrDefault ?? string.Empty);
+                    else if (at.ControlType is not (ControlType.Menu or ControlType.Group or ControlType.Custom or ControlType.Pane)) break;
+                }
+                return names.Where(n => n.Length > 0).ToList();
+            }
+            catch (Exception) { return []; }
+        }
+
         public static DesktopClick? DescribeElement(UIA3Automation automation, AutomationElement element)
         {
             if (element.Properties.ProcessId.ValueOrDefault == Environment.ProcessId) return null;   // the recorder itself
@@ -241,7 +262,7 @@ public sealed class FlaUiDriver : IDesktopDriver
                     var all = top.FindAllDescendants().Where(e => { var w = new FlaUiElement(e); return parsed.Matches(w.AutomationId, w.Name, w.ClassName, w.ControlType); }).ToList();
                     return (all.Count, all.FindIndex(e => automation.Compare(e, element)));
                 },
-                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault) { Label = label };
+                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault) { Label = label, Path = ItemPath(automation, element) };
         }
 
         public void Dispose() { _stop.Cancel(); try { _loop.Wait(500); } catch (Exception) { } _stop.Dispose(); }

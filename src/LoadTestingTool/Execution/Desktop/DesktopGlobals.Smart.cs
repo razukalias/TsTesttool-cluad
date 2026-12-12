@@ -30,6 +30,7 @@ public sealed partial class DesktopGlobals
             var way = locator.Ways[i];
             DesktopElement? found;
             if (way.OnScreen) found = quiet ? null : FindOnScreen(way);
+            else if (way.Sap is { } sapId) found = Sap().Find(sapId);
             else
             {
                 if (_window is null) throw new InvalidOperationException("No window yet: call Window(\"title\") first.");
@@ -78,6 +79,42 @@ public sealed partial class DesktopGlobals
         try { count = _window.FindAll(DesktopSelector.Parse("name~=")).Count; } catch (Exception) { }
         return DesktopAppInfo.Detect(_window.ClassName, _window.FrameworkId, _window.ProcessId > 0 ? driver.Modules(_window.ProcessId) : [], count, _window.FrameworkId == "JavaAccessBridge");
     }
+
+    // ------------------------------------------------------------------ SAP GUI
+    private SapGui? _sap;
+    /// <summary>Set by a test: how SAP GUI is reached.</summary>
+    internal Func<SapGui>? SapFactory { get; set; }
+
+    private SapGui Sap() => _sap ??= SapFactory?.Invoke() ?? (OperatingSystem.IsWindows() ? SapGui.Attach() : throw new PlatformNotSupportedException("SAP GUI for Windows runs on Windows."));
+
+    /// <summary>Works with SAP GUI: the running SAP GUI (first connection, first session), or the system <paramref name="system"/> (its name in SAP Logon), opened when needed.
+    /// Controls are then found by their SAP id: <c>sap=wnd[0]/usr/ctxtVBAK-AUART</c>.</summary>
+    public Task SapConnect(string? system = null, int connection = 0, int session = 0)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("SAP GUI for Windows runs on Windows.");
+        _sap = SapGui.Attach(system, connection, session);
+        StartDialogWatch();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Starts a SAP transaction: <c>SapTransaction("VA01")</c>.</summary>
+    public Task SapTransaction(string code) { ThrowIfDialogFailed(); Sap().Transaction(code); return Task.CompletedTask; }
+
+    /// <summary>Presses a SAP key by its number (0 Enter, 3 Back, 11 Save …) as SAP's own recordings write it.</summary>
+    public Task SapKey(int key, int window = 0) { ThrowIfDialogFailed(); Sap().SendVKey(key, window); return Task.CompletedTask; }
+
+    /// <summary>The SAP status bar text ("Order 4711 has been saved").</summary>
+    public string SapStatus() => Sap().Status().Text;
+
+    /// <summary>Check: the SAP status bar contains the text, and (when given) is of this kind: S success, E error, W warning. The number in it is kept as <c>sap_number</c>.</summary>
+    public async Task ExpectSapStatus(string contains, string? type = null)
+        => await Check($"SAP status '{contains}'{(type is null ? string.Empty : $" ({type})")}", () =>
+        {
+            var (text, kind) = Sap().Status();
+            if (Regex.Match(text, @"\b\d{4,}\b") is { Success: true } number) Captured["sap_number"] = number.Value;
+            var ok = text.Contains(contains, StringComparison.OrdinalIgnoreCase) && (type is null || kind.Equals(type, StringComparison.OrdinalIgnoreCase));
+            return ok ? Task.CompletedTask : throw new CheckFailed($"'{contains}'{(type is null ? string.Empty : $" ({type})")}", $"'{text}' ({(kind.Length == 0 ? "no message" : kind)})");
+        });
 
     // ------------------------------------------------------------------ waits
     /// <summary>Waits until the program is idle: it answers Windows and used (almost) no processor for <paramref name="quietMs"/>.</summary>
@@ -282,6 +319,7 @@ public sealed partial class DesktopGlobals
     public Task Keys(string keys)
     {
         ThrowIfDialogFailed();
+        if (_sap is not null && (_window is null || _window.ClassName.StartsWith("SAP_FRONTEND", StringComparison.Ordinal))) { _sap.SendVKey(SapGui.VKey(keys)); return Task.CompletedTask; }   // SAP takes its own keys
         try { _window?.BringToFront(); } catch (Exception) { }
         driver.SendKeys(keys);
         return Task.CompletedTask;
