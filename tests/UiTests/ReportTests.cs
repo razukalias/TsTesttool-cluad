@@ -113,3 +113,33 @@ public class ReportAgentTests
         Assert.DoesNotContain("<h3>Agents</h3>", ReportBuilder.ToHtml([plain], new ReportOptions()));
     }
 }
+
+public class SmartOverviewTests
+{
+    [Fact]
+    public void A_trace_and_a_comparison_named_in_an_error_get_their_buttons()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ov-" + Guid.NewGuid().ToString("N"), "Traces");
+        Directory.CreateDirectory(dir);
+        var trace = Path.Combine(dir, "Web-1.zip"); File.WriteAllText(trace, "x");
+        var html = Path.Combine(Path.GetDirectoryName(dir)!, "cmp.html"); File.WriteAllText(html, "x");
+        var files = MainWindow.FilesNamedIn($"Request 2: the page did not show “X”. (comparison: {html}) (trace: {trace})");
+        Assert.Contains(files, f => f.Label == "Open trace" && f.Path == trace);
+        Assert.Contains(files, f => f.Label == "Open comparison" && f.Path == html);
+    }
+
+    [Fact]
+    public void The_report_lists_the_transactions_of_a_run()
+    {
+        var run = new LoadTestingTool.UI.ReportRun
+        {
+            Instance = "Shop", RunId = "r1", When = DateTime.Now,
+            Steps = [new LoadTestingTool.UI.ReportStep("Load", "D1", "default", "Shop", "WebFlow", "PASSED", 900, "")],
+            Transactions = [new LoadTestingTool.Execution.WebFlow.TransactionLog.Summary("Sign in", 40, 800, 2100, 2600, 2000, 3)],
+        };
+        var html = LoadTestingTool.UI.ReportBuilder.ToHtml([run], new LoadTestingTool.UI.ReportOptions());
+        Assert.Contains("<h3>Transactions</h3>", html);
+        Assert.Contains("Sign in", html);
+        Assert.Contains("<span class=\"err\">2100</span>", html);   // the p95 is over the limit
+    }
+}

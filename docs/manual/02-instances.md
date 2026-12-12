@@ -54,6 +54,15 @@ Every instance runs its data rows with the same few settings. Set them in the Da
 | Iteration interval (ms) | `IterationIntervalMs` | 0 | Sequential only: a pause between the iterations of a row. |
 | Testcase order (dashboard Config tab) | `RunEnvironmentsParallel` | false | With several environments: run them one after another (default) or at the same time. |
 
+**Load profile (✎ › Load tab).** How a load test runs over time:
+
+| In the Load tab | Settings file key | What it does |
+|---|---|---|
+| Ramp-up (seconds) | `RampUpSeconds` | The parallel rows start spread over this time instead of all at once: with 50 rows and 100 s, one more starts every 2 seconds. Replaces the row start interval. |
+| Pacing (seconds) | `PacingSeconds` | One iteration of a row takes at least this long; the rest is waited. A user then does a fixed number of rounds per hour, however fast the system answers. |
+| Run for (minutes) | `RunForMinutes` | The rows start new iterations until the time is up (Iterations, when above 1, is the most). For a soak or a timed load test. |
+| Requests per second | `TargetRequestsPerSecond` | At most this many HTTP requests per second, all HTTP, WCF, GraphQL and WebFlow steps together, per testcase and environment. |
+
 **Which rows, steps and environments.** The run buttons run what is chosen in the editor (a testcase, some rows, one step). The settings file keeps the last choice for a run without the UI: `TestcaseSelection` (`0` = all, or `1,3-5`), `StepSelection` (which steps, written by the editor), `EnvironmentSelection` (environment names) and `DataIdSelection` (`1:A1,A2;2:D1`: only these data rows). The dashboard shows them as *Testcases*, *Test steps*, *Environments* and *Data IDs*. `PromptForTestcaseSelection` = true makes the command-line runner ask which testcases to run when none are given.
 
 **Memory and files of a big run.**

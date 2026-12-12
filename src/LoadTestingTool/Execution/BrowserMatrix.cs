@@ -86,3 +86,40 @@ public static class BrowserMatrix
         return total;
     }
 }
+
+/// <summary>
+/// "One user only" (Browser setting OneUserOnly): the first data row that reaches the step runs it in every iteration, every other row skips it. A
+/// hybrid load test: many WebFlow users make the load, one real browser measures how the pages feel meanwhile.
+/// </summary>
+public static class OneUser
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Owners = new(StringComparer.OrdinalIgnoreCase);
+
+    public static bool Wanted(RequestStep step)
+    {
+        if (step.StepType != StepType.Browser || !step.StepConfig.Contains("OneUserOnly", StringComparison.OrdinalIgnoreCase)) return false;
+        try { return StepConfig.Read<BrowserStepOptions>(step).OneUserOnly.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase); }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>True when this row runs the step: it is the first row that asked for it (in this testcase and environment), or that row again in a later iteration.</summary>
+    public static bool Claim(string testcase, string step, string environment, string rowKey) => Owners.GetOrAdd($"{testcase}\u001F{step}\u001F{environment}", rowKey) == rowKey;
+
+    public static void Clear() => Owners.Clear();
+}
+
+/// <summary>Browser setting SaveAsWebFlow: what the browser sent while the step ran (a HAR file Playwright wrote) becomes WebFlow requests, noise left out and values that travel connected.</summary>
+public static class BrowserToWebFlow
+{
+    public static string Save(string harPath, string workspaceRoot, string name)
+    {
+        var entries = WebFlow.WebFlowHar.Parse(File.ReadAllText(harPath));
+        WebFlow.WebFlowHar.Correlate(entries);
+        var flow = WebFlow.WebFlowHar.ToFlow(entries);
+        var file = name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? name : name + ".json";
+        var path = Path.IsPathRooted(file) ? file : Path.Combine(workspaceRoot, "Templates", file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, flow.ToJson());
+        return path;
+    }
+}

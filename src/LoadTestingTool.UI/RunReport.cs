@@ -20,6 +20,8 @@ public sealed class ReportRun
     public DateTimeOffset? Completed { get; init; }
     public List<ReportStep> Steps { get; init; } = [];
     public List<RunIssueInfo> Issues { get; init; } = [];
+    /// <summary>The WebFlow transactions of the run with their times and limits.</summary>
+    public List<LoadTestingTool.Execution.WebFlow.TransactionLog.Summary> Transactions { get; init; } = [];
     public int Passed => Steps.Count(s => s.Result == "PASSED");
     public int Failed => Steps.Count(s => s.Result == "FAILED");
     public int Unexpected => Steps.Count(s => s.Result == "UNEXPECTED");
@@ -61,7 +63,21 @@ public static class ReportBuilder
     public static ReportRun FromItem(InstanceInfo item, DateTime when, string runId, Func<DashboardRequest, bool>? keep = null)
     {
         var steps = DashboardRequest.InWorkbookOrder(item.Requests).Where(r => keep?.Invoke(r) ?? true).Select(r => new ReportStep(r.Testcase, r.DataId, string.IsNullOrWhiteSpace(r.Environment) ? "default" : r.Environment, r.StepName, r.StepType, Classify(r), r.DurationMs, r.Error ?? string.Empty, r.Agent)).ToList();
-        return new ReportRun { Instance = item.Name, RunId = runId, When = when, Started = item.StartedAt, Completed = item.CompletedAt, Steps = steps, Issues = item.Issues.ToList() };
+        return new ReportRun { Instance = item.Name, RunId = runId, When = when, Started = item.StartedAt, Completed = item.CompletedAt, Steps = steps, Issues = item.Issues.ToList(), Transactions = TransactionsOf(item, runId) };
+    }
+
+    /// <summary>The WebFlow transactions of a run (the transactions_*.json files the runners wrote into the run's folder), added up over its testcases and environments.</summary>
+    public static List<LoadTestingTool.Execution.WebFlow.TransactionLog.Summary> TransactionsOf(InstanceInfo item, string runId)
+    {
+        var list = new List<LoadTestingTool.Execution.WebFlow.TransactionLog.Summary>();
+        if (string.IsNullOrWhiteSpace(item.FolderPath) || runId.Length == 0) return list;
+        var safe = LoadTestingTool.Reporting.InternalLogger.SafeFolderName(runId);
+        foreach (var folder in new[] { Path.Combine(item.FolderPath, "Results", "Run_" + safe), Path.Combine(item.FolderPath, "Logs", ".runtime", "Run_" + safe) }.Where(Directory.Exists))
+            foreach (var file in Directory.GetFiles(folder, "transactions_*.json"))
+                try { list.AddRange(System.Text.Json.JsonSerializer.Deserialize<List<LoadTestingTool.Execution.WebFlow.TransactionLog.Summary>>(File.ReadAllText(file)) ?? []); }
+                catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { }
+        return list.GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.Count() == 1 ? g.First() : new LoadTestingTool.Execution.WebFlow.TransactionLog.Summary(g.Key, g.Sum(t => t.Count),
+            g.Sum(t => t.AverageMs * t.Count) / Math.Max(1, g.Sum(t => t.Count)), g.Max(t => t.P95Ms), g.Max(t => t.MaxMs), g.Max(t => t.LimitMs), g.Sum(t => t.OverLimit))).OrderBy(t => t.Name).ToList();
     }
 
     private static string Classify(DashboardRequest r)
@@ -110,6 +126,13 @@ public static class ReportBuilder
             {
                 html.Append("<h3>Agents</h3><table><tr><th>Agent</th><th>Steps</th><th>Passed</th><th>Failed</th>").Append(options.Timings ? "<th>Avg ms</th>" : string.Empty).Append("</tr>");
                 foreach (var a in agents) html.Append($"<tr><td>{H(a.Agent)}</td><td>{a.Steps}</td><td>{a.Passed}</td><td>{(a.Failed > 0 ? $"<span class=\"err\">{a.Failed}</span>" : "0")}</td>").Append(options.Timings ? $"<td>{a.AverageMs}</td>" : string.Empty).Append("</tr>");
+                html.Append("</table>");
+            }
+            if (run.Transactions.Count > 0)
+            {
+                html.Append("<h3>Transactions</h3><table><tr><th>Transaction</th><th>Count</th><th>Avg ms</th><th>p95 ms</th><th>Max ms</th><th>Limit</th><th>Over the limit</th></tr>");
+                foreach (var t in run.Transactions)
+                    html.Append($"<tr><td>{H(t.Name)}</td><td>{t.Count}</td><td>{t.AverageMs}</td><td>{(t.LimitMs > 0 && t.P95Ms > t.LimitMs ? $"<span class=\"err\">{t.P95Ms}</span>" : t.P95Ms.ToString())}</td><td>{t.MaxMs}</td><td>{(t.LimitMs > 0 ? t.LimitMs + " ms" : "–")}</td><td>{(t.OverLimit > 0 ? $"<span class=\"err\">{t.OverLimit}</span>" : "0")}</td></tr>");
                 html.Append("</table>");
             }
             foreach (var testcase in run.Steps.GroupBy(s => s.Testcase))

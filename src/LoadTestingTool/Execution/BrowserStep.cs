@@ -510,6 +510,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
         var options = new BrowserStepOptions();
         IPlaywright playwright = null!; IBrowser browser = null!; IBrowserContext context = null!;
         var keepOpen = false;   // true: this step's browser is shared and stays open for the later steps of the row
+        string? harPath = null;   // SaveAsWebFlow: the network of the step, written by the browser when its context closes
         var borrowed = false;   // true: the browser belongs to an earlier step
         try
         {
@@ -550,6 +551,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (useLogin is not null) result.Outputs["login"] = startState is null ? $"no login saved as '{useLogin}': started clean" : $"started with the login saved as '{useLogin}'";
                 var contextOptions = new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport, StorageState = startState };
                 if (!string.IsNullOrWhiteSpace(options.Device)) { contextOptions = BrowserMatrix.DeviceOptions(playwright, options.Device); contextOptions.StorageState = startState; result.Outputs["device"] = options.Device.Trim(); }
+                if (!string.IsNullOrWhiteSpace(options.SaveAsWebFlow)) { harPath = Path.Combine(Path.GetTempPath(), $"tst-{Guid.NewGuid():N}.har"); contextOptions.RecordHarPath = harPath; contextOptions.RecordHarContent = HarContentPolicy.Embed; }
                 context = await browser.NewContextAsync(contextOptions);
             }
             else { borrowed = true; playwright = shared.Playwright; browser = shared.Browser; context = shared.Context; tabs = shared.Tabs; result.Outputs["sharedBrowserOf"] = options.UseBrowserOf!.Trim(); }
@@ -702,6 +704,12 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     try { await context.DisposeAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
                     try { await browser.CloseAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
                     playwright.Dispose();
+                    if (harPath is not null && File.Exists(harPath))
+                    {
+                        try { result.Outputs["webflow"] = BrowserToWebFlow.Save(harPath, request.WorkspaceRoot, options.SaveAsWebFlow.Trim()); }
+                        catch (Exception ex) { result.Outputs["webflowError"] = ex.Message; }
+                        finally { try { File.Delete(harPath); } catch (IOException) { } }
+                    }
                 }
             }
         }

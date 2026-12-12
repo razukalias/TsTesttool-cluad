@@ -311,6 +311,32 @@ Replays the requests of a web site as one user, without a browser: for load test
 - **Limits:** values the page's scripts compute (signed or encrypted fields), captchas and MFA cannot be replayed. Requests are replayed as recorded, so a site that needs a fresh value in every request needs it taken out of an answer.
 
 
+### Smarter WebFlow steps: compare, checks, transactions, resources, signing in again, unique data
+
+**Record twice and compare.** After the first recording, press **Record again to compare** and do the same once more (another user is fine), or **Compare with a HAR…** for a second recording saved as a HAR file. Every value that differs between the two recordings would make a replay fail if it were sent as recorded:
+
+- found in an earlier answer → that request takes it out and the later one sends `{{name}}` (what **Find values** does);
+- a kind the replay can make itself → made fresh at every run: `{{$guid}}`, `{{$timestamp}}` (milliseconds), `{{$unixtime}}` (seconds), `{{$now}}`, `{{$random}}`;
+- anything else → listed: the page's scripts make it, so give it a request column or ask the developers how it is made.
+
+Values that are the same in both recordings stay as recorded. A page title that differs (it holds the user's name) is not used as a check.
+
+**Checks for free (Requests tab › Check the page like the recording, on by default).** A saved recording keeps, for each request, the status, the address and the start of the answer it got, and the page's title. A replayed page must show that title, and must not end on a sign-in page that the recording did not, so a sign-in or error page that comes back with *200 OK* still fails.
+
+**The recording next to the replay.** When a request fails, an HTML file shows what the recording got and what the replay got side by side, the lines that differ marked red (Logs/WebFlow). The overview offers **Open comparison**.
+
+**Transactions and limits (Timing tab › Transaction limits).** Every action of the recording ("Click button “Sign in”") is a transaction: the requests it sent, timed together (with the page resources when those are fetched). Each gets an output `tx.Sign in.ms`. A line such as `Sign in < 2000` (or `2 s`; `* 5000` for every other transaction) makes a PASS/FAIL row. At the end of a run the times of all rows go to `transactions_….json` and the log, and **Report…** shows a *Transactions* table: count, average, 95th percentile, maximum, the limit and how often it was over it.
+
+**Page resources (Timing tab › Fetch the page's pictures, scripts and styles).** After each page, what it names (`img`, `script`, stylesheets) is fetched too, six at a time and each only once per user, as a browser with its cache does. The server gets the real load, and a resource that fails is a FAIL row.
+
+**Signing in again (Requests tab).** **Requests that sign in** (`1-3`) and **The session has run out when** (default `401, 440, login, signin`: statuses, or words of an address the answer ends on). When a request finds the session gone, the sign-in requests are sent again and the request once more. The output `signedInAgain` counts how often that happened. A long load test then goes on past the session's lifetime.
+
+**Unique test data.** `{{$unique:customers}}` in a request is the next value of `Files/customers.csv` (or `.txt`; the first column, a header line is skipped) that no other user has had. Parallel rows and several runners on this computer never get the same one; the whole data row keeps its value. `Files/.used/customers.csv.pos` remembers how far the runs have come: delete it to start from the first value again. When all values are used, the step says so.
+
+**From a Browser step.** A Browser step with **Save what the browser sends as a WebFlow** (`SaveAsWebFlow: checkout-load.json`) writes everything the browser sent while it ran to Templates as WebFlow requests, noise left out and values that travel already connected. Record a flow once, test it with a real browser, and use the same flow for a load test.
+
+**Hybrid load test.** Put a WebFlow step and a Browser step with **One user only** (`OneUserOnly: yes`) and **Measure page speed at the end** in the same testcase. Every row runs the WebFlow step and makes the load; one row runs the browser and measures how the pages feel meanwhile. Use the load profile of the instance (ramp-up, pacing, run for, requests per second) to shape the load.
+
 ## If, For, ForEach, While
 
 Control steps that run the steps inside them under a condition or repeatedly. See [Loops and conditions](loops-and-conditions.md).

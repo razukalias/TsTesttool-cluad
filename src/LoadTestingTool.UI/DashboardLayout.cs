@@ -1307,12 +1307,12 @@ public sealed partial class MainWindow
     internal static List<(string Label, string Path)> FilesNamedIn(string text)
     {
         var list = new List<(string, string)>();
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"\((screenshot[^:()]*|main page|diagnostic snapshot|trace): ([^()]+?)\)"))
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"\((screenshot[^:()]*|main page|diagnostic snapshot|trace|comparison): ([^()]+?)\)"))
         {
             var path = m.Groups[2].Value.Trim();
             if (!File.Exists(path) && !Directory.Exists(path)) continue;
             var what = m.Groups[1].Value;
-            var label = what.StartsWith("screenshot", StringComparison.Ordinal) ? "Open screenshot" : what == "main page" ? "Open main page screenshot" : what == "trace" ? "Open trace" : "Open snapshot folder";
+            var label = what.StartsWith("screenshot", StringComparison.Ordinal) ? "Open screenshot" : what == "main page" ? "Open main page screenshot" : what == "trace" ? "Open trace" : what == "comparison" ? "Open comparison" : "Open snapshot folder";
             list.Add((label, path));
         }
         return list;

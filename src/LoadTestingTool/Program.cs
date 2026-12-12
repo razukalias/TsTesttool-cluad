@@ -398,9 +398,14 @@ internal static class Program
             Auth = AuthManager.Current
         }, events.WriteManualPending, eventFolder, string.Equals(uiLaunchId, "not-provided", StringComparison.OrdinalIgnoreCase));
         filters.TryGetValue(testcase.TestcaseIndex, out var selectedDataIds);
+        runner.Profile = new LoadProfile(config.RampUpSeconds, config.PacingSeconds, config.RunForMinutes);
+        LoadTestingTool.Execution.WebFlow.RequestPacer.PerSecond = config.TargetRequestsPerSecond;
+        LoadTestingTool.Execution.WebFlow.TransactionLog.Clear();
         try
         {
                 await runner.RunAsync(testcase, workbook, local, cancellationToken, environment, config.RowsExecutionMode, selectedDataIds, config.Threads, config.Iterations, config.ParallelRowStartIntervalMs, config.IterationIntervalMs, config.MaxParallelRows, spool is null ? null : new Action<TestcaseResult>(spool.Append));
+                // the transactions of the WebFlow steps (one action of the person each): count, average, 95th percentile and the limit, for the log and the report
+                foreach (var transactionLine in LoadTestingTool.Execution.WebFlow.TransactionLog.Save(eventFolder, $"{testcaseName}_{environmentName}")) logger.Info(transactionLine);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -561,6 +566,10 @@ internal static class Program
         if (instance.IterationIntervalMs.HasValue) config.IterationIntervalMs = instance.IterationIntervalMs.Value;
         if (instance.MaxParallelRows.HasValue || instance.MaxConcurrentRows.HasValue) config.MaxParallelRows = Math.Clamp(instance.MaxParallelRows ?? instance.MaxConcurrentRows ?? 100, 1, 100);
         if (instance.SpoolResultsToDisk.HasValue) config.SpoolResultsToDisk = instance.SpoolResultsToDisk.Value;
+        if (instance.RampUpSeconds.HasValue) config.RampUpSeconds = Math.Max(0, instance.RampUpSeconds.Value);
+        if (instance.PacingSeconds.HasValue) config.PacingSeconds = Math.Max(0, instance.PacingSeconds.Value);
+        if (instance.RunForMinutes.HasValue) config.RunForMinutes = Math.Max(0, instance.RunForMinutes.Value);
+        if (instance.TargetRequestsPerSecond.HasValue) config.TargetRequestsPerSecond = Math.Max(0, instance.TargetRequestsPerSecond.Value);
         if (instance.InternalLoggingEnabled.HasValue) config.InternalLoggingEnabled = instance.InternalLoggingEnabled.Value;
         if (instance.SaveRequestBodyToHistory.HasValue) config.SaveRequestBodyToHistory = instance.SaveRequestBodyToHistory.Value;
         if (instance.SaveResponseBodyToHistory.HasValue) config.SaveResponseBodyToHistory = instance.SaveResponseBodyToHistory.Value;

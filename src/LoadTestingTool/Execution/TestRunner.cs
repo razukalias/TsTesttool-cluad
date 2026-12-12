@@ -89,15 +89,27 @@ public sealed class TestRunner
         var iterationInterval = Math.Max(0, iterationIntervalMs);
         _logger.Info($"Execution mode: {(sequential ? "sequential" : "parallel rows")}; maxConcurrentRows={workerCount}; configuredThreads={Math.Max(1, threads)}; iterations={iterationCount}; threadIntervalMs={workerInterval}; iterationIntervalMs={iterationInterval}");
         var nextWorker = 0;
-        var executionUnits = LoadTestingTool.Execution.Agents.RowShare.Current is { } share
+        var profile = Profile;
+        var deadline = profile.RunForMinutes > 0 ? DateTimeOffset.Now.AddMinutes(profile.RunForMinutes) : DateTimeOffset.MaxValue;
+        if (profile.RampUpSeconds > 0 || profile.PacingSeconds > 0 || profile.RunForMinutes > 0) _logger.Info($"Load profile: ramp-up {profile.RampUpSeconds} s; pacing {profile.PacingSeconds} s; run for {profile.RunForMinutes} min");
+        IEnumerable<(RequestDataRow data, int iteration)> executionUnits = LoadTestingTool.Execution.Agents.RowShare.Current is { } share
             ? share.Filter(dataRows, iterationCount, sequential).Select(u => (data: u.Data, iteration: u.Iteration)).ToList()   // this runner does one part of a run shared out over agents
+            : profile.RunForMinutes > 0 ? Timed(dataRows, profile.RunForMinutes > 0 && iterations <= 1 ? int.MaxValue : iterationCount, deadline)   // more rounds until the time is up
             : dataRows.SelectMany(data => Enumerable.Range(1, iterationCount).Select(iteration => (data, iteration))).ToList();
         await Parallel.ForEachAsync(executionUnits, new ParallelOptions { MaxDegreeOfParallelism = workerCount, CancellationToken = cancellationToken }, async (unit, token) =>
         {
                 var data = unit.data;
                 var iteration = unit.iteration;
-                var threadId = (Interlocked.Increment(ref nextWorker) - 1) % workerCount + 1;
-                if (threadId > 1 && workerInterval > 0) await Task.Delay((threadId - 1) * workerInterval, token);
+                var unitNumber = Interlocked.Increment(ref nextWorker) - 1;
+                var threadId = unitNumber % workerCount + 1;
+                var unitStarted = DateTimeOffset.Now;
+                // the first round of the parallel rows starts spread out: over the ramp-up time, or one start interval apart
+                if (unitNumber < workerCount && unitNumber > 0)
+                {
+                    var delayMs = profile.RampUpSeconds > 0 ? (long)profile.RampUpSeconds * 1000 * unitNumber / workerCount : (long)unitNumber * workerInterval;
+                    if (delayMs > 0) await Task.Delay(TimeSpan.FromMilliseconds(delayMs), token);
+                    unitStarted = DateTimeOffset.Now;
+                }
                 _logger.Section($"DATA ROW {data.DataId} | thread={threadId} | iteration={iteration}");
                 var testcaseResult = new TestcaseResult { RunId = run.RunId, TestcaseIndex = testcase.TestcaseIndex, ExcelRowNumber = data.ExcelRowNumber, TestcaseRowNumber = data.TestcaseRowNumber, Testcase = testcase.Testcase, DataId = data.DataId, Thread = threadId, Iteration = iteration, Environment = environment, StartedAt = DateTimeOffset.Now };
                 var rowState = new RowState(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), new Dictionary<string, CorrelationRecord>(StringComparer.OrdinalIgnoreCase), data.Variables.ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase), new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)); var stepOrder = 0;
@@ -165,6 +177,7 @@ public sealed class TestRunner
                         return true;
                     }
                     if (!request.Enabled) { _logger.Info($"STEP SKIPPED | reason=disabled | step={request.StepName}"); return true; }
+                    if (OneUser.Wanted(request) && !OneUser.Claim(testcase.Testcase, request.StepName, environment, data.DataId)) { _logger.Info($"STEP SKIPPED | reason=one user only (another row runs it) | step={request.StepName}"); return true; }
                     if (request.RunAsync && activeState.Value is null)
                     {
                         // Start it in the background on a private copy of the row's state and carry on with the next step.
@@ -533,8 +546,29 @@ public sealed class TestRunner
                 lock (run.Testcases) run.Testcases.Add(testcaseResult);
                 rowCompleted?.Invoke(testcaseResult);
                 if (sequential && iteration < iterationCount && iterationInterval > 0) await Task.Delay(iterationInterval, token);
+                // pacing: an iteration takes at least this long (not past the end of a timed run)
+                if (profile.PacingSeconds > 0)
+                {
+                    var rest = unitStarted.AddSeconds(profile.PacingSeconds) - DateTimeOffset.Now;
+                    if (deadline != DateTimeOffset.MaxValue && DateTimeOffset.Now + rest > deadline) rest = deadline - DateTimeOffset.Now;
+                    if (rest > TimeSpan.Zero) await Task.Delay(rest, token);
+                }
         });
         _logger.Section($"TESTCASE {testcase.TestcaseIndex}: {testcase.Testcase} - END");
+    }
+
+    /// <summary>The load profile of the run: ramp-up, pacing and a run that goes on for a time (set by the runner before RunAsync).</summary>
+    public LoadProfile Profile { get; set; } = new(0, 0, 0);
+
+    /// <summary>Round after round of the rows until the time is up (or <paramref name="maxRounds"/> rounds): a timed load test.</summary>
+    private static IEnumerable<(RequestDataRow data, int iteration)> Timed(IReadOnlyList<RequestDataRow> rows, int maxRounds, DateTimeOffset deadline)
+    {
+        for (var round = 1; round <= maxRounds && DateTimeOffset.Now < deadline; round++)
+            foreach (var row in rows)
+            {
+                if (DateTimeOffset.Now >= deadline) yield break;
+                yield return (row, round);
+            }
     }
 
     /// <summary>The text shown to the person for a manual step: the step's Message setting (with _column_ placeholders and &lt;From_response_…&gt; references), otherwise the ManualInfo column of the data sheet.</summary>

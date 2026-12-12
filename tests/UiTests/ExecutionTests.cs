@@ -28,6 +28,10 @@ public class ExecutionTests
         public string? RegisterInstance(string name, string? copyFrom) => null;
         public LoadTestingTool.Domain.AgentRunSettings GlobalAgents { get; set; } = new();
         public Dictionary<string, LoadTestingTool.Domain.AgentRunSettings> OwnAgents { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, LoadProfileSettings> OwnLoad { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public LoadProfileSettings GlobalLoad { get; set; } = new();
+        public LoadProfileSettings? GetLoadProfile(string? instance) => instance is null ? GlobalLoad : OwnLoad.GetValueOrDefault(instance);
+        public string? SaveLoadProfile(string? instance, LoadProfileSettings? settings) { if (instance is null) GlobalLoad = settings ?? new(); else if (settings is null) OwnLoad.Remove(instance); else OwnLoad[instance] = settings; return null; }
         public string Share { get; set; } = string.Empty;
         public LoadTestingTool.Domain.AgentRunSettings? GetAgents(string? instance) => instance is null ? GlobalAgents : OwnAgents.GetValueOrDefault(instance);
         public string? SaveAgents(string? instance, LoadTestingTool.Domain.AgentRunSettings? settings) { if (instance is null) GlobalAgents = settings ?? new(); else if (settings is null) OwnAgents.Remove(instance); else OwnAgents[instance] = settings; return null; }
@@ -221,6 +225,29 @@ public class ExecutionTests
         Assert.False(Find<TextBox>("agents-parts").IsVisible);   // parts only for the shared queue
         Find<CheckBox>("agents-inherit").IsChecked = true;
         Assert.False(settings.OwnAgents.ContainsKey(name));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_load_tab_saves_ramp_up_pacing_run_for_and_requests_per_second_for_one_instance_or_all()
+    {
+        using var dir = new TempDir();
+        var (shell, settings) = Open(dir);
+        var name = shell.Instances[0].Execution!.Instance!;
+        var panel = new LoadProfilePanel { DataContext = shell.Instances[0].Execution };
+        var window = new Window { Content = panel }; window.Show();
+        T Find<T>(string tag) where T : Control => panel.GetVisualDescendants().OfType<T>().First(c => Equals(c.Tag, tag));
+        Assert.True(Find<CheckBox>("load-inherit").IsChecked);
+        Find<CheckBox>("load-inherit").IsChecked = false;
+        Find<TextBox>("load-rampup").Text = "60";
+        Find<TextBox>("load-pacing").Text = "20";
+        Find<TextBox>("load-runfor").Text = "30";
+        Find<TextBox>("load-rps").Text = "12,5";
+        Find<TextBox>("load-rps").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(InputElementLostFocus));
+        var saved = settings.OwnLoad[name];
+        Assert.Equal((60, 20, 30, 12.5), (saved.RampUpSeconds, saved.PacingSeconds, saved.RunForMinutes, saved.TargetRequestsPerSecond));
+        Find<CheckBox>("load-inherit").IsChecked = true;
+        Assert.False(settings.OwnLoad.ContainsKey(name));
         window.Close();
     }
 

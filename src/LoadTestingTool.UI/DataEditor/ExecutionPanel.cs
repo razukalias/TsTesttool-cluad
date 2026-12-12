@@ -207,3 +207,59 @@ public sealed class AgentsPanel : UserControl
         Content = stack;
     }
 }
+
+/// <summary>The "Load" tab of the run settings: how a load test runs over time (ramp-up, pacing, run for a time, requests per second).</summary>
+public sealed class LoadProfilePanel : UserControl
+{
+    public LoadProfilePanel() { DataContextChanged += (_, _) => Build(); }
+
+    private void Build()
+    {
+        if (DataContext is not ExecutionSettings vm) { Content = null; return; }
+        var settings = vm.Settings;
+        var instance = vm.Instance;
+        var own = settings.GetLoadProfile(instance);
+        var current = own ?? settings.GetLoadProfile(null) ?? new LoadProfileSettings();
+        var stack = new StackPanel { Spacing = 6, Width = 300, Margin = new Thickness(0, 8, 0, 0) };
+        stack.Children.Add(new TextBlock { Text = instance is null ? "LOAD PROFILE · ALL INSTANCES" : $"LOAD PROFILE · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
+        var useGlobal = new CheckBox { Content = "Use the settings of all instances", IsChecked = instance is not null && own is null, Tag = "load-inherit", IsVisible = instance is not null, FontSize = 12 };
+        TextBox Box(string tag, double value, string empty) => new() { Text = value > 0 ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty, Watermark = empty, Tag = tag, MinHeight = 28, Padding = new Thickness(6, 3) };
+        var ramp = Box("load-rampup", current.RampUpSeconds, "off");
+        var pacing = Box("load-pacing", current.PacingSeconds, "off");
+        var runFor = Box("load-runfor", current.RunForMinutes, "off (Iterations)");
+        var rps = Box("load-rps", current.TargetRequestsPerSecond, "no limit");
+        var message = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1"), Tag = "load-message" };
+        Control Row(string label, Control input, string tip)
+        {
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("160,*") };
+            grid.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+            Grid.SetColumn(input, 1); grid.Children.Add(input);
+            ToolTip.SetTip(grid, tip);
+            return grid;
+        }
+        var fields = new StackPanel { Spacing = 6, IsEnabled = useGlobal.IsChecked != true, Children =
+        {
+            Row("Ramp-up (seconds)", ramp, "The parallel rows start spread over this time instead of all at once: with 50 rows and 100 s, one more starts every 2 seconds. Replaces the row start interval."),
+            Row("Pacing (seconds)", pacing, "One iteration of a row takes at least this long; the rest is waited. A user then does a fixed number of rounds per hour, however fast the system answers."),
+            Row("Run for (minutes)", runFor, "The rows start new iterations until the time is up (Iterations, when above 1, is the most). For a soak or a timed load test."),
+            Row("Requests per second", rps, "At most this many HTTP requests per second, all HTTP, WCF, GraphQL and WebFlow steps together (per testcase and environment). Empty: no limit."),
+        } };
+        void Save()
+        {
+            int Int(TextBox b) => int.TryParse(b.Text, out var v) && v > 0 ? v : 0;
+            var value = useGlobal.IsChecked == true ? null : new LoadProfileSettings
+            {
+                RampUpSeconds = Int(ramp), PacingSeconds = Int(pacing), RunForMinutes = Int(runFor),
+                TargetRequestsPerSecond = double.TryParse((rps.Text ?? string.Empty).Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var r) && r > 0 ? r : 0,
+            };
+            message.Text = settings.SaveLoadProfile(instance, value) ?? "Saved. The next run uses it.";
+        }
+        useGlobal.IsCheckedChanged += (_, _) => { fields.IsEnabled = useGlobal.IsChecked != true; Save(); };
+        foreach (var box in new[] { ramp, pacing, runFor, rps }) { box.LostFocus += (_, _) => Save(); box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Save(); }; }
+        stack.Children.Add(useGlobal);
+        stack.Children.Add(fields);
+        stack.Children.Add(new TextBlock { Text = "Every row and iteration is one user round. Ramp-up and pacing work with Max parallel rows (Rows tab); the WebFlow transactions with their limits are in the report.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") });
+        stack.Children.Add(message);
+        Content = stack;
+    }
+}

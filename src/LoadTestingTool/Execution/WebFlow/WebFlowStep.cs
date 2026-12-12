@@ -34,16 +34,51 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             var stop = !options.StopOnError.Equals("no", StringComparison.OrdinalIgnoreCase);
             var session = WebFlowSession.For(request.Context, !options.WindowsSignIn.Equals("no", StringComparison.OrdinalIgnoreCase), options.FollowRedirects.Equals("yes", StringComparison.OrdinalIgnoreCase));
             AddCookies(session, flow);
+            session.WorkspaceRoot = request.WorkspaceRoot;
             var row = request.Context.Snapshot();
             var rows = new JsonArray();
             var ok = true;
             var n = 0;
+            var signIn = Numbers(options.SignInRequests, flow.Requests.Count);
+            var signedInAgain = 0;
+            string? transaction = null; long transactionMs = 0;
+            var transactions = new JsonObject();
+            void EndTransaction()
+            {
+                if (transaction is null) return;
+                var limit = TransactionLog.LimitFor(transaction, options.Sla);
+                transactions[transaction] = transactionMs;
+                result.Outputs[$"tx.{transaction}.ms"] = transactionMs;
+                TransactionLog.Add(transaction, transactionMs, limit);
+                if (limit > 0) result.Checks.Add(new StepCheck($"Transaction “{transaction}” within {limit} ms", transactionMs <= limit, $"≤ {limit} ms", $"{transactionMs} ms", transactionMs <= limit ? string.Empty : $"“{transaction}” took {transactionMs} ms, the limit is {limit} ms"));
+                transaction = null; transactionMs = 0;
+            }
             foreach (var item in flow.Requests)
             {
                 n++;
                 var label = string.IsNullOrWhiteSpace(item.Name) ? $"{n} {item.Method} {ShortPath(item.Url)}" : item.Name;
                 var line = new JsonObject { ["n"] = n, ["name"] = label, ["method"] = item.Method };
+                if (!string.Equals(item.Transaction, transaction, StringComparison.Ordinal)) { EndTransaction(); transaction = string.IsNullOrWhiteSpace(item.Transaction) ? null : item.Transaction; }
                 var outcome = await RunOneAsync(session, item, n, row, options, stop, true, request.CancellationToken);
+                // the session ran out (401, or the site sent the user to its sign-in page): sign in again with the sign-in requests and send this one once more
+                if (signIn.Count > 0 && !signIn.Contains(n) && Expired(outcome, item, options.SessionExpiredWhen))
+                {
+                    var again = true;
+                    foreach (var k in signIn.Order())
+                    {
+                        var login = await RunOneAsync(session, flow.Requests[k - 1], k, row, options, true, false, request.CancellationToken);
+                        if (login.Error is not null || !login.Good) { again = false; result.Checks.Add(new StepCheck($"Sign in again before {label}", false, string.Empty, login.Error ?? login.Problem, $"Signing in again failed at request {k}: {login.Error ?? login.Problem}")); break; }
+                    }
+                    if (again)
+                    {
+                        signedInAgain++;
+                        result.Checks.Add(new StepCheck($"Signed in again before {label}", true, string.Empty, $"the session had run out ({outcome.Status} {ShortPath(outcome.Url)})", string.Empty));
+                        outcome = await RunOneAsync(session, item, n, row, options, stop, false, request.CancellationToken);
+                    }
+                }
+                transactionMs += outcome.Ms + outcome.ResourcesMs;
+                if (outcome.ResourcesFetched > 0) { line["resources"] = outcome.ResourcesFetched; line["resourcesMs"] = outcome.ResourcesMs; }
+                if (outcome.ResourcesFailed.Count > 0) result.Checks.Add(new StepCheck($"{label}: page resources", false, "all fetched", $"{outcome.ResourcesFailed.Count} of {outcome.ResourcesFetched} failed", string.Join(" | ", outcome.ResourcesFailed.Take(5))));
                 if (outcome.Error is not null)
                 {
                     line["error"] = outcome.Error;
@@ -61,8 +96,10 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                 if (!outcome.Good)
                 {
                     line["problem"] = outcome.Problem + AnswerStart(outcome.Body);
+                    var comparison = WebFlowDiff.Write(request.WorkspaceRoot, request.Step.StepName, n, item, outcome.Status, outcome.Url, outcome.Body);
+                    if (comparison is not null) line["comparison"] = comparison;
                     ok = false;
-                    if (stop) { rows.Add(line); result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(outcome.Url)}) answered {outcome.Status}."; goto done; }
+                    if (stop) { rows.Add(line); result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(outcome.Url)}): {outcome.Problem}." + (comparison is null ? string.Empty : $" (comparison: {comparison})"); goto done; }
                 }
                 foreach (var (name, value) in outcome.Taken)
                 {
@@ -82,7 +119,10 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                 rows.Add(line);
             }
         done:
-            var body2 = new JsonObject { ["status"] = result.StatusCode, ["requests"] = rows };
+            EndTransaction();
+            if (transactions.Count > 0) result.Outputs["transactions"] = transactions.ToJsonString();
+            if (signedInAgain > 0) result.Outputs["signedInAgain"] = signedInAgain;
+            var body2 = new JsonObject { ["status"] = result.StatusCode, ["requests"] = rows, ["transactions"] = transactions.DeepClone() };
             foreach (var value in session.Values) body2[value.Key] = value.Value;
             result.ResponseText = body2.ToJsonString();
             result.Succeeded = ok;
@@ -148,6 +188,55 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         public string? Error { get; set; }
         /// <summary>The values asked for: the name and what was found (null: not found).</summary>
         public List<(string Name, string? Value)> Taken { get; } = [];
+        /// <summary>The page's pictures, scripts and styles fetched after it (setting PageResources), how long that took and which failed.</summary>
+        public int ResourcesFetched { get; set; }
+        public long ResourcesMs { get; set; }
+        public List<string> ResourcesFailed { get; set; } = [];
+    }
+
+    /// <summary>"1-3, 5" → {1, 2, 3, 5} (only numbers of the flow's requests).</summary>
+    public static HashSet<int> Numbers(string? text, int count)
+    {
+        var set = new HashSet<int>();
+        foreach (var part in (text ?? string.Empty).Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var range = part.Split('-');
+            if (range.Length == 2 && int.TryParse(range[0], out var from) && int.TryParse(range[1], out var to)) { for (var i = from; i <= to; i++) if (i >= 1 && i <= count) set.Add(i); }
+            else if (int.TryParse(part, out var one) && one >= 1 && one <= count) set.Add(one);
+        }
+        return set;
+    }
+
+    /// <summary>The session has run out: a status of the list came back, or the answer ended on an address with one of the words (a sign-in page) that the request's own address does not have.</summary>
+    public static bool Expired(Outcome outcome, WebFlowRequest item, string? when)
+    {
+        if (outcome.Error is not null) return false;
+        foreach (var part in (when ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(part, out var status)) { if (outcome.Status == status) return true; continue; }
+            if (outcome.Url.Contains(part, StringComparison.OrdinalIgnoreCase) && !item.Url.Contains(part, StringComparison.OrdinalIgnoreCase)) return true;
+            if (outcome.Headers.TryGetValue("Location", out var location) && location.Contains(part, StringComparison.OrdinalIgnoreCase) && !item.Url.Contains(part, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The checks a recording gives for free: the page must show the title it had when it was recorded, and must not land on a sign-in page that the
+    /// recording did not land on. Empty when the answer passes them.
+    /// </summary>
+    public static string AutoCheck(WebFlowRequest item, int status, string url, string body)
+    {
+        if (status >= 300) return string.Empty;
+        if (!string.IsNullOrWhiteSpace(item.ExpectText))
+        {
+            static string Flat(string text) => Regex.Replace(System.Net.WebUtility.HtmlDecode(text ?? string.Empty), @"\s+", " ").Trim();
+            if (!Flat(body).Contains(Flat(item.ExpectText), StringComparison.OrdinalIgnoreCase))
+                return $"the page did not show “{item.ExpectText}” as it did in the recording" + (WebFlowHar.TitleOf(body) is { } title ? $" (its title is “{title}”)" : string.Empty);
+        }
+        foreach (var word in new[] { "login", "signin", "sign-in", "logon" })
+            if (url.Contains(word, StringComparison.OrdinalIgnoreCase) && !(item.RecordedUrl ?? item.Url).Contains(word, StringComparison.OrdinalIgnoreCase) && !item.Url.Contains(word, StringComparison.OrdinalIgnoreCase))
+                return $"the answer is a sign-in page ({ShortPath(url)}), the recording was not";
+        return string.Empty;
     }
 
     /// <summary>Sends one request of the flow in the session (pause before it, sending again when it failed, check of the answer, values taken out). Used by the step and by the step-through window.</summary>
@@ -164,6 +253,16 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             outcome.Status = status; outcome.Ms = ms; outcome.Headers = headers; outcome.Body = body; outcome.Bytes = body.Length; outcome.Url = finalUrl; outcome.Tries = tries;
             outcome.Good = item.ExpectStatus > 0 ? status == item.ExpectStatus : status < 400;
             if (!outcome.Good) { outcome.Problem = $"{item.Method} {ShortPath(finalUrl)} answered {status}"; if (stopOnFailure) return outcome; }
+            if (outcome.Good && !options.AutoChecks.Equals("no", StringComparison.OrdinalIgnoreCase) && AutoCheck(item, status, finalUrl, body) is { Length: > 0 } wrongPage)
+            {
+                outcome.Good = false; outcome.Problem = wrongPage;
+                if (stopOnFailure) return outcome;
+            }
+            if (outcome.Good && options.PageResources.Equals("yes", StringComparison.OrdinalIgnoreCase) && (headers.TryGetValue("Content-Type", out var type) ? type.Contains("html", StringComparison.OrdinalIgnoreCase) : body.TrimStart().StartsWith('<')))
+            {
+                var (fetched, failed, resourcesMs) = await PageResources.FetchAsync(session, PageResources.Of(body, finalUrl), cancel);
+                outcome.ResourcesFetched = fetched; outcome.ResourcesFailed = failed; outcome.ResourcesMs = resourcesMs;
+            }
             foreach (var take in item.Extract)
             {
                 var value = Take(take, body, headers, finalUrl);
@@ -244,6 +343,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         sent?.Invoke(Describe(message, sentBody, session));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.RequestTimeoutSeconds)));
+        await RequestPacer.WaitAsync(timeout.Token);
         var clock = Stopwatch.GetTimestamp();
         using var response = await session.Client.SendAsync(message, HttpCompletionOption.ResponseContentRead, timeout.Token);
         var body = await response.Content.ReadAsStringAsync(timeout.Token);

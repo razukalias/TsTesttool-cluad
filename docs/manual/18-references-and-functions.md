@@ -123,6 +123,8 @@ Every value box of the wizard, and the cell wizard itself, has a **＋** menu wi
 
 > **Example:** Request column `CreateOrder.requestId` = `REQ-<randomnumber:000000>`. Every data row sends a different request ID. A later step asserting `{eq}Create.requestId` with `<From_request_CreateOrder.requestId_r>` compares with the exact same value.
 
+
+**In a WebFlow request** the same kinds of values are written `{{$guid}}`, `{{$timestamp}}` (milliseconds since 1970), `{{$unixtime}}` (seconds), `{{$now}}` (ISO 8601, UTC), `{{$today}}`, `{{$random}}` (6 digits) and `{{$unique:customers}}` (the next unused value of a file in Files, see [WebFlow](step-types.md#webflow)).
 ## Files: `<from_filepath…>`
 
 In a request cell write one of these as the **whole** cell value:

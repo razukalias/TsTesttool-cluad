@@ -37,6 +37,14 @@ public sealed class AppConfig
     public int ParallelRowStartIntervalMs { get; set; }
     public int IterationIntervalMs { get; set; }
     public int MaxParallelRows { get; set; } = 100;
+    /// <summary>Load profile: the parallel rows start spread over this many seconds (worker 2 a bit after worker 1 …) instead of all at once; 0: off.</summary>
+    public int RampUpSeconds { get; set; }
+    /// <summary>Load profile: one iteration of a row takes at least this many seconds (the rest is waited), so a user does a fixed number of rounds per hour; 0: off.</summary>
+    public int PacingSeconds { get; set; }
+    /// <summary>Load profile: the rows go on with new iterations until this many minutes have passed (Iterations is then the most); 0: off.</summary>
+    public int RunForMinutes { get; set; }
+    /// <summary>Load profile: at most this many HTTP requests per second, all steps together (per testcase and environment); 0: no limit.</summary>
+    public double TargetRequestsPerSecond { get; set; }
     public bool SpoolResultsToDisk { get; set; } = true;
     public bool RunEnvironmentsParallel { get; set; }
     public string RowsExecutionMode { get; set; } = "parallel";
@@ -129,6 +137,10 @@ public sealed class CentralInstanceConfig
     public int? IterationIntervalMs { get; set; }
     public int? MaxParallelRows { get; set; }
     public int? MaxConcurrentRows { get; set; }
+    public int? RampUpSeconds { get; set; }
+    public int? PacingSeconds { get; set; }
+    public int? RunForMinutes { get; set; }
+    public double? TargetRequestsPerSecond { get; set; }
     /// <summary>This instance's own agent settings (all of them replace the global ones).</summary>
     public AgentRunSettings? Agents { get; set; }
     public bool? SpoolResultsToDisk { get; set; }
@@ -445,3 +457,6 @@ public sealed class RedactedVariableSet : HashSet<string>
     public RedactedVariableSet(IEnumerable<string> names) : base(names, StringComparer.OrdinalIgnoreCase) { }
     public Dictionary<string, string> FileCells { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
+
+/// <summary>How a load test runs over time: rows starting spread over a ramp-up, each iteration at least the pacing long, and rounds until the time is up.</summary>
+public sealed record LoadProfile(int RampUpSeconds, int PacingSeconds, int RunForMinutes);

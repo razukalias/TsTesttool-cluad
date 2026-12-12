@@ -447,4 +447,25 @@ public sealed class ParallelIsolationTests : IDisposable
         Assert.Equal(9, store.ScanPage(0, 10).Rows.Count);          // 3 runs x 3 rows
         Assert.Equal(runId, store.ScanPage(0, 10).Rows.Single(r => r.RerunOf is not null && r.DataId == "I3R001").RerunOf);
     }
+
+    [Fact]
+    public async Task The_load_profile_spreads_the_first_starts_over_the_ramp_up_and_paces_the_iterations()
+    {
+        StartServer();
+        var truth = BuildInstance(8);
+        var model = new WorkbookReader().Read(truth.Workbook);
+        var runner = new TestRunner(new HttpClient(), new AssertionEngine(), Path.Combine(truth.Folder, "Templates"), 30, features: new FeatureConfig { WorkspaceRoot = truth.Folder }) { Profile = new LoadProfile(2, 0, 0) };
+        var run = new RunResult { RunId = "ramp", StartedAt = DateTimeOffset.Now, Environment = "dev" };
+        var ids = new HashSet<string>(model.RequestData.Values.Where(r => r.TestcaseIndex == model.Testcases.Single().TestcaseIndex).Select(r => r.DataId).Take(4));
+        await runner.RunAsync(model.Testcases.Single(), model, run, CancellationToken.None, "dev", "parallel", ids, 1, 1, 0, 0, 4);
+        var starts = run.Testcases.Select(t => t.StartedAt).OrderBy(t => t).ToList();
+        Assert.Equal(4, starts.Count);
+        Assert.InRange((starts[^1] - starts[0]).TotalMilliseconds, 1300, 4000);   // the 4th of 4 starts 3/4 of 2 s after the first
+        var paced = new TestRunner(new HttpClient(), new AssertionEngine(), Path.Combine(truth.Folder, "Templates"), 30, features: new FeatureConfig { WorkspaceRoot = truth.Folder }) { Profile = new LoadProfile(0, 1, 0) };
+        var run2 = new RunResult { RunId = "pace", StartedAt = DateTimeOffset.Now, Environment = "dev" };
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await paced.RunAsync(model.Testcases.Single(), model, run2, CancellationToken.None, "dev", "sequential", new HashSet<string>(ids.Take(1)), 1, 3, 0, 0, 1);
+        Assert.Equal(3, run2.Testcases.Count);
+        Assert.True(watch.ElapsedMilliseconds >= 2900, $"3 paced iterations took {watch.ElapsedMilliseconds} ms");
+    }
 }

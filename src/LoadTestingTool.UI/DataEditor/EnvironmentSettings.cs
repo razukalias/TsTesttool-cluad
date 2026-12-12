@@ -71,6 +71,12 @@ public interface IEnvironmentSettings
     /// <summary>Saves them; null for an instance removes its own (it uses the global ones). Returns null on success, otherwise why not.</summary>
     string? SaveAgents(string? instance, LoadTestingTool.Domain.AgentRunSettings? settings) => "Agent settings are not available here.";
 
+    /// <summary>The load profile (ramp-up, pacing, run for, requests per second): for <c>null</c> the global one, for an instance its own or null when it uses the global one.</summary>
+    LoadProfileSettings? GetLoadProfile(string? instance) => instance is null ? new() : null;
+
+    /// <summary>Saves it; null for an instance removes its own. Returns null on success, otherwise why not.</summary>
+    string? SaveLoadProfile(string? instance, LoadProfileSettings? settings) => "Load profile settings are not available here.";
+
     /// <summary>The shared folder of the agents (AgentShare in appsettings.json).</summary>
     string AgentShare => string.Empty;
     string? SaveAgentShare(string path) => "Agent settings are not available here.";
@@ -96,4 +102,14 @@ public sealed partial class EnvironmentChoice(string name, Action<EnvironmentCho
         try { IsChosen = value; }
         finally { _silent = false; }
     }
+}
+
+/// <summary>How a load test runs over time (the settings-file keys of the same names).</summary>
+public sealed class LoadProfileSettings
+{
+    public int RampUpSeconds { get; set; }
+    public int PacingSeconds { get; set; }
+    public int RunForMinutes { get; set; }
+    public double TargetRequestsPerSecond { get; set; }
+    public static readonly string[] Keys = ["RampUpSeconds", "PacingSeconds", "RunForMinutes", "TargetRequestsPerSecond"];
 }

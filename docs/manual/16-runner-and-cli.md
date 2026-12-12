@@ -101,6 +101,7 @@ More about reports, retries, exit codes and secrets: [Running in a pipeline](ci-
 | `PromptForTestcaseSelection` | false | The command-line runner asks which testcases to run when none are given |
 | `Iterations` | 1 | How many times every row runs |
 | `ParallelRowStartIntervalMs`, `IterationIntervalMs` | 0 | Ramp-up between parallel rows; pause between iterations (sequential) |
+| `RampUpSeconds`, `PacingSeconds`, `RunForMinutes`, `TargetRequestsPerSecond` | 0 (off) | The load profile, see [Instances](instances.md#run-settings-how-many-rows-how-often-how-fast) |
 | `SpoolResultsToDisk` | true | Finished rows go to a file instead of staying in memory |
 | `Threads` | 1 | Old; changes nothing (only log file names). Use `MaxParallelRows` |
 | `RequestTimeoutSeconds` | 300 | The default timeout of a request |

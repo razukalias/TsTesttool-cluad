@@ -455,6 +455,48 @@ public sealed partial class MainWindow
             }
         }
 
+        public DataEditor.LoadProfileSettings? GetLoadProfile(string? instance)
+        {
+            try
+            {
+                var root = ReadRoot();
+                var node = instance is null ? root : (root["Instances"] as JsonObject)?[instance] as JsonObject;
+                if (node is null || (instance is not null && !DataEditor.LoadProfileSettings.Keys.Any(k => node[k] is not null))) return instance is null ? new() : null;
+                double Number(string key) => node[key] is JsonValue v && v.TryGetValue<double>(out var d) ? d : 0;
+                return new DataEditor.LoadProfileSettings { RampUpSeconds = (int)Number("RampUpSeconds"), PacingSeconds = (int)Number("PacingSeconds"), RunForMinutes = (int)Number("RunForMinutes"), TargetRequestsPerSecond = Number("TargetRequestsPerSecond") };
+            }
+            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { return instance is null ? new() : null; }
+        }
+
+        public string? SaveLoadProfile(string? instance, DataEditor.LoadProfileSettings? settings)
+        {
+            try
+            {
+                var root = ReadRoot();
+                JsonObject target;
+                if (instance is null) target = root;
+                else
+                {
+                    var instances = root["Instances"] as JsonObject ?? new JsonObject();
+                    target = instances[instance] as JsonObject ?? new JsonObject();
+                    instances[instance] = target; root["Instances"] = instances;
+                }
+                foreach (var key in DataEditor.LoadProfileSettings.Keys) target.Remove(key);
+                if (settings is not null)
+                {
+                    target["RampUpSeconds"] = settings.RampUpSeconds; target["PacingSeconds"] = settings.PacingSeconds;
+                    target["RunForMinutes"] = settings.RunForMinutes; target["TargetRequestsPerSecond"] = settings.TargetRequestsPerSecond;
+                }
+                Write(root);
+                window.UiLog($"Load profile saved. scope={instance ?? "global"}");
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return $"Could not save the load profile to {Path.GetFileName(window._config.SettingsFile)}: {ex.Message}";
+            }
+        }
+
         public string AgentShare
         {
             get { try { return ReadRoot()["AgentShare"]?.ToString() ?? string.Empty; } catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { return string.Empty; } }

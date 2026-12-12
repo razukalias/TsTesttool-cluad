@@ -239,10 +239,30 @@ public static class WebFlowHar
     }
 
     /// <summary>The requests of the kept entries, ready to be saved as a flow.</summary>
-    public static WebFlowDefinition ToFlow(IEnumerable<WebFlowEntry> entries)
+    public static WebFlowDefinition ToFlow(IEnumerable<WebFlowEntry> entries, IReadOnlyList<WebFlowAction>? actions = null)
     {
         var all = entries.ToList();
+        foreach (var e in all.Where(e => e.Keep))
+        {
+            // what the recording got: a failed replay is shown next to it; the page's title is what the replay must show too
+            e.Request.RecordedStatus = e.Status;
+            e.Request.RecordedUrl ??= e.Request.Url;
+            if (e.ResponseBody.Length > 0) e.Request.RecordedBody = e.ResponseBody.Length > 20000 ? e.ResponseBody[..20000] : e.ResponseBody;
+            if (e.Request.ExpectText is null && e.Status is >= 200 and < 300 && (e.MimeType.Contains("html") || e.ResponseBody.TrimStart().StartsWith("<!", StringComparison.Ordinal) || e.ResponseBody.Contains("<html", StringComparison.OrdinalIgnoreCase))
+                && TitleOf(e.ResponseBody) is { Length: >= 3 and <= 80 } title)
+                e.Request.ExpectText = title;
+            if (actions is not null && e.Action > 0 && actions.FirstOrDefault(a => a.Number == e.Action) is { } action) e.Request.Transaction = action.Name;
+        }
         return new WebFlowDefinition { Requests = all.Where(e => e.Keep).Select(e => e.Request).ToList(), Cookies = ScriptCookies(all) };
+    }
+
+    /// <summary>The text of a page's &lt;title&gt;, decoded and on one line; null when there is none.</summary>
+    public static string? TitleOf(string html)
+    {
+        var m = Regex.Match(html ?? string.Empty, @"<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        if (!m.Success) return null;
+        var text = Regex.Replace(System.Net.WebUtility.HtmlDecode(m.Groups[1].Value), @"\s+", " ").Trim();
+        return text.Length == 0 ? null : text;
     }
 
     private static IEnumerable<string> SetCookieNames(WebFlowEntry e)

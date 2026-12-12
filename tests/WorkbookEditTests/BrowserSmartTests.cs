@@ -234,3 +234,46 @@ public class BrowserBehindThePageTests
         Assert.Empty(BrowserMatrix.Variants(new BrowserStepOptions { Sizes = "800x600, 1024x768", StepThrough = "yes" }));
     }
 }
+
+public class BrowserToWebFlowTests
+{
+    [Fact]
+    public async Task What_a_browser_step_sends_becomes_a_webflow_that_replays()
+    {
+        if (!File.Exists("/opt/google/chrome/chrome")) return;
+        var root = Path.Combine(Path.GetTempPath(), "b2w-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var port = new Random().Next(40001, 50000);
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add($"http://localhost:{port}/");
+        server.Start();
+        _ = Task.Run(async () =>
+        {
+            while (server.IsListening)
+            {
+                System.Net.HttpListenerContext c;
+                try { c = await server.GetContextAsync(); } catch (Exception) { return; }
+                var html = c.Request.Url!.AbsolutePath == "/" ? "<html><head><title>Start</title></head><body><a id='go' href='/next?token=abc777'>go</a></body></html>" : "<html><head><title>Next</title></head><body>done</body></html>";
+                c.Response.ContentType = "text/html"; var bytes = System.Text.Encoding.UTF8.GetBytes(html); c.Response.OutputStream.Write(bytes); c.Response.Close();
+            }
+        });
+        try
+        {
+            var step = new RequestStep { StepName = "Web", StepType = StepType.Browser, StepConfig = "{\"Channel\":\"chrome\",\"TimeoutSeconds\":30,\"SaveAsWebFlow\":\"shop-load\"}" };
+            var script = $"await page.GotoAsync(\"http://localhost:{port}/\");\nawait page.Locator(\"#go\").ClickAsync();\nawait page.WaitForURLAsync(\"**/next**\");";
+            var result = await new BrowserStepExecutor().ExecuteAsync(new StepExecutionRequest { Step = step, Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = root, TemplateText = script, CancellationToken = CancellationToken.None });
+            Assert.True(result.Succeeded, result.ErrorMessage);
+            var file = Assert.IsType<string>(result.Outputs["webflow"]);
+            Assert.Equal(Path.Combine(root, "Templates", "shop-load.json"), file);
+            var flow = LoadTestingTool.Execution.WebFlow.WebFlowDefinition.Parse(File.ReadAllText(file));
+            Assert.Contains(flow.Requests, r => r.Url.Contains("token={{token}}", StringComparison.Ordinal));   // the value travels from the first page
+            var replay = await new LoadTestingTool.Execution.WebFlow.WebFlowStepExecutor().ExecuteAsync(new StepExecutionRequest
+            {
+                Step = new RequestStep { StepName = "Load", StepType = StepType.WebFlow, StepConfig = "{\"WindowsSignIn\":\"no\"}" },
+                Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = root, TemplateText = File.ReadAllText(file), CancellationToken = CancellationToken.None,
+            });
+            Assert.True(replay.Succeeded, replay.ErrorMessage);
+        }
+        finally { server.Stop(); try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+}

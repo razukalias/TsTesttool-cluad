@@ -28,6 +28,14 @@ public sealed class WebFlowRequest
     public List<WebFlowExtract> Extract { get; set; } = [];
     /// <summary>The recorded pause before this request.</summary>
     public int ThinkMs { get; set; }
+    /// <summary>What the person did that sent this request ("Click button “Sign in”"): the requests of one action are one transaction with its own time.</summary>
+    public string? Transaction { get; set; }
+    /// <summary>A text the answer must hold (the recorded page's title): a sign-in or error page that comes back with 200 still fails. Empty: no such check.</summary>
+    public string? ExpectText { get; set; }
+    /// <summary>What the recording got (status, final address, the start of the answer), so a failed replay can be shown next to it.</summary>
+    public int RecordedStatus { get; set; }
+    public string? RecordedUrl { get; set; }
+    public string? RecordedBody { get; set; }
 }
 
 public sealed class WebFlowDefinition
@@ -49,6 +57,37 @@ public sealed class WebFlowSession
     public System.Net.CookieContainer Jar { get; } = new();
     public bool CookiesAdded { get; set; }
     public Dictionary<string, string> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The workbook folder: where <c>{{$unique:customers.csv}}</c> finds its file (under Files).</summary>
+    public string WorkspaceRoot { get; set; } = ".";
+    /// <summary>Page resources (pictures, scripts, styles) already fetched in this session: a browser keeps them in its cache and does not fetch them again.</summary>
+    public HashSet<string> Cached { get; } = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _unique = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The built-in values (name starts with $): <c>$guid</c>, <c>$timestamp</c> (milliseconds since 1970), <c>$unixtime</c> (seconds), <c>$now</c>
+    /// (ISO 8601, UTC), <c>$today</c> (yyyy-MM-dd), <c>$random</c> (6 digits), and <c>$unique:file</c>: the next value of a file that no other user of
+    /// any run has had (the same one for the whole data row). Null for other names.
+    /// </summary>
+    public string? BuiltIn(string name)
+    {
+        var n = name.Trim();
+        if (!n.StartsWith('$')) return null;
+        if (n.StartsWith("$unique:", StringComparison.OrdinalIgnoreCase))
+        {
+            var file = n[8..].Trim();
+            lock (_unique) { if (!_unique.TryGetValue(file, out var value)) _unique[file] = value = UniqueValues.Next(WorkspaceRoot, file); return value; }
+        }
+        return n.ToLowerInvariant() switch
+        {
+            "$guid" => Guid.NewGuid().ToString(),
+            "$timestamp" => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "$unixtime" => DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "$now" => DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture),
+            "$today" => DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            "$random" => Random.Shared.Next(100000, 1000000).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => throw new InvalidDataException($"{{{{{n}}}}} is not a built-in value: use $guid, $timestamp, $unixtime, $now, $today, $random or $unique:file."),
+        };
+    }
 
     private WebFlowSession(bool windowsSignIn, bool followRedirects)
     {
@@ -73,9 +112,51 @@ public sealed class WebFlowSession
         return Placeholder.Replace(text, m =>
         {
             var name = m.Groups[1].Value;
-            string? value = Values.TryGetValue(name, out var taken) ? taken : row.TryGetValue(name, out var cell) && cell is not null ? Convert.ToString(cell, System.Globalization.CultureInfo.InvariantCulture) : null;
+            string? value = BuiltIn(name) ?? (Values.TryGetValue(name, out var taken) ? taken : row.TryGetValue(name, out var cell) && cell is not null ? Convert.ToString(cell, System.Globalization.CultureInfo.InvariantCulture) : null);
             if (value is null) throw new InvalidDataException($"No value for {{{{{name}}}}}: it is neither taken out of an earlier answer nor a request column of this row.");
             return encoding switch { "url" => Uri.EscapeDataString(value), "json" => JsonSerializer.Serialize(value)[1..^1], _ => value };
         });
+    }
+}
+
+/// <summary>
+/// Test data that each user gets only once (a customer number, an order to cancel): the values are the lines of a file in the workbook's Files folder
+/// (the first column of a .csv, a header line is skipped when it is not like the values); a position file in Files/.used says how far the runs have come.
+/// It is locked while it is read and written, so parallel rows and several runners on this computer never get the same value.
+/// </summary>
+public static class UniqueValues
+{
+    public static string Next(string workspaceRoot, string name)
+    {
+        var folder = Path.Combine(workspaceRoot, "Files");
+        var file = new[] { name, name + ".csv", name + ".txt" }.Select(n => Path.IsPathRooted(n) ? n : Path.Combine(folder, n)).FirstOrDefault(File.Exists)
+            ?? throw new FileNotFoundException($"{{{{$unique:{name}}}}}: there is no file {name} (or {name}.csv, {name}.txt) in {folder}.");
+        var values = Values(file);
+        var used = Path.Combine(Path.GetDirectoryName(file)!, ".used");
+        Directory.CreateDirectory(used);
+        var position = Path.Combine(used, Path.GetFileName(file) + ".pos");
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(position, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                using var reader = new StreamReader(stream, leaveOpen: true);
+                var at = int.TryParse(reader.ReadToEnd().Trim(), out var n) ? n : 0;
+                if (at >= values.Count) throw new InvalidDataException($"All {values.Count} values of {Path.GetFileName(file)} are used. Add values, or delete {position} to start from the first one again.");
+                stream.SetLength(0);
+                using var writer = new StreamWriter(stream);
+                writer.Write((at + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return values[at];
+            }
+            catch (IOException) when (attempt < 200) { Thread.Sleep(10 + Random.Shared.Next(20)); }   // another row or runner has it just now
+        }
+    }
+
+    public static List<string> Values(string file)
+    {
+        var lines = File.ReadAllLines(file).Select(l => l.Split([',', ';', '\t'])[0].Trim().Trim('"')).Where(l => l.Length > 0).ToList();
+        // a header ("CustomerNo") above numbers or codes is not a value
+        if (lines.Count > 1 && !lines[0].Any(char.IsDigit) && lines.Skip(1).Take(5).All(l => l.Any(char.IsDigit))) lines.RemoveAt(0);
+        return lines;
     }
 }

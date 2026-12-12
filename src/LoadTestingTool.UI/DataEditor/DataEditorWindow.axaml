@@ -250,6 +250,9 @@
                     <TabItem Header="Agents" IsVisible="{Binding HasExecution}">
                       <vm:AgentsPanel DataContext="{Binding Execution}" />
                     </TabItem>
+                    <TabItem Header="Load" IsVisible="{Binding HasExecution}">
+                      <vm:LoadProfilePanel DataContext="{Binding Execution}" />
+                    </TabItem>
                   </TabControl>
                 </Flyout>
               </Button.Flyout>
@@ -349,6 +352,9 @@
                           </TabItem>
                           <TabItem Header="Agents" IsVisible="{Binding HasExecution}">
                             <vm:AgentsPanel DataContext="{Binding Execution}" />
+                          </TabItem>
+                          <TabItem Header="Load" IsVisible="{Binding HasExecution}">
+                            <vm:LoadProfilePanel DataContext="{Binding Execution}" />
                           </TabItem>
                         </TabControl>
                       </Flyout>

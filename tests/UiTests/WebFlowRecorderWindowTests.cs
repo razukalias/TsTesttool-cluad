@@ -169,4 +169,20 @@ public class WebFlowRecorderWindowTests
     }
 
     private static void Dispatcher_Run() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+    [AvaloniaFact]
+    public void A_second_recording_is_compared_and_the_buttons_are_there()
+    {
+        var window = Open();
+        Assert.Contains(window.GetVisualDescendants().OfType<Button>(), b => (b.Tag as string) == "web-record-again");
+        Assert.Contains(window.GetVisualDescendants().OfType<Button>(), b => (b.Tag as string) == "web-compare-har");
+        var second = WebFlowHar.Parse(Har().Replace("a81fC2d9e0", "zz99Qx7k1p").Replace("invoice+one", "invoice+one"));
+        var report = window.CompareWith(second);
+        Assert.NotEmpty(report);   // the token was connected when the first recording was read; nothing else changes
+        Assert.Contains("Record twice and compare", window.GetVisualDescendants().OfType<TextBox>().First(t => (t.Tag as string) == "web-try-result").Text);
+        var flow = WebFlowDefinition.Parse(window.FlowJson());
+        Assert.Contains(flow.Requests, r => r.Body?.Contains("{{", StringComparison.Ordinal) == true);
+        Assert.All(flow.Requests, r => Assert.True(r.RecordedStatus > 0));   // the recording's answers travel with the flow
+        window.Close();
+    }
 }

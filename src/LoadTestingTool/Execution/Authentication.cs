@@ -335,6 +335,7 @@ public sealed class AuthHandler(HttpMessageHandler inner, AuthManager manager) :
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        await LoadTestingTool.Execution.WebFlow.RequestPacer.WaitAsync(cancellationToken);   // the load profile's requests per second
         var scope = AuthScope.Active;
         if (scope is null) return await base.SendAsync(request, cancellationToken);
         byte[]? body = null;

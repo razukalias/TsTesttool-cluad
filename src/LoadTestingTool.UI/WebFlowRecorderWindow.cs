@@ -38,6 +38,8 @@ public sealed partial class WebFlowRecorderWindow : Window
     private readonly TextBox _filter = new() { Watermark = "Filter: text & text", MinWidth = 220, MinHeight = 28, Tag = "web-filter" };
     private readonly CheckBox _showHidden = new() { Content = "Also show left-out requests", Tag = "web-show-hidden" };
     private readonly Button _correlate = new() { Content = "Find values", Tag = "web-correlate" };
+    private readonly Button _recordAgain = new() { Content = "Record again to compare", Tag = "web-record-again" };
+    private readonly Button _compareHar = new() { Content = "Compare with a HAR…", Tag = "web-compare-har" };
     private readonly TextBlock _info = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Foreground = Brushes.Gray, Tag = "web-info" };
     private readonly StackPanel _list = new() { Spacing = 1, Tag = "web-list" };
     private readonly StackPanel _detail = new() { Spacing = 6, Tag = "web-detail", IsVisible = false };
@@ -66,6 +68,10 @@ public sealed partial class WebFlowRecorderWindow : Window
         _savePages.Click += async (_, _) => await SaveAllPagesAsync();
         ToolTip.SetTip(_savePages, "Saves the page as it looked after each action, one .html file per action, in a folder you choose.");
         _correlate.Click += (_, _) => FindValues();
+        _recordAgain.Click += async (_, _) => await RecordAgainAsync();
+        _compareHar.Click += async (_, _) => await CompareHarAsync();
+        ToolTip.SetTip(_recordAgain, "Record the same flow once more. What differs between the two recordings (tokens, ids, times) is what a replay must not send as recorded: it is taken from an earlier answer, made fresh ({{$guid}}, {{$timestamp}} …), or listed for you. A page title that differs is not checked.");
+        ToolTip.SetTip(_compareHar, "The same with a second recording saved as a HAR file.");
         _start.Click += async (_, _) => await StartAsync();
         _stop.Click += async (_, _) => await StopAsync();
         _import.Click += async (_, _) => await ImportAsync();
@@ -78,7 +84,7 @@ public sealed partial class WebFlowRecorderWindow : Window
         ToolTip.SetTip(_import, "Reads a HAR file saved from a browser's developer tools (Network, Save all as HAR) instead of recording.");
         var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { _url, _browser, _start, _stop, _import } };
         _url.Width = 360;
-        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { _filter, _showHidden, _correlate, _savePages, _info } };
+        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), Children = { _filter, _showHidden, _correlate, _recordAgain, _compareHar, _savePages, _info } };
         var bottom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stepThrough, _try, _use } };
         var cancel = new Button { Content = "Cancel", Tag = "web-cancel" };
         cancel.Click += (_, _) => Close(null);
@@ -127,6 +133,7 @@ public sealed partial class WebFlowRecorderWindow : Window
         _status.Text = "Reading what the browser sent …";
         var entries = await recorder.StopAsync();
         _start.IsEnabled = true; _stop.IsEnabled = false; _import.IsEnabled = true;
+        if (_comparing) { _comparing = false; CompareWith(entries); return; }   // the second recording only teaches what changes
         Load(entries);
         _actions = recorder.Actions.ToList();
         Render();
@@ -175,5 +182,43 @@ public sealed partial class WebFlowRecorderWindow : Window
     }
 
     /// <summary>The ticked requests as the flow file the step runs.</summary>
-    public string FlowJson() => WebFlowHar.ToFlow(_entries).ToJson();
+    public string FlowJson() => WebFlowHar.ToFlow(_entries, _actions).ToJson();
+
+    // ---- record twice and compare ------------------------------------------------------------------------------------------------------------------------------
+
+    private bool _comparing;
+
+    /// <summary>Records the same flow a second time; when it stops, the two recordings are compared instead of the second replacing the first.</summary>
+    private async Task RecordAgainAsync()
+    {
+        if (_entries.Count == 0) { _status.Text = "Record (or import) the flow first, then record it again to compare."; return; }
+        _comparing = true;
+        _status.Text = "Do the same as before in the browser (the same clicks, another user or the same), then press Stop: the two recordings are compared.";
+        await StartAsync();
+    }
+
+    private async Task CompareHarAsync()
+    {
+        if (_entries.Count == 0) { _status.Text = "Record (or import) the flow first, then compare it with a second HAR of the same flow."; return; }
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = "Open the second recording (HAR)", AllowMultiple = false, FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("HAR") { Patterns = ["*.har", "*.json"] }] });
+            if (files.Count == 0) return;
+            await using var stream = await files[0].OpenReadAsync();
+            using var reader = new StreamReader(stream);
+            CompareWith(WebFlowHar.Parse(await reader.ReadToEndAsync()));
+        }
+        catch (Exception ex) { _status.Text = "Cannot read that file: " + ex.Message; }
+    }
+
+    /// <summary>Compares the flow with a second recording of it: what changes between the two is taken from an answer, made fresh, or listed.</summary>
+    public IReadOnlyList<string> CompareWith(List<WebFlowEntry> second)
+    {
+        var (report, _) = WebFlowCompare.Apply(_entries, second);
+        Render();
+        _status.Text = "Compared with the second recording: " + string.Join("  ·  ", report.Take(8)) + (report.Count > 8 ? $"  · +{report.Count - 8} more" : string.Empty);
+        _tryResult.Text = "Record twice and compare\n\n" + string.Join("\n", report);
+        _tryResult.IsVisible = true;
+        return report;
+    }
 }

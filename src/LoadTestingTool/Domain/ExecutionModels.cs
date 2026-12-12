@@ -225,6 +225,16 @@ public sealed class WebFlowStepOptions
     public string WindowsSignIn { get; set; } = "yes";
     /// <summary>no: the recorded redirects are sent as recorded (the recording holds every hop); yes: a redirect is followed by the client.</summary>
     public string FollowRedirects { get; set; } = "no";
+    /// <summary>yes (default): a page must show the title it had in the recording, and must not end on a sign-in page the recording did not; no: only the status counts.</summary>
+    public string AutoChecks { get; set; } = "yes";
+    /// <summary>yes: after each page, its pictures, scripts and style files are fetched too (six at a time, each once per user, like a browser with its cache). no (default): only the recorded requests.</summary>
+    public string PageResources { get; set; } = "no";
+    /// <summary>The limits of the transactions, one per line: "Sign in &lt; 2000" (ms, or 2 s), "* 5000" for every other one. Each transaction is a PASS/FAIL row.</summary>
+    public string Sla { get; set; } = string.Empty;
+    /// <summary>The requests that sign in ("1-3"): when the session has run out, they are sent again and the request is sent once more.</summary>
+    public string SignInRequests { get; set; } = string.Empty;
+    /// <summary>When the session has run out: statuses and words of the address, commas between (default "401, 440, login, signin").</summary>
+    public string SessionExpiredWhen { get; set; } = "401, 440, login, signin";
 }
 
 public sealed class DesktopStepOptions
@@ -312,6 +322,10 @@ public sealed class BrowserStepOptions
     public string Sizes { get; set; } = string.Empty;
     /// <summary>Run the script once per browser: "chrome, msedge, firefox".</summary>
     public string Browsers { get; set; } = string.Empty;
+    /// <summary>A file name (in Templates): everything the browser sends while the step runs is saved there as WebFlow requests, values that travel already connected, for a load test of the same flow.</summary>
+    public string SaveAsWebFlow { get; set; } = string.Empty;
+    /// <summary>yes: only one data row of the run (the first that gets here) runs this step; the others skip it. One real browser user measures the pages while the other rows (WebFlow steps) make the load.</summary>
+    public string OneUserOnly { get; set; } = "no";
     public string? Source { get; set; }
     public string? Inline { get; set; }
 }
