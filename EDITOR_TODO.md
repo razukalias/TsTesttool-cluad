@@ -1693,3 +1693,9 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] Real Windows test: UNC share, 2 VMs, Browser + HTTP steps, stop, closing a VM mid-run.
 - [x] (2026-12-12) Lost part given to another agent (Give again, its events dropped and shown once); "Max whole run" (even share per part, --max-parallel-rows); agents' history merged into this PC's history (SQLite rows renumbered, files copied); Agent filter in the Overview; Agents table + agent per row in Report… (HTML, PDF); secrets replaced by ${TST_SECRET_…} unless "Copy passwords" is on; failed part's [Fatal] shown as run issue; --install-agent / --uninstall-agent (scheduled task at sign-in, not a service: no desktop in a service).
 - [ ] Real Windows test of the above, incl. schtasks install and SQLite merge on a UNC share.
+
+## Tests to run on the real Windows PC / VMs (collected 2026-12-12)
+- [ ] Browser step: failure screenshot of the popup window (main page as second file), red border round the failed element, "Open screenshot / snapshot folder" buttons in the Overview.
+- [ ] Browser step: headless default is Chrome (Edge policy PC), Action pictures window (Debug tab) with 3–5 parallel rows: right window, border, follow, delete.
+- [ ] Desktop step: Window "hidden desktop" with a WinForms and a WPF program (Click, Fill, Select, Tick, ExpectText, screenshot not black), mouse/key actions refused before the start, agent process gone after the run.
+- [ ] Agents: UNC share; 2 VMs (`--agent`); shared queue / by rows / by iterations; Max whole run; Stop; close a VM mid-run (part given again, totals right); missing ${TST_SECRET_…} shows the error here; history (database and files) merged; Agent filter; Report… Agents table; `--install-agent` / `--uninstall-agent`; agent of another version takes no part.
