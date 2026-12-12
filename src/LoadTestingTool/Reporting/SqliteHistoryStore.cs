@@ -127,6 +127,51 @@ public sealed class SqliteHistoryStore : IHistoryStore
     /// <summary>Creates the (empty) database file with its tables when it is not there yet.</summary>
     public void EnsureCreated() { using var connection = Open(); }
 
+    /// <summary>
+    /// Adds what another history database holds of run <paramref name="runId"/> (an agent's part of a run) to this one: the run row once (its end and result
+    /// the latest and worst), rows, steps and state as they are, and the numbered tables (requests, their bodies, assertions) after the numbers already here.
+    /// </summary>
+    public void MergeRunFrom(string otherDatabase, string runId)
+    {
+        if (!File.Exists(otherDatabase)) return;
+        new SqliteHistoryStore(System.IO.Path.GetDirectoryName(otherDatabase)!).EnsureCreated();   // the other one at this schema too
+        using var connection = Open();
+        using (var attach = connection.CreateCommand()) { attach.CommandText = "ATTACH DATABASE $p AS other;"; attach.Parameters.AddWithValue("$p", otherDatabase); attach.ExecuteNonQuery(); }
+        using var transaction = connection.BeginTransaction();
+        long Offset(string table) { using var c = connection.CreateCommand(); c.Transaction = transaction; c.CommandText = $"SELECT COALESCE(MAX(seq), -1) + 1 FROM main.{table} WHERE run_id = $r;"; c.Parameters.AddWithValue("$r", runId); return Convert.ToInt64(c.ExecuteScalar(), CultureInfo.InvariantCulture); }
+        List<string> Columns(string table)
+        {
+            using var c = connection.CreateCommand(); c.Transaction = transaction; c.CommandText = $"PRAGMA main.table_info({table});";
+            using var r = c.ExecuteReader(); var list = new List<string>(); while (r.Read()) list.Add(r.GetString(1)); return list;
+        }
+        void Copy(string table, string verb, Dictionary<string, string>? replace = null)
+        {
+            var columns = Columns(table);
+            if (columns.Count == 0) return;
+            var select = string.Join(", ", columns.Select(c => replace is not null && replace.TryGetValue(c, out var e) ? e : c));
+            using var c = connection.CreateCommand(); c.Transaction = transaction;
+            c.CommandText = $"{verb} INTO main.{table} ({string.Join(", ", columns)}) SELECT {select} FROM other.{table} WHERE run_id = $r;";
+            c.Parameters.AddWithValue("$r", runId); c.ExecuteNonQuery();
+        }
+        var requests = Offset("requests"); var assertions = Offset("assertions");
+        Copy("runs", "INSERT OR IGNORE");
+        using (var c = connection.CreateCommand())
+        {
+            c.Transaction = transaction;
+            c.CommandText = "UPDATE main.runs SET ended_at = MAX(COALESCE(ended_at, ''), COALESCE((SELECT ended_at FROM other.runs WHERE run_id = $r), '')), result = CASE WHEN result = 'FAILED' OR (SELECT result FROM other.runs WHERE run_id = $r) = 'FAILED' THEN 'FAILED' ELSE result END WHERE run_id = $r;";
+            c.Parameters.AddWithValue("$r", runId); c.ExecuteNonQuery();
+        }
+        Copy("rows", "INSERT OR IGNORE"); Copy("steps", "INSERT OR IGNORE"); Copy("state", "INSERT");
+        Copy("requests", "INSERT OR IGNORE", new() { ["seq"] = $"seq + {requests}" });
+        Copy("request_bodies", "INSERT OR IGNORE", new() { ["seq"] = $"seq + {requests}" });
+        Copy("assertions", "INSERT OR IGNORE", new() { ["seq"] = $"seq + {assertions}", ["request_seq"] = $"request_seq + {requests}" });
+        Copy("logs", "INSERT OR IGNORE");
+        using (var c = connection.CreateCommand()) { c.Transaction = transaction; c.CommandText = "INSERT OR IGNORE INTO main.snapshots SELECT * FROM other.snapshots WHERE hash IN (SELECT hash FROM other.run_snapshots WHERE run_id = $r);"; c.Parameters.AddWithValue("$r", runId); c.ExecuteNonQuery(); }
+        Copy("run_snapshots", "INSERT OR IGNORE");
+        transaction.Commit();
+        using (var detach = connection.CreateCommand()) { detach.CommandText = "DETACH DATABASE other;"; detach.ExecuteNonQuery(); }
+    }
+
     /// <summary>What the database holds: runs, rows, the newest run's start and the file size.</summary>
     public (int Runs, int Rows, DateTimeOffset? Newest, long Bytes) Summary()
     {

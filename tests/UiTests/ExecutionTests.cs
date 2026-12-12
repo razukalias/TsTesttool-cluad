@@ -209,6 +209,12 @@ public class ExecutionTests
         Find<ComboBox>("agents-run-on").SelectedItem = "all agents";
         Find<ComboBox>("agents-split").SelectedItem = "by iterations";
         Find<CheckBox>("agents-also-local").IsChecked = true;
+        Find<TextBox>("agents-max-total").Text = "6";
+        Find<TextBox>("agents-max-total").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(InputElementLostFocus));
+        Find<CheckBox>("agents-copy-secrets").IsChecked = true;
+        Assert.Equal(6, settings.OwnAgents[name].MaxTotalRows);
+        Assert.True(settings.OwnAgents[name].CopySecrets);
+        Assert.Equal(1, settings.OwnAgents[name].Retries);
         Assert.Equal("all agents", settings.OwnAgents[name].RunOn);
         Assert.Equal("by iterations", settings.OwnAgents[name].Split);
         Assert.True(settings.OwnAgents[name].AlsoThisPc);

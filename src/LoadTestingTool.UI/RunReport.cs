@@ -5,7 +5,7 @@ using System.Text;
 namespace LoadTestingTool.UI;
 
 /// <summary>One step of one data row in a report.</summary>
-public sealed record ReportStep(string Testcase, string DataId, string Environment, string Step, string StepType, string Result, long DurationMs, string Error)
+public sealed record ReportStep(string Testcase, string DataId, string Environment, string Step, string StepType, string Result, long DurationMs, string Error, string Agent = "")
 {
     public bool Failed => Result is "FAILED" or "UNEXPECTED";
 }
@@ -30,6 +30,10 @@ public sealed class ReportRun
     public long AverageMs => Steps.Count == 0 ? 0 : (long)Steps.Average(s => s.DurationMs);
     public string Duration => Started is { } s && Completed is { } c ? FormatDuration(c - s) : string.Empty;
     public string Label => DataEditor.RunLabel.Of(RunId, When);
+    /// <summary>Steps, passed and failed per agent, for a run that agents did (empty otherwise).</summary>
+    public List<(string Agent, int Steps, int Passed, int Failed, long AverageMs)> ByAgent => Steps.Any(s => s.Agent.Length > 0)
+        ? Steps.GroupBy(s => s.Agent.Length == 0 ? "this pc" : s.Agent).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Count(), g.Count(s => s.Result == "PASSED"), g.Count(s => s.Failed), (long)g.Average(s => s.DurationMs))).ToList()
+        : [];
 
     private long Percentile(int p)
     {
@@ -56,7 +60,7 @@ public static class ReportBuilder
 {
     public static ReportRun FromItem(InstanceInfo item, DateTime when, string runId, Func<DashboardRequest, bool>? keep = null)
     {
-        var steps = DashboardRequest.InWorkbookOrder(item.Requests).Where(r => keep?.Invoke(r) ?? true).Select(r => new ReportStep(r.Testcase, r.DataId, string.IsNullOrWhiteSpace(r.Environment) ? "default" : r.Environment, r.StepName, r.StepType, Classify(r), r.DurationMs, r.Error ?? string.Empty)).ToList();
+        var steps = DashboardRequest.InWorkbookOrder(item.Requests).Where(r => keep?.Invoke(r) ?? true).Select(r => new ReportStep(r.Testcase, r.DataId, string.IsNullOrWhiteSpace(r.Environment) ? "default" : r.Environment, r.StepName, r.StepType, Classify(r), r.DurationMs, r.Error ?? string.Empty, r.Agent)).ToList();
         return new ReportRun { Instance = item.Name, RunId = runId, When = when, Started = item.StartedAt, Completed = item.CompletedAt, Steps = steps, Issues = item.Issues.ToList() };
     }
 
@@ -102,6 +106,12 @@ public static class ReportBuilder
                 html.Append("</table>");
             }
             if (run.Steps.Count == 0) { html.Append("<p class=\"muted\">This run recorded no finished step.</p>"); continue; }
+            if (run.ByAgent is { Count: > 0 } agents)
+            {
+                html.Append("<h3>Agents</h3><table><tr><th>Agent</th><th>Steps</th><th>Passed</th><th>Failed</th>").Append(options.Timings ? "<th>Avg ms</th>" : string.Empty).Append("</tr>");
+                foreach (var a in agents) html.Append($"<tr><td>{H(a.Agent)}</td><td>{a.Steps}</td><td>{a.Passed}</td><td>{(a.Failed > 0 ? $"<span class=\"err\">{a.Failed}</span>" : "0")}</td>").Append(options.Timings ? $"<td>{a.AverageMs}</td>" : string.Empty).Append("</tr>");
+                html.Append("</table>");
+            }
             foreach (var testcase in run.Steps.GroupBy(s => s.Testcase))
             {
                 var tcFailed = testcase.Count(s => s.Failed); var tcRows = testcase.Select(s => $"{s.Environment}|{s.DataId}").Distinct().Count();
@@ -110,7 +120,7 @@ public static class ReportBuilder
                 if (shown.Count == 0) { html.Append("<p class=\"muted\">All steps passed.</p>"); continue; }
                 html.Append("<table><tr><th>Env</th><th>Data</th><th>Step</th><th>Result</th>").Append(options.Timings ? "<th>ms</th>" : string.Empty).Append("<th>Error</th></tr>");
                 foreach (var s in shown)
-                    html.Append($"<tr><td>{H(s.Environment)}</td><td>{H(s.DataId)}</td><td>{H(s.Step)} <span class=\"muted\">{H(s.StepType)}</span></td><td>{Badge(s.Result)}</td>")
+                    html.Append($"<tr><td>{H(s.Environment)}</td><td>{H(s.DataId)}{(s.Agent.Length > 0 ? $" <span class=\"muted\">· {H(s.Agent)}</span>" : string.Empty)}</td><td>{H(s.Step)} <span class=\"muted\">{H(s.StepType)}</span></td><td>{Badge(s.Result)}</td>")
                         .Append(options.Timings ? $"<td>{s.DurationMs}</td>" : string.Empty).Append($"<td class=\"err\">{H(s.Error)}</td></tr>");
                 html.Append("</table>");
             }

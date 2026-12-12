@@ -101,25 +101,37 @@ public sealed class AgentJob
     /// <summary>The selection of the run (--testcases, --environments, --dataids, --steps …), passed on as it is.</summary>
     public List<string> Arguments { get; set; } = [];
     public DateTimeOffset Created { get; set; }
+    /// <summary>The job file's name without extension (part-003, or part-003-r1 when it is given again): the folder its results go to.</summary>
+    public string Name { get; set; } = string.Empty;
+    /// <summary>Max parallel rows of this part (its share of "max for the whole run"); 0: the instance's own.</summary>
+    public int MaxRows { get; set; }
+    /// <summary>How often this part was given again after an agent went away.</summary>
+    public int Attempt { get; set; }
 }
 
 /// <summary>Starts a runner for one job: this program again, with the job's part and the run folder's copy of the workbook.</summary>
 public static class AgentRunnerProcess
 {
-    public static ProcessStartInfo For(AgentShare share, AgentJob job, string agent, string historyFolder)
+    /// <summary>The folder of one job's results in the share: results\&lt;agent&gt;\&lt;job name&gt;.</summary>
+    public static string Folder(AgentShare share, AgentJob job, string agent) => Path.Combine(share.Results(job.RunId, agent), AgentShare.Safe(job.Name.Length > 0 ? job.Name : $"part-{job.Part:000}"));
+
+    public static ProcessStartInfo For(AgentShare share, AgentJob job, string agent)
     {
         var run = share.Run(job.RunId);
-        var results = share.Results(job.RunId, agent);
+        var results = Folder(share, job, agent);
         var exe = Environment.ProcessPath ?? "dotnet";
         var start = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = run };
-        if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) { start.FileName = exe; start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll")); }
-        else start.FileName = File.Exists(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.exe")) ? Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.exe") : exe;
+        var own = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "LoadTestingTool.exe" : "LoadTestingTool");
+        if (Path.GetFileNameWithoutExtension(exe).Equals("LoadTestingTool", StringComparison.OrdinalIgnoreCase)) start.FileName = exe;
+        else if (File.Exists(own) && !Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase) && Path.GetFileNameWithoutExtension(exe).StartsWith("LoadTestingTool", StringComparison.OrdinalIgnoreCase)) start.FileName = own;
+        else { start.FileName = Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? exe : "dotnet"; start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll")); }
         void Arg(string name, string value) { start.ArgumentList.Add(name); start.ArgumentList.Add(value); }
         Arg("--config", Path.Combine(run, "appsettings.json")); Arg("--instance", job.Instance);
         Arg("--workbook", Path.Combine(run, job.Workbook));
         if (job.Templates.Length > 0) Arg("--templates", Path.Combine(run, job.Templates));
-        Arg("--results", Path.Combine(results, "Results")); Arg("--logs", Path.Combine(results, "Logs")); Arg("--history", historyFolder);
+        Arg("--results", Path.Combine(results, "Results")); Arg("--logs", Path.Combine(results, "Logs")); Arg("--history", Path.Combine(results, "History"));
         Arg("--run-id", job.RunId); Arg("--share-part", $"{job.Part}/{job.Parts}"); Arg("--share-by", job.By);
+        if (job.MaxRows > 0) Arg("--max-parallel-rows", job.MaxRows.ToString(System.Globalization.CultureInfo.InvariantCulture));
         foreach (var a in job.Arguments) start.ArgumentList.Add(a);
         start.Environment["TST_AGENT_NAME"] = agent;
         return start;
@@ -128,7 +140,7 @@ public static class AgentRunnerProcess
     /// <summary>Where a runner started with <see cref="For"/> watches for its stop file (in the results or in the logs, as the settings say).</summary>
     public static IEnumerable<string> StopFiles(AgentShare share, AgentJob job, string agent)
     {
-        var results = share.Results(job.RunId, agent);
+        var results = Folder(share, job, agent);
         var name = $"run_{InternalLogger.SafeFolderName(job.RunId)}.stop";
         yield return Path.Combine(results, "Results", name);
         yield return Path.Combine(results, "Logs", ".runtime", name);
@@ -191,7 +203,7 @@ public sealed class AgentWorker(AgentShare share, string name, int maxJobs, Text
             if (!Directory.Exists(jobs) || File.Exists(Path.Combine(runFolder, "stop"))) continue;
             foreach (var file in Directory.GetFiles(jobs, "part-*.json").OrderBy(f => f, StringComparer.Ordinal))
             {
-                if (File.Exists(Path.ChangeExtension(file, ".taken"))) continue;
+                if (File.Exists(Path.ChangeExtension(file, ".taken")) || File.Exists(Path.ChangeExtension(file, ".lost"))) continue;
                 AgentJob? job;
                 try { job = JsonSerializer.Deserialize<AgentJob>(AgentShare.ReadShared(file), AgentShare.Json); }
                 catch (Exception ex) when (ex is IOException or JsonException) { continue; }
@@ -207,11 +219,11 @@ public sealed class AgentWorker(AgentShare share, string name, int maxJobs, Text
 
     private void Start(AgentJob job, string file)
     {
-        var history = Path.Combine(Path.GetTempPath(), "tst-agent", AgentShare.Safe(job.RunId), "History");
-        Directory.CreateDirectory(history);
-        Directory.CreateDirectory(share.Results(job.RunId, name));
-        var start = AgentRunnerProcess.For(share, job, name, history);
-        var output = Path.Combine(share.Results(job.RunId, name), $"runner_part-{job.Part}.txt");
+        if (job.Name.Length == 0) job.Name = Path.GetFileNameWithoutExtension(file);
+        var folder = AgentRunnerProcess.Folder(share, job, name);
+        Directory.CreateDirectory(folder);
+        var start = AgentRunnerProcess.For(share, job, name);
+        var output = Path.Combine(folder, "runner.txt");
         try
         {
             var process = Process.Start(start) ?? throw new InvalidOperationException("no process");
@@ -222,7 +234,7 @@ public sealed class AgentWorker(AgentShare share, string name, int maxJobs, Text
             process.Exited += (_, _) => { try { lock (sink) sink.Dispose(); } catch (Exception) { } };
             process.BeginOutputReadLine(); process.BeginErrorReadLine();
             _running[$"{job.RunId}|{job.Part}|{file}"] = process;
-            log.WriteLine($"Took part {job.Part + 1} of {job.Parts} of run {job.RunId} ({job.Instance}).");
+            log.WriteLine($"Took part {job.Part + 1} of {job.Parts} of run {job.RunId} ({job.Instance}){(job.Attempt > 0 ? $", given again (try {job.Attempt + 1})" : string.Empty)}.");
         }
         catch (Exception ex)
         {
@@ -274,8 +286,8 @@ public sealed class AgentWorker(AgentShare share, string name, int maxJobs, Text
 
 /// <summary>
 /// The app's side of a run shared out over agents: it copies the workbook folder and the settings into the share, writes the parts, then copies what the agents write
-/// (events, results) into this run's own folder, so the Overview, the report and the saved runs see one run. It passes a stop on, notices an agent that went away,
-/// and ends with the totals of all agents.
+/// (events, results, logs) into this run's own folder, so the Overview, the report and the saved runs see one run. It passes a stop on, gives the part of an agent
+/// that went away to another one, brings the agents' history into this PC's history, and ends with the totals of all agents.
 /// </summary>
 public sealed class AgentCoordinator(AppConfig config, string runId, string runtimeFolder, LiveEventWriter events, TextWriter log)
 {
@@ -283,7 +295,9 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
     public string WorkbookPath { get; init; } = string.Empty;
     private readonly Dictionary<string, long> _offsets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, StreamWriter> _mirrors = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<(long Ms, bool Failed)> _requests = [];
+    /// <summary>Result folders (agent\job) of parts that were lost: not copied (any more), their copied events are taken away again.</summary>
+    private readonly HashSet<string> _dropped = new(StringComparer.OrdinalIgnoreCase);
+    private string RunFolder => Path.Combine(runtimeFolder, $"Run_{InternalLogger.SafeFolderName(runId)}");
 
     public async Task<int> RunAsync(CancellationToken cancel)
     {
@@ -291,83 +305,137 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
         if (string.IsNullOrWhiteSpace(config.AgentShare)) throw new InvalidOperationException("Run on agents needs the shared folder: set it in Tools → Agents… (AgentShare in the settings).");
         var share = new AgentShare(config.AgentShare.Trim());
         if (!Directory.Exists(share.Root)) throw new DirectoryNotFoundException($"The agents' shared folder {share.Root} cannot be reached from this PC.");
+        var chosen = settings.RunOn.Trim().Equals("chosen agents", StringComparison.OrdinalIgnoreCase);
         var local = $"{Environment.MachineName} (this pc)";
         var alive = share.Agents();
-        var other = alive.Where(a => a.Version != AgentShare.Version).ToList();
-        foreach (var a in other) events.WriteIssue("Warning", "Agents", $"Agent {a.Name} has version {a.Version}, this run needs {AgentShare.Version}: it takes no part.");
-        var usable = alive.Where(a => a.Version == AgentShare.Version && (!settings.RunOn.Trim().Equals("chosen agents", StringComparison.OrdinalIgnoreCase) || settings.Names.Contains(a.Name, StringComparer.OrdinalIgnoreCase))).Select(a => a.Name).ToList();
-        if (settings.RunOn.Trim().Equals("chosen agents", StringComparison.OrdinalIgnoreCase))
-            foreach (var missing in settings.Names.Where(n => !usable.Contains(n, StringComparer.OrdinalIgnoreCase))) events.WriteIssue("Warning", "Agents", $"Agent {missing} is not online (or has another version): it takes no part.");
-        var workers = usable.ToList();
+        foreach (var a in alive.Where(a => a.Version != AgentShare.Version)) events.WriteIssue("Warning", "Agents", $"Agent {a.Name} has version {a.Version}, this run needs {AgentShare.Version}: it takes no part.");
+        bool Usable(AgentStatus a) => a.Version == AgentShare.Version && (!chosen || settings.Names.Contains(a.Name, StringComparer.OrdinalIgnoreCase));
+        var workers = alive.Where(Usable).Select(a => a.Name).ToList();
+        if (chosen) foreach (var missing in settings.Names.Where(n => !workers.Contains(n, StringComparer.OrdinalIgnoreCase))) events.WriteIssue("Warning", "Agents", $"Agent {missing} is not online (or has another version): it takes no part.");
         if (settings.AlsoThisPc) workers.Add(local);
-        if (workers.Count == 0) throw new InvalidOperationException($"No agent is online in {share.Root}{(settings.RunOn.Trim().Equals("chosen agents", StringComparison.OrdinalIgnoreCase) ? $" (chosen: {string.Join(", ", settings.Names)})" : string.Empty)}. Start one with: LoadTestingTool --agent --share \"{share.Root}\" --name VM1");
+        if (workers.Count == 0) throw new InvalidOperationException($"No agent is online in {share.Root}{(chosen ? $" (chosen: {string.Join(", ", settings.Names)})" : string.Empty)}. Start one with: LoadTestingTool --agent --share \"{share.Root}\" --name VM1");
 
         var run = share.Run(runId);
         log.WriteLine($"Run {runId}: copying the workbook folder to {run} …");
         var (workbook, templates) = CopyWorkspace(run);
-        CopySettings(run);
+        CopySettings(run, settings.CopySecrets);
         var split = settings.Split.Trim().ToLowerInvariant();
         var by = split.StartsWith("by rows") ? "rows" : split.StartsWith("by iterations") ? "iterations" : "items";
         var fixedParts = by != "items";
         var parts = fixedParts ? workers.Count : Math.Max(1, settings.Parts > 0 ? settings.Parts : workers.Count * 2);
+        var maxRows = settings.MaxTotalRows > 0 ? Math.Clamp(settings.MaxTotalRows / workers.Count, 1, 100) : 0;
+        if (settings.MaxTotalRows > 0 && settings.MaxTotalRows < workers.Count) events.WriteIssue("Warning", "Agents", $"Max for the whole run is {settings.MaxTotalRows} but {workers.Count} computers take part: each runs 1 row at a time, {workers.Count} together.");
         Directory.CreateDirectory(share.Jobs(runId));
-        for (var k = 0; k < parts; k++)
-        {
-            var job = new AgentJob { RunId = runId, Instance = config.InstanceId, Part = k, Parts = parts, By = by, For = fixedParts ? workers[k] : string.Empty, Version = AgentShare.Version, Workbook = workbook, Templates = templates, Arguments = [.. PassThrough], Created = DateTimeOffset.UtcNow };
-            AgentShare.WriteWhole(Path.Combine(share.Jobs(runId), $"part-{k:000}.json"), JsonSerializer.Serialize(job, AgentShare.Json));
-        }
-        events.WriteIssue("Info", "Agents", $"The run is shared out in {parts} part(s) ({(by == "items" ? "shared queue" : "by " + by)}) over {string.Join(", ", workers)}.");
+        var template = new AgentJob { RunId = runId, Instance = config.InstanceId, Parts = parts, By = by, Version = AgentShare.Version, Workbook = workbook, Templates = templates, Arguments = [.. PassThrough], MaxRows = maxRows };
+        for (var k = 0; k < parts; k++) WriteJob(share, Copy(template, k, fixedParts ? workers[k] : string.Empty, 0));
+        events.WriteIssue("Info", "Agents", $"The run is shared out in {parts} part(s) ({(by == "items" ? "shared queue" : "by " + by)}) over {string.Join(", ", workers)}{(maxRows > 0 ? $", at most {maxRows} row(s) at a time each" : string.Empty)}.");
         log.WriteLine($"Run {runId}: {parts} part(s) for {string.Join(", ", workers)}.");
 
-        using var localCancel = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken.None);
+        using var localCancel = new CancellationTokenSource();
         Task? localWorker = null;
         if (settings.AlsoThisPc) localWorker = new AgentWorker(share, local, 1, TextWriter.Null) { OnlyRun = runId }.RunAsync(localCancel.Token);
 
-        var reportedLost = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var lost = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var stopped = false;
         while (true)
         {
-            Mirror(share, run);
+            Mirror(share);
             if (cancel.IsCancellationRequested && !stopped) { stopped = true; try { File.WriteAllText(share.StopFile(runId), "stop"); } catch (Exception) { } log.WriteLine("Stop passed on to the agents."); }
             var jobFiles = Directory.GetFiles(share.Jobs(runId), "part-*.json");
-            var done = jobFiles.Count(f => File.Exists(Path.ChangeExtension(f, ".done")) || reportedLost.Contains(f));
-            if (done >= jobFiles.Length) break;
-            if (stopped && jobFiles.All(f => File.Exists(Path.ChangeExtension(f, ".done")) || !File.Exists(Path.ChangeExtension(f, ".taken")) || reportedLost.Contains(f))) break;
-            var online = share.Agents().Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool Finished(string f) => File.Exists(Path.ChangeExtension(f, ".done")) || lost.Contains(f);
+            if (jobFiles.All(Finished)) break;
+            if (stopped && jobFiles.All(f => Finished(f) || !File.Exists(Path.ChangeExtension(f, ".taken")))) break;
+            var online = share.Agents().Where(a => a.Version == AgentShare.Version).Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (settings.AlsoThisPc) online.Add(local);
-            foreach (var file in jobFiles.Where(f => !reportedLost.Contains(f) && !File.Exists(Path.ChangeExtension(f, ".done"))))
+            foreach (var file in jobFiles.Where(f => !Finished(f)))
             {
+                AgentJob? job;
+                try { job = JsonSerializer.Deserialize<AgentJob>(AgentShare.ReadShared(file), AgentShare.Json); } catch (Exception) { continue; }
+                if (job is null) continue;
                 var taker = TakenBy(file);
-                AgentJob? job = null;
-                try { job = JsonSerializer.Deserialize<AgentJob>(AgentShare.ReadShared(file), AgentShare.Json); } catch (Exception) { }
-                var owner = taker ?? (job?.For is { Length: > 0 } f ? f : null);
+                var owner = taker ?? (job.For.Length > 0 ? job.For : null);
                 if (owner is null || online.Contains(owner)) continue;
-                if (taker is null && share.Agents(TimeSpan.FromSeconds(60)).Any(a => a.Name.Equals(owner, StringComparison.OrdinalIgnoreCase))) continue;   // a short hiccup
-                reportedLost.Add(file);
-                events.WriteIssue("Error", "Agents", $"Agent {owner} went away: part {(job?.Part ?? 0) + 1} of {job?.Parts} of this run did not finish (its rows that did not end are missing).");
+                if (share.Agents(TimeSpan.FromSeconds(30)).Any(a => a.Name.Equals(owner, StringComparison.OrdinalIgnoreCase))) continue;   // a short hiccup
+                lost.Add(file);
+                try { File.WriteAllText(Path.ChangeExtension(file, ".lost"), owner); } catch (Exception) { }
+                if (taker is not null) Drop(share, job, taker);
+                var others = online.Where(n => !n.Equals(owner, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (!stopped && job.Attempt < Math.Max(0, settings.Retries) && others.Count > 0)
+                {
+                    var again = Copy(job, job.Part, string.Empty, job.Attempt + 1);
+                    WriteJob(share, again);
+                    events.WriteIssue("Warning", "Agents", $"Agent {owner} went away: part {job.Part + 1} of {job.Parts} is given to another agent ({string.Join(", ", others)}); the steps it had done are shown again by the new one.");
+                }
+                else events.WriteIssue("Error", "Agents", $"Agent {owner} went away: part {job.Part + 1} of {job.Parts} of this run did not finish{(taker is null ? " (it never started)" : string.Empty)}.");
             }
             await Task.Delay(1000, CancellationToken.None);
         }
-        Mirror(share, run);
+        Mirror(share);
         localCancel.Cancel();
         if (localWorker is not null) try { await localWorker; } catch (Exception) { }
-        CopyResults(share, run);
         foreach (var writer in _mirrors.Values) writer.Dispose();
+        _mirrors.Clear();
+        var finished = FinishedParts(share).ToList();
+        foreach (var (agent, job) in finished) ReportFailedPart(share, agent, job);
+        CopyResults(share, finished);
+        MergeHistory(share, finished);
         var failedParts = Directory.GetFiles(share.Jobs(runId), "part-*.done").Count(f => { try { return JsonNode.Parse(AgentShare.ReadShared(f))?["exitCode"]?.GetValue<int>() is int code && code != 0; } catch (Exception) { return true; } });
-        var total = _requests.Count; var failed = _requests.Count(r => r.Failed);
-        var sorted = _requests.Select(r => r.Ms).OrderBy(x => x).ToList();
-        var p95 = sorted.Count == 0 ? 0 : sorted[Math.Min(sorted.Count - 1, (int)Math.Ceiling(sorted.Count * 0.95) - 1)];
-        var result = cancel.IsCancellationRequested ? "CANCELLED" : failed > 0 || failedParts > 0 || reportedLost.Count > 0 ? "FAILED" : "PASSED";
-        events.WriteAgentRunCompleted(runId, result, total, failed, sorted.Count == 0 ? 0 : sorted.Average(), p95, 0, cancel.IsCancellationRequested, string.Join(", ", workers));
+        var unfinished = Directory.GetFiles(share.Jobs(runId), "part-*.json").Count(f => !File.Exists(Path.ChangeExtension(f, ".done")) && !(lost.Contains(f) && Directory.GetFiles(share.Jobs(runId), Path.GetFileNameWithoutExtension(f) + "-r*.json").Length > 0));
+        var (total, failed, average, p95) = Totals();
+        var result = cancel.IsCancellationRequested ? "CANCELLED" : failed > 0 || failedParts > 0 || unfinished > 0 ? "FAILED" : "PASSED";
+        events.WriteAgentRunCompleted(runId, result, total, failed, average, p95, 0, cancel.IsCancellationRequested, string.Join(", ", workers));
         log.WriteLine($"Run {runId} on agents: {result}, {total} step(s), {failed} failed.");
         return result == "PASSED" ? 0 : cancel.IsCancellationRequested ? 2 : 1;
     }
+
+    /// <summary>A part whose runner ended with an error: the error it printed ([Fatal] …) becomes a run issue, so it shows here and not only on the agent.</summary>
+    private void ReportFailedPart(AgentShare share, string agent, string job)
+    {
+        try
+        {
+            var done = JsonNode.Parse(AgentShare.ReadShared(Path.Combine(share.Jobs(runId), job + ".done")));
+            if ((done?["exitCode"]?.GetValue<int>() ?? 0) is 0 or 3) return;   // 3: stopped
+            var output = Path.Combine(share.Results(runId, agent), AgentShare.Safe(job), "runner.txt");
+            var fatal = File.Exists(output) ? File.ReadLines(output).LastOrDefault(l => l.StartsWith("[Fatal]", StringComparison.Ordinal))?["[Fatal]".Length..].Trim() : null;
+            var error = done?["error"]?.ToString();
+            events.WriteIssue("Error", "Agents", $"Agent {agent}, {job}: {fatal ?? (string.IsNullOrWhiteSpace(error) ? $"the runner ended with exit code {done?["exitCode"]}" : error)}", "", "", "", "<runner>");
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { }
+    }
+
+    private static AgentJob Copy(AgentJob t, int part, string forAgent, int attempt) => new()
+    {
+        RunId = t.RunId, Instance = t.Instance, Part = part, Parts = t.Parts, By = t.By, For = forAgent, Version = t.Version, Workbook = t.Workbook, Templates = t.Templates,
+        Arguments = [.. t.Arguments], MaxRows = t.MaxRows, Attempt = attempt, Created = DateTimeOffset.UtcNow, Name = attempt == 0 ? $"part-{part:000}" : $"part-{part:000}-r{attempt}",
+    };
+
+    private static void WriteJob(AgentShare share, AgentJob job) => AgentShare.WriteWhole(Path.Combine(share.Jobs(job.RunId), job.Name + ".json"), JsonSerializer.Serialize(job, AgentShare.Json));
 
     private static string? TakenBy(string jobFile)
     {
         var taken = Path.ChangeExtension(jobFile, ".taken");
         if (!File.Exists(taken)) return null;
         try { return JsonNode.Parse(AgentShare.ReadShared(taken))?["agent"]?.GetValue<string>(); } catch (Exception) { return null; }
+    }
+
+    /// <summary>The parts that ended (.done), with the agent that did them: (agent, job name).</summary>
+    private IEnumerable<(string Agent, string Job)> FinishedParts(AgentShare share)
+    {
+        foreach (var done in Directory.GetFiles(share.Jobs(runId), "part-*.done"))
+        {
+            string? agent = null;
+            try { agent = JsonNode.Parse(AgentShare.ReadShared(done))?["agent"]?.GetValue<string>(); } catch (Exception) { }
+            if (agent is not null) yield return (agent, Path.GetFileNameWithoutExtension(done));
+        }
+    }
+
+    /// <summary>A lost part: its copied events go, so the part given again is not counted twice.</summary>
+    private void Drop(AgentShare share, AgentJob job, string agent)
+    {
+        var key = Path.Combine(AgentShare.Safe(agent), AgentShare.Safe(job.Name));
+        _dropped.Add(key);
+        foreach (var (source, writer) in _mirrors.Where(m => m.Key.StartsWith(Path.Combine(share.Run(runId), "results", key) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToList()) { writer.Dispose(); _mirrors.Remove(source); }
+        try { var target = Path.Combine(RunFolder, "agent_" + AgentShare.Safe(agent), AgentShare.Safe(job.Name)); if (Directory.Exists(target)) Directory.Delete(target, true); } catch (Exception) { }
     }
 
     /// <summary>The instance folder into runs\&lt;run&gt;\Instances\&lt;instance&gt; (without results, logs and history); returns the workbook and the templates as paths in the run folder.</summary>
@@ -392,8 +460,7 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
         {
             var full = Path.GetFullPath(path);
             if (full.StartsWith(source.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return Path.Combine(relativeRoot, Path.GetRelativePath(source, full));
-            // outside the instance folder: copied next to it
-            var to = Path.Combine(relativeRoot, "_shared", fallbackName);
+            var to = Path.Combine(relativeRoot, "_shared", fallbackName);   // outside the instance folder: copied next to it
             if (File.Exists(full)) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(run, to))!); File.Copy(full, Path.Combine(run, to), true); }
             else if (Directory.Exists(full)) foreach (var f in Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories)) { var dest = Path.Combine(run, to, Path.GetRelativePath(full, f)); Directory.CreateDirectory(Path.GetDirectoryName(dest)!); File.Copy(f, dest, true); }
             return to;
@@ -403,8 +470,11 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
         return (workbook, templates);
     }
 
-    /// <summary>The settings file into the run folder: the instance's folders point into the copy, and it runs on the agent itself (no agents again).</summary>
-    private void CopySettings(string run)
+    /// <summary>
+    /// The settings file into the run folder: the instance's folders point into the copy, it runs on the agent itself (no agents again), and passwords, keys and
+    /// tokens written in it as plain text become ${TST_SECRET_…} placeholders (unless "copy secrets" is on): the agents read them from their own environment.
+    /// </summary>
+    internal void CopySettings(string run, bool copySecrets)
     {
         var root = config.SettingsPath.Length > 0 && File.Exists(config.SettingsPath) ? JsonNode.Parse(File.ReadAllText(config.SettingsPath)) as JsonObject ?? new JsonObject() : new JsonObject();
         root["InstancesRoot"] = "Instances";
@@ -418,75 +488,183 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
                     foreach (var key in new[] { "WorkspaceRoot", "TemplatesFolder", "LogsFolder", "HistoryFolder", "ResultsFolder", "Workbook" })
                         if (own[key]?.ToString() is { } value && Path.IsPathRooted(value)) own.Remove(key);
                 }
+        if (!copySecrets)
+        {
+            var names = HideSecrets(root);
+            if (names.Count > 0) events.WriteIssue("Warning", "Agents", $"The settings hold {names.Count} password(s), key(s) or token(s) as plain text; they are not copied to the share. Set these on every agent computer (environment variable or --set): {string.Join(", ", names)}. Or tick \"Copy passwords to the share\".");
+        }
         AgentShare.WriteWhole(Path.Combine(run, "appsettings.json"), root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    /// <summary>Copies the new lines of every agent's event files into this run's folder (Run_&lt;id&gt;\agent_&lt;name&gt;\), without the agents' own end-of-run lines.</summary>
-    private void Mirror(AgentShare share, string run)
+    private static readonly System.Text.RegularExpressions.Regex SecretKey = new(@"(password|passwd|pwd|secret|token|apikey|api_key|accesskey|privatekey|clientsecret)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex SecretInConnection = new(@"((?:password|pwd)\s*=\s*)([^;]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Replaces the secrets of a settings tree by ${TST_SECRET_PATH} and returns the variable names.</summary>
+    internal static List<string> HideSecrets(JsonNode node, string path = "")
     {
-        var results = Path.Combine(run, "results");
-        if (!Directory.Exists(results)) return;
-        foreach (var agentFolder in Directory.GetDirectories(results))
-        {
-            var agent = Path.GetFileName(agentFolder);
-            string[] files;
-            try { files = Directory.GetFiles(agentFolder, $"events_{runId}*.ndjson", SearchOption.AllDirectories); } catch (IOException) { continue; }
-            foreach (var file in files)
+        var names = new List<string>();
+        static string Var(string path) => "TST_SECRET_" + System.Text.RegularExpressions.Regex.Replace(path.ToUpperInvariant(), "[^A-Z0-9]+", "_").Trim('_');
+        if (node is JsonObject obj)
+            foreach (var pair in obj.ToList())
             {
-                try
+                var here = path.Length == 0 ? pair.Key : path + "_" + pair.Key;
+                if (pair.Value is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0 && !text.Contains("${", StringComparison.Ordinal))
                 {
-                    using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    var offset = _offsets.GetValueOrDefault(file);
-                    if (stream.Length <= offset) continue;
-                    stream.Seek(offset, SeekOrigin.Begin);
-                    var buffer = new byte[stream.Length - offset];
-                    var read = stream.Read(buffer, 0, buffer.Length);
-                    var last = Array.LastIndexOf(buffer, (byte)'\n', read - 1);
-                    if (last < 0) continue;   // half a line: next time
-                    _offsets[file] = offset + last + 1;
-                    if (!_mirrors.TryGetValue(file, out var writer))
-                    {
-                        var target = Path.Combine(runtimeFolder, $"Run_{InternalLogger.SafeFolderName(runId)}", "agent_" + agent, Path.GetFileName(file));
-                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        writer = _mirrors[file] = new StreamWriter(target, append: true) { AutoFlush = true };
-                    }
-                    foreach (var line in Encoding.UTF8.GetString(buffer, 0, last + 1).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0))
-                    {
-                        if (line.Contains("\"eventType\":\"run-completed\"", StringComparison.Ordinal)) continue;
-                        if (line.Contains("\"eventType\":\"request-completed\"", StringComparison.Ordinal))
-                            try { var e = JsonNode.Parse(line); _requests.Add((e?["durationMs"]?.GetValue<long>() ?? 0, !string.Equals(e?["result"]?.ToString(), "PASS", StringComparison.OrdinalIgnoreCase) && !string.Equals(e?["result"]?.ToString(), "SKIPPED", StringComparison.OrdinalIgnoreCase))); } catch (Exception) { }
-                        writer.WriteLine(line);
-                    }
+                    if (SecretKey.IsMatch(pair.Key)) { var v = Var(here); obj[pair.Key] = "${" + v + "}"; names.Add(v); }
+                    else if (SecretInConnection.IsMatch(text)) { var v = Var(here + "_password"); obj[pair.Key] = SecretInConnection.Replace(text, m => m.Groups[1].Value + "${" + v + "}"); names.Add(v); }
                 }
-                catch (IOException) { }
+                else if (pair.Value is not null) names.AddRange(HideSecrets(pair.Value, here));
             }
-        }
+        else if (node is JsonArray array)
+            for (var i = 0; i < array.Count; i++) if (array[i] is { } item) names.AddRange(HideSecrets(item, $"{path}_{i}"));
+        return names;
     }
 
-    /// <summary>At the end: each agent's results (report.md, junit.xml, summary.json, screenshots) and log into this run's folder, next to its events.</summary>
-    private void CopyResults(AgentShare share, string run)
+    /// <summary>Copies the new lines of every agent's event files into this run's folder (Run_&lt;id&gt;\agent_&lt;name&gt;\&lt;part&gt;\), without the agents' own end-of-run lines.</summary>
+    private void Mirror(AgentShare share)
     {
-        var results = Path.Combine(run, "results");
+        var results = Path.Combine(share.Run(runId), "results");
         if (!Directory.Exists(results)) return;
-        var summary = new StringBuilder($"# Run {runId} on agents\n\n| Agent | Steps | Failed |\n|---|---|---|\n");
         foreach (var agentFolder in Directory.GetDirectories(results))
-        {
-            var agent = Path.GetFileName(agentFolder);
-            var target = Path.Combine(runtimeFolder, $"Run_{InternalLogger.SafeFolderName(runId)}", "agent_" + agent);
-            foreach (var file in Directory.EnumerateFiles(agentFolder, "*", SearchOption.AllDirectories))
+            foreach (var jobFolder in Directory.GetDirectories(agentFolder))
             {
-                if (Path.GetFileName(file).StartsWith("events_", StringComparison.Ordinal)) continue;   // already mirrored line by line
-                var to = Path.Combine(target, Path.GetRelativePath(agentFolder, file));
+                var key = Path.Combine(Path.GetFileName(agentFolder), Path.GetFileName(jobFolder));
+                if (_dropped.Contains(key)) continue;
+                string[] files;
+                try { files = Directory.GetFiles(jobFolder, $"events_{runId}*.ndjson", SearchOption.AllDirectories); } catch (IOException) { continue; }
+                foreach (var file in files)
+                {
+                    try
+                    {
+                        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        var offset = _offsets.GetValueOrDefault(file);
+                        if (stream.Length <= offset) continue;
+                        stream.Seek(offset, SeekOrigin.Begin);
+                        var buffer = new byte[stream.Length - offset];
+                        var read = stream.Read(buffer, 0, buffer.Length);
+                        var last = Array.LastIndexOf(buffer, (byte)'\n', read - 1);
+                        if (last < 0) continue;   // half a line: next time
+                        _offsets[file] = offset + last + 1;
+                        if (!_mirrors.TryGetValue(file, out var writer))
+                        {
+                            var target = Path.Combine(RunFolder, "agent_" + Path.GetFileName(agentFolder), Path.GetFileName(jobFolder), Path.GetFileName(file));
+                            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                            writer = _mirrors[file] = new StreamWriter(target, append: true) { AutoFlush = true };
+                        }
+                        foreach (var line in Encoding.UTF8.GetString(buffer, 0, last + 1).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0))
+                            if (!line.Contains("\"eventType\":\"run-completed\"", StringComparison.Ordinal)) writer.WriteLine(line);
+                    }
+                    catch (IOException) { }
+                }
+            }
+    }
+
+    /// <summary>Steps, failed steps, average and p95 of every step the agents ran (the copied events, without the parts that were lost).</summary>
+    private (int Total, int Failed, double Average, long P95) Totals()
+    {
+        var durations = new List<long>(); var failed = 0;
+        if (Directory.Exists(RunFolder))
+            foreach (var file in Directory.GetFiles(RunFolder, $"events_{runId}*.ndjson", SearchOption.AllDirectories).Where(f => Path.GetDirectoryName(f) != RunFolder))
+                foreach (var line in File.ReadLines(file).Where(l => l.Contains("\"eventType\":\"request-completed\"", StringComparison.Ordinal)))
+                {
+                    try
+                    {
+                        var e = JsonNode.Parse(line);
+                        durations.Add(e?["durationMs"]?.GetValue<long>() ?? 0);
+                        var result = e?["result"]?.ToString() ?? string.Empty;
+                        if (!result.Equals("PASS", StringComparison.OrdinalIgnoreCase) && !result.Equals("SKIPPED", StringComparison.OrdinalIgnoreCase)) failed++;
+                    }
+                    catch (Exception) { }
+                }
+        durations.Sort();
+        var p95 = durations.Count == 0 ? 0 : durations[Math.Min(durations.Count - 1, (int)Math.Ceiling(durations.Count * 0.95) - 1)];
+        return (durations.Count, failed, durations.Count == 0 ? 0 : durations.Average(), p95);
+    }
+
+    /// <summary>At the end: each finished part's results (report.md, junit.xml, summary.json, screenshots) and log into this run's folder, next to its events, and agents.md.</summary>
+    private void CopyResults(AgentShare share, IReadOnlyList<(string Agent, string Job)> finished)
+    {
+        foreach (var (agent, job) in finished)
+        {
+            var source = Path.Combine(share.Results(runId, agent), AgentShare.Safe(job));
+            if (!Directory.Exists(source)) continue;
+            var target = Path.Combine(RunFolder, "agent_" + AgentShare.Safe(agent), AgentShare.Safe(job));
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(source, file);
+                if (Path.GetFileName(file).StartsWith("events_", StringComparison.Ordinal) || relative.StartsWith("History" + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;   // events: copied line by line; history: merged
+                var to = Path.Combine(target, relative);
                 try { Directory.CreateDirectory(Path.GetDirectoryName(to)!); using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var output = File.Create(to); input.CopyTo(output); }
                 catch (IOException) { }
             }
-            var mine = Directory.Exists(target) ? Directory.GetFiles(target, $"events_{runId}*.ndjson", SearchOption.AllDirectories) : [];
-            int steps = 0, failed = 0;
-            foreach (var file in mine)
-                foreach (var line in File.ReadLines(file).Where(l => l.Contains("\"eventType\":\"request-completed\"", StringComparison.Ordinal)))
-                { steps++; if (!line.Contains("\"result\":\"PASS\"", StringComparison.Ordinal) && !line.Contains("\"result\":\"SKIPPED\"", StringComparison.Ordinal)) failed++; }
-            summary.Append($"| {agent} | {steps} | {failed} |\n");
         }
-        try { File.WriteAllText(Path.Combine(runtimeFolder, $"Run_{InternalLogger.SafeFolderName(runId)}", "agents.md"), summary.ToString()); } catch (IOException) { }
+        var summary = new StringBuilder($"# Run {runId} on agents\n\n| Agent | Part | Steps | Failed |\n|---|---|---|---|\n");
+        foreach (var (agent, job) in finished.OrderBy(f => f.Agent).ThenBy(f => f.Job))
+        {
+            var folder = Path.Combine(RunFolder, "agent_" + AgentShare.Safe(agent), AgentShare.Safe(job));
+            int steps = 0, failed = 0;
+            if (Directory.Exists(folder))
+                foreach (var file in Directory.GetFiles(folder, $"events_{runId}*.ndjson", SearchOption.AllDirectories))
+                    foreach (var line in File.ReadLines(file).Where(l => l.Contains("\"eventType\":\"request-completed\"", StringComparison.Ordinal)))
+                    { steps++; if (!line.Contains("\"result\":\"PASS\"", StringComparison.Ordinal) && !line.Contains("\"result\":\"SKIPPED\"", StringComparison.Ordinal)) failed++; }
+            summary.Append($"| {agent} | {job} | {steps} | {failed} |\n");
+        }
+        try { Directory.CreateDirectory(RunFolder); File.WriteAllText(Path.Combine(RunFolder, "agents.md"), summary.ToString()); } catch (IOException) { }
+    }
+
+    /// <summary>The history the agents wrote for their parts goes into this PC's history: the database rows are added to its database, history files are copied next to its own.</summary>
+    private void MergeHistory(AgentShare share, IReadOnlyList<(string Agent, string Job)> finished)
+    {
+        if (string.IsNullOrWhiteSpace(config.HistoryFolder)) return;
+        foreach (var (agent, job) in finished)
+        {
+            var history = Path.Combine(share.Results(runId, agent), AgentShare.Safe(job), "History");
+            if (!Directory.Exists(history)) continue;
+            try
+            {
+                var database = Path.Combine(history, SqliteHistoryStore.FileName);
+                if (config.HistoryStorage != HistoryStorage.Files && File.Exists(database)) new SqliteHistoryStore(config.HistoryFolder).MergeRunFrom(database, runId);
+                if (config.HistoryStorage != HistoryStorage.Database)
+                    foreach (var file in Directory.EnumerateFiles(history, "*", SearchOption.AllDirectories).Where(f => !Path.GetFileName(f).StartsWith(SqliteHistoryStore.FileName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var to = Path.Combine(config.HistoryFolder, Path.GetRelativePath(history, file));
+                        if (File.Exists(to)) to = Path.Combine(Path.GetDirectoryName(to)!, Path.GetFileNameWithoutExtension(to) + "_" + AgentShare.Safe(agent) + Path.GetExtension(to));
+                        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                        File.Copy(file, to, true);
+                    }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                events.WriteIssue("Warning", "Agents", $"The history of {agent} ({job}) could not be added to this PC's history: {ex.Message}");
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Starts the agent by itself when the user signs in to Windows (a scheduled task "TsTestTool Agent"). Not a Windows service: a service runs without a desktop,
+/// so visible browsers and Desktop steps could not run in it.
+/// </summary>
+public static class AgentInstaller
+{
+    public const string TaskName = "TsTestTool Agent";
+
+    public static int Run(bool uninstall, string? share, string? name, string? maxJobs, TextWriter log)
+    {
+        if (!OperatingSystem.IsWindows()) { log.WriteLine("Installing the agent is for Windows. On other systems start it from your own start-up script: LoadTestingTool --agent --share <folder>."); return 1; }
+        var start = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        if (uninstall) { foreach (var a in new[] { "/Delete", "/TN", TaskName, "/F" }) start.ArgumentList.Add(a); }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(share)) { log.WriteLine("--install-agent needs --share <shared folder>."); return 1; }
+            var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.exe");
+            var command = $"\"{exe}\" --agent --share \"{share}\" --name \"{name ?? Environment.MachineName}\" --max-jobs {(int.TryParse(maxJobs, out var m) ? m : 1)}";
+            foreach (var a in new[] { "/Create", "/TN", TaskName, "/TR", command, "/SC", "ONLOGON", "/RL", "LIMITED", "/F" }) start.ArgumentList.Add(a);
+        }
+        using var process = Process.Start(start)!;
+        log.WriteLine(process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd());
+        process.WaitForExit();
+        if (process.ExitCode == 0) log.WriteLine(uninstall ? $"The task \"{TaskName}\" is removed." : $"The agent starts by itself when you sign in to Windows (task \"{TaskName}\"). Start it now with the same command, or sign out and in.");
+        return process.ExitCode;
     }
 }

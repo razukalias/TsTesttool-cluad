@@ -112,6 +112,13 @@ public static class ReportPdf
             foreach (var issue in run.Issues.Where(i => i.Severity.Equals("Error", StringComparison.OrdinalIgnoreCase) && !i.FromRequest))
                 Text("Run issue (" + string.Join(" › ", new[] { issue.Testcase, issue.DataId, issue.StepName }.Where(x => x.Length > 0)) + "): " + issue.Message, normal, red, 8);
             if (run.Steps.Count == 0) { Text("This run recorded no finished step.", normal, grey); continue; }
+            if (run.ByAgent is { Count: > 0 } agents)
+            {
+                var aw = Widths(40, 15, 15, 15, 15);
+                Row(["Agent", "Steps", "Passed", "Failed", "Avg ms"], aw, small, grey, true);
+                foreach (var a in agents) Row([a.Agent, a.Steps.ToString(), a.Passed.ToString(), a.Failed.ToString(), a.AverageMs.ToString()], aw, normal, a.Failed > 0 ? red : null);
+                y += 6;
+            }
             foreach (var testcase in run.Steps.GroupBy(s => s.Testcase))
             {
                 var tcRows = testcase.Select(s => $"{s.Environment}|{s.DataId}").Distinct().Count();
@@ -121,7 +128,7 @@ public static class ReportPdf
                 var w = options.Timings ? Widths(9, 9, 20, 14, 7, 41) : Widths(9, 9, 22, 15, 45);
                 Row(options.Timings ? ["Env", "Data", "Step", "Result", "ms", "Error"] : ["Env", "Data", "Step", "Result", "Error"], w, small, grey, true);
                 foreach (var s in shown)
-                    Row(options.Timings ? [s.Environment, s.DataId, s.Step, s.Result.ToLowerInvariant(), s.DurationMs.ToString(), s.Error] : [s.Environment, s.DataId, s.Step, s.Result.ToLowerInvariant(), s.Error], w, normal, s.Failed ? red : s.Result == "PASSED" ? green : grey);
+                    Row(options.Timings ? [s.Environment, s.Agent.Length > 0 ? $"{s.DataId} · {s.Agent}" : s.DataId, s.Step, s.Result.ToLowerInvariant(), s.DurationMs.ToString(), s.Error] : [s.Environment, s.DataId, s.Step, s.Result.ToLowerInvariant(), s.Error], w, normal, s.Failed ? red : s.Result == "PASSED" ? green : grey);
                 y += 6;
             }
         }

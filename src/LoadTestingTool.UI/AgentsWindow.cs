@@ -26,6 +26,9 @@ public sealed class AgentsWindow : Window
         save.Click += (_, _) => { _message.Text = _settings.SaveAgentShare(_share.Text ?? string.Empty) ?? (Directory.Exists(_share.Text) ? "Saved." : "Saved, but this PC cannot reach that folder now."); Refresh(); };
         var copy = new Button { Content = "Copy start command", Tag = "agents-copy-command" };
         copy.Click += async (_, _) => { if (Clipboard is { } clipboard) await clipboard.SetTextAsync(StartCommand(_share.Text ?? string.Empty)); _message.Text = "Copied. Run it on the VM (in a folder with this program, the same version)."; };
+        var install = new Button { Content = "Copy install command", Tag = "agents-copy-install" };
+        ToolTip.SetTip(install, "The agent then starts by itself when someone signs in to Windows on that VM (a scheduled task, not a service: a service has no desktop for browsers and Desktop steps). Remove it with --uninstall-agent.");
+        install.Click += async (_, _) => { if (Clipboard is { } clipboard) await clipboard.SetTextAsync(StartCommand(_share.Text ?? string.Empty).Replace("--agent", "--install-agent")); _message.Text = "Copied. Run it once on the VM; the agent then starts when you sign in there (keep the VM signed in, with the screen unlocked, for visible browsers and Desktop steps)."; };
         var close = new Button { Content = "Close" }; close.Click += (_, _) => Close();
         var top = new StackPanel
         {
@@ -34,7 +37,7 @@ public sealed class AgentsWindow : Window
             {
                 new TextBlock { Text = "Agents", FontSize = 20, FontWeight = FontWeight.SemiBold },
                 new TextBlock { Text = "An agent is this program on another computer (a VM or test PC) started with --agent. The app and the agents meet in a shared folder: the app puts the parts of a run there, the agents take them and write their events and results back. Choose per instance where its rows run: ✎ next to the instance → Agents.", TextWrapping = TextWrapping.Wrap, Opacity = .75 },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Shared folder", VerticalAlignment = VerticalAlignment.Center }, _share, save, copy } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Shared folder", VerticalAlignment = VerticalAlignment.Center }, _share, save, copy, install } },
                 new TextBlock { Text = "Name · status · version · running now", Opacity = .6, FontSize = 12 },
             },
         };

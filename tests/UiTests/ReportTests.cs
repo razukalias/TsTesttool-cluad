@@ -98,3 +98,18 @@ public class ErrorFileLinkTests
         Assert.Equal(shot, files[0].Path);
     }
 }
+
+public class ReportAgentTests
+{
+    [Fact]
+    public void A_run_that_agents_did_gets_an_agents_table_and_each_step_names_its_agent()
+    {
+        var run = new ReportRun { Instance = "I", RunId = "r", When = DateTime.Now, Steps = [new("T", "1", "local", "S", "HTTP", "PASSED", 10, "", "VM1"), new("T", "2", "local", "S", "HTTP", "FAILED", 30, "boom", "VM2")] };
+        Assert.Equal(["VM1", "VM2"], run.ByAgent.Select(a => a.Agent));
+        var html = ReportBuilder.ToHtml([run], new ReportOptions { AllSteps = true });
+        Assert.Contains("<h3>Agents</h3>", html);
+        Assert.Contains("· VM2", html);
+        var plain = new ReportRun { Instance = "I", RunId = "r", When = DateTime.Now, Steps = [new("T", "1", "local", "S", "HTTP", "PASSED", 10, "")] };
+        Assert.DoesNotContain("<h3>Agents</h3>", ReportBuilder.ToHtml([plain], new ReportOptions()));
+    }
+}

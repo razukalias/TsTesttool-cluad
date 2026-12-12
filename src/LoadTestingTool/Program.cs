@@ -23,6 +23,8 @@ internal static class Program
             var settingsPath = GetCommandLineValue(args, "--config", "--settings");
             var instanceKey = GetCommandLineValue(args, "--instance");
             var serveConfig = GetCommandLineValue(args, "--serve");
+            if (args.Any(x => x.Equals("--install-agent", StringComparison.OrdinalIgnoreCase) || x.Equals("--uninstall-agent", StringComparison.OrdinalIgnoreCase)))
+                return LoadTestingTool.Execution.Agents.AgentInstaller.Run(args.Any(x => x.Equals("--uninstall-agent", StringComparison.OrdinalIgnoreCase)), GetCommandLineValue(args, "--share"), GetCommandLineValue(args, "--name"), GetCommandLineValue(args, "--max-jobs"), Console.Out);
             if (args.Any(x => x.Equals("--agent", StringComparison.OrdinalIgnoreCase)))
             {
                 // an agent on a VM or test PC: takes parts of runs from the shared folder and runs them
@@ -66,6 +68,7 @@ internal static class Program
             var workbookPath = GetCommandLineValue(args, "--excel", "--workbook") ?? config.ExcelFilePath;
             if (string.IsNullOrWhiteSpace(workbookPath)) throw new InvalidOperationException("No Excel workbook was specified.");
             if (Path.GetFileName(workbookPath).StartsWith("~$", StringComparison.Ordinal)) throw new InvalidOperationException($"The selected workbook is an Excel temporary lock file: '{workbookPath}'. Close Excel or select the real workbook file.");
+            if (int.TryParse(GetCommandLineValue(args, "--max-parallel-rows"), out var maxRowsOverride)) config.MaxParallelRows = Math.Clamp(maxRowsOverride, 1, 100);
             config.ResultsFolder = GetCommandLineValue(args, "--results") ?? config.ResultsFolder;
             if (args.Any(a => a.Equals("--validate-only", StringComparison.OrdinalIgnoreCase))) return CiReports.ValidateOnly(workbookPath, GetCommandLineValue(args, "--junit") ?? Path.Combine(config.ResultsFolder, "validation_junit.xml"));
             var failOn = (GetCommandLineValue(args, "--fail-on") ?? "any").Trim().ToLowerInvariant();
@@ -618,7 +621,7 @@ internal static class Program
     /// <summary>The run's own choices that the agents' runners need as well (testcases, environments, rows, steps, rerun, --set …); paths, ids and the agents' own options stay here.</summary>
     internal static string[] PassThroughForAgents(string[] args)
     {
-        var drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--config", "--settings", "--instance", "--excel", "--workbook", "--results", "--logs", "--history", "--templates", "--run-id", "--ui-launch-id", "--ui-launch-at", "--instance-id", "--junit", "--summary", "--text", "--notify-url", "--notify-on", "--notify-format", "--share-part", "--share-by", "--compare-with" };
+        var drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--config", "--settings", "--instance", "--excel", "--workbook", "--results", "--logs", "--history", "--templates", "--run-id", "--ui-launch-id", "--ui-launch-at", "--instance-id", "--junit", "--summary", "--text", "--notify-url", "--notify-on", "--notify-format", "--share-part", "--share-by", "--compare-with", "--max-parallel-rows" };
         var flags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--rerun" };
         var kept = new List<string>();
         for (var i = 0; i < args.Length; i++)

@@ -273,7 +273,7 @@ public sealed partial class MainWindow
             });
         };
         _overviewStepStatus.SetOptions(["Passed", "Failed", "Unexpected error", "Skipped"]);
-        foreach (var filter in new[] { _overviewStepStatus, _overviewStepEnvironment, _overviewStepTestcase, _overviewStepName })
+        foreach (var filter in new[] { _overviewStepStatus, _overviewStepEnvironment, _overviewStepTestcase, _overviewStepName, _overviewStepAgent })
             filter.Changed += (_, _) => { if (!_overviewStepFilterRefreshing) RefreshDashboardDetails(true); };
         _assertionSearch.TextChanged += (_, _) => RefreshAssertionList();
         var assertionActions = new WrapPanel { Children = { DashboardStyle.Action("Compare", () => _ = GenerateAssertionComparisonAsync(openInEditor: true)) } };
@@ -951,6 +951,8 @@ public sealed partial class MainWindow
             _overviewStepEnvironment.SetOptions(item.Requests.Select(x => string.IsNullOrWhiteSpace(x.Environment) ? "default" : x.Environment));
             _overviewStepTestcase.SetOptions(item.Requests.Select(x => x.Testcase));
             _overviewStepName.SetOptions(item.Requests.Select(x => x.StepName));
+            _overviewStepAgent.SetOptions(item.Requests.Select(x => x.Agent).Where(a => a.Length > 0));
+            _overviewStepAgent.IsVisible = item.Requests.Any(x => x.Agent.Length > 0);   // only a run that agents did
         }
         finally { _overviewStepFilterRefreshing = false; }
     }
@@ -1052,6 +1054,7 @@ public sealed partial class MainWindow
             if (!_overviewStepStatus.Matches(actualStatus)) return false;
             if (!_overviewStepEnvironment.Matches(string.IsNullOrWhiteSpace(request.Environment) ? "default" : request.Environment)) return false;
             if (!_overviewStepName.Matches(request.StepName)) return false;
+            if (_overviewStepAgent.IsVisible && !_overviewStepAgent.Matches(request.Agent)) return false;
         }
         if (!_overviewStepTestcase.Matches(request.Testcase)) return false;
         return MatchesTerms(StepSearchText(request), _overviewStepFilter.Text);
@@ -1128,6 +1131,7 @@ public sealed partial class MainWindow
         Detach(_overviewStepEnvironment);
         Detach(_overviewStepTestcase);
         Detach(_overviewStepName);
+        Detach(_overviewStepAgent);
         Detach(_overviewStepFilter);
         Detach(_overviewStepExclude);
         _overviewPanel.Children.Clear();
@@ -1208,7 +1212,7 @@ public sealed partial class MainWindow
         _overviewPanel.Children.Add(DashboardStyle.Section("Step execution timeline", $"Total duration {FormatRunDuration(item)}"));
         var stepFilterBar = new WrapPanel { Orientation = Orientation.Horizontal, ItemWidth = double.NaN, ItemHeight = double.NaN, Children =
         {
-            _overviewStepStatus, _overviewStepEnvironment, _overviewStepTestcase, _overviewStepName, _overviewStepFilter, _overviewStepExclude
+            _overviewStepStatus, _overviewStepEnvironment, _overviewStepTestcase, _overviewStepName, _overviewStepAgent, _overviewStepFilter, _overviewStepExclude
         }};
         foreach (var control in stepFilterBar.Children) control.Margin = new Thickness(0, 0, 8, 6);
         _overviewPanel.Children.Add(stepFilterBar);

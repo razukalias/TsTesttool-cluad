@@ -82,6 +82,12 @@ public sealed class AgentRunSettings
     public int Parts { get; set; }
     /// <summary>This PC takes parts too.</summary>
     public bool AlsoThisPc { get; set; }
+    /// <summary>At most this many rows at the same time over all agents together (0: no limit; each agent uses Max parallel rows). Shared out evenly: each part gets its share.</summary>
+    public int MaxTotalRows { get; set; }
+    /// <summary>A part of an agent that went away is given to another agent, at most this many times.</summary>
+    public int Retries { get; set; } = 1;
+    /// <summary>Passwords, keys and tokens written in the settings file go into the share as they are. Off: they are replaced by ${TST_SECRET_…} and must be set on the agents.</summary>
+    public bool CopySecrets { get; set; }
 
     public bool UsesAgents => !RunOn.Trim().Equals("this pc", StringComparison.OrdinalIgnoreCase) && RunOn.Trim().Length > 0;
 }

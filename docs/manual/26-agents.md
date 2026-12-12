@@ -11,19 +11,24 @@ An **agent** is this program on another computer (a VM, a test PC) that takes pa
    - **Run on**: *this pc* (default), *all agents* (every agent that is online), *chosen agents* (tick them).
    - **Split**: *shared queue* — the run is cut into **Parts** (empty: twice the number of agents) and a free agent takes the next one; *by rows* — each agent its own rows with all their iterations; *by iterations* — each agent its own iterations of every row. In **sequential** mode the iterations of one row always stay together (with their wait).
    - **Also run rows on this PC**: this PC takes parts too.
-   - **Max parallel rows** (Rows tab) counts per agent.
+   - **Max whole run**: at most this many rows at the same time over all agents together; each part gets an even share (10 over 3 agents: 3 each). Empty: **Max parallel rows** (Rows tab) counts per agent.
+   - **Give again**: when an agent goes away, its part is given to another agent this many times (default 1, 0 = never).
+   - **Copy passwords in the settings to the share**: off by default (see below).
+5. To start an agent by itself on a VM: *Copy install command* in the Agents window, run it once there (`--install-agent`, remove with `--uninstall-agent`). It makes a Windows scheduled task that starts the agent when you sign in — not a service, because a service has no desktop for visible browsers and Desktop steps. Keep that VM signed in (and unlocked for visible browsers and Desktop steps).
 
 ## What happens when you press Run
 
 The runner on this PC copies the instance folder (workbook, templates, files — not Results, Logs or History) and the settings into `runs\<run id>\` of the share and writes the parts (`jobs\part-NNN.json`). Each agent takes a part, runs it with its own runner and writes its events, results (report.md, junit.xml, summary.json, screenshots) and log into `runs\<run id>\results\<agent>\`. This PC copies the events into the run's own folder as they come (`Results\Run_<id>\agent_<name>\`), so the **Overview shows one run**, every step with "· on VM2" (type the agent's name in the filter to see only its steps). At the end the agents' results and logs are copied there too, with `agents.md` (steps and failures per agent).
 
 - **Stop** stops every agent's part.
-- An agent that goes away (its computer stops, the agent is closed) is reported as a run issue: "Agent VM2 went away: part 3 of 6 did not finish". The run is then FAILED.
-- History: each agent keeps the history of its part on its own computer; the run's events, results and logs are on this PC.
+- An agent that goes away (its computer stops, the agent is closed) is noticed within about half a minute. Its part is given to another agent (Give again); the steps it had done are taken out of the run and shown once, from the new agent. When no other agent is there (or Give again is used up) the run issue says "part 3 of 6 did not finish" and the run is FAILED.
+- A part that fails to start on an agent (a missing password variable, a missing browser) shows its error as a run issue here.
+- History: each agent writes the history of its part into the share; at the end it is added to this PC's history (database rows into the database, history files next to the others), so the run is in the History like any other.
+- Overview: an **Agent** filter appears next to Status, Environment, Testcase and Step when the run was done by agents. **Report…** gets an *Agents* table (steps, passed, failed, average per agent) and the agent next to each data row.
 
 ## Things to know
 
 - Every VM needs what the steps need: browsers for Browser steps (Install browser), the programs of Desktop steps, network access to the tested sites, the same environment variables for `${NAME}` in the settings.
-- The settings file is copied into the share: do not keep passwords in it as plain text, use `${NAME}` and set the variables on the VMs.
+- The settings file is copied into the share **without** passwords, keys and tokens that are written in it as plain text: they become `${TST_SECRET_…}` placeholders, and the run says (as a warning) which names to set on every agent computer (environment variable, or `--set NAME=value`). Values that already are `${NAME}` stay as they are. Only when you tick *Copy passwords in the settings to the share* are they copied as written.
 - Values that one iteration takes from another, or saved logins, stay on the computer that made them.
 - Command line: the same settings work without the app (`--config … --instance …`); `--no-agents` runs everything on this PC once.

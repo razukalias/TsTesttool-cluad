@@ -192,6 +192,7 @@ public sealed partial class MainWindow : Window
     private readonly MultiFilter _overviewStepEnvironment = new("Environment");
     private readonly MultiFilter _overviewStepTestcase = new("Testcase");
     private readonly MultiFilter _overviewStepName = new("Step");
+    private readonly MultiFilter _overviewStepAgent = new("Agent") { Tag = "overview-agent" };
     private readonly TextBox _overviewStepFilter = new() { Width = 230, Watermark = "Show: assertion text, term1 & term2…", Tag = "overview-include" };
     private readonly TextBox _overviewStepExclude = new() { Width = 230, Watermark = "Exclude: term1 & term2…", Tag = "overview-exclude" };
     private bool _overviewStepFilterRefreshing;
@@ -295,7 +296,7 @@ public sealed partial class MainWindow : Window
 
     private Control? OverviewChips()
     {
-        var filters = new[] { _overviewStepStatus, _overviewStepEnvironment, _overviewStepTestcase, _overviewStepName };
+        var filters = new[] { _overviewStepStatus, _overviewStepEnvironment, _overviewStepTestcase, _overviewStepName, _overviewStepAgent };
         return FilterChips.Build(FilterChipsOf(filters, ("Show", _overviewStepFilter), ("Exclude", _overviewStepExclude)), () =>
         {
             foreach (var filter in filters) filter.Clear(raise: false);

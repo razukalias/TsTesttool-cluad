@@ -132,6 +132,10 @@ public sealed class AgentsPanel : UserControl
         var split = new ComboBox { ItemsSource = SplitChoices, SelectedItem = SplitChoices.FirstOrDefault(c => c.Equals(current.Split, StringComparison.OrdinalIgnoreCase)) ?? "shared queue", HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "agents-split" };
         var parts = new TextBox { Text = current.Parts > 0 ? current.Parts.ToString() : string.Empty, Watermark = "auto (2 × agents)", Tag = "agents-parts", MinHeight = 28, Padding = new Thickness(6, 3) };
         var local = new CheckBox { Content = "Also run rows on this PC", IsChecked = current.AlsoThisPc, Tag = "agents-also-local", FontSize = 12 };
+        var maxTotal = new TextBox { Text = current.MaxTotalRows > 0 ? current.MaxTotalRows.ToString() : string.Empty, Watermark = "no limit", Tag = "agents-max-total", MinHeight = 28, Padding = new Thickness(6, 3) };
+        var retries = new TextBox { Text = current.Retries.ToString(), Tag = "agents-retries", MinHeight = 28, Padding = new Thickness(6, 3) };
+        var secrets = new CheckBox { Content = "Copy passwords in the settings to the share", IsChecked = current.CopySecrets, Tag = "agents-copy-secrets", FontSize = 12 };
+        ToolTip.SetTip(secrets, "Off (recommended): passwords, keys and tokens written in the settings file are replaced by ${TST_SECRET_…}; the run says which names to set on the agent computers. On: they are copied to the shared folder as plain text.");
         var message = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1"), Tag = "agents-message" };
         var known = new List<string>();
         if (settings.AgentShare is { Length: > 0 } shareRoot)
@@ -147,6 +151,7 @@ public sealed class AgentsPanel : UserControl
             var off = useGlobal.IsChecked == true;
             var agents = !string.Equals(runOn.SelectedItem as string, "this pc", StringComparison.OrdinalIgnoreCase);
             runOn.IsEnabled = !off; names.IsEnabled = !off; split.IsEnabled = !off && agents; parts.IsEnabled = !off && agents; local.IsEnabled = !off && agents;
+            maxTotal.IsEnabled = !off && agents; retries.IsEnabled = !off && agents; secrets.IsEnabled = !off && agents;
             names.IsVisible = string.Equals(runOn.SelectedItem as string, "chosen agents", StringComparison.OrdinalIgnoreCase);
             parts.IsVisible = string.Equals(split.SelectedItem as string, "shared queue", StringComparison.OrdinalIgnoreCase);
         }
@@ -161,6 +166,7 @@ public sealed class AgentsPanel : UserControl
                 value = new LoadTestingTool.Domain.AgentRunSettings
                 {
                     RunOn = runOn.SelectedItem as string ?? "this pc", Split = split.SelectedItem as string ?? "shared queue", Parts = count, AlsoThisPc = local.IsChecked == true,
+                    MaxTotalRows = int.TryParse(maxTotal.Text, out var mt) ? Math.Clamp(mt, 0, 10000) : 0, Retries = int.TryParse(retries.Text, out var rt) ? Math.Clamp(rt, 0, 5) : 1, CopySecrets = secrets.IsChecked == true,
                     Names = boxes.Where(b => b.IsChecked == true).Select(b => (b.Content as string ?? string.Empty).Split(" (")[0]).Where(n => n.Length > 0).ToList(),
                 };
             }
@@ -172,6 +178,9 @@ public sealed class AgentsPanel : UserControl
         local.IsCheckedChanged += (_, _) => Save();
         foreach (var b in boxes) b.IsCheckedChanged += (_, _) => Save();
         parts.LostFocus += (_, _) => Save();
+        maxTotal.LostFocus += (_, _) => Save();
+        retries.LostFocus += (_, _) => Save();
+        secrets.IsCheckedChanged += (_, _) => Save();
         parts.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Save(); e.Handled = true; } };
 
         Control Row(string label, Control input, string tip)
@@ -188,6 +197,9 @@ public sealed class AgentsPanel : UserControl
         stack.Children.Add(Row("Split", split, "shared queue: the run is cut into parts and a free agent takes the next one (a fast agent does more). by rows: each agent its own rows with all their iterations. by iterations: each agent its own iterations of every row. In sequential mode the iterations of a row always stay together."));
         stack.Children.Add(Row("Parts", parts, "How many parts the shared queue has. Empty: twice the number of agents."));
         stack.Children.Add(local);
+        stack.Children.Add(Row("Max whole run", maxTotal, "At most this many rows at the same time over all agents together; each part gets an even share (10 over 3 agents: 3 each). Empty: each agent uses Max parallel rows."));
+        stack.Children.Add(Row("Give again", retries, "When an agent goes away, its part is given to another agent at most this many times (0: never). Its steps are then shown once, from the new agent."));
+        stack.Children.Add(secrets);
         stack.Children.Add(new TextBlock { Text = "Max parallel rows (Rows tab) counts per agent. Each agent writes its own events, results and log; the run shows them together, with the agent on every step.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") });
         stack.Children.Add(message);
         Refresh();
