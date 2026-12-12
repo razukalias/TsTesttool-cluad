@@ -21,7 +21,7 @@ public class LocatorFallbackTests
     {
         var script = BrowserCode.Generate([Click("#gone", ("#real", 1), ("button", 3), ("#other", 1))]);
         var changed = BrowserCode.WithFallbacks(script);
-        Assert.Contains("Found(await Pick(page.Locator(\"#gone\"), page.Locator(\"#real\"), page.Locator(\"#other\"))).ClickAsync()", changed);
+        Assert.Contains("Found(await Pick(page.Locator(\"#gone\"), \"page.Locator(\\\"#gone\\\")\", (\"page.Locator(\\\"#real\\\")\", page.Locator(\"#real\")), (\"page.Locator(\\\"#other\\\")\", page.Locator(\"#other\")))).ClickAsync()", changed);
         Assert.DoesNotContain("\"button\"", changed.Replace("tst-choices", string.Empty).Split("Pick(")[1]);   // a way that matches 3 elements is not a fallback
         var plain = BrowserCode.Generate([new RecordedAction("click", new RecordedLocator("css", "#a"))]);
         Assert.Equal(plain, BrowserCode.WithFallbacks(plain));

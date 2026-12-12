@@ -1263,6 +1263,8 @@ public sealed partial class MainWindow
                     line.Children.Add(buttons);
                 }
             }
+            // a run that had to find an element another way (the step may well have passed): the healed script waits for a yes
+            if (HealedScriptOf(item, request) is { } healed) line.Children.Add(HealedPanel(healed));
             _overviewPanel.Children.Add(DashboardStyle.Card(line, new Thickness(8)));
         }
         _overviewPanel.Children.Add(overviewPaging);
@@ -1275,16 +1277,42 @@ public sealed partial class MainWindow
         RenderUnifiedLog();
         RefreshAssertionList(); RefreshArtifacts();
     }
+    /// <summary>The healed script a Browser step of this request suggested (its "Locator healed" row), when the file is still there.</summary>
+    internal static string? HealedScriptOf(InstanceInfo item, DashboardRequest request)
+    {
+        foreach (var a in item.Assertions.Where(a => a.ResponsePath.StartsWith("Locator healed", StringComparison.Ordinal) && a.StepName.Equals(request.StepName, StringComparison.OrdinalIgnoreCase)
+            && a.DataId.Equals(request.DataId, StringComparison.OrdinalIgnoreCase) && a.Testcase.Equals(request.Testcase, StringComparison.OrdinalIgnoreCase)))
+            if (System.Text.RegularExpressions.Regex.Match(a.ActualValue, @"\(healed script: ([^()]+?)\)") is { Success: true } m && File.Exists(m.Groups[1].Value.Trim())) return m.Groups[1].Value.Trim();
+        return null;
+    }
+
+    private Control HealedPanel(string healed)
+    {
+        var note = DashboardStyle.Text("A locator found nothing and another saved way worked. The script can use that way from now on.", 10, false, DashboardStyle.Brush("#E8B04A"));
+        note.TextWrapping = TextWrapping.Wrap;
+        var panel = new StackPanel { Spacing = 4, Children = { note } };
+        var update = DashboardStyle.Action("Update the script", () => { }, "primary"); update.Tag = "heal-update";
+        var show = DashboardStyle.Action("Open healed script", () => OpenNamedFile(healed)); show.Tag = "heal-open"; show.Margin = new Thickness(6, 0, 0, 0);
+        update.Click += (_, _) =>
+        {
+            try { LoadTestingTool.Execution.BrowserHealing.Accept(healed); panel.Children.Clear(); panel.Children.Add(DashboardStyle.Text("The script now uses the way that worked (the old one is in the .backup folder next to it).", 10, false, DashboardStyle.Muted)); }
+            catch (Exception ex) { UiLog($"Could not update the script: {ex.Message}"); }
+        };
+        ToolTip.SetTip(update, healed);
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { update, show } });
+        return panel;
+    }
+
     /// <summary>The files an error text names, such as "(screenshot: C:\\…\\x.png)" or "(diagnostic snapshot: folder)": a button label and the path of each, when the file or folder is still there.</summary>
     internal static List<(string Label, string Path)> FilesNamedIn(string text)
     {
         var list = new List<(string, string)>();
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"\((screenshot[^:()]*|main page|diagnostic snapshot): ([^()]+?)\)"))
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"\((screenshot[^:()]*|main page|diagnostic snapshot|trace): ([^()]+?)\)"))
         {
             var path = m.Groups[2].Value.Trim();
             if (!File.Exists(path) && !Directory.Exists(path)) continue;
             var what = m.Groups[1].Value;
-            var label = what.StartsWith("screenshot", StringComparison.Ordinal) ? "Open screenshot" : what == "main page" ? "Open main page screenshot" : "Open snapshot folder";
+            var label = what.StartsWith("screenshot", StringComparison.Ordinal) ? "Open screenshot" : what == "main page" ? "Open main page screenshot" : what == "trace" ? "Open trace" : "Open snapshot folder";
             list.Add((label, path));
         }
         return list;
@@ -1302,6 +1330,7 @@ public sealed partial class MainWindow
 
     private void OpenNamedFile(string path)
     {
+        if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(Path.GetDirectoryName(path)) == "Traces") { TraceViewer.Open(path, UiLog); return; }
         try { SystemDefaultFileOpener.Open(path); }
         catch (Exception ex) { UiLog($"Could not open {path}: {ex.Message}"); }
     }

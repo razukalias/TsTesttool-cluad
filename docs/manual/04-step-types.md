@@ -494,7 +494,38 @@ Besides Playwright itself (`page`, `context`, `browser`), a Browser script has t
 | `Found(locator)` | The locator as it is (lets a line start with a locator) |
 | `await Note(element, "text")`, `await Manual(element, "text")` | A note shown next to the element while stepping through; a pass/fail question to a person |
 | `At("name")`, `Mark(n)`, `await Picture(n)` | Written by the run: the name of the action (`CurrentAction`, used in error messages), which action starts (kept in `Marks`, for the ✓/✗ list of actions), and the action picture (taken by `PictureHook` when action pictures are on) |
+| `await ExpectResponse(url, status, method, action)`, `await TakeFromResponse(name, url, path)`, `await FakeResponse(url, status, body)`, `await FakeNoAnswer(url)` | The page's API calls (see above; `Network` keeps them) |
+| `await PageSpeed("name")`, `await CheckAccessibility("name")` | Speed and accessibility of the page in view |
+| `Totp(secret)`, `await CodeFromMail(…)`, `await CodeFromTestMail(…)`, `FindCode(text, pattern)` | One-time codes for signing in (`Started`: when the step began) |
+| `Healed` | The locators that found nothing and the ways that worked (self-healing) |
 | `Visual`, `Cancel`, `Captured`, `Checks`, `BaselineFolder` | Is the window visible; the run's stop signal; the values and checks so far; where the saved pictures are |
+
+### Smarter Browser steps: trace, page errors, healing, API calls, speed, accessibility, codes, screens
+
+**Trace (Debug tab › Trace: on failure / always).** The step records a Playwright trace: every action with the page before and after it, the network, the console and the timing, as a .zip in the **Traces** folder. A failed step gets **Open trace** in the overview, which opens Playwright's trace viewer. If the viewer does not start (it needs the browser Playwright installs), drop the file on trace.playwright.dev. A stepped-through run takes no trace.
+
+**Errors in the page (Debug tab).** While the step runs, JavaScript errors, errors in the browser console, answers with status 400 or more and requests that got no answer are collected. `report` (default) lists them in a row that passes, `fail` makes that row fail the step, `ignore` does not look. **Page errors that do not count** takes one part of a text or `/a pattern/` per line (a tracking service, a known warning); a missing favicon never counts.
+
+**Self-healing you approve (Debug tab › When another saved way found the element).** When the chosen locator found nothing and another way saved with the recording worked, the step passes with a *Locator healed* row. With `suggest` (default) the script with that way is written next to the template (`login.healed.cs`) and the overview shows **Update the script** and **Open healed script**: one click and the template uses the way that worked (the old one goes to the `.backup` folder next to it). `update` changes the template at once; `no` writes nothing. The script functions behind it: `Pick(chosen, "chosen as text", ("other as text", other) …)` and the list `Healed`.
+
+**The page's API calls.** All answers the page gets while the step runs are kept (`Network`):
+
+```csharp
+await ExpectResponse("api/orders", 201, "POST", async () => await page.Locator("#buy").ClickAsync());   // the click must send POST …/api/orders and get 201
+await TakeFromResponse("orderId", "api/orders", "data.id");   // the value for later steps: Web.orderId
+await FakeResponse("api/stock", 500, "{\"error\":\"down\"}");   // from now on the page gets this answer (how does it show an error?)
+await FakeNoAnswer("api/recommendations");                    // … or no answer at all
+```
+
+**Page speed.** `await PageSpeed("home", maxLoadMs: 3000, maxLcpMs: 2500, maxCls: 0.1)` measures the page in view: first byte, first paint, page ready, page loaded, largest paint (when the main content shows, LCP) and layout shift (how much the page jumps, CLS). It reports them as `home.loadMs`, `home.lcpMs`, `home.cls` … and makes a PASS/FAIL row for each limit you give. **Measure page speed at the end** (Browser tab) does the same for the last page, as `speed.…`.
+
+**Accessibility.** `await CheckAccessibility("checkout")` checks the page (or `within: "#form"`) with axe-core by the WCAG 2.1 A and AA rules: missing labels and alternative texts, too little contrast, headings out of order … Every problem at `serious` or worse (the `level` argument; `skip:` leaves rules out) is a FAIL row naming the rule, how many elements have it and the first one. **Check accessibility at the end** (Browser tab) does it for the last page.
+
+**One-time codes for signing in.** `Totp("${MFA_SECRET}")` gives the code an authenticator app shows now for a test account's secret. `await CodeFromMail("imap.example.com", "test@example.com", "${MAIL_PW}")` waits for a mail that came after the step started and returns the first 6-digit number in it (or `pattern:`, `from:`, `subject:`). `await CodeFromTestMail("http://mail.test:8025", "anna@test")` does the same with a Mailpit or MailHog test mail server. `FindCode(text, pattern)` is the search they use; `Started` is when the step began.
+
+**Screens and browsers (Browser tab).** **Pretend to be a device** (`Device`: iPhone 13, Pixel 7, iPad Mini …) gives the page that device's screen, touch and user agent. **Run on these screens** (`Sizes`: `1366x768, 390x844, iPhone 13`) and **Run in these browsers** (`Browsers`: `chrome, msedge, firefox`) run the script once per combination. Every row and the error name it (`[firefox · iPhone 13] …`), the outputs are kept per combination (`iPhone 13.width`), and the step passes when all pass.
+
+> **Tip:** a phone lays out a page without `<meta name="viewport" content="width=device-width">` at 980 pixels, like a real phone does. If a size looks wrong on a device, that tag is usually what the site is missing.
 
 ### Failure pictures, default browser and action pictures
 

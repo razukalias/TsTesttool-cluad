@@ -95,7 +95,7 @@ public static class BrowserLogins
     public static string NameFor(string name, ScriptRuntime runtime) => Regex.Replace(name.Trim(), @"_([\p{L}\p{N}._-]+)_", m => runtime.Get(m.Groups[1].Value)?.ToString() ?? m.Value);
 }
 
-public sealed class BrowserGlobals
+public sealed partial class BrowserGlobals
 {
     public required ScriptRuntime Runtime { get; init; }
     public required IPage page { get; init; }
@@ -243,6 +243,22 @@ public sealed class BrowserGlobals
     /// </summary>
     /// <summary>The locator as it is: a script statement cannot start <c>await (…)</c>, so the picked locator goes through this name.</summary>
     public ILocator Found(ILocator locator) => locator;
+
+    /// <summary>The locators that found nothing and the saved ways that worked instead, as script text: what "Update the script" puts in the template.</summary>
+    public List<(string From, string To)> Healed { get; } = [];
+
+    /// <summary>
+    /// <see cref="Pick(ILocator, ILocator[])"/> with the script text of each way, so a way that had to be used can heal the script: the run writes
+    /// (or suggests) the template with that way instead of the one that found nothing.
+    /// </summary>
+    public async Task<ILocator> Pick(ILocator chosen, string chosenCode, params (string Code, ILocator Locator)[] others)
+    {
+        var picked = await Pick(chosen, others.Select(o => o.Locator).ToArray());
+        if (!ReferenceEquals(picked, chosen))
+            foreach (var other in others)
+                if (ReferenceEquals(other.Locator, picked)) { lock (Healed) if (!Healed.Contains((chosenCode, other.Code))) Healed.Add((chosenCode, other.Code)); break; }
+        return picked;
+    }
 
     public async Task<ILocator> Pick(ILocator chosen, params ILocator[] others)
     {
@@ -478,6 +494,15 @@ public sealed class BrowserStepExecutor : IStepExecutor
 
     public async Task<StepResult> ExecuteAsync(StepExecutionRequest request)
     {
+        BrowserStepOptions options;
+        try { options = StepConfig.Read<BrowserStepOptions>(request.Step); }
+        catch (Exception ex) { return new StepResult { StepType = StepType, StepName = request.Step.StepName, ErrorMessage = ex.Message }; }
+        var variants = BrowserMatrix.Variants(options);
+        return variants.Count <= 1 ? await ExecuteAsync(request, options, variants.FirstOrDefault()) : await BrowserMatrix.RunAsync(request, options, variants, (o, v) => ExecuteAsync(request, o, v));
+    }
+
+    private async Task<StepResult> ExecuteAsync(StepExecutionRequest request, BrowserStepOptions given, BrowserMatrix.Variant? variant)
+    {
         var started = Stopwatch.GetTimestamp();
         var result = new StepResult { StepType = StepType, StepName = request.Step.StepName };
         IPage? page = null;
@@ -488,7 +513,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
         var borrowed = false;   // true: the browser belongs to an earlier step
         try
         {
-            options = StepConfig.Read<BrowserStepOptions>(request.Step);
+            options = variant is null ? given : BrowserMatrix.Apply(given, variant);
             var code = string.IsNullOrWhiteSpace(request.TemplateText) ? options.Inline : request.TemplateText;
             if (!string.IsNullOrWhiteSpace(options.Source)) code = await File.ReadAllTextAsync(WorkspaceGuard.Resolve(request.WorkspaceRoot, options.Source), request.CancellationToken);
             if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException("A Browser step needs a script (the Template, or Inline in the step settings).");
@@ -523,7 +548,9 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 var useLogin = string.IsNullOrWhiteSpace(options.UseLogin) ? null : BrowserLogins.NameFor(options.UseLogin, runtimeForNames);
                 var startState = useLogin is null ? null : BrowserLogins.Find(useLogin);
                 if (useLogin is not null) result.Outputs["login"] = startState is null ? $"no login saved as '{useLogin}': started clean" : $"started with the login saved as '{useLogin}'";
-                context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport, StorageState = startState });
+                var contextOptions = new BrowserNewContextOptions { ViewportSize = fixedSize ? new ViewportSize { Width = options.ViewportWidth, Height = options.ViewportHeight } : ViewportSize.NoViewport, StorageState = startState };
+                if (!string.IsNullOrWhiteSpace(options.Device)) { contextOptions = BrowserMatrix.DeviceOptions(playwright, options.Device); contextOptions.StorageState = startState; result.Outputs["device"] = options.Device.Trim(); }
+                context = await browser.NewContextAsync(contextOptions);
             }
             else { borrowed = true; playwright = shared.Playwright; browser = shared.Browser; context = shared.Context; tabs = shared.Tabs; result.Outputs["sharedBrowserOf"] = options.UseBrowserOf!.Trim(); }
             try
@@ -536,12 +563,18 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var diagnostics = stepThrough || options.Diagnostics.Trim().Equals("on failure", StringComparison.OrdinalIgnoreCase) ? BrowserDiagnostics.Attach(context) : null;
             if (stepping is not null) { stepping.Diagnostics = diagnostics; stepping.LogsRoot = request.WorkspaceRoot; await stepping.AttachAsync(context, browser); }
             BrowserDialogs.Install(context);
+            var pageErrors = options.PageErrors.Trim().Equals("ignore", StringComparison.OrdinalIgnoreCase) ? null : new PageErrorWatch(options.IgnorePageErrors);
+            pageErrors?.Attach(context);
+            var tracing = BrowserTrace.Wanted(options.Trace) && stepping is null;   // a stepped run has its own snapshots and Retry
+            if (tracing) { try { await BrowserTrace.StartAsync(context, request.Step.StepName); } catch (PlaywrightException) { tracing = false; } }
             context.Page += (_, opened) => opened.FileChooser += (_, _) => { };   // a recorded click that opens the file box must not open it (the file is set by its own action)
             if (!borrowed) context.Page += (_, opened) => { lock (tabs) tabs.Add(opened); };   // every tab gets its number when it opens
             page = shared?.Page ?? await context.NewPageAsync();
             if (stepping is not null) stepping.Page = page;
             if (stepping is not null) stepping.WaitSeconds = stepWait;
-            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines") };
+            var network = new NetworkLog();
+            network.Attach(context);
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), Network = network };
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null || stepping.Passive) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
@@ -561,6 +594,22 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 }
                 result.Checks.AddRange(globals.Checks);
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
+                if (options.MeasureSpeed.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase))
+                    try { foreach (var (key, number) in await globals.PageSpeed("speed")) result.Outputs[key] = number; } catch (PlaywrightException) { }
+                if (!options.Accessibility.Trim().Equals("no", StringComparison.OrdinalIgnoreCase) && options.Accessibility.Trim().Length > 0)
+                {
+                    var before = globals.Checks.Count;
+                    await globals.CheckAccessibility("page", options.Accessibility.Trim());
+                    result.Checks.AddRange(globals.Checks.Skip(before));
+                    result.Outputs["accessibilityProblems"] = globals.Captured["page.accessibilityProblems"];
+                }
+                if (pageErrors?.Check(options.PageErrors) is { } pageCheck) { result.Checks.Add(pageCheck); result.Outputs["pageErrors"] = pageErrors.Found.ToList(); }
+                if (globals.Healed.Count > 0)
+                {
+                    result.Outputs["healed"] = globals.Healed.Select(h => $"{h.From} → {h.To}").ToList();
+                    var note = string.IsNullOrWhiteSpace(options.Source) && string.IsNullOrWhiteSpace(options.Inline) ? BrowserHealing.Write(request.TemplatePath, globals.Healed, options.Heal) : null;
+                    result.Checks.Add(new StepCheck($"Locator healed ({globals.Healed.Count})", true, string.Empty, string.Join(" | ", globals.Healed.Select(h => $"{h.From} → {h.To}")) + (note is null ? string.Empty : " " + note), note ?? string.Empty));   // a passed row keeps only its actual value, so the note goes there
+                }
                 if (options.SettleSeconds > 0) { try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = options.SettleSeconds * 1000 }); } catch (Exception ex) when (ex is TimeoutException or PlaywrightException) { } }
                 var pageText = string.Empty;
                 try { pageText = (await page.InnerTextAsync("body")) ?? string.Empty; } catch (PlaywrightException) { }
@@ -580,6 +629,12 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 result.Outputs["url"] = page.Url;
                 result.Outputs["title"] = await page.TitleAsync();
                 result.Succeeded = true;
+                if (tracing)
+                {
+                    tracing = false;
+                    var closing = !borrowed && !(options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) && stepping is not { BrowserClosed: true });
+                    if (await BrowserTrace.StopAsync(context, options.Trace, false, closing, request.WorkspaceRoot, result.StepName) is { } trace) result.Outputs["trace"] = trace;
+                }
                 if (recording is not null) { await recording.EndAsync(page, false, string.Empty, globals, scriptOptions, traced.Count + 1); recording.StepEnded(true); }
                 if (traced.Count > 0) result.Actions = ActionTrace.Build(traced, globals.Marks, true, string.Empty);
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
@@ -602,6 +657,14 @@ public sealed class BrowserStepExecutor : IStepExecutor
             {
                 result.Checks.AddRange(globals.Checks);
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
+                if (pageErrors?.Check(options.PageErrors) is { } pageCheck) { result.Checks.Add(pageCheck); result.Outputs["pageErrors"] = pageErrors.Found.ToList(); }
+                string? traceFile = null;
+                if (tracing)
+                {
+                    tracing = false;
+                    try { traceFile = await BrowserTrace.StopAsync(context, options.Trace, true, !borrowed, request.WorkspaceRoot, result.StepName); } catch (Exception) { }
+                    if (traceFile is not null) result.Outputs["trace"] = traceFile;
+                }
                 string? snapshotFolder = null;
                 // the window the failed action worked in (a site that opens another window): the screenshot is of that one, the main page's is kept as a second file
                 var failedPage = page;
@@ -626,7 +689,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 var failedError = BrowserInstaller.Explain(ex.Message);
                 if (traced.Count > 0 && ex is not CompilationErrorException) result.Actions = ActionTrace.Build(traced, globals.Marks, false, failedError);
                 var actionLabel = globals.CurrentAction.Length > 0 && ex is not CompilationErrorException ? $"Action \"{globals.CurrentAction}\": " : ex is CompilationErrorException ? string.Empty : ActionTrace.FailedLabel(result.Actions);
-                result.ErrorMessage = actionLabel + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot{(result.Outputs.ContainsKey("screenshotMainPage") ? " of the window that failed" : string.Empty)}: {path})" : string.Empty) + (result.Outputs.TryGetValue("screenshotMainPage", out var mainShot) && mainShot is string mainPath && mainPath.Length > 0 ? $" (main page: {mainPath})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty);
+                result.ErrorMessage = actionLabel + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot{(result.Outputs.ContainsKey("screenshotMainPage") ? " of the window that failed" : string.Empty)}: {path})" : string.Empty) + (result.Outputs.TryGetValue("screenshotMainPage", out var mainShot) && mainShot is string mainPath && mainPath.Length > 0 ? $" (main page: {mainPath})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty) + (traceFile is not null ? $" (trace: {traceFile})" : string.Empty);
             }
             }
             finally

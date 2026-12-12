@@ -414,7 +414,8 @@ public static class BrowserCode
         if (primary is null || !choices.Any(c => c.Locator.Value == primary && c.Count == 1)) return code;   // changed by hand, or not one element: leave it as it is
         var root = RootOf(primary);
         var others = choices.Where(c => c.Count == 1 && c.Locator.Value != primary && RootOf(c.Locator.Value) == root).Select(c => c.Locator.Value).Distinct().Take(3).ToList();
-        return others.Count == 0 ? code : statement.Replace(primary, $"Found(await Pick({primary}, {string.Join(", ", others)}))");
+        // each way with its script text, so the way that had to be used can heal the template
+        return others.Count == 0 ? code : statement.Replace(primary, $"Found(await Pick({primary}, {Literal(primary)}, {string.Join(", ", others.Select(o => $"({Literal(o)}, {o})"))}))");
     }
 
     private static string RootOf(string expression) => System.Text.RegularExpressions.Regex.Match(expression, @"^page\d*(?:\.FrameLocator\((?:""(?:[^""\\]|\\.)*"")\))*").Value;

@@ -294,6 +294,24 @@ public sealed class BrowserStepOptions
     public string? UseLogin { get; set; }
     /// <summary>While stepping through, an action waits this many seconds for its element (0 = the Timeout of the step): a wrong locator then fails quickly and Retry / Edit / Pick follow.</summary>
     public int StepWaitSeconds { get; set; } = 10;
+    /// <summary>no (default), "on failure" or always: a Playwright trace of the step (every action with the page before and after, network, console) in the Traces folder.</summary>
+    public string Trace { get; set; } = "no";
+    /// <summary>What to do with errors inside the page (JavaScript errors, console errors, 4xx/5xx answers, requests without an answer): report (default), fail or ignore.</summary>
+    public string PageErrors { get; set; } = "report";
+    /// <summary>Page errors that do not count, one per line: a part of the text or /a pattern/ (a missing favicon never counts).</summary>
+    public string IgnorePageErrors { get; set; } = string.Empty;
+    /// <summary>When another saved way had to find an element: suggest (default: the healed script is written next to the template for "Update the script"), update (the template is changed at once) or no.</summary>
+    public string Heal { get; set; } = "suggest";
+    /// <summary>yes: when the script has run, how fast the page in view loaded is measured (PageSpeed) and reported as outputs.</summary>
+    public string MeasureSpeed { get; set; } = "no";
+    /// <summary>no (default), or the lowest level that counts (critical, serious, moderate, minor): when the script has run, the page is checked for accessibility problems.</summary>
+    public string Accessibility { get; set; } = "no";
+    /// <summary>A phone or tablet the browser pretends to be (a Playwright device name such as "iPhone 13" or "Pixel 7"): its screen size, touch and user agent.</summary>
+    public string Device { get; set; } = string.Empty;
+    /// <summary>Run the script once per size: "1366x768, iPhone 13, iPad Mini" (width x height, or a device name), commas or new lines between them.</summary>
+    public string Sizes { get; set; } = string.Empty;
+    /// <summary>Run the script once per browser: "chrome, msedge, firefox".</summary>
+    public string Browsers { get; set; } = string.Empty;
     public string? Source { get; set; }
     public string? Inline { get; set; }
 }
