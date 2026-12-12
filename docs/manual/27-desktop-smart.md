@@ -1,0 +1,70 @@
+# Desktop step: smarter finding, waits, dialogs, grids and checks
+
+Everything here is in the Desktop step's script (the Template) and works with the recorder and the actions panel. It runs on Windows.
+
+## What kind of program is it? — Inspector…
+
+**Inspector…** (Desktop step → Recording tab) shows what Windows sees of a program: pick the window (or press *Pick (3 s)* and point at a control).
+- At the top: the **kind** of program and what works with it — WinForms, WPF, UWP/WinUI, Win32/MFC, **Java** (Swing/AWT), Electron/Chromium, Qt, Delphi, VB6, SAP GUI, **Citrix**, **Remote Desktop**, or *drawn by the program itself*. It is told from the window class, the framework Windows reports, the files the program has loaded and how many controls Windows sees.
+- The controls as a tree; for the selected one its type, name, id, class, text, **label**, place and what it can do (Invoke, Value, Toggle, ExpandCollapse, Grid …).
+- **Selector**: tick id, name, type, class, label; an index is added when the ticks name several controls. **Test** says how many controls each way finds (✓ = exactly one). *Show on screen* draws a red frame round it for 2 s. *Copy*.
+- **Save to screen**: saves the selector as `Screen.Control` (see Named screens).
+
+| Kind | What works |
+|---|---|
+| WinForms, WPF, UWP, Win32 | everything |
+| Qt, Electron, Delphi, VB6 | most; controls without a name: `label=`, `type=…; index=`, `ocr=` |
+| **Java** | after `jabswitch -enable` (in the bin folder of the Java the program uses, then restart the program) the step reads Java windows through the **Java Access Bridge**: Click, Fill, Select, Tick, text, grids (tables), trees, menus. Needs a 64-bit Java 8 or newer on the computer. |
+| SAP GUI | partly; SAP GUI Scripting gives more (not built in) |
+| **Citrix, Remote Desktop, games, DirectX** | only the picture: `ocr=` and `image=`, picture checks |
+
+## Several ways to find a control
+
+`await Click("id=btnSave || type=Button; name=Save || ocr=Save");` — the ways are tried in order. When a later way finds the control, the step still passes and its result says *"id=btnSave did not find the control; type=Button; name=Save did"* (output `fallbacksUsed`): update the selector. The **recorder** writes up to three ways for each control when they each name exactly that control (id, type + name, label).
+
+New parts of a way:
+- `label=Customer no.` — the input a person reads next to that text: Windows' own link (LabeledBy) first, else the nearest input to the right on the same line, else just below. `type=Edit; label=City` narrows it.
+- `ocr=Save` — that word on the screen (OCR). `image=save.png` — that picture on the screen (Baselines). Clicked with the real mouse; for Citrix and remote desktops. The recorder writes them by itself in such windows (the word under the pointer and a small picture of it).
+
+## Named screens
+
+`Screens.json` next to the workbook names the controls of a window once:
+```json
+{ "Login": { "Window": "Sign in", "Controls": { "User": "id=txtUser || label=User name", "OK": "id=btnOk" } } }
+```
+Steps use `await Window("@Login");` and `await Fill("@Login.User", "anna");`. When the program changes, fix it there once. The inspector's *Save to screen* writes it.
+
+## Waits
+
+`WaitIdle()` (the program answers and used no processor for 0.5 s), `WaitProgress("id=bar")` (full or gone), `WaitChange("id=status")` (returns the new text), `WaitEnabled(…)`, `WaitWindowGone("Saving")`.
+
+## Dialog rules and crashes
+
+Program tab → **Dialog rules**, one per line, or in the script:
+- `Are you sure => Yes` — whenever such a window appears it is answered (output `dialogsAnswered`). `OnDialog("Are you sure", "Yes")`.
+- `Error => fail` — the step fails with what the window says and a picture of it. `FailOnDialog("Error")`.
+- `/regex/ => …` works too. A **crash box** of the program ("has stopped working", "is not responding", WerFault) always fails the step, with its picture and the program's error from the Windows event log.
+
+## Menus, trees, tabs, keys
+
+`Menu("File > Save as")`, `TreeItem("Customers > 2024 > Anna", "id=tree")`, `Tab("Settings")`, `Keys("Ctrl+S")` / `Keys("Alt+F4")` / `Keys("F5")`. The recorder records Ctrl/Alt combinations and F-keys you press as Keys actions.
+
+## Grids
+
+`Table("id=grid")` (rows of column → text), `Cell("id=grid", "Name=Anna", "Status")`, `SelectRow("id=grid", "Name=Anna")`, `ExpectCell("id=grid", "Name=Anna", "Status", "Paid")`, `ExpectRowCount("id=grid", 3)`, `ExpectTable("id=grid", "Name;Status\nAnna;Paid\nBert;Open")` (CSV: only those columns, rows in order). A row is chosen by `Name=Anna`, `Name~=An` (contains), `Name!=Bert`, several with `&`, or `#3` (the third row).
+
+## A clean start and the system
+
+Program tab → **System changes: allowed** lets these change the computer (otherwise they refuse): `CloseRunning("myprogram")`, `CopyFile("test.db", @"C:\ProgramData\My\data.db")`, `ResetFolder(@"%APPDATA%\MyProgram")` (never a drive, Windows, Program Files or your profile folder itself), `SetRegistry(@"HKCU\Software\My", "Server", "test01")`, `DeleteRegistry(…)`. `Attach("myprogram")` works with a program that is already running.
+
+## Checks outside the window
+
+`ExpectFile(path, contains)`, `ExpectNoFile(path)`, `ExpectRegistry(key, name, value)`, `ExpectEventLog(source, contains)` (since the step started), `ExpectClipboard(text)`, `ExpectExitCode(0)` (of the program the step started).
+
+## Time and resources
+
+`StartTimer("login")` … `ExpectTime("login", 2000)` (kept as `login_ms`), `ExpectWindowWithin("Main", 2000)`, `MemoryMb()`, `await CpuPercent()`, `ExpectMemoryBelow(500)` (kept as `memory_mb`).
+
+## Pictures
+
+`ExpectImage("main", ignore: "700,5,90,20")` leaves areas that change every run (a clock) out of the comparison. **Action pictures** (Data editor → ✎ → Debug) now record Desktop steps too: a picture of the window before every action with a red frame round its control.

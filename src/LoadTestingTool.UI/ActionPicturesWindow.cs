@@ -15,7 +15,7 @@ public static class ActionPicturesSetting
     private static readonly HashSet<string> On = new(StringComparer.OrdinalIgnoreCase);
     public static bool Get(string instance) { lock (On) return On.Contains(instance); }
     public static void Set(string instance, bool value) { lock (On) { if (value) On.Add(instance); else On.Remove(instance); } }
-    public const string Text = "Debug: record a picture of every Browser action";
+    public const string Text = "Debug: record a picture of every Browser and Desktop action";
     public const string Tip = "A hidden Browser run saves a picture before every action (red border round the element) and opens a window to browse them while it runs. Slows the run and fills the disk: use few rows. Lasts until the app is closed.";
 }
 

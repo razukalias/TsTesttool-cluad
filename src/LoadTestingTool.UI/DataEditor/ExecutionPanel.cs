@@ -102,7 +102,7 @@ public sealed class DebugPanel : UserControl
             {
                 new TextBlock { Text = $"DEBUG · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") },
                 record,
-                new TextBlock { Text = "When this instance runs, hidden Browser steps save a picture before every action (red border round the element) and a window opens to browse them. It slows the run and fills the disk: use few rows. Lasts until the app is closed.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") },
+                new TextBlock { Text = "When this instance runs, hidden Browser steps and Desktop steps save a picture before every action (red border round the element) and a window opens to browse them. It slows the run and fills the disk: use few rows. Lasts until the app is closed.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") },
             },
         };
     }
