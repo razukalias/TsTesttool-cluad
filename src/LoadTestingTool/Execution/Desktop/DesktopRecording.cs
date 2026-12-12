@@ -8,6 +8,9 @@ public sealed record DesktopClick(string WindowTitle, string AutomationId, strin
 {
     /// <summary>The label next to the control (its LabeledBy, or the text to its left), for label= — empty when none.</summary>
     public string Label { get; init; } = string.Empty;
+    /// <summary>Where on the screen the person clicked (pixels); -1 when unknown.</summary>
+    public int ScreenX { get; init; } = -1;
+    public int ScreenY { get; init; } = -1;
 }
 
 /// <summary>Writes the Desktop script from the clicks of the person: the selector that names the control best, a Window line when the window changes, Fill for text boxes that were typed into.</summary>

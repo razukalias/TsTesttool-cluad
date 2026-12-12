@@ -222,7 +222,7 @@ public sealed class FlaUiDriver : IDesktopDriver
         }
 
         private static DesktopClick? Describe(UIA3Automation automation, int x, int y)
-            => automation.FromPoint(new System.Drawing.Point(x, y)) is { } element ? DescribeElement(automation, element) : null;
+            => automation.FromPoint(new System.Drawing.Point(x, y)) is { } element && DescribeElement(automation, element) is { } click ? click with { ScreenX = x, ScreenY = y } : null;
 
         public static DesktopClick? DescribeElement(UIA3Automation automation, AutomationElement element)
         {

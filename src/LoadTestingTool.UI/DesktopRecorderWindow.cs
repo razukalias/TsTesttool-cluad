@@ -19,6 +19,8 @@ public sealed class DesktopRecorderWorkbook
     public Func<IReadOnlyList<string>>? ResponsePaths { get; init; }
     /// <summary>(verb, path, expected value) → true when the response column was added.</summary>
     public Func<string, string, string, bool>? EnsureAssertColumn { get; init; }
+    /// <summary>The workbook's folder: pictures recorded in picture-only programs go to its Baselines folder.</summary>
+    public string? Folder { get; init; }
 }
 
 /// <summary>
@@ -46,6 +48,30 @@ public sealed partial class DesktopRecorderWindow : Window
     private IDesktopDriver? _driver;
     private IDisposable? _watch;
     private IDisposable? _pickWatch;
+    private IDisposable? _keysWatch;
+    private int _pictureCount;
+
+    /// <summary>A click in a program Windows sees no controls in (Citrix, remote desktop, a drawn program): the word under the pointer and a small picture around it; else the control.</summary>
+    private void RecordClick(DesktopRecorder recorder, DesktopClick click)
+    {
+        if (DesktopAppInfo.Detect(click.ClassName, string.Empty).ControlsVisible || click.ScreenX < 0 || _driver?.CaptureScreen() is not { } shot) { recorder.Add(click); return; }
+        string? word = null, file = null;
+        try
+        {
+            var screen = PngImage.Decode(shot);
+            int w = 140, h = 44, x = Math.Clamp(click.ScreenX - w / 2, 0, Math.Max(0, screen.Width - w)), y = Math.Clamp(click.ScreenY - h / 2, 0, Math.Max(0, screen.Height - h));
+            var crop = screen.Crop(x, y, Math.Min(w, screen.Width), Math.Min(h, screen.Height));
+            if (_workbook?.Folder is { } folder)
+            {
+                var baselines = Path.Combine(folder, "Baselines"); Directory.CreateDirectory(baselines);
+                file = $"click-{DateTime.Now:yyyyMMdd-HHmmss}-{++_pictureCount}.png";
+                File.WriteAllBytes(Path.Combine(baselines, file), crop.Encode());
+            }
+            try { word = DesktopOcr.Read(crop.Encode()).Words.FirstOrDefault(o => o.X <= w / 2 && o.X + o.Width >= w / 2 && o.Y <= h / 2 && o.Y + o.Height >= h / 2)?.Text; } catch (Exception) { }
+        }
+        catch (Exception) { }
+        recorder.AddPictureClick(click.WindowTitle, word, file);
+    }
     private bool _recording;
 
     public DesktopRecorderWindow(string? existingScript = null, Func<IDesktopDriver>? driverFactory = null, DesktopRecorderWorkbook? workbook = null)
@@ -112,7 +138,8 @@ public sealed partial class DesktopRecorderWindow : Window
 
     private void BeginWatching()
     {
-        _watch = _driver!.WatchClicks(click => Dispatcher.UIThread.Post(() => Record(r => r.Add(click))));
+        _watch = _driver!.WatchClicks(click => Dispatcher.UIThread.Post(() => Record(r => RecordClick(r, click))));
+        try { _keysWatch = _driver!.WatchShortcuts(keys => Dispatcher.UIThread.Post(() => Record(r => r.AddKeys(keys)))); } catch (NotSupportedException) { }
         _recording = true;
         StartPickKey();
         ShowToolbar();
@@ -125,6 +152,8 @@ public sealed partial class DesktopRecorderWindow : Window
         var was = _recording;
         try { _watch?.Dispose(); } catch (Exception) { }
         _watch = null;
+        try { _keysWatch?.Dispose(); } catch (Exception) { }
+        _keysWatch = null;
         try { _pickWatch?.Dispose(); } catch (Exception) { }
         _pickWatch = null;
         _recording = false;

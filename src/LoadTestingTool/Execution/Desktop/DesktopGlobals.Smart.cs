@@ -467,7 +467,9 @@ public sealed partial class DesktopGlobals
     public void ResetFolder(string folder)
     {
         NeedSystemChanges($"ResetFolder(\"{folder}\")");
-        var full = Path.GetFullPath(Environment.ExpandEnvironmentVariables(folder)).TrimEnd(Path.DirectorySeparatorChar);
+        var expanded = Path.GetFullPath(Environment.ExpandEnvironmentVariables(folder));
+        var full = expanded.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (full.Length == 0 || string.Equals(Path.GetPathRoot(expanded), expanded, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException($"ResetFolder refuses {expanded}: name the program's own folder (for example %APPDATA%\\MyProgram).");
         var forbidden = new[] { Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.System) }.Where(f => f.Length > 0);
         if (Path.GetPathRoot(full)?.TrimEnd(Path.DirectorySeparatorChar) == full || forbidden.Any(f => string.Equals(f.TrimEnd(Path.DirectorySeparatorChar), full, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException($"ResetFolder refuses {full}: name the program's own folder (for example %APPDATA%\\MyProgram).");

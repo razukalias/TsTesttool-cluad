@@ -96,7 +96,7 @@ public sealed record DesktopAppInfo(DesktopAppKind Kind, string Label, string Ad
     /// </summary>
     public static DesktopAppInfo Detect(string className, string frameworkId, IEnumerable<string>? modules = null, int controlCount = -1, bool javaBridge = false)
     {
-        var mods = (modules ?? []).Select(m => System.IO.Path.GetFileName(m).ToLowerInvariant()).ToHashSet();
+        var mods = (modules ?? []).Select(m => m.Split('\\', '/').Last().ToLowerInvariant()).ToHashSet();
         bool Has(params string[] names) => names.Any(mods.Contains);
         var cls = className ?? string.Empty; var fw = frameworkId ?? string.Empty;
         DesktopAppKind kind =

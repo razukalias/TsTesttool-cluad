@@ -191,13 +191,15 @@ public sealed class StepTypeSection : UserControl
                 var programPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 var picturePanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 recordPanel.Children.Add(Note("The C# script is the Template (Template tab); Edit script… opens it with suggestions and Validate. Launch(path) starts the program, Window(\"title\") picks its window, then Click(\"id=btnOk\"), Fill, Type, Select, ExpectText(...), WaitGone(...). A control is found by id=, name=, name~= (contains), class=, type= and index=; every wait stops after Wait (s) and says what it waited for."));
-                recordPanel.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), ScriptTemplateButton(desktop: true) } });
+                recordPanel.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { DesktopRecordButton(), DesktopInspectorButton(), ScriptTemplateButton(desktop: true) } });
                 AddAll(programPanel,
                     new Spec("RunOn", "Run on", Kind.Combo, DesktopRunOnChoices(), Hint: "this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  LoadTestingTool --desktop-agent --port 7710 --key SECRET"),
                     new Spec("Window", "Window", Kind.Combo, ["normal", "hidden desktop"], Hint: "normal: the program opens on your screen and the step uses your mouse and keyboard. hidden desktop: the program opens on a second, invisible Windows desktop, so you can keep working (Windows only). Click, Fill, Select, Tick, reading text and checks work there; MouseClick, DoubleClick, RightClick, Type and the picture or text search on the screen cannot, and the step says so before it starts. Pictures are taken of the window itself."),
                     new Spec("WaitSeconds", "Wait for a window or control (s)", Kind.Number, Hint: "Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for."),
                     new Spec("TimeoutSeconds", "Whole script within (s)", Kind.Number, Hint: "Default 120."),
                     new Spec("CloseAtEnd", "Close started programs at the end", Kind.Combo, ["yes", "no"]),
+                    new Spec("DialogRules", "Dialog rules", Kind.Multi, Hint: "One rule per line for windows that pop up while the step runs: 'Are you sure => Yes' presses Yes, 'Error => fail' fails the step with what the window says. /regex/ works too. A crash box of the program ('has stopped working') always fails the step, with its picture and the Windows event log entry."),
+                    new Spec("SystemChanges", "System changes", Kind.Combo, ["not allowed", "allowed"], Hint: "allowed: CloseRunning, CopyFile, ResetFolder, SetRegistry and DeleteRegistry may change this computer (to start the program clean). Not allowed: they refuse."),
                     new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
                     new Spec("Inline", "Inline script (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", CSharp: true, Visible: c => c.ContainsKey("Inline")));
                 AddAll(picturePanel,
@@ -658,6 +660,20 @@ public sealed class StepTypeSection : UserControl
         return button;
     }
 
+    private Control DesktopInspectorButton()
+    {
+        var inspect = new Button { Content = "🔍 Inspector…", Tag = "desktop-inspector" };
+        ToolTip.SetTip(inspect, "See what Windows shows of a program: its type, its controls as a tree, their properties; build and test a selector, and save it as a named screen control (@Screen.Control).");
+        inspect.Click += (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this) is not Window owner) return;
+            var root = _step.Editor is { } editor ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? "." : ".";
+            try { new LoadTestingTool.UI.DesktopInspectorWindow(LoadTestingTool.Execution.Desktop.DesktopDrivers.Factory, root).Show(owner); }
+            catch (Exception ex) { inspect.Content = "Inspector: " + ex.Message; }
+        };
+        return inspect;
+    }
+
     private Control DesktopRecordButton()
     {
         var record = new Button { Content = "● Record…", Tag = "desktop-record" };
@@ -678,6 +694,7 @@ public sealed class StepTypeSection : UserControl
                 Variables = () => editor.FirstRowVariables(stepName),
                 ResponsePaths = () => editor.ResponsePathsOf(stepName),
                 EnsureAssertColumn = (verb, path, expected) => editor.EnsureAssertColumn(stepName, verb, path, expected),
+                Folder = root,
             };
             var code = await new DesktopRecorderWindow(old, null, workbook).ShowDialog<string?>(owner);
             if (string.IsNullOrWhiteSpace(code)) return;
