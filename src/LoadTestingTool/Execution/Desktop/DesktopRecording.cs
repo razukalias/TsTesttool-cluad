@@ -10,6 +10,13 @@ public sealed record DesktopClick(string WindowTitle, string AutomationId, strin
     public string Label { get; init; } = string.Empty;
     /// <summary>For a menu item or tree item: the names from the top down to it ("File", "Save as"), when the program shows them as parents; empty otherwise.</summary>
     public IReadOnlyList<string> Path { get; init; } = [];
+    /// <summary>Reads the control as a grid (null when it is none); for the picker's grid checks.</summary>
+    public Func<DesktopTable?>? ReadTable { get; init; }
+    /// <summary>A progress bar's or slider's value and maximum (null when none).</summary>
+    public Func<(double Value, double Maximum)?>? ReadRange { get; init; }
+    public string FrameworkId { get; init; } = string.Empty;
+    /// <summary>Where the control is on the screen; null when unknown.</summary>
+    public DesktopBounds? Bounds { get; init; }
     /// <summary>Where on the screen the person clicked (pixels); -1 when unknown.</summary>
     public int ScreenX { get; init; } = -1;
     public int ScreenY { get; init; } = -1;
@@ -50,11 +57,13 @@ public sealed class DesktopRecorder
     /// <summary>The program that was started first (written as the Launch line).</summary>
     public string? Program { get; set; }
 
-    public static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    public static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t") + "\"";
 
     /// <summary>The shortest selector that names exactly this control: its id, else type + name, else type + class; index= is added when several controls match.</summary>
     public static string SelectorFor(DesktopClick click)
     {
+        if (click.ControlType == "ScreenText" && click.Name.Length > 0) return "ocr=" + click.Name;   // a word read on the screen
+        if (click.FrameworkId == "SAPGUI" && click.AutomationId.Length > 0) return "sap=" + click.AutomationId;
         var candidates = new List<string>();
         if (click.AutomationId.Length > 0) candidates.Add("id=" + click.AutomationId);
         if (click.Name.Length > 0) candidates.Add(click.ControlType.Length > 0 ? $"type={click.ControlType}; name={click.Name}" : "name=" + click.Name);
@@ -65,6 +74,19 @@ public sealed class DesktopRecorder
         foreach (var candidate in candidates) { var (count, _) = click.Locate(candidate); if (count == 1) return candidate; }
         foreach (var candidate in candidates) { var (count, index) = click.Locate(candidate); if (count > 1 && index >= 0) return candidate + "; index=" + index; }
         return candidates[0];
+    }
+
+    /// <summary>How well a pick will hold: the selector, how many controls it names now, and stable (id, SAP id), fair (name, label, class) or fragile (index, only the type, a picture or a word on the screen, or not one control).</summary>
+    public static (string Selector, int Count, string Level) Quality(DesktopClick click)
+    {
+        var selector = SelectorFor(click);
+        if (selector.Length == 0) return (selector, 0, "fragile");
+        var count = 1;
+        if (click.Locate is { } locate && !selector.StartsWith("ocr=", StringComparison.Ordinal) && !selector.StartsWith("sap=", StringComparison.Ordinal))
+            try { var (n, _) = locate(selector.Contains("; index=") ? selector[..selector.IndexOf("; index=", StringComparison.Ordinal)] : selector); count = selector.Contains("; index=") ? n : n; } catch (Exception) { }
+        var level = selector.Contains("index=") || selector.StartsWith("ocr=", StringComparison.Ordinal) || (count != 1 && !selector.Contains("index=")) || selector.StartsWith("type=", StringComparison.Ordinal) && !selector.Contains(';') ? "fragile"
+            : selector.StartsWith("id=", StringComparison.Ordinal) || selector.StartsWith("sap=", StringComparison.Ordinal) ? "stable" : "fair";
+        return (selector, count, level);
     }
 
     private static bool IsTextBox(string type) => type is "Edit" or "Document";

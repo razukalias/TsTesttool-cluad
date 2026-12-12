@@ -90,3 +90,16 @@ The step loads `WindowsAccessBridge-64.dll` from Windows (a 64-bit Java installs
 ## Recording menus, tabs and trees
 
 A click on a menu item, tab or tree item is recorded as `Menu("File > Save as")`, `Tab("Settings")` or `TreeItem("Customers > 2024 > Anna")` — one line for the whole way down (the clicks that only opened the menu or the tree are not written separately).
+
+## The picker (⌖ Pick on screen)
+
+- **While you hover** the frame shows the selector it would write, how many controls it names (✓ unique / matches 3) and how well it will hold: **green** id or SAP id, **amber** name, label or class, **red** an index, only the type, a word on the screen, or not exactly one control.
+- **↑** the field around (the whole row, grid or group), **↓** the first field inside, **← →** the neighbours, **Tab** everything under the pointer in turn.
+- Over a **label** the input next to it is framed in blue and a click picks the input; **Ctrl+click** picks the label itself.
+- **Shift+click** several fields, then **Enter**: check what they all show, keep them all in response columns, or fill them all from request columns.
+- **Drag** a rectangle: a picture check of that area (*ExpectImageArea*, in the window's pixels) or the text OCR reads there; **Alt+drag** inside it marks parts to ignore (a clock).
+- **F2** shows the screen as it was when the picker opened. **❄ Pick frozen (3 s)**: open the drop-down or tooltip that vanishes on a mouse move, and within 3 s the screen is taken and you pick on that picture.
+- **/** searches the fields by name, id or text. **A** frames every field. **Esc** cancels.
+- In a program Windows sees no controls in (Citrix, remote desktop, drawn), the words OCR reads become fields: a pick writes `ocr=Word`.
+- After a pick the choices fit the control: a grid (row count, the row under the pointer cell by cell, the whole table as CSV), a progress bar (wait until full), a status bar or SAP message, a window (appears within 2 s), a number (is a number, is this number), a date, a pattern (`ORD-12345` → `^ORD-\d{5}$`); and **actions**: Click, Type, Fill from a request column, Wait until it is there, Save as `@Screen.Control`, Copy the selector.
+- **↶ Undo the last pick** takes back what the last pick wrote.

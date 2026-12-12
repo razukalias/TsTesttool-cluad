@@ -586,6 +586,70 @@ public sealed partial class DesktopGlobals
             if (process.ExitCode != code) throw new CheckFailed($"exit code {code}", $"exit code {process.ExitCode}");
         });
 
+    // ------------------------------------------------------------------ what a field holds
+    /// <summary>Check: the control's text matches the regular expression.</summary>
+    public async Task ExpectMatch(string selector, string pattern)
+        => await Check($"{selector} matches /{pattern}/", async () =>
+        {
+            var last = string.Empty;
+            try { await WaitAsync(() => Locate(Locator(selector)) is { } e && Regex.IsMatch(last = e.Text, pattern) ? new object() : null, "the text", () => string.Empty); }
+            catch (TimeoutException) { throw new CheckFailed($"/{pattern}/", $"'{last}'"); }
+        });
+
+    /// <summary>Check: the control shows a number (1 234,50 and 1,234.50 are read too), between <paramref name="min"/> and <paramref name="max"/> when given; kept as <c>&lt;selector&gt;_number</c>.</summary>
+    public async Task ExpectNumber(string selector, double? min = null, double? max = null)
+        => await Check($"{selector} is a number{(min is null ? string.Empty : $" ≥ {min}")}{(max is null ? string.Empty : $" ≤ {max}")}", async () =>
+        {
+            var text = (await Find(selector)).Text;
+            var number = ReadNumber(text) ?? throw new CheckFailed("a number", $"'{text}'");
+            Captured[Safe(selector) + "_number"] = number;
+            if (min is { } lo && number < lo || max is { } hi && number > hi) throw new CheckFailed($"between {min?.ToString() ?? "…"} and {max?.ToString() ?? "…"}", number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        });
+
+    /// <summary>Check: the control shows a date (in this computer's format, or yyyy-MM-dd).</summary>
+    public async Task ExpectDate(string selector)
+        => await Check($"{selector} is a date", async () =>
+        {
+            var text = (await Find(selector)).Text.Trim();
+            if (!DateTime.TryParse(text, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.None, out _) && !DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                throw new CheckFailed("a date", $"'{text}'");
+        });
+
+    /// <summary>A number in a text: spaces and the thousands sign are left out, comma or point as the decimal sign (whichever comes last).</summary>
+    public static double? ReadNumber(string text)
+    {
+        var t = Regex.Replace(text ?? string.Empty, @"[\s\u00A0'’]|[^\d,.\-+]", string.Empty);
+        if (t.Length == 0 || !t.Any(char.IsDigit)) return null;
+        var comma = t.LastIndexOf(','); var point = t.LastIndexOf('.');
+        if (comma > point) t = t.Replace(".", string.Empty).Replace(',', '.');
+        else t = t.Replace(",", string.Empty);
+        return double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+    }
+
+    /// <summary>Check: a rectangle of the window (pixels from its top left) looks like the saved picture; <paramref name="ignore"/>: parts of that rectangle not compared ("x,y,w,h; …").</summary>
+    public async Task ExpectImageArea(string name, int x, int y, int width, int height, double tolerance = 0.01, string? ignore = null)
+        => await Check($"the area {x},{y} {width}x{height} looks like '{name}'", async () =>
+        {
+            byte[] Shot() => PngImage.Decode(Picture(null, null)).Crop(Math.Max(0, x), Math.Max(0, y), width, height).Encode();
+            var file = Path.Combine(BaselineFolder, Safe(name) + ".png");
+            if (!File.Exists(file)) { Directory.CreateDirectory(BaselineFolder); await File.WriteAllBytesAsync(file, Shot(), Cancel); Captured[Safe(name) + "_baseline"] = "created"; return; }
+            var baseline = PngImage.Decode(await File.ReadAllBytesAsync(file, Cancel));
+            var watch = Stopwatch.StartNew(); PngImage actual; double difference;
+            while (true)
+            {
+                actual = PngImage.Decode(Shot());
+                DesktopImages.Mask(ignore, baseline, actual);
+                difference = DesktopImages.Difference(baseline, actual);
+                if (difference <= tolerance || watch.ElapsedMilliseconds >= TimeoutMs) break;
+                await Task.Delay(Math.Max(PollMs, 200), Cancel);
+            }
+            Captured[Safe(name) + "_difference"] = Math.Round(difference * 100, 2) + " %";
+            if (difference <= tolerance) return;
+            await File.WriteAllBytesAsync(Path.ChangeExtension(file, ".actual.png"), actual.Encode(), Cancel);
+            await File.WriteAllBytesAsync(Path.ChangeExtension(file, ".diff.png"), DesktopImages.DiffImage(baseline, actual).Encode(), Cancel);
+            throw new CheckFailed($"at most {tolerance * 100:0.##} % different", $"{difference * 100:0.##} % different");
+        });
+
     // ------------------------------------------------------------------ time and resources
     private readonly Dictionary<string, Stopwatch> _timers = new(StringComparer.OrdinalIgnoreCase);
 

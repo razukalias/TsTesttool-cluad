@@ -42,6 +42,7 @@ public sealed partial class DesktopRecorderWindow : Window
     private static readonly (string Name, int Key)[] PickKeys = [("Right Ctrl", 0xA3), ("Right Shift", 0xA1), ("Pause", 0x13), ("Scroll Lock", 0x91), ("F9", 0x78), ("F12", 0x7B)];
     private readonly ComboBox _pickKey = new() { ItemsSource = PickKeys.Select(k => k.Name).ToList(), SelectedIndex = 0, Tag = "desktop-pick-key", MinWidth = 110 };
     private readonly Button _pickOnScreen = new() { Content = "⌖ Pick on screen", Tag = "desktop-pick-overlay" };
+    private readonly Button _freezePick = new() { Content = "❄ Pick frozen (3 s)", Tag = "desktop-pick-frozen" };
     private readonly Button _pickNow = new() { Content = "◎ Pick a control (3 s)", Tag = "desktop-pick-now" };
     private readonly Button _stepThrough = new() { Content = "▶ Step through", Tag = "desktop-step-through" };
     private readonly StackPanel _pickPanel = new() { Spacing = 6, IsVisible = false, Tag = "desktop-pick" };
@@ -91,7 +92,10 @@ public sealed partial class DesktopRecorderWindow : Window
         _status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) Dispatcher.UIThread.Post(RefreshBar); };
         _pickNow.Click += async (_, _) => await PickAfterDelayAsync(null);
         _stepThrough.Click += async (_, _) => await StartStepThroughAsync();
-        var buttons = new WrapPanel { Children = { _start, _stop, _use, _stepThrough, _pickOnScreen, _barToggle, _pickNow, new TextBlock { Text = "  Pick key:", VerticalAlignment = VerticalAlignment.Center }, _pickKey } };
+        _undoPick.Click += (_, _) => UndoPick();
+        _freezePick.Click += async (_, _) => await PickOnScreenAsync(delaySeconds: 3);
+        ToolTip.SetTip(_freezePick, "For what vanishes when you move the mouse (a tooltip, an open drop-down, a hover menu): open it, then within 3 seconds the screen is taken as it is and you pick on that frozen picture.");
+        var buttons = new WrapPanel { Children = { _start, _stop, _use, _stepThrough, _pickOnScreen, _freezePick, _barToggle, _pickNow, _undoPick, new TextBlock { Text = "  Pick key:", VerticalAlignment = VerticalAlignment.Center }, _pickKey } };
         var top = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
         top.Children.Add(_program); top.Children.Add(buttons); top.Children.Add(_status); top.Children.Add(_pickPanel);
         var layout = new DockPanel { Margin = new Thickness(0) };
@@ -214,9 +218,12 @@ public sealed partial class DesktopRecorderWindow : Window
     internal Func<IReadOnlyList<DesktopField>, Avalonia.PixelRect, DesktopPickOverlay> OverlayFactory { get; set; } = (fields, area) => new DesktopPickOverlay(fields, area);
 
     /// <summary>Reads the fields of the program, then shows the overlay; the field that is clicked is picked like with the key.</summary>
-    internal async Task PickOnScreenAsync(int? repick = null)
+    internal async Task PickOnScreenAsync(int? repick = null, int delaySeconds = 0)
     {
         try { EnsureDriver(); } catch (Exception ex) { _status.Text = "Cannot pick: " + ex.Message; return; }
+        for (var s = delaySeconds; s > 0; s--) { _status.Text = $"Open what you want to pick (the drop-down, the tooltip) … the screen is taken in {s}"; await Task.Delay(1000); }
+        byte[]? screenshot = null;
+        try { var d = _driver!; screenshot = await Task.Run(() => d.CaptureScreen()); } catch (Exception) { }
         var hint = _actions.LastOrDefault(a => a.Kind == "window")?.Value;
         Diag($"pick on screen: target {_driver!.TargetDescription() ?? "none"}, window hint '{hint}'");
         _status.Text = "Reading the fields of the program …";
@@ -224,6 +231,7 @@ public sealed partial class DesktopRecorderWindow : Window
         try { var driver = _driver!; fields = await Task.Run(() => driver.ListFields(hint)); }
         catch (Exception ex) { _status.Text = "Cannot pick on screen: " + ex.Message; return; }
         Diag($"pick on screen: {fields.Count} fields found");
+        if (fields.Count <= 2 && screenshot is not null) fields = [.. fields, .. WordFields(screenshot, hint)];   // a program Windows sees no controls in: the words on its screen
         if (fields.Count == 0) { _status.Text = "No program window with fields was found. Start the program first (or use the Start button with its path)."; return; }
         _repick = repick;
         var screens = Screens.All;
@@ -233,6 +241,11 @@ public sealed partial class DesktopRecorderWindow : Window
         overlay.OffersChecks = repick is null;
         overlay.ResponseAvailable = _workbook?.EnsureAssertColumn is not null;
         overlay.ResponsePaths = _workbook?.ResponsePaths?.Invoke() ?? [];
+        overlay.RequestAvailable = _workbook?.EnsureRequestColumn is not null;
+        overlay.Screenshot = screenshot;
+        overlay.WindowTitle = hint;
+        try { overlay.WindowOrigin = _driver!.WindowBounds(hint); } catch (Exception) { }
+        overlay.ScreenName = _workbook?.Folder is null ? null : new string((hint ?? "Screen").Where(char.IsLetterOrDigit).Take(24).ToArray()) is { Length: > 0 } sn ? sn : "Screen";
         overlay.Done += (field, picked, choice) =>
         {
             _overlay = null;
@@ -247,7 +260,8 @@ public sealed partial class DesktopRecorderWindow : Window
                 OnPicked(control);
             });
         };
-        _status.Text = "Move over the program and click the field, then choose the check to add (A = show all fields, Esc = cancel).";
+        if (delaySeconds > 0) overlay.Opened += (_, _) => overlay.Freeze(true);
+        _status.Text = "Move over the program and click the field, then choose a check or an action (↑↓←→ Tab other fields, Shift+click several, drag an area, F2 frozen picture, / search, Esc cancel).";
         _overlay = overlay;
         Diag($"pick on screen: overlay shown over {area.X},{area.Y} {area.Width}x{area.Height}");
         try { overlay.Show(); } catch (Exception ex) { _overlay = null; _repick = null; _status.Text = "Cannot show the pick overlay: " + ex.Message; }
@@ -256,11 +270,62 @@ public sealed partial class DesktopRecorderWindow : Window
     /// <summary>Writes the chosen check; one judged by a response column also makes the column (with the checked text as its expected value).</summary>
     internal void Apply(DesktopClick control, DesktopPickChoice choice)
     {
-        string? note = null;
-        if (choice.Verb is not null && choice.Path is not null && _workbook?.EnsureAssertColumn is { } ensure)
-            note = ensure(choice.Verb, choice.Path, choice.Expected ?? string.Empty) ? $" (new response column {choice.Path})" : $" (response column {choice.Path})";
-        Record(r => r.AddLine(control, choice.Line));
-        _status.Text = "Added: " + choice.Line + note;
+        if (choice.CopyText is { } copy)
+        {
+            _ = Clipboard?.SetTextAsync(copy);
+            _status.Text = "Copied: " + copy;
+            return;
+        }
+        var notes = new List<string>();
+        if (choice.SaveScreen is { } save)
+        {
+            if (_workbook?.Folder is not { } folder) { _status.Text = "Saving a screen control needs the recorder opened from the step (the workbook folder)."; return; }
+            try { DesktopScreens.Load(folder).Save(save.Screen, save.Control, save.Selector, control.WindowTitle); }
+            catch (Exception ex) { _status.Text = "Cannot save the screen control: " + ex.Message; return; }
+            notes.Add($"saved as @{save.Screen}.{save.Control} in {DesktopScreens.FileName}");
+        }
+        var asserts = choice.Asserts.ToList();
+        if (choice.Verb is not null && choice.Path is not null) asserts.Insert(0, (choice.Verb, choice.Path, choice.Expected ?? string.Empty));
+        if (_workbook?.EnsureAssertColumn is { } ensure)
+            foreach (var (verb, path, expected) in asserts) notes.Add(ensure(verb, path, expected) ? $"new response column {path}" : $"response column {path}");
+        if (_workbook?.EnsureRequestColumn is { } request)
+            foreach (var (name, value) in choice.Requests) notes.Add(request(name, value) ? $"new request column {name}" : $"request column {name}");
+        var lines = choice.Lines.ToList();
+        if (lines.Count > 0)
+        {
+            _beforePick = Script;
+            Record(r => { foreach (var line in lines) r.AddLine(control, line); });
+            _undoPick.IsVisible = true;
+        }
+        _status.Text = (lines.Count == 0 ? string.Empty : "Added: " + (lines.Count == 1 ? lines[0] : $"{lines.Count} lines")) + (notes.Count > 0 ? $" ({string.Join(", ", notes)})" : string.Empty);
+    }
+
+    /// <summary>The words OCR reads on the screen, as fields that can be picked (ocr=word), for programs that show only a picture.</summary>
+    private static IReadOnlyList<DesktopField> WordFields(byte[] screenshot, string? window)
+    {
+        try
+        {
+            var words = DesktopOcr.Read(screenshot).Words;
+            return words.Where(w => w.Text.Trim().Length > 1).Take(400).Select(w =>
+            {
+                var click = new DesktopClick(window ?? string.Empty, string.Empty, w.Text.Trim(), string.Empty, "ScreenText", w.Text.Trim());
+                return new DesktopField(w.X, w.Y, w.Width, w.Height, () => click);
+            }).ToList();
+        }
+        catch (Exception) { return []; }   // no OCR data on this computer
+    }
+
+    private string? _beforePick;
+    private readonly Button _undoPick = new() { Content = "↶ Undo the last pick", Tag = "desktop-undo-pick", IsVisible = false };
+
+    /// <summary>Takes back what the last pick wrote (the script as it was before it).</summary>
+    internal void UndoPick()
+    {
+        if (_beforePick is null) return;
+        _script.Text = _beforePick; _beforePick = null;
+        SyncFromText();
+        _undoPick.IsVisible = false;
+        _status.Text = "The last pick was taken back.";
     }
 
     private async Task PickAfterDelayAsync(int? repick)

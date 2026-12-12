@@ -214,3 +214,49 @@ public static class DesktopDrivers
         ? FlaUiLoader.Create()
         : throw new PlatformNotSupportedException("The Desktop step controls Windows programs, so it only runs on Windows.");
 }
+
+/// <summary>
+/// The fields of a picker read as a tree by their places: the parent of a field is the smallest field that holds it, its children the fields it holds directly.
+/// The picker walks it with the arrow keys (↑ the whole row or grid, ↓ a part of it, ← → the neighbours) and lists everything under the pointer.
+/// </summary>
+public static class DesktopFieldTree
+{
+    private static bool Holds(DesktopField outer, DesktopField inner) => !ReferenceEquals(outer, inner) && outer.X <= inner.X && outer.Y <= inner.Y && outer.X + outer.Width >= inner.X + inner.Width && outer.Y + outer.Height >= inner.Y + inner.Height && outer.Area > inner.Area;
+
+    public static DesktopField? Parent(IReadOnlyList<DesktopField> fields, DesktopField field)
+        => fields.Where(f => Holds(f, field)).OrderBy(f => f.Area).FirstOrDefault();
+
+    /// <summary>The fields directly inside (whose parent is this one), top to bottom, left to right.</summary>
+    public static List<DesktopField> Children(IReadOnlyList<DesktopField> fields, DesktopField field)
+        => fields.Where(f => Holds(field, f) && ReferenceEquals(Parent(fields, f), field)).OrderBy(f => f.Y).ThenBy(f => f.X).ToList();
+
+    /// <summary>The next (or previous) field with the same parent.</summary>
+    public static DesktopField? Sibling(IReadOnlyList<DesktopField> fields, DesktopField field, int step)
+    {
+        var parent = Parent(fields, field);
+        var siblings = parent is null ? fields.Where(f => Parent(fields, f) is null).OrderBy(f => f.Y).ThenBy(f => f.X).ToList() : Children(fields, parent);
+        var i = siblings.FindIndex(f => ReferenceEquals(f, field));
+        return i < 0 || siblings.Count < 2 ? null : siblings[(i + step + siblings.Count) % siblings.Count];
+    }
+
+    /// <summary>Every field under the point, the smallest first.</summary>
+    public static List<DesktopField> Stack(IReadOnlyList<DesktopField> fields, int x, int y)
+        => fields.Where(f => f.Width > 0 && f.Height > 0 && f.Contains(x, y)).OrderBy(f => f.Area).ToList();
+
+    /// <summary>For a label: the field a person would fill in next to it (to the right on the same line, else just below).</summary>
+    public static DesktopField? NextTo(IReadOnlyList<DesktopField> fields, DesktopField label)
+    {
+        DesktopField? best = null; var bestScore = double.MaxValue;
+        foreach (var f in fields)
+        {
+            if (ReferenceEquals(f, label) || Holds(f, label) || Holds(label, f)) continue;
+            double score;
+            var sameLine = f.Y < label.Y + label.Height && f.Y + f.Height > label.Y;
+            if (sameLine && f.X >= label.X + label.Width - 4 && f.X - (label.X + label.Width) < 400) score = f.X - (label.X + label.Width);
+            else if (f.Y >= label.Y + label.Height - 4 && f.Y - (label.Y + label.Height) < 60 && Math.Abs(f.X - label.X) < 120) score = 1000 + f.Y - label.Y;
+            else continue;
+            if (score < bestScore) { bestScore = score; best = f; }
+        }
+        return best;
+    }
+}

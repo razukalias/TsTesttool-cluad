@@ -262,7 +262,7 @@ public sealed class FlaUiDriver : IDesktopDriver
                     var all = top.FindAllDescendants().Where(e => { var w = new FlaUiElement(e); return parsed.Matches(w.AutomationId, w.Name, w.ClassName, w.ControlType); }).ToList();
                     return (all.Count, all.FindIndex(e => automation.Compare(e, element)));
                 },
-                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault) { Label = label, Path = ItemPath(automation, element) };
+                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault) { Label = label, Path = ItemPath(automation, element), ReadTable = wrapped.Table, ReadRange = () => wrapped.Range, FrameworkId = wrapped.FrameworkId, Bounds = wrapped.Bounds };
         }
 
         public void Dispose() { _stop.Cancel(); try { _loop.Wait(500); } catch (Exception) { } _stop.Dispose(); }

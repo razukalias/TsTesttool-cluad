@@ -1706,3 +1706,8 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [x] (2026-12-12) SAP GUI Scripting (sap= selectors, SapConnect, SapTransaction, SapKey, SapStatus/ExpectSapStatus, ALV grids and table controls, Keys → SAP keys, Inspector shows SAP ids, Import SAP recording .vbs); Java bridge looked for in Java folders, JAVA_HOME and the program's own runtime (32-bit Java programs through the 64-bit bridge; clear message when only a 32-bit Java is installed); recorder writes Menu()/TreeItem()/Tab() for clicks on their items.
 - [ ] Real PC: SAP GUI with scripting on (VA01 order, ALV grid, status bar, imported .vbs); a Java program on a 32-bit Java; recorder menu/tree/tab lines in WinForms, WPF and Notepad (Win32 pop-up menus).
 - [ ] Later: Inspector: show the whole window as a picture with frames; SAP recorder inside our recorder (SAP scripting events).
+
+## Desktop picker smarter — built 2026-12-12 (manual chapter 27, "The picker")
+- [x] Live selector + unique count + green/amber/red; ↑↓←→ Tab walk; label → input (Ctrl+click label); Shift+click several + Enter; drag area → ExpectImageArea / OCR, Alt+drag ignore; F2 freeze + "Pick frozen (3 s)"; / search; OCR words as fields in picture-only programs; checks that fit (grid, progress, status/SAP, window, number, date, pattern); actions (Click, Type, Fill from request column, Wait, Save as @Screen.Control, Copy); Undo the last pick; ExpectMatch / ExpectNumber / ExpectDate / ExpectImageArea.
+- [ ] Real PC: the overlay over 2 monitors and at 125/150 % scaling (frames, frozen picture, area coordinates), label → input on a real form, grid row under the pointer, OCR words in a Citrix window.
+- [ ] Later: the same picker features in the Browser recorder.
