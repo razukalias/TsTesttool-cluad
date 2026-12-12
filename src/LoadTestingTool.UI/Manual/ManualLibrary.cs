@@ -5,10 +5,14 @@ using System.Text.RegularExpressions;
 namespace LoadTestingTool.UI.Manual;
 
 /// <summary>One page of the manual: a Markdown file under docs/manual, embedded in the app.</summary>
-public sealed record ManualPage(string Id, string Title, string Text, IReadOnlyList<ManualSection> Sections);
+public sealed record ManualPage(string Id, string Title, string Text, IReadOnlyList<ManualSection> Sections)
+{
+    /// <summary>Every heading below the title (##, ###, ####), in order: a link, a help button or a search hit can go to any of them.</summary>
+    public IReadOnlyList<ManualSection> Headings { get; init; } = Sections;
+}
 
 /// <summary>A "## " heading of a page; <see cref="Anchor"/> is what a link like <c>data-editor.md#undo</c> points at.</summary>
-public sealed record ManualSection(string Title, string Anchor);
+public sealed record ManualSection(string Title, string Anchor, int Level = 2);
 
 public sealed record ManualHit(ManualPage Page, ManualSection? Section, string Snippet, int Score);
 
@@ -47,6 +51,16 @@ public sealed class ManualLibrary
     }
 
     /// <summary>The same heading text always gives the same anchor: lower case, letters and digits, other runs become "-".</summary>
+    /// <summary>The anchor of a heading on its page: its <see cref="Slug"/>, with "-2", "-3" … when an earlier heading of the page has the same one
+    /// (a page has many "Use cases"). The renderer and the library count the same way, so a link finds the heading the reader sees.</summary>
+    public static string UniqueSlug(string heading, Dictionary<string, int> seen)
+    {
+        var slug = Slug(heading);
+        var count = seen.TryGetValue(slug, out var n) ? n + 1 : 1;
+        seen[slug] = count;
+        return count == 1 ? slug : $"{slug}-{count}";
+    }
+
     public static string Slug(string heading) => Regex.Replace(Regex.Replace(heading.ToLowerInvariant(), "['\u2019\"\u201C\u201D`]", string.Empty), @"[^\p{L}\p{Nd}]+", "-").Trim('-');
 
     private static ManualPage Parse(string fileName, string text)
@@ -54,6 +68,8 @@ public sealed class ManualLibrary
         text = text.Replace("\r\n", "\n");
         var title = IdOf(fileName);
         var sections = new List<ManualSection>();
+        var headings = new List<ManualSection>();
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
         var inCode = false;
         var seenTitle = false;
         foreach (var line in text.Split('\n'))
@@ -61,9 +77,15 @@ public sealed class ManualLibrary
             if (line.StartsWith("```", StringComparison.Ordinal)) { inCode = !inCode; continue; }
             if (inCode) continue;
             if (!seenTitle && line.StartsWith("# ", StringComparison.Ordinal)) { title = line[2..].Trim(); seenTitle = true; }
-            else if (line.StartsWith("## ", StringComparison.Ordinal)) { var heading = line[3..].Trim(); sections.Add(new ManualSection(heading, Slug(heading))); }
+            else if (Regex.Match(line, "^(#{2,4}) (.+)$") is { Success: true } m)
+            {
+                var heading = m.Groups[2].Value.Trim();
+                var section = new ManualSection(heading, UniqueSlug(heading, seen), m.Groups[1].Length);
+                headings.Add(section);
+                if (section.Level == 2) sections.Add(section);
+            }
         }
-        return new ManualPage(IdOf(fileName), title, text, sections);
+        return new ManualPage(IdOf(fileName), title, text, sections) { Headings = headings };
     }
 
     public ManualPage? Find(string id) => Pages.FirstOrDefault(p => string.Equals(p.Id, ManualLibrary.IdOf(id), StringComparison.OrdinalIgnoreCase));
@@ -85,9 +107,12 @@ public sealed class ManualLibrary
                 var haystack = (section?.Title ?? page.Title) + "\n" + body;
                 var lower = haystack.ToLowerInvariant();
                 if (!words.All(lower.Contains)) continue;
-                var score = words.Sum(w => 1 + Regex.Count(lower, Regex.Escape(w)))
+                // whole words, at most 5 each: a long chapter that uses "it" and "any" a hundred times does not beat the paragraph that says the thing
+                var score = words.Sum(w => 1 + Math.Min(5, Regex.Count(lower, @"(?<![\p{L}\p{Nd}])" + Regex.Escape(w) + @"(?![\p{L}\p{Nd}])")))
                     + words.Count(w => (section?.Title ?? page.Title).Contains(w, StringComparison.OrdinalIgnoreCase)) * 10
-                    + words.Count(w => page.Title.Contains(w, StringComparison.OrdinalIgnoreCase)) * 3;
+                    + words.Count(w => page.Title.Contains(w, StringComparison.OrdinalIgnoreCase)) * 3
+                    // the words together, as typed (punctuation left out), weigh most: the part that says exactly this wins over a long part that only uses them
+                    + (Regex.Replace(lower, @"[^\p{L}\p{Nd}]+", " ").Contains(string.Join(" ", words.Select(w => Regex.Replace(w, @"[^\p{L}\p{Nd}]+", " ").Trim())), StringComparison.Ordinal) ? 50 : 0);
                 hits.Add(new ManualHit(page, section, Snippet(body.Length > 0 ? body : haystack, words), score));
             }
         }
@@ -100,13 +125,15 @@ public sealed class ManualLibrary
         ManualSection? current = null;
         var body = new StringBuilder();
         var inCode = false;
+        var next = 0;
         foreach (var line in page.Text.Split('\n'))
         {
             if (line.StartsWith("```", StringComparison.Ordinal)) inCode = !inCode;
-            if (!inCode && line.StartsWith("## ", StringComparison.Ordinal))
+            if (!inCode && Regex.IsMatch(line, "^#{2,4} ") && next < page.Headings.Count)
             {
+                // a smaller heading is its own piece, so a hit opens the part that holds the words and not the start of a long chapter
                 result.Add((current, body.ToString())); body.Clear();
-                current = page.Sections.First(s => s.Anchor == Slug(line[3..].Trim()));
+                current = page.Headings[next++];
                 continue;
             }
             body.AppendLine(line);

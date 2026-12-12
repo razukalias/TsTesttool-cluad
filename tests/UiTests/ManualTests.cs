@@ -1,3 +1,4 @@
+using Avalonia;
 using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
@@ -35,7 +36,7 @@ public class ManualTests
                 var anchor = hash >= 0 ? target[(hash + 1)..] : null;
                 var other = id.Length == 0 ? page : Library.Find(id);
                 if (other is null) { broken.Add($"{page.Id}: {target} (no such page)"); continue; }
-                if (anchor is not null && other.Sections.All(s => s.Anchor != anchor)) broken.Add($"{page.Id}: {target} (no such heading)");
+                if (anchor is not null && other.Headings.All(s => s.Anchor != anchor)) broken.Add($"{page.Id}: {target} (no such heading)");
             }
         Assert.True(broken.Count == 0, string.Join("\n", broken));
     }
@@ -248,6 +249,141 @@ public class ManualTableTests
         var window = new ManualWindow();
         window.Show();
         foreach (var page in ManualLibrary.Shared.Pages) { window.Navigate(page.Id); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Assert.Equal(page.Id, window.CurrentPageId); }
+        window.Close();
+    }
+}
+
+/// <summary>A help button, a link or a search hit opens the manual at the place it is about, at the top of the view, not somewhere above it.</summary>
+public class ManualJumpTests
+{
+    private static ManualWindow Opened(string target)
+    {
+        var window = ManualWindow.Open(null, target);
+        for (var i = 0; i < 60; i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+        return window;
+    }
+
+    private static string TextOf(Control control) => control is TextBlock t ? (t.Inlines?.OfType<Avalonia.Controls.Documents.Run>().Aggregate("", (a, r) => a + r.Text) ?? t.Text ?? "")
+        : string.Join(" ", control.GetVisualDescendants().OfType<TextBlock>().Select(TextOf));
+
+    /// <summary>The text of the place: a table row's cells together, else everything in it.</summary>
+    private static string PlaceText(ManualWindow window) => window.ShownPlace is Border { Parent: Grid grid } cell
+        ? string.Join(" | ", grid.Children.OfType<Border>().Where(c => Grid.GetRow(c) == Grid.GetRow(cell)).Select(c => TextOf(c)))
+        : TextOf(window.ShownPlace!);
+
+    private static ScrollViewer PageScroll(ManualWindow window) => window.GetVisualDescendants().OfType<ScrollViewer>().First(s => Grid.GetColumn(s) == 2);
+
+    /// <summary>Where the place is in the visible part of the page (0 = the top edge).</summary>
+    private static double TopInView(ManualWindow window)
+    {
+        var scroll = PageScroll(window);
+        return window.ShownPlace!.TranslatePoint(new Avalonia.Point(0, 0), scroll)!.Value.Y;
+    }
+
+    [AvaloniaFact]
+    public void A_section_far_down_a_long_page_is_shown_at_the_top()
+    {
+        var window = Opened("step-types#desktop");
+        Assert.True(window.ScrollTop > 500, $"scrolled {window.ScrollTop}");
+        Assert.InRange(TopInView(window), -2, 40);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_smaller_heading_can_be_opened_too()
+    {
+        var window = Opened("step-types#functions-in-a-browser-script");
+        Assert.Equal("Functions in a Browser script", PlaceText(window));
+        Assert.InRange(TopInView(window), -2, 40);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_help_of_one_step_setting_opens_its_row_in_its_step_types_table()
+    {
+        var window = Opened(LoadTestingTool.UI.DataEditor.StepTypeSection.SettingTarget("browser", "SlowMoMs"));
+        Assert.Equal("step-settings", window.CurrentPageId);
+        Assert.IsType<Border>(window.ShownPlace);
+        Assert.Contains("SlowMoMs", PlaceText(window));
+        Assert.InRange(TopInView(window), -2, 40);
+        // the same key of another step type goes to that type's row
+        window.Navigate(LoadTestingTool.UI.DataEditor.StepTypeSection.SettingTarget("desktop", "UnderscoreVariables"));
+        for (var i = 0; i < 30; i++) Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var desktop = window.ShownPlace!.TranslatePoint(new Avalonia.Point(0, 0), (Visual)window.GetVisualDescendants().OfType<ScrollViewer>().Where(s => Grid.GetColumn(s) == 2).First().Content!)!.Value.Y;
+        window.Navigate(LoadTestingTool.UI.DataEditor.StepTypeSection.SettingTarget("browser", "UnderscoreVariables"));
+        for (var i = 0; i < 30; i++) Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var browser = window.ShownPlace!.TranslatePoint(new Avalonia.Point(0, 0), (Visual)window.GetVisualDescendants().OfType<ScrollViewer>().Where(s => Grid.GetColumn(s) == 2).First().Content!)!.Value.Y;
+        Assert.True(browser > desktop, $"browser row {browser}, desktop row {desktop}");
+        window.Close();
+    }
+
+    [Fact]
+    public void Every_step_setting_help_finds_its_row()
+    {
+        var page = ManualLibrary.Shared.Find("step-settings")!;
+        foreach (var type in new[] { "browser", "desktop", "webflow", "sql", "file", "graphql", "wcf", "script", "actionmanual" })
+        {
+            var anchor = LoadTestingTool.UI.DataEditor.StepTypeSection.SettingTarget(type, "x").Split('#')[1].Split('?')[0];
+            Assert.Contains(page.Headings, h => h.Anchor == anchor);
+        }
+    }
+
+    [Fact]
+    public void A_search_hit_names_the_smallest_part_that_holds_the_words_and_repeated_headings_get_their_own_anchor()
+    {
+        var hits = ManualLibrary.Shared.Search("Looks like it any digits");
+        var hit = hits[0];
+        Assert.True(hit.Section!.Title.StartsWith("The smarter"), string.Join("\n", hits.Take(5).Select(h => $"{h.Page.Id} › {h.Section?.Title} ({h.Section?.Level}) {h.Score}: {h.Snippet}")));
+        Assert.Equal("The smarter picker (check, wait and pick modes)", hit.Section!.Title);
+        var steps = ManualLibrary.Shared.Find("step-types")!;
+        var useCases = steps.Headings.Where(h => h.Title == "Use cases").Select(h => h.Anchor).ToList();
+        Assert.True(useCases.Count > 2);
+        Assert.Equal(useCases.Count, useCases.Distinct().Count());
+        Assert.Equal("use-cases", useCases[0]); Assert.Equal("use-cases-2", useCases[1]);
+    }
+
+    [AvaloniaFact]
+    public void A_search_opens_the_sentence_that_holds_the_words()
+    {
+        var window = Opened(ManualWindow.Target("instances", "row start interval ramps up"));
+        Assert.Contains("ramps up", PlaceText(window));
+        Assert.InRange(TopInView(window), -2, 40);
+        window.Close();
+    }
+}
+
+public class ManualBackTests
+{
+    [AvaloniaFact]
+    public void Back_returns_to_the_place_on_the_page_the_reader_left()
+    {
+        var window = ManualWindow.Open(null, "step-types#desktop");
+        void Settle() { for (var i = 0; i < 40; i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(); } }
+        Settle();
+        var there = window.ScrollTop;
+        Assert.True(there > 500);
+        window.Navigate("instances");
+        Settle();
+        Assert.Equal(0, window.ScrollTop);
+        var back = window.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "◀ Back");
+        back.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Settle();
+        Assert.Equal("step-types", window.CurrentPageId);
+        Assert.InRange(window.ScrollTop, there - 2, there + 2);
+        window.Close();
+    }
+}
+
+public class ManualJumpScreenshotTests
+{
+    [AvaloniaFact]
+    public void Screenshot_of_the_manual_opened_from_a_field_help()
+    {
+        var window = ManualWindow.Open(null, LoadTestingTool.UI.DataEditor.StepTypeSection.SettingTarget("browser", "SlowMoMs"));
+        for (var i = 0; i < 40; i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+        var shots = Environment.GetEnvironmentVariable("UI_SCREENSHOT_DIR") ?? Path.Combine(Path.GetTempPath(), "ui-shots");
+        Directory.CreateDirectory(shots);
+        Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)!.Save(Path.Combine(shots, "manual-field-help.png"));
         window.Close();
     }
 }

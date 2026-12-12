@@ -104,6 +104,14 @@ public sealed class StepTypeSection : UserControl
     };
 
     /// <summary>The heading in the step types page that explains this step type's settings, e.g. <c>step-types#sql</c>.</summary>
+    /// <summary>Where the manual explains one setting of a step type: its row in the table of the Step settings page (the type's section, then the key).</summary>
+    public static string SettingTarget(string type, string key) => LoadTestingTool.UI.Manual.ManualWindow.Target("step-settings#" + type.ToLowerInvariant() switch
+    {
+        "graphql" or "caseql" => "graphql-and-caseql",
+        "wcf" => "wcf-soap",
+        var other => other,
+    }, "`" + key + "`");
+
     public static string ManualTarget(string type) => "step-types#" + type switch
     {
         "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", _ => "http",
@@ -405,7 +413,7 @@ public sealed class StepTypeSection : UserControl
         var stack = new StackPanel { Spacing = 4 };
         var label = new TextBlock { Text = spec.Label, FontSize = 12, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         var help = (spec.Hint is { Length: > 0 } hint ? hint + " " : string.Empty) + $"The \"{spec.Key}\" key of the step config.";
-        stack.Children.Add(StepFieldHelp.Labelled(label, help, ManualTarget(Type)));
+        stack.Children.Add(StepFieldHelp.Labelled(label, help, SettingTarget(Type, spec.Key)));
         stack.Children.Add(input);
         stack.Children.Add(error);
         return stack;

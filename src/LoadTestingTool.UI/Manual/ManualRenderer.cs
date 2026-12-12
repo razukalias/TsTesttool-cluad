@@ -29,8 +29,12 @@ public sealed class ManualRenderer
     public string[] Highlight { get; set; } = [];
     private static readonly IBrush FoundBack = DashboardStyle.Brush("#7A5C00");
 
-    /// <summary>Where each "## " section starts, so a link or a search hit can scroll to it.</summary>
+    /// <summary>Where each heading (##, ###, ####) starts, so a link or a search hit can scroll to it.</summary>
     public Dictionary<string, Control> Anchors { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every piece of the page in order (a heading, a paragraph, a list item, a table row …) with its text, so the window can go to the
+    /// exact place that holds some words: a field's row in a settings table, the sentence a search found.</summary>
+    public List<(Control Control, string Text)> Blocks { get; } = [];
 
     /// <param name="navigate">Called with a link target: <c>page.md</c>, <c>page.md#section</c> or <c>#section</c>; an http(s) link is opened by the system.</param>
     public ManualRenderer(Action<string> navigate) => _navigate = navigate;
@@ -38,6 +42,8 @@ public sealed class ManualRenderer
     public Control Render(ManualPage page)
     {
         Anchors.Clear();
+        Blocks.Clear();
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 8, 24) };
         var lines = page.Text.Split('\n');
         for (var i = 0; i < lines.Length;)
@@ -50,7 +56,8 @@ public sealed class ManualRenderer
                 var code = new List<string>();
                 for (i++; i < lines.Length && !lines[i].StartsWith("```", StringComparison.Ordinal); i++) code.Add(lines[i]);
                 i++;
-                panel.Children.Add(language == "flow" ? Flow(code) : language == "mock" ? Mock(code) : CodeBlock(string.Join("\n", code)));
+                var codeBlock = language == "flow" ? Flow(code) : language == "mock" ? Mock(code) : CodeBlock(string.Join("\n", code));
+                panel.Children.Add(codeBlock); Blocks.Add((codeBlock, string.Join("\n", code)));
             }
             else if (line.StartsWith("#", StringComparison.Ordinal))
             {
@@ -59,7 +66,9 @@ public sealed class ManualRenderer
                 var block = new TextBlock { FontWeight = FontWeight.SemiBold, Foreground = Heading, TextWrapping = TextWrapping.Wrap,
                     FontSize = (level == 1 ? 26 : level == 2 ? 19 : 15) * Scale, Margin = new Thickness(0, level == 1 ? 0 : level == 2 ? 20 : 10, 0, 2) };
                 AddText(block.Inlines!, text, null);
-                if (level == 2) { Anchors[ManualLibrary.Slug(text)] = block; panel.Children.Add(new StackPanel { Children = { block, new Border { Height = 1, Background = DashboardStyle.Line, Margin = new Thickness(0, 4, 0, 0) } } }); Anchors[ManualLibrary.Slug(text)] = block; }
+                if (level >= 2) Anchors[ManualLibrary.UniqueSlug(text, seen)] = block;
+                Blocks.Add((block, text));
+                if (level == 2) { panel.Children.Add(new StackPanel { Children = { block, new Border { Height = 1, Background = DashboardStyle.Line, Margin = new Thickness(0, 4, 0, 0) } } }); }
                 else panel.Children.Add(block);
                 i++;
             }
@@ -73,7 +82,8 @@ public sealed class ManualRenderer
             {
                 var quote = new List<string>();
                 for (; i < lines.Length && lines[i].StartsWith(">", StringComparison.Ordinal); i++) quote.Add(lines[i].TrimStart('>').Trim());
-                panel.Children.Add(Callout(string.Join(" ", quote)));
+                var callout = Callout(string.Join(" ", quote));
+                panel.Children.Add(callout); Blocks.Add((callout, string.Join(" ", quote)));
             }
             else if (Regex.IsMatch(line, @"^\s*([*-]|\d+\.)\s+"))
             {
@@ -85,7 +95,8 @@ public sealed class ManualRenderer
             {
                 var text = new List<string>();
                 for (; i < lines.Length && lines[i].Trim().Length > 0 && !lines[i].StartsWith("#") && !lines[i].StartsWith("```") && !lines[i].TrimStart().StartsWith("|") && !lines[i].StartsWith(">") && !Regex.IsMatch(lines[i], @"^\s*([*-]|\d+\.)\s+"); i++) text.Add(lines[i].Trim());
-                panel.Children.Add(Paragraph(string.Join(" ", text)));
+                var paragraph = Paragraph(string.Join(" ", text));
+                panel.Children.Add(paragraph); Blocks.Add((paragraph, string.Join(" ", text)));
             }
         }
         return panel;
@@ -282,6 +293,7 @@ public sealed class ManualRenderer
                     Child = r == 0 ? new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, FontSize = 12 * Scale, Foreground = Heading } : MockText(text, false)
                 };
                 Grid.SetRow(cell, r); Grid.SetColumn(cell, c); grid.Children.Add(cell);
+                if (c == 0) Blocks.Add((cell, string.Join(" | ", parsed[r])));
             }
         }
         return new Border { BorderBrush = DashboardStyle.Line, BorderThickness = new Thickness(1, 1, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = grid };
@@ -317,6 +329,7 @@ public sealed class ManualRenderer
             row.Children.Add(new TextBlock { Text = depth > 0 ? "–" : marker, Foreground = DashboardStyle.Muted, FontSize = 13.5 * Scale, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 6, 0) });
             var body = Inline(match.Groups[3].Value, 13.5, Text); Grid.SetColumn(body, 1); row.Children.Add(body);
             stack.Children.Add(row);
+            Blocks.Add((row, match.Groups[3].Value));
         }
         return stack;
     }
@@ -341,6 +354,7 @@ public sealed class ManualRenderer
                     Child = Inline(r == 0 ? $"**{text}**" : text, 12.5, Text)
                 };
                 Grid.SetRow(cell, r); Grid.SetColumn(cell, c); grid.Children.Add(cell);
+                if (c == 0 && r > 0) Blocks.Add((cell, string.Join(" | ", parsed[r])));
             }
         }
         return new Border { BorderBrush = DashboardStyle.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), ClipToBounds = true, Child = grid };
