@@ -62,7 +62,12 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
     public async Task<DesktopElement> Find(string selector)
     {
         var locator = Locator(selector);
-        return await WaitAsync(() => Locate(locator), $"the control {locator}", () => Describe());
+        var what = $"the control {locator}";
+        if (!RepairSimilar || locator.Ways.All(w => w.OnScreen || w.Sap is not null) || _window is null) return await WaitAsync(() => Locate(locator), what, () => Describe());
+        var quick = Math.Min(TimeoutMs, RepairAfterMs);
+        try { return await WaitAsync(() => Locate(locator), what, () => string.Empty, quick); }
+        catch (TimeoutException) { }
+        return TryRepair(locator) ?? await WaitAsync(() => Locate(locator), what, () => Describe() + Closest(locator), Math.Max(PollMs, TimeoutMs - quick));
     }
 
     /// <summary>True when the control is there now (does not wait).</summary>
@@ -156,7 +161,7 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
         catch (Exception) { return string.Empty; }
     }
 
-    private async Task<T> WaitAsync<T>(Func<T?> probe, string what, Func<string> hint) where T : class
+    private async Task<T> WaitAsync<T>(Func<T?> probe, string what, Func<string> hint, int? limitMs = null) where T : class
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         while (true)
@@ -164,7 +169,7 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
             Cancel.ThrowIfCancellationRequested();
             var value = probe();
             if (value is not null) return value;
-            if (watch.ElapsedMilliseconds >= TimeoutMs)
+            if (watch.ElapsedMilliseconds >= (limitMs ?? TimeoutMs))
             {
                 var more = hint();
                 throw new TimeoutException($"Waited {TimeoutMs / 1000.0:0.#} s for {what}, but it did not show up.{(more.Length > 0 ? " " + more : string.Empty)}");

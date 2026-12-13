@@ -144,6 +144,9 @@ public static class DesktopLabels
     private static readonly HashSet<string> Inputs = new(StringComparer.OrdinalIgnoreCase) { "Edit", "ComboBox", "Document", "CheckBox", "RadioButton", "Spinner", "Slider", "List", "DataGrid", "Table", "Tree", "Custom", "Hyperlink", "Button" };
     private static readonly HashSet<string> Labels = new(StringComparer.OrdinalIgnoreCase) { "Text", "Label", "Static", "Group", "Header", "HeaderItem" };
 
+    /// <summary>True for the kinds of control a person fills or presses (a text box, a list, a button …).</summary>
+    public static bool IsInput(string controlType) => Inputs.Contains(controlType);
+
     public static string Clean(string text) => text.Trim().TrimEnd(':', '*', ' ').Replace("&", string.Empty, StringComparison.Ordinal).Trim();
 
     /// <summary>The label a person would read for this input: Windows' own link, else the nearest text to its left on the same line, else just above. Empty when none.</summary>

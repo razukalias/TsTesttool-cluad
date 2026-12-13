@@ -5,7 +5,7 @@ namespace LoadTestingTool.Execution.Desktop;
 /// <summary>
 /// How a script names a control of a desktop window. Written as text: <c>id=btnOk</c>, <c>name=Save as</c>, <c>type=Button; name=OK</c>, <c>class=Edit</c>, <c>name~=Save</c> (the name contains),
 /// <c>index=2</c> (the third of those that match). Several parts are separated by <c>;</c> and must all match. A text without <c>=</c> is a name.
-/// Smarter parts: <c>label=Customer no.</c> (the input next to that label), <c>text=Save</c> (that word drawn on the screen, OCR) and <c>image=ok.png</c> (that picture on the screen);
+/// Smarter parts: <c>label=Customer no.</c> (the input next to that label), <c>rightof=Name</c>, <c>leftof=</c>, <c>below=</c>, <c>above=</c>, <c>near=</c> and <c>row=Anna</c> (a control seen from another one: <c>type=Button; name=Delete; row=Anna</c> is the Delete button in the row of Anna), <c>text=Save</c> (that word drawn on the screen, OCR) and <c>image=ok.png</c> (that picture on the screen);
 /// the last two are for programs that show only a picture (Citrix, remote desktop). Ways to find the same control are separated by <c>||</c> (see <see cref="DesktopLocator"/>).
 /// </summary>
 public sealed record DesktopSelector(string? AutomationId, string? Name, string? NameContains, string? ClassName, string? ControlType, int? Index, string Text)
@@ -15,13 +15,17 @@ public sealed record DesktopSelector(string? AutomationId, string? Name, string?
     public string? Image { get; init; }
     /// <summary>A SAP GUI control by its scripting id (sap=wnd[0]/usr/ctxtVBAK-AUART).</summary>
     public string? Sap { get; init; }
+    /// <summary>The text of the control this one is found from (rightof=Customer no., below=Name, row=Anna): see <see cref="DesktopAnchors"/>.</summary>
+    public string? Anchor { get; init; }
+    /// <summary>Where the wanted control is seen from the anchor: right, left, below, above, row (same line, either side) or near (any side).</summary>
+    public string? AnchorSide { get; init; }
     /// <summary>Found by looking at the screen (text=, image=), not by the program's controls.</summary>
     public bool OnScreen => ScreenText is not null || Image is not null;
 
     public static DesktopSelector Parse(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A control needs a selector such as id=btnOk or name=OK.", nameof(text));
-        string? id = null, name = null, contains = null, cls = null, type = null, label = null, screenText = null, image = null, sap = null; int? index = null;
+        string? id = null, name = null, contains = null, cls = null, type = null, label = null, screenText = null, image = null, sap = null, anchor = null, side = null; int? index = null;
         foreach (var raw in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var match = Regex.Match(raw, @"^(?<key>[A-Za-z]+)\s*(?<op>~=|=)\s*(?<value>.*)$");
@@ -38,11 +42,13 @@ public sealed record DesktopSelector(string? AutomationId, string? Name, string?
                 case "ocr" or "screentext" or "ontext": screenText = value; break;
                 case "image" or "picture": image = value; break;
                 case "sap": sap = value; break;
+                case "rightof" or "below" or "leftof" or "above" or "row" or "near":
+                    anchor = value; side = match.Groups["key"].Value.ToLowerInvariant() switch { "rightof" => "right", "leftof" => "left", var other => other }; break;
                 case "index": index = int.TryParse(value, out var n) && n >= 0 ? n : throw new ArgumentException($"index must be a number from 0: '{raw}'.", nameof(text)); break;
-                default: throw new ArgumentException($"Unknown part '{match.Groups["key"].Value}' in the selector '{text}'. Use id, name, name~, class, type, label, ocr, image, sap or index.", nameof(text));
+                default: throw new ArgumentException($"Unknown part '{match.Groups["key"].Value}' in the selector '{text}'. Use id, name, name~, class, type, label, rightof, leftof, below, above, row, near, ocr, image, sap or index.", nameof(text));
             }
         }
-        return new DesktopSelector(id, name, contains, cls, type, index, text.Trim()) { Label = label, ScreenText = screenText, Image = image, Sap = sap };
+        return new DesktopSelector(id, name, contains, cls, type, index, text.Trim()) { Label = label, ScreenText = screenText, Image = image, Sap = sap, Anchor = anchor, AnchorSide = side };
     }
 
     public override string ToString() => Text;

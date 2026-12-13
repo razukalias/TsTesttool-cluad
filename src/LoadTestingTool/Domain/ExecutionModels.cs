@@ -261,6 +261,10 @@ public sealed class DesktopStepOptions
     public string DialogRules { get; set; } = string.Empty;
     /// <summary>"allowed": CloseRunning, CopyFile, ResetFolder, SetRegistry and DeleteRegistry may change this computer; otherwise they refuse.</summary>
     public string SystemChanges { get; set; } = "not allowed";
+    /// <summary>yes (default): when no way of a selector finds the control, the control that looks most like it is taken (a button renamed "Log in" → "Login"); no: the step fails and names the closest controls.</summary>
+    public string RepairSimilar { get; set; } = "yes";
+    /// <summary>suggest (default): a selector that was repaired, or that only a later way found, is written to a copy of the script (name.healed.cs) with an Update the script button; update: the script itself is changed (the old one is kept in .backup); no: nothing is written.</summary>
+    public string Heal { get; set; } = "suggest";
     /// <summary>normal: the program opens on your screen. hidden desktop: on a second, invisible Windows desktop (the step does not take the screen, mouse or keyboard; mouse and key actions cannot run there).</summary>
     public string Window { get; set; } = "normal";
 }

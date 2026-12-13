@@ -19,7 +19,56 @@ public sealed partial class DesktopGlobals
     /// <summary>Controls that were found by a later way than the first ("id=a" did not fit, "label=User" did): the step lists them so the selector can be updated.</summary>
     public List<string> FallbacksUsed { get; } = [];
 
-    private DesktopLocator Locator(string selector) => DesktopLocator.Parse(selector, Screens);
+    private DesktopLocator Locator(string selector) => DesktopLocator.Parse(_repaired.TryGetValue(selector.Trim(), out var again) ? again : selector, Screens);
+
+    // ------------------------------------------------------------------ repair
+    /// <summary>yes: when no way of a selector finds the control, the control that looks most like it is taken (see <see cref="DesktopRepairs"/>) and the step says so.</summary>
+    public bool RepairSimilar { get; set; }
+    /// <summary>How long a selector is waited for before a similar control is looked for (a control that is only slow to appear must not be mistaken for a missing one).</summary>
+    internal int RepairAfterMs { get; set; } = 2500;
+    /// <summary>The selectors of the script that should be written differently: what stands in the script and what it should say ("id=a" → "id=b || id=a"). Quoted, as they stand in the script.</summary>
+    public List<(string From, string To)> Healed { get; } = [];
+    /// <summary>What was healed, in words (also for selectors that live in Screens.json and cannot be changed in the script).</summary>
+    internal List<string> HealedNotes { get; } = [];
+    /// <summary>The controls of Screens.json (<c>@Login.User</c>) whose saved ways should be these: screen, control, new ways.</summary>
+    internal List<(string Screen, string Control, string Ways)> HealedScreens { get; } = [];
+    private readonly Dictionary<string, string> _repaired = new(StringComparer.Ordinal);
+
+    private void Heal(DesktopLocator locator, string newText, string why)
+    {
+        lock (HealedNotes)
+        {
+            var note = $"{locator.Text} → {newText} ({why})";
+            if (HealedNotes.Contains(note)) return;
+            HealedNotes.Add(note);
+            if (Regex.Match(locator.Text, @"^@([\w ]+)\.([\w ]+)$") is { Success: true } screen) HealedScreens.Add((screen.Groups[1].Value.Trim(), screen.Groups[2].Value.Trim(), newText));
+            else if (!locator.Text.Contains('@')) Healed.Add(("\"" + locator.Text + "\"", "\"" + newText + "\""));
+        }
+    }
+
+    /// <summary>The control that looks most like the one meant, when no way finds it (one try, no waiting). The selector is then written as the new one for the rest of the run.</summary>
+    private DesktopElement? TryRepair(DesktopLocator locator)
+    {
+        if (_window is null) return null;
+        IReadOnlyList<DesktopElement> all;
+        try { all = _window.FindAll(DesktopSelector.Parse("name~=")); } catch (Exception) { return null; }
+        if (DesktopRepairs.Best(all, locator) is not { } fix) return null;
+        var text = string.Join(" || ", new[] { fix.Selector }.Concat(locator.Ways.Select(w => w.Text)).Distinct().Take(3));
+        _repaired[locator.Text] = text;
+        Heal(locator, text, $"repaired: {fix.Why}, {fix.Score:P0} alike");
+        return fix.Element;
+    }
+
+    private string Closest(DesktopLocator locator)
+    {
+        try
+        {
+            if (_window is null) return string.Empty;
+            var close = DesktopRepairs.Closest(_window.FindAll(DesktopSelector.Parse("name~=")), locator).Take(3).ToList();
+            return close.Count == 0 ? string.Empty : " Closest: " + string.Join(", ", close.Select(c => $"{c.Element.ControlType} '{c.Element.Name}'{(c.Element.AutomationId.Length > 0 ? $" id={c.Element.AutomationId}" : string.Empty)} ({c.Score:P0} alike)")) + ".";
+        }
+        catch (Exception) { return string.Empty; }
+    }
 
     /// <summary>The control the locator names now, by its first way that finds one; null when none does (or there is no window yet and it needs one).</summary>
     private DesktopElement? Locate(DesktopLocator locator, bool quiet = false)
@@ -41,6 +90,7 @@ public sealed partial class DesktopGlobals
                     found = DesktopLabels.Find(all, label, way.ControlType);
                     if (found is not null && (way.AutomationId ?? way.Name ?? way.NameContains ?? way.ClassName) is not null && !candidates.Matches(found.AutomationId, found.Name, found.ClassName, found.ControlType)) found = null;
                 }
+                else if (way.Anchor is not null) found = Pick(way, DesktopAnchors.Find(_window.FindAll(DesktopSelector.Parse("name~=")), way));
                 else found = Pick(way, _window.FindAll(way));
             }
             if (found is null) continue;
@@ -48,6 +98,7 @@ public sealed partial class DesktopGlobals
             {
                 var note = $"{locator.First} did not find the control; {way} did";
                 lock (FallbacksUsed) if (!FallbacksUsed.Contains(note)) FallbacksUsed.Add(note);
+                Heal(locator, string.Join(" || ", new[] { way.Text }.Concat(locator.Ways.Select(w => w.Text)).Distinct().Take(3)), $"{way.Text} found it, {locator.First} did not");
             }
             return found;
         }

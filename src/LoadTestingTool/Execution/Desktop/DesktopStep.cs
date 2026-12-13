@@ -50,6 +50,7 @@ public sealed class DesktopStepExecutor : IStepExecutor
             {
                 TimeoutMs = Math.Max(1, options.WaitSeconds) * 1000, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), ScreensFolder = request.WorkspaceRoot,
                 SystemChangesAllowed = options.SystemChanges.Trim().Equals("allowed", StringComparison.OrdinalIgnoreCase),
+                RepairSimilar = !options.RepairSimilar.Trim().Equals("no", StringComparison.OrdinalIgnoreCase),
             };
             globals.AddDialogRules(options.DialogRules);
             if (recording is not null)
@@ -89,6 +90,22 @@ public sealed class DesktopStepExecutor : IStepExecutor
                 result.ResponseText = body.ToJsonString();
                 if (globals.CurrentWindow is { } window) { try { result.Outputs["window"] = window.Title; } catch (Exception) { } }
                 result.Succeeded = true;
+                if (globals.HealedNotes.Count > 0)
+                {
+                    result.Outputs["healed"] = globals.HealedNotes.ToList();
+                    var note = string.IsNullOrWhiteSpace(options.Source) && string.IsNullOrWhiteSpace(options.Inline) ? BrowserHealing.Write(request.TemplatePath, globals.Healed, options.Heal) : null;
+                    if (globals.HealedScreens.Count > 0)
+                    {
+                        if (options.Heal.Trim().Equals("update", StringComparison.OrdinalIgnoreCase))
+                        {
+                            foreach (var (screen, control, ways) in globals.HealedScreens) globals.Screens.Save(screen, control, ways);
+                            note = (note is null ? string.Empty : note + " ") + $"({DesktopScreens.FileName} was updated)";
+                        }
+                        else if (!options.Heal.Trim().Equals("no", StringComparison.OrdinalIgnoreCase))
+                            note = (note is null ? string.Empty : note + " ") + $"(change it in {DesktopScreens.FileName}, or set Heal to update)";
+                    }
+                    result.Checks.Add(new StepCheck($"Locator healed ({globals.HealedNotes.Count})", true, string.Empty, string.Join(" | ", globals.HealedNotes) + (note is null ? string.Empty : " " + note), note ?? string.Empty));
+                }
                 if (traced.Count > 0) result.Actions = ActionTrace.Build(traced, globals.Marks, true, string.Empty);
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(globals, request, result.StepName);
                 if (recording is not null) { var png = globals.PictureWithBorder(string.Empty); if (png is not null) recording.Save(png, traced.Count + 1, "end", string.Empty, globals.CurrentWindow?.Title ?? string.Empty, true); recording.StepEnded(true); }

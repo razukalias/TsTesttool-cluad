@@ -24,7 +24,25 @@ Everything here is in the Desktop step's script (the Template) and works with th
 
 New parts of a way:
 - `label=Customer no.` — the input a person reads next to that text: Windows' own link (LabeledBy) first, else the nearest input to the right on the same line, else just below. `type=Edit; label=City` narrows it.
+- **A control seen from another one:** `rightof=Name`, `leftof=Name`, `below=Name`, `above=Name`, `near=Name` and `row=Anna` name a control by what stands beside it, the way a person says it. The other parts of the selector still apply, and the nearest control comes first (`index=1` is the second nearest):
+  - `type=Button; name=Delete; row=Anna` — the Delete button on the line of Anna in a list or grid (not the one of another line).
+  - `below=Password` — the input under the text *Password*; `rightof=Customer no.` — the input to its right.
+  - Without `type=`, `name=` or `id=` a text box, list, button and the like is meant. `label=` is the shortest way for a form (Windows' own link first); the parts above are for everything else: grids, buttons without a name, two inputs with the same label.
 - `ocr=Save` — that word on the screen (OCR). `image=save.png` — that picture on the screen (Baselines). Clicked with the real mouse; for Citrix and remote desktops. The recorder writes them by itself in such windows (the word under the pointer and a small picture of it).
+
+## A selector that repairs itself
+
+Programs change: a button is renamed from *Log in* to *Login*, an id from `btnSave` to `btnSaveData`. The Desktop step then repairs the selector instead of failing, in two steps (step settings **Repair a control that looks changed** = `yes` and **Save a repaired selector** = `suggest`, both in the Program tab):
+
+1. **Another saved way works** (`id=btnSave || type=Button; name=Save`): used as before, and now also offered for saving (below).
+2. **No way works:** after a short wait (2.5 s, so a control that is only slow is not mistaken for a missing one) the step compares the names, ids and labels of the selector with every control of the window, ignoring case, spaces and punctuation. A control is taken only when it is **the same kind** (a Button for a Button), **alike enough** (80 % or more) and **clearly the best** (10 points ahead of the next). *Log in* and *Login* are the same; *Save* and two buttons *Save All* and *Save Data* are not guessed, and the error names the closest controls (`Closest: Button 'Save All' id=a (83% alike)`). Set **Repair a control that looks changed** to `no` to never guess.
+
+A repaired or fallback selector gives the step a **Locator healed** row (passed) that shows `old → new (why)`. **Save a repaired selector:**
+- `suggest` (default): the script with the better selector is written next to the template as *name.healed.cs*; the result's *Update the script* button replaces the template (the old one is kept in the *.backup* folder) and *Open healed script* shows it. Comment lines are left alone.
+- `update`: the template is changed at once. A selector from *Screens.json* (`@Login.User`) is changed there.
+- `no`: nothing is written (the step still passes with the row).
+
+The new selector is the repaired control's id when it has a unique one, else its type and name, else its type and label, followed by the old ways. Nothing is written for an Inline script, or for a step that runs on an agent or a hidden desktop. Look at the *Locator healed* rows now and then: a repair is a guess that was clearly the best one, and the row is how you check it.
 
 ## Named screens
 
