@@ -27,6 +27,18 @@ public static class DesktopAnchors
         return scored.OrderBy(x => x.Score).Select(x => x.Element).Distinct().ToList();
     }
 
+    /// <summary>The text at the start of the control's line: the leftmost text (or grid cell, list item) to the left of it on the same line, for the recorder's <c>row=</c> way. Empty when there is none.</summary>
+    public static string RowTextOf(IReadOnlyList<DesktopElement> all, DesktopElement control)
+    {
+        if (control.Bounds is not { } c) return string.Empty;
+        var own = TextOf(control);
+        var best = all.Where(e => !ReferenceEquals(e, control) && e.ControlType is "Text" or "DataItem" or "ListItem" && e.Bounds is { Width: > 0, Height: > 0 }
+                && TextOf(e).Length > 0 && !TextOf(e).Equals(own, StringComparison.OrdinalIgnoreCase)
+                && e.Bounds!.Value.X + e.Bounds.Value.Width <= c.X + 4 && SameLine(e.Bounds.Value, c))
+            .OrderBy(e => e.Bounds!.Value.X).ThenByDescending(e => e.Bounds!.Value.Width).FirstOrDefault();
+        return best is null ? string.Empty : TextOf(best);
+    }
+
     private static string TextOf(DesktopElement e) => DesktopLabels.Clean(e.Name.Length > 0 ? e.Name : e.Text);
 
     private static bool Wanted(DesktopSelector way, DesktopElement e)

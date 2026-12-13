@@ -93,7 +93,11 @@ public sealed class DesktopStepExecutor : IStepExecutor
                 if (globals.HealedNotes.Count > 0)
                 {
                     result.Outputs["healed"] = globals.HealedNotes.ToList();
-                    var note = string.IsNullOrWhiteSpace(options.Source) && string.IsNullOrWhiteSpace(options.Inline) ? BrowserHealing.Write(request.TemplatePath, globals.Healed, options.Heal) : null;
+                    var fromTemplate = string.IsNullOrWhiteSpace(options.Source) && string.IsNullOrWhiteSpace(options.Inline);
+                    var note = fromTemplate && !string.IsNullOrWhiteSpace(request.TemplatePath) ? BrowserHealing.Write(request.TemplatePath, globals.Healed, options.Heal) : null;
+                    // on an agent there is no template file: the pairs go back to the PC that has it (see RunOnAgentAsync)
+                    if (fromTemplate && string.IsNullOrWhiteSpace(request.TemplatePath) && globals.Healed.Count > 0)
+                        result.Outputs[HealedKey] = System.Text.Json.JsonSerializer.Serialize(globals.Healed.Select(h => new[] { h.From, h.To }));
                     if (globals.HealedScreens.Count > 0)
                     {
                         if (options.Heal.Trim().Equals("update", StringComparison.OrdinalIgnoreCase))
@@ -140,6 +144,9 @@ public sealed class DesktopStepExecutor : IStepExecutor
     }
 
     /// <summary>Sends the script to the agent named in Run on and turns its answer into this step's result.</summary>
+    /// <summary>The output an agent uses to hand the selectors it healed back to the PC that has the template (never shown as a value).</summary>
+    private const string HealedKey = "_healed";
+
     private static async Task<StepResult> RunOnAgentAsync(StepExecutionRequest request, DesktopStepOptions options, string code, StepResult result, long started, AgentEntry? known = null)
     {
         var agent = known ?? DesktopAgents.Find(request.WorkspaceRoot, options.RunOn);
@@ -152,6 +159,15 @@ public sealed class DesktopStepExecutor : IStepExecutor
             result.Succeeded = answer.Succeeded; result.ErrorMessage = answer.ErrorMessage; result.ResponseText = answer.ResponseText;
             result.Checks.AddRange(answer.Checks);
             foreach (var output in answer.Outputs) result.Outputs[output.Key] = output.Value;
+            // the agent healed selectors: this PC has the template, so this PC writes the healed script
+            if (result.Outputs.Remove(HealedKey, out var healedJson) && healedJson is string json && !string.IsNullOrWhiteSpace(request.TemplatePath))
+            {
+                var pairs = (System.Text.Json.JsonSerializer.Deserialize<string[][]>(json) ?? []).Where(p => p.Length == 2).Select(p => (From: p[0], To: p[1])).ToList();
+                if (BrowserHealing.Write(request.TemplatePath, pairs, options.Heal) is { } note)
+                    for (var i = 0; i < result.Checks.Count; i++)
+                        if (result.Checks[i].Name.StartsWith("Locator healed", StringComparison.Ordinal))
+                            result.Checks[i] = result.Checks[i] with { Actual = result.Checks[i].Actual + " " + note, Message = note };
+            }
             if (answer.ScreenshotPng.Length > 0)
             {
                 var folder = Path.Combine(request.WorkspaceRoot, "Screenshots"); Directory.CreateDirectory(folder);

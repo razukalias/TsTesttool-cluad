@@ -254,15 +254,24 @@ public sealed class FlaUiDriver : IDesktopDriver
             var label = string.Empty;
             if (wrapped.ControlType is "Edit" or "ComboBox" or "Document" or "Spinner" or "List" or "Custom")
                 try { var all = top.FindAllDescendants().Take(3000).Select(e => (DesktopElement)new FlaUiElement(e)).ToList(); var mine = all.FirstOrDefault(e => automation.Compare(((FlaUiElement)e).Raw, element)); if (mine is not null) label = DesktopLabels.LabelFor(all, mine); } catch (Exception) { }
+            var rowText = string.Empty;
+            if (wrapped.ControlType is "Button" or "CheckBox" or "RadioButton" or "Hyperlink" or "SplitButton" or "Edit" or "ComboBox" && wrapped.Bounds is not null)
+                try { var near = top.FindAllDescendants().Take(3000).Select(e => (DesktopElement)new FlaUiElement(e)).ToList(); rowText = DesktopAnchors.RowTextOf(near, wrapped); } catch (Exception) { }
             return new DesktopClick(top.Properties.Name.ValueOrDefault ?? string.Empty, wrapped.AutomationId, wrapped.Name, wrapped.ClassName, wrapped.ControlType, wrapped.Text,
                 () => new FlaUiElement(element).Text,
                 selector =>
                 {
                     var parsed = DesktopSelector.Parse(selector);
+                    if (parsed.Anchor is not null)   // a control seen from another one (row=, rightof= …)
+                    {
+                        var everything = top.FindAllDescendants().Take(3000).Select(e => (DesktopElement)new FlaUiElement(e)).ToList();
+                        var near = DesktopAnchors.Find(everything, parsed);
+                        return (near.Count, near.FindIndex(e => automation.Compare(((FlaUiElement)e).Raw, element)));
+                    }
                     var all = top.FindAllDescendants().Where(e => { var w = new FlaUiElement(e); return parsed.Matches(w.AutomationId, w.Name, w.ClassName, w.ControlType); }).ToList();
                     return (all.Count, all.FindIndex(e => automation.Compare(e, element)));
                 },
-                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault) { Label = label, Path = ItemPath(automation, element), ReadTable = wrapped.Table, ReadRange = () => wrapped.Range, FrameworkId = wrapped.FrameworkId, Bounds = wrapped.Bounds };
+                wrapped.Enabled, wrapped.Checked, top.Properties.ProcessId.ValueOrDefault) { Label = label, RowText = rowText, Path = ItemPath(automation, element), ReadTable = wrapped.Table, ReadRange = () => wrapped.Range, FrameworkId = wrapped.FrameworkId, Bounds = wrapped.Bounds };
         }
 
         public void Dispose() { _stop.Cancel(); try { _loop.Wait(500); } catch (Exception) { } _stop.Dispose(); }

@@ -28,6 +28,7 @@ New parts of a way:
   - `type=Button; name=Delete; row=Anna` — the Delete button on the line of Anna in a list or grid (not the one of another line).
   - `below=Password` — the input under the text *Password*; `rightof=Customer no.` — the input to its right.
   - Without `type=`, `name=` or `id=` a text box, list, button and the like is meant. `label=` is the shortest way for a form (Windows' own link first); the parts above are for everything else: grids, buttons without a name, two inputs with the same label.
+- **The recorder writes this for you:** a button, tick box or input in a list or grid gets the text at the start of its line as one more way (`type=Button; name=Delete; row=Anna`) when that names exactly this control. When the control could only be named by `index=` (the same Delete button in every row), the row way is written *first* and the index stays as a fallback. A line whose text has `;` or `||` in it is left out.
 - `ocr=Save` — that word on the screen (OCR). `image=save.png` — that picture on the screen (Baselines). Clicked with the real mouse; for Citrix and remote desktops. The recorder writes them by itself in such windows (the word under the pointer and a small picture of it).
 
 ## A selector that repairs itself
@@ -42,7 +43,7 @@ A repaired or fallback selector gives the step a **Locator healed** row (passed)
 - `update`: the template is changed at once. A selector from *Screens.json* (`@Login.User`) is changed there.
 - `no`: nothing is written (the step still passes with the row).
 
-The new selector is the repaired control's id when it has a unique one, else its type and name, else its type and label, followed by the old ways. Nothing is written for an Inline script, or for a step that runs on an agent or a hidden desktop. Look at the *Locator healed* rows now and then: a repair is a guess that was clearly the best one, and the row is how you check it.
+The new selector is the repaired control's id when it has a unique one, else its type and name, else its type and label, followed by the old ways. Nothing is written for an Inline script. A step that runs on an agent or a hidden desktop heals there and hands the changed selectors back; this PC, which has the template, writes the healed script, so *Update the script* works the same. Look at the *Locator healed* rows now and then: a repair is a guess that was clearly the best one, and the row is how you check it.
 
 ## Named screens
 

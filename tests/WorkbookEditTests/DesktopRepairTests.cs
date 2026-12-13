@@ -206,4 +206,74 @@ public class DesktopRepairTests : IDisposable
         Assert.Contains("id=btnLogin || type=Button; name=Log in", File.ReadAllText(Path.Combine(_root, DesktopScreens.FileName)));
         Assert.Equal(script, File.ReadAllText(template));
     }
+
+    [Fact]
+    public async Task A_step_run_on_an_agent_hands_the_healed_selectors_back_and_this_pc_writes_the_healed_script()
+    {
+        var w = new SmartWin("Login"); _driver.Open.Add(w);
+        var button = w.Add(new SmartEl { Id = "btnLogin", N = "Login", Kind = "Button" });
+        var port = FreePort();
+        using var server = new DesktopAgentServer(port, "k", "vm1", anyHost: false); server.Start();
+        File.WriteAllText(Path.Combine(_root, "agents.json"), $"[{{\"name\":\"vm1\",\"url\":\"http://127.0.0.1:{port}\",\"key\":\"k\"}}]");
+        var template = Path.Combine(_root, "Templates", "remote.cs");
+        var script = "await Window(\"Login\");\nawait Click(\"type=Button; name=Log in\");";
+        File.WriteAllText(template, script);
+        var result = await Run(script, template, "{\"WaitSeconds\":3,\"RunOn\":\"vm1\"}");
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal(["click"], button.Log);
+        Assert.False(result.Outputs.ContainsKey("_healed"));
+        var row = Assert.Single(result.Checks, c => c.Name.StartsWith("Locator healed", StringComparison.Ordinal));
+        Assert.Contains("(healed script: ", row.Actual);
+        Assert.Contains("await Click(\"id=btnLogin || type=Button; name=Log in\");", File.ReadAllText(BrowserHealing.SuggestionPath(template)));
+        Assert.Equal(script, File.ReadAllText(template));
+    }
+
+    private static int FreePort()
+    {
+        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); probe.Start();
+        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port; probe.Stop(); return port;
+    }
+}
+
+/// <summary>The recorder names a button that stands in every row of a grid by the row it is in.</summary>
+public class DesktopRowRecordingTests
+{
+    private static DesktopClick Delete(Func<string, (int Count, int Index)> locate, string id = "")
+        => new("Customers", id, "Delete", "Button", "Button", string.Empty, Locate: locate) { RowText = "Anna" };
+
+    [Fact]
+    public void A_button_found_only_by_its_number_is_recorded_by_its_row_first_and_the_number_stays_as_a_fallback()
+    {
+        var click = Delete(s => s.Contains("row=Anna") ? (1, 0) : s.StartsWith("type=Button; name=Delete", StringComparison.Ordinal) ? (3, 1) : (0, -1));
+        Assert.Equal("type=Button; name=Delete; index=1", DesktopRecorder.SelectorFor(click));
+        Assert.Equal("type=Button; name=Delete; row=Anna || type=Button; name=Delete; index=1", DesktopRecorder.WaysFor(click));
+    }
+
+    [Fact]
+    public void A_control_with_an_id_keeps_the_id_first_and_gets_the_row_as_one_more_way()
+    {
+        var click = Delete(s => s.StartsWith("id=", StringComparison.Ordinal) || s.Contains("row=Anna") ? (1, 0) : (3, 1), id: "btnDelete");
+        Assert.Equal("id=btnDelete || type=Button; name=Delete; row=Anna", DesktopRecorder.WaysFor(click));
+    }
+
+    [Fact]
+    public void A_row_that_does_not_name_exactly_one_control_is_left_out()
+    {
+        var click = Delete(s => s.Contains("row=") ? (2, 0) : (3, 1));
+        Assert.DoesNotContain("row=", DesktopRecorder.WaysFor(click));
+        Assert.DoesNotContain("row=", DesktopRecorder.WaysFor(Delete(_ => (1, 0)) with { RowText = "a; b" }));
+    }
+
+    [Fact]
+    public void The_text_at_the_start_of_the_line_is_the_row_text_and_a_cell_of_another_line_is_not()
+    {
+        var w = new SmartWin("Customers");
+        w.Add(new SmartEl { N = "Name", Kind = "Text", Place = new(10, 70, 100, 20) });
+        w.Add(new SmartEl { N = "Anna", Kind = "Text", Place = new(10, 100, 100, 20) });
+        w.Add(new SmartEl { N = "Sweden", Kind = "Text", Place = new(120, 100, 100, 20) });
+        var button = w.Add(new SmartEl { N = "Delete", Kind = "Button", Place = new(300, 100, 60, 20) });
+        var all = w.FindAll(DesktopSelector.Parse("name~="));
+        Assert.Equal("Anna", DesktopAnchors.RowTextOf(all, all.First(e => e.Name == "Delete")));
+        Assert.Equal(string.Empty, DesktopAnchors.RowTextOf(all, new SmartEl { N = "Lonely", Kind = "Button", Place = new(300, 400, 60, 20) }));
+    }
 }

@@ -15,6 +15,8 @@ public sealed record DesktopClick(string WindowTitle, string AutomationId, strin
     /// <summary>A progress bar's or slider's value and maximum (null when none).</summary>
     public Func<(double Value, double Maximum)?>? ReadRange { get; init; }
     public string FrameworkId { get; init; } = string.Empty;
+    /// <summary>The text that stands at the start of the control's line (the name in a grid row, the item in a list), for row= — empty when none.</summary>
+    public string RowText { get; init; } = string.Empty;
     /// <summary>Where the control is on the screen; null when unknown.</summary>
     public DesktopBounds? Bounds { get; init; }
     /// <summary>Where on the screen the person clicked (pixels); -1 when unknown.</summary>
@@ -107,6 +109,13 @@ public sealed class DesktopRecorder
             ways.Add(way);
         }
         if (click.Name.Length > 0 && click.ControlType.Length > 0) Try($"type={click.ControlType}; name={click.Name}");
+        if (click.RowText.Length > 0 && !click.RowText.Contains(';') && !click.RowText.Contains("||") && click.ControlType.Length > 0)
+        {
+            // the same button in every row of a grid: "the Delete button in the row of Anna" names it better than index=
+            var row = $"type={click.ControlType}; " + (click.Name.Length > 0 ? $"name={click.Name}; " : string.Empty) + $"row={click.RowText}";
+            var before = ways.Count; Try(row);
+            if (ways.Count > before && first.Contains("index=", StringComparison.Ordinal)) { ways.Remove(row); ways.Insert(0, row); }
+        }
         if (click.Label.Length > 0) ways.Add((click.ControlType.Length > 0 ? $"type={click.ControlType}; " : string.Empty) + $"label={click.Label}");
         if (click.AutomationId.Length > 0) Try("id=" + click.AutomationId);
         return string.Join(" || ", ways.Distinct().Take(3));
