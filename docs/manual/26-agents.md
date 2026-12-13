@@ -51,3 +51,7 @@ The Agents window and the ✎ Agents tab write these keys (`AgentShare` at the t
 
 An agent sets `TST_AGENT_NAME` for the runner it starts (that is how every step knows its agent); you do not set it yourself. Instead of `--share` you may set the environment variable `TST_AGENT_SHARE` on a VM, and instead of `--key` of a Desktop agent (`--desktop-agent`) the variable `TST_AGENT_KEY`, so the folder or the key is not on the command line.
 
+
+## What is copied to the agents
+
+The instance folder is copied to the shared folder before a run. Files that match the **ignore patterns** of the instance's **Git** tab (results, logs, history, temporary files, …) are not sent; the workbook always is. See *Git: keeping an instance in a repository*.

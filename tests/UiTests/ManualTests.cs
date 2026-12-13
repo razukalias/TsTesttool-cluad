@@ -227,8 +227,8 @@ public class ManualCoverageTests
         while (root is not null && !Directory.Exists(Path.Combine(root, "src", "LoadTestingTool"))) root = Path.GetDirectoryName(root);
         if (root is null) return;   // run outside the repository: nothing to compare with
         var code = string.Join("\n", Directory.EnumerateFiles(Path.Combine(root, "src", "LoadTestingTool"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
-        // the browser's own flags (Playwright arguments) are not ours
-        var switches = Regex.Matches(code, "\"(--[a-z][a-z-]+)\"").Select(m => m.Groups[1].Value).Except(["--enable-automation", "--start-maximized", "--no-sandbox"]);
+        // the browser's own flags (Playwright arguments) and the flags we hand to the git program are not ours
+        var switches = Regex.Matches(code, "\"(--[a-z][a-z-]+)\"").Select(m => m.Groups[1].Value).Except(["--enable-automation", "--start-maximized", "--no-sandbox", "--branch", "--cached", "--ff-only", "--mixed", "--name-only", "--quiet", "--set-upstream-to", "--show-toplevel", "--verify", "--version"]);
         var missing = switches.Distinct().Where(s => !Regex.IsMatch(Text, Regex.Escape(s) + "(?![a-z-])")).OrderBy(s => s).ToList();
         Assert.True(missing.Count == 0, "Command-line switches not in the manual: " + string.Join(", ", missing));
     }

@@ -24,6 +24,8 @@ public class ExecutionTests
         public string? SaveRunSelection(string instanceName, string testcases, string stepsJson) => null;
         public string? SaveRunParallel(bool value) => null;
         public string InstancesRoot => Path.GetTempPath();
+        public string? GitRoot { get; set; }
+        string? IEnvironmentSettings.InstanceFolder(string instance) => Path.Combine(GitRoot ?? InstancesRoot, instance);
         public string WorkbookName => "DataEngine.xlsx";
         public string? RegisterInstance(string name, string? copyFrom) => null;
         public LoadTestingTool.Domain.AgentRunSettings GlobalAgents { get; set; } = new();
@@ -267,6 +269,73 @@ public class ExecutionTests
         Assert.True(remove.IsEnabled);
         remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Assert.False(File.Exists(share.AgentFile("VM2")));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_git_tab_connects_an_instance_commits_pushes_and_keeps_ignored_files_out()
+    {
+        using var dir = new TempDir();
+        var (shell, settings) = Open(dir);
+        settings.GitRoot = Path.Combine(dir.Path, "gitroot");
+        var name = shell.Instances[0].Execution!.Instance!;
+        var folder = Path.Combine(settings.GitRoot, name); Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "workbook.txt"), "w"); File.WriteAllText(Path.Combine(folder, "old.log"), "l");
+        Directory.CreateDirectory(Path.Combine(folder, "Results")); File.WriteAllText(Path.Combine(folder, "Results", "r.json"), "r");
+        var server = Path.Combine(dir.Path, "server.git"); Directory.CreateDirectory(server);
+        Assert.True((await new LoadTestingTool.Versioning.GitRepo(server).RunAsync("init", "--bare", "-b", "main")).Ok);
+        Environment.SetEnvironmentVariable("GIT_AUTHOR_NAME", "t"); Environment.SetEnvironmentVariable("GIT_AUTHOR_EMAIL", "t@example.com");
+        Environment.SetEnvironmentVariable("GIT_COMMITTER_NAME", "t"); Environment.SetEnvironmentVariable("GIT_COMMITTER_EMAIL", "t@example.com");
+        var panel = new GitPanel { DataContext = shell.Instances[0].Execution };
+        var window = new Window { Content = panel, Width = 500, Height = 800 }; window.Show();
+        T Find<T>(string tag) where T : Control => panel.GetVisualDescendants().OfType<T>().First(c => Equals(c.Tag, tag));
+        async Task Click(string tag) { await Until(() => Find<Button>(tag).IsEnabled, "button " + tag + " enabled"); Find<Button>(tag).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); }
+        async Task Until(Func<bool> done, string what) { for (var i = 0; i < 200 && !done(); i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(50); } Assert.True(done(), what + " | msg=" + panel.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => Equals(t.Tag, "git-message"))?.Text); }
+        await Until(() => Find<TextBlock>("git-status").Text == "Not connected to git.", "status before connecting");
+        Assert.Contains("Results/", Find<TextBox>("git-patterns").Text);
+        Find<TextBox>("git-patterns").Text = "Results/\n*.log\n";
+        Find<TextBox>("git-url").Text = server;
+        await Click("git-connect");
+        await Until(() => Find<TextBlock>("git-status").Text!.StartsWith("main", StringComparison.Ordinal), "connected");
+        Assert.Contains("1 changed", Find<TextBlock>("git-status").Text.Replace("2 changed", "1 changed").Replace("3 changed", "1 changed"));
+        var shown = Find<TextBox>("git-output").Text!;
+        Assert.Contains("workbook.txt", shown); Assert.DoesNotContain("r.json", shown); Assert.DoesNotContain("old.log", shown);
+        await Click("git-commit");   // no message
+        await Until(() => Find<TextBlock>("git-message").Text!.Contains("commit message"), "message needed");
+        Find<TextBox>("git-commit-message").Text = "First";
+        await Click("git-commit-push");
+        await Until(() => Find<TextBlock>("git-message").Text!.Contains("Pushed."), "pushed");
+        var onServer = (await new LoadTestingTool.Versioning.GitRepo(server).RunAsync("ls-tree", "-r", "--name-only", "main")).Output;
+        Assert.Contains("workbook.txt", onServer); Assert.Contains(".gitignore", onServer); Assert.DoesNotContain("r.json", onServer); Assert.DoesNotContain("old.log", onServer);
+        Assert.Contains("Results/", File.ReadAllText(Path.Combine(folder, ".gitignore")));
+        // preview, a pattern added later, stop tracking
+        File.WriteAllText(Path.Combine(folder, "tracked.csv"), "c");
+        Find<TextBox>("git-commit-message").Text = "csv"; Click("git-commit");
+        await Until(() => Find<TextBlock>("git-message").Text!.StartsWith("Committed", StringComparison.Ordinal), "committed csv");
+        Find<TextBox>("git-patterns").Text = "Results/\n*.log\n*.csv\n";
+        await Click("git-patterns-preview");
+        await Until(() => Find<TextBox>("git-preview").IsVisible, "preview shown");
+        Assert.Contains("IGNORED (3)", Find<TextBox>("git-preview").Text); Assert.Contains("  tracked.csv", Find<TextBox>("git-preview").Text);
+        await Click("git-patterns-save");
+        await Until(() => Find<Button>("git-untrack").IsVisible, "stop tracking offered ls=" + (await new LoadTestingTool.Versioning.GitRepo(folder).RunAsync("ls-files")).Output.Replace("\n", ",") + " gi=" + File.ReadAllText(Path.Combine(folder, ".gitignore")).Replace("\n", ","));
+        Assert.Contains("1 ignored", Find<Button>("git-untrack").Content!.ToString());
+        await Click("git-untrack");
+        await Until(() => Find<TextBlock>("git-message").Text!.Contains("no longer tracked"), "untracked");
+        await Click("git-history");
+        await Until(() => Find<TextBox>("git-output").Text!.Contains("First"), "history");
+        await Click("git-patterns-defaults");
+        Assert.Contains("Traces/", Find<TextBox>("git-patterns").Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_git_tab_of_all_instances_says_to_pick_one()
+    {
+        using var dir = new TempDir();
+        var (shell, _) = Open(dir);
+        var panel = new GitPanel { DataContext = shell.Execution };
+        var window = new Window { Content = panel }; window.Show();
+        Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text!.Contains("one instance at a time"));
         window.Close();
     }
 

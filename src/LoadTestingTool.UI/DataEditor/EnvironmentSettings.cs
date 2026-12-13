@@ -32,6 +32,9 @@ public interface IEnvironmentSettings
 
     /// <summary>The folder holding every instance folder, and the default workbook file name for a new instance.</summary>
     string InstancesRoot { get; }
+
+    /// <summary>The folder of one instance (the Git tab connects it to a repository).</summary>
+    string? InstanceFolder(string instance) => string.IsNullOrWhiteSpace(InstancesRoot) ? null : Path.Combine(InstancesRoot, instance);
     string WorkbookName { get; }
 
     /// <summary>Lists a new instance folder in appsettings.json, copying the settings of <paramref name="copyFrom"/> when given. Returns null on success, otherwise why not.</summary>

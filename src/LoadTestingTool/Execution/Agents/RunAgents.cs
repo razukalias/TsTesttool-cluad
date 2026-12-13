@@ -439,23 +439,28 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
     }
 
     /// <summary>The instance folder into runs\&lt;run&gt;\Instances\&lt;instance&gt; (without results, logs and history); returns the workbook and the templates as paths in the run folder.</summary>
-    private (string Workbook, string Templates) CopyWorkspace(string run)
+    internal (string Workbook, string Templates) CopyWorkspace(string run)
     {
         var source = Path.GetFullPath(config.InstanceFolder.Length > 0 ? config.InstanceFolder : Path.GetDirectoryName(WorkbookPath)!);
         var relativeRoot = Path.Combine("Instances", config.InstanceId);
         var target = Path.Combine(run, relativeRoot);
         var skip = new[] { config.ResultsFolder, config.LogsFolder, config.HistoryFolder }.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => Path.GetFullPath(f).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar).ToList();
+        var ignore = LoadTestingTool.Versioning.GitIgnoreFile.RulesFor(source);   // the ignore patterns of the Git tab also say what is not sent to the agents
+        var notSent = 0;
+        var workbookFull = WorkbookPath.Length > 0 ? Path.GetFullPath(WorkbookPath) : string.Empty;   // the workbook always goes, whatever the patterns say
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var full = Path.GetFullPath(file);
             if (skip.Any(s => full.StartsWith(s, StringComparison.OrdinalIgnoreCase)) || Path.GetFileName(full).StartsWith("~$", StringComparison.Ordinal)) continue;
             var relative = Path.GetRelativePath(source, full);
+            if (ignore is not null && !string.Equals(full, workbookFull, StringComparison.OrdinalIgnoreCase) && (relative.Split(Path.DirectorySeparatorChar)[0] == ".git" || relative == ".gitignore" || ignore.IsIgnored(relative))) { if (relative != ".gitignore" && !relative.StartsWith(".git" + Path.DirectorySeparatorChar, StringComparison.Ordinal)) notSent++; continue; }
             if (relative.Split(Path.DirectorySeparatorChar).Any(p => p is "ActionPictures" or ".runtime")) continue;
             var to = Path.Combine(target, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             try { using var input = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var output = File.Create(to); input.CopyTo(output); }
             catch (IOException ex) { log.WriteLine($"Not copied (in use): {relative}: {ex.Message}"); }
         }
+        if (notSent > 0) log.WriteLine($"Not sent to the agents ({notSent} file(s)): they match the ignore patterns of the Git tab.");
         string InRun(string path, string fallbackName)
         {
             var full = Path.GetFullPath(path);

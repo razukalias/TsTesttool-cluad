@@ -1736,3 +1736,9 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] Real PC: Calculator/Notepad/your own program: `row=` in a real grid (UI Automation bounds of cells and buttons), a renamed button repaired, an Update the script click, a program with the same label twice. Not done: the recorder does not write rightof=/row= ways by itself; healing on an agent or hidden desktop (the answer of the agent has no healed list).
 - [x] Recorder writes a `row=` way by itself (DesktopClick.RowText from the leftmost text on the control's line; row way first when only index= named it). Tests DesktopRowRecordingTests. Real PC: does the UI Automation of your program give the row text (Text/DataItem/ListItem cells with bounds)? Not done: rightof=/below= ways in the recorder (label= covers forms).
 - [x] Healing on an agent / hidden desktop: the agent hands the healed selectors back (output _healed), this PC writes the healed script. Test in DesktopRepairTests. Real PC: run a Desktop step on a VM agent with a renamed control and press Update the script.
+
+
+## Git tab (instance ↔ Azure DevOps / GitHub)
+- Built: Git tab in the run settings (connect, status, pull, commit, push, history), ignore patterns in a managed `.gitignore` block with preview, defaults and "Stop tracking", same patterns used when copying to agents; manual chapter `29-git.md`.
+- Test on a real PC: Connect to an Azure DevOps repo and a GitHub repo (Git Credential Manager sign-in, PAT, SSH), first push of an instance, pull of someone else's commit, the error texts (no access, host unreachable), ignored files not appearing on the agents' share.
+- Not built: pull-before-run on agents, text export of a workbook so it diffs/merges in git, clone into a new instance folder, conflict resolution in the UI.
