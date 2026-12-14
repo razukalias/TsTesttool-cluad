@@ -1755,7 +1755,7 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Not built: lite browsers' page speed in the dashboard per user group; a picker in the hybrid file view to turn a recorded value into a formula.
 
 ## UI redesign (parts 1–5 done 2026-12-14)
-- Done: shared styles (buttons, fields, tabs, popups, sections), step settings in sections with summaries and one run-mode choice, yes/no switches, defaults shown, changed dots; compact editor title bar with Filters popup; tree tools on hover; compact problems card; run settings as a page with a left menu and summary; step details header card with type and result badges.
+- Done: shared styles (buttons, fields, tabs, popups, sections), step settings in sections with summaries and one run-mode choice, yes/no switches, defaults shown, changed dots; compact editor title bar with Filters popup; compact problems card; run settings as a page with a left menu and summary; step details header card with type and result badges.
 - Look at on the real PC: the new look in all three themes (dark, light, light grey), font sizes on a high-DPI screen.
 - Done later the same day: dashboard, run views, report, history and Mock server windows use the new cards, tiles, pills and section headings (shared DashboardStyle); View details is a normal button.
 - Also done: view switch as joined buttons (Table · Config · Records · JSON), WebFlow Timing tab in sections (Pauses, Sending again, Page resources and limits).

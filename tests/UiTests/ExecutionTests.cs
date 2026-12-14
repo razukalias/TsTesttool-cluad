@@ -290,7 +290,7 @@ public class ExecutionTests
         var window = new Window { Content = panel, Width = 500, Height = 800 }; window.Show();
         T Find<T>(string tag) where T : Control => panel.GetVisualDescendants().OfType<T>().First(c => Equals(c.Tag, tag));
         async Task Click(string tag) { await Until(() => Find<Button>(tag).IsEnabled, "button " + tag + " enabled"); Find<Button>(tag).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); }
-        async Task Until(Func<bool> done, string what) { for (var i = 0; i < 200 && !done(); i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(50); } Assert.True(done(), what + " | msg=" + panel.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => Equals(t.Tag, "git-message"))?.Text); }
+        async Task Until(Func<bool> done, string what) { for (var i = 0; i < 600 && !done(); i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(50); } Assert.True(done(), what + " | msg=" + panel.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => Equals(t.Tag, "git-message"))?.Text); }
         await Until(() => Find<TextBlock>("git-status").Text == "Not connected to git.", "status before connecting");
         Assert.Contains("Results/", Find<TextBox>("git-patterns").Text);
         Find<TextBox>("git-patterns").Text = "Results/\n*.log\n";

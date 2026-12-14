@@ -99,12 +99,7 @@
     <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron:pointerover /template/ Border#box">
       <Setter Property="BorderBrush" Value="{local:Pal #5AA9FF}" />
     </Style>
-    <!-- the line tools (add, expand, settings, move) show when the line is pointed at; status and run stay -->
-        <Style Selector="TreeView Button.treemove"><Setter Property="Opacity" Value="0" /></Style>
-        <Style Selector="TreeView Grid:pointerover Button.treemove"><Setter Property="Opacity" Value="1" /></Style>
-        <Style Selector="TreeView Button.treemove:focus"><Setter Property="Opacity" Value="1" /></Style>
-        <Style Selector="TreeView Button.treemove.keep"><Setter Property="Opacity" Value="1" /></Style>
-        <Style Selector="Button.treemove">
+    <Style Selector="Button.treemove">
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Padding" Value="4,2" />
@@ -344,7 +339,7 @@
                   </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
-                  <Button Classes="treemove keep" Content="✎" FontSize="12" IsVisible="{Binding HasRunSettings}" ToolTip.Tip="Edit this instance's environments and row execution (empty boxes use the global value)">
+                  <Button Classes="treemove" Content="✎" FontSize="12" IsVisible="{Binding HasRunSettings}" ToolTip.Tip="Edit this instance's environments and row execution (empty boxes use the global value)">
                     <Button.Flyout>
                       <Flyout Placement="BottomEdgeAlignedRight">
                         <StackPanel Spacing="8" Width="620">
