@@ -1742,3 +1742,9 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Built: Git tab in the run settings (connect, status, pull, commit, push, history), ignore patterns in a managed `.gitignore` block with preview, defaults and "Stop tracking", same patterns used when copying to agents; manual chapter `29-git.md`.
 - Test on a real PC: Connect to an Azure DevOps repo and a GitHub repo (Git Credential Manager sign-in, PAT, SSH), first push of an instance, pull of someone else's commit, the error texts (no access, host unreachable), ignored files not appearing on the agents' share.
 - Not built: pull-before-run on agents, text export of a workbook so it diffs/merges in git, clone into a new instance folder, conflict resolution in the UI.
+
+## Hybrid load: case / sub case on the real ASP site (test 2026-12-15)
+- Problem: in hybrid mode every row creates its case card, only the browser row creates the sub case; `.hybrid.json` had `parentId=4711` hard-coded.
+- Fixed in e8e4584 (tested on the mock server's Case cards site, 5 variants): page check with the new number, AJAX answers lost by the recording, row values taken from pages.
+- Test on the real site: new version, delete the old `.hybrid.json`, run, search the new file for `4711`.
+- If still hard-coded, check: old file reused · case and sub case in different Browser steps · case opened from a list/search page · number written another way (`CASE-004711`) · the answer put aside as noise (script-like answer) · short number in a field not named …id · IE-only features (showModalDialog). Report whether case and sub case are in the same step and what surrounds the first `4711`.
