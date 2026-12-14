@@ -279,6 +279,7 @@ public class BrowserToWebFlowTests
 }
 
 /// <summary>A hybrid load in one Browser step: the first row drives the browser, the others send its requests with their own values.</summary>
+[Collection("Hybrid")]
 public class HybridLoadTests
 {
     [Fact]

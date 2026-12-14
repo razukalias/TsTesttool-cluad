@@ -46,6 +46,8 @@ public sealed class WebFlowEntry
     /// <summary>Empty: a request the flow needs. Otherwise the reason it is hidden (picture, font, analytics, sign-in …).</summary>
     public string Hidden { get; set; } = string.Empty;
     public bool Keep { get; set; } = true;
+    /// <summary>Values of this request that come from an earlier answer: recorded value → its name (the page this request gets may show them too).</summary>
+    internal Dictionary<string, string> Linked { get; } = new(StringComparer.Ordinal);
     public DateTimeOffset Started { get; set; }
     /// <summary>The number (from 1) of the action of the person that caused this request (a click, a form sent, a page opened); 0: not known (a HAR file has no actions).</summary>
     public int Action { get; set; }
@@ -152,8 +154,10 @@ public static class WebFlowHar
     /// Finds values of a request (query, form fields, JSON fields, path numbers) that were in the answer of an earlier kept request, makes the earlier request take them out and the later one use <c>{{name}}</c>.
     /// Returns what it changed, one line each, for the review panel.
     /// </summary>
-    public static List<string> Correlate(IReadOnlyList<WebFlowEntry> entries)
+    /// <param name="ownValues">Values that are the user's own (the hybrid browser user's row: user name, owner …): never taken from a page, each user sends its own.</param>
+    public static List<string> Correlate(IReadOnlyList<WebFlowEntry> entries, IEnumerable<string>? ownValues = null)
     {
+        var own = new HashSet<string>(ownValues ?? [], StringComparer.Ordinal);
         var report = new List<string>();
         var all = entries.ToList();
         var kept = entries.Where(e => e.Keep).ToList();
@@ -167,6 +171,7 @@ public static class WebFlowHar
                 var aspField = param.Name.StartsWith("__", StringComparison.Ordinal);   // ASP.NET WebForms: __VIEWSTATE, __EVENTVALIDATION … are long (several thousand characters) and must be taken from the page before
                 // an id is often short (a case number 812): a field named …id may be 2 digits or more, other values 4 characters
                 var idField = Regex.IsMatch(param.Name, "id$", RegexOptions.IgnoreCase) && Regex.IsMatch(value, @"^\d{2,}$");
+                if (own.Contains(value)) continue;
                 if ((value.Length < 4 && !idField) || value.Length > (aspField ? 400_000 : 600) || value.StartsWith("{{") || IsCommon(value)) continue;
                 for (var j = i - 1; j >= 0; j--)
                 {
@@ -181,6 +186,7 @@ public static class WebFlowHar
                     if (WebFlowStepExecutor.Take(take, source.ResponseBody, source.ResponseHeaders, source.Request.Url) != value) continue;   // the extraction must find just this value
                     source.Request.Extract.Add(take);
                     WebFlowParams.Replace(later.Request, param, "{{" + name + "}}");
+                    later.Linked[value] = name;
                     report.Add($"{name}: taken from request {all.IndexOf(source) + 1}, used in request {all.IndexOf(later) + 1}");
                     break;
                 }
@@ -278,6 +284,10 @@ public static class WebFlowHar
             if (e.Request.ExpectText is null && e.Status is >= 200 and < 300 && (e.MimeType.Contains("html") || e.ResponseBody.TrimStart().StartsWith("<!", StringComparison.Ordinal) || e.ResponseBody.Contains("<html", StringComparison.OrdinalIgnoreCase))
                 && TitleOf(e.ResponseBody) is { Length: >= 3 and <= 80 } title)
                 e.Request.ExpectText = title;
+            // a page that shows a connected value (title "Case 4711" after case.asp?id=4711) expects each user's own value
+            foreach (var (value, name) in all.Where(x => x.Keep && all.IndexOf(x) <= all.IndexOf(e)).SelectMany(x => x.Linked))
+                if (!string.IsNullOrEmpty(e.Request.ExpectText))
+                    e.Request.ExpectText = Regex.Replace(e.Request.ExpectText, $"(?<![A-Za-z0-9]){Regex.Escape(value)}(?![A-Za-z0-9])", "{{" + name + "}}");
             if (actions is not null && e.Action > 0 && actions.FirstOrDefault(a => a.Number == e.Action) is { } action) e.Request.Transaction = action.Name;
         }
         return new WebFlowDefinition { Requests = all.Where(e => e.Keep).Select(e => e.Request).ToList(), Cookies = ScriptCookies(all) };

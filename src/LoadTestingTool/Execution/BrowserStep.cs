@@ -582,7 +582,26 @@ public sealed class BrowserStepExecutor : IStepExecutor
             network.Attach(context);
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), Network = network };
             if (options.Capture is { } hybridCapture)
+            {
                 context.Request += (_, sent) => { var action = HybridLoad.ActionAt(traced, globals.Marks.Snapshot()); lock (hybridCapture.Sent) hybridCapture.Sent.Add((sent.Method, sent.Url, action)); };
+                // the page's own calls (fetch, XMLHttpRequest): their answers are taken on the way in, because the recording loses one when the page goes on
+                // right after it (a save that answers {"id":4711} and then opens the new case) and that answer is where the new id comes from
+                await context.RouteAsync(_ => true, async route =>
+                {
+                    if (route.Request.ResourceType is not ("fetch" or "xhr")) { await route.FallbackAsync(); return; }
+                    IAPIResponse answer;
+                    try { answer = await route.FetchAsync(); }
+                    catch (PlaywrightException) { await route.FallbackAsync(); return; }
+                    // a sign-in it cannot do (Windows sign-in, a proxy): nothing was taken, the browser sends it itself
+                    if (answer.Status is 401 or 407) { await answer.DisposeAsync(); await route.FallbackAsync(); return; }
+                    try
+                    {
+                        if (answer.Status is >= 200 and < 300) { var text = await answer.TextAsync(); lock (hybridCapture.Answers) hybridCapture.Answers.Add((route.Request.Method, route.Request.Url, text)); }
+                        await route.FulfillAsync(new RouteFulfillOptions { Response = answer });
+                    }
+                    catch (PlaywrightException) { }
+                });
+            }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null || stepping.Passive) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)

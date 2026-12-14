@@ -14,6 +14,9 @@ public sealed class HybridCapture
     public string Har { get; set; } = string.Empty;
     /// <summary>Every request the browser sent, in order, with the action that was running then (waits and checks do not send requests: the one before them).</summary>
     public List<(string Method, string Url, string Action)> Sent { get; } = [];
+    /// <summary>The answers to the page's own calls (fetch, XMLHttpRequest), taken on the way in: the recording loses one when the page goes on at once (a save that
+    /// answers {"id":4711} and then opens the new case), and that answer is where the new id comes from.</summary>
+    public List<(string Method, string Url, string Body)> Answers { get; } = [];
 }
 
 /// <summary>
@@ -165,10 +168,28 @@ public static class HybridLoad
     /// The load users' requests from what the browser sent: noise left out, values that travel from answer to request connected, the browser user's
     /// row values replaced by their columns (so every row signs in as its own user), and each request in the transaction of the action that sent it.
     /// </summary>
+    /// <summary>An answer the recording has no text for gets the one read while the browser ran (same method and address, in order).</summary>
+    internal static void FillLostAnswers(List<WebFlowEntry> entries, HybridCapture capture)
+    {
+        List<(string Method, string Url, string Body)> answers;
+        lock (capture.Answers) answers = capture.Answers.ToList();
+        foreach (var entry in entries.Where(e => e.ResponseBody.Length == 0 && e.Status is >= 200 and < 300))
+        {
+            var at = answers.FindIndex(a => a.Method.Equals(entry.Request.Method, StringComparison.OrdinalIgnoreCase) && a.Url == entry.Request.Url);
+            if (at < 0) continue;
+            entry.ResponseBody = answers[at].Body;
+            answers.RemoveAt(at);
+        }
+    }
+
     public static (WebFlowDefinition Flow, List<string> Report) Build(HybridCapture capture, IReadOnlyDictionary<string, object?> row, BrowserStepOptions options)
     {
         var entries = WebFlowHar.Parse(capture.Har);
-        WebFlowHar.Correlate(entries);
+        FillLostAnswers(entries, capture);
+        // the row's own values (user name, owner …) become its columns below: a page that shows them ("Leak at anna") must not be where they come from
+        var own = row.Where(r => r.Value is not null && !r.Key.Contains('.') && !r.Key.StartsWith('_'))
+            .Select(r => Convert.ToString(r.Value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty).Where(v => v.Length >= 3);
+        WebFlowHar.Correlate(entries, own);
         var sent = capture.Sent.ToList();
         foreach (var entry in entries.Where(e => e.Keep))
         {

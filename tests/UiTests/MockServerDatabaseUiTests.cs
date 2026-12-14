@@ -221,4 +221,20 @@ public class TestSiteWizardTests
         Assert.Contains(routes, r => r.Method == "POST" && r.Path == "/testsite/api/login" && r.Conditions.Count == 2);
         wizard.Close();
     }
+
+    [AvaloniaFact]
+    public void The_case_cards_site_makes_its_database_and_routes()
+    {
+        using var dir = new TempDir();
+        var servers = dir.Combine("MockServers");
+        var wizard = new MockRouteWizardWindow(servers);
+        wizard.Choose(MockRouteWizardWindow.Kind.CaseCards);
+        var routes = wizard.Build();
+        Assert.Contains(routes, r => r.Path == "/casecards/case_save.asp" && r.Data!.Database == "Databases/casecards.db");
+        Assert.Contains(routes, r => r.Path == "/casecards/subcase_save.asp" && r.Data!.NotFoundStatus == 200);
+        var db = LoadTestingTool.MockServer.MockDatabase.PathOf(servers, "casecards");
+        Assert.True(File.Exists(db));
+        Assert.Equal(["cases", "subcases"], LoadTestingTool.MockServer.MockDatabase.Tables(db).Select(t => t.Name).Where(n => n != "sqlite_sequence").Order().ToArray());
+        Assert.Equal(routes.Count, wizard.Build().Count);   // a second time keeps the database
+    }
 }

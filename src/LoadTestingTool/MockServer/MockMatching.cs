@@ -316,11 +316,23 @@ public sealed class MockTemplateData
 
 /// <summary>
 /// {{method}} {{path}} {{url}} {{now}} {{guid}} {{random}} {{path.id}} {{query.name}} {{header.name}} {{cookie.name}} {{body}} {{json.order.id}}
-/// {{xml.a.b}} {{soap.action}} {{state.scenario}} {{count}}, and from a database action {{row}} {{row.column}} {{rows}} {{rowcount}} {{affected}} {{lastid}}.
+/// {{form.name}} (a field of a posted form) {{xml.a.b}} {{soap.action}} {{state.scenario}} {{count}}, and from a database action {{row}} {{row.column}} {{rows}} {{rowcount}} {{affected}} {{lastid}}.
 /// Unknown names give an empty text.
 /// </summary>
 public static class MockTemplate
 {
+    /// <summary>A field of a form body (title=Broken+pipe&amp;owner=anna); empty when it is not there.</summary>
+    internal static string FormField(string body, string name)
+    {
+        foreach (var pair in (body ?? "").Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = pair.IndexOf('=');
+            var key = Uri.UnescapeDataString((eq < 0 ? pair : pair[..eq]).Replace('+', ' '));
+            if (key.Equals(name, StringComparison.OrdinalIgnoreCase)) return eq < 0 ? "" : Uri.UnescapeDataString(pair[(eq + 1)..].Replace('+', ' '));
+        }
+        return "";
+    }
+
     private static readonly Regex Token = new(@"\{\{\s*([^{}]+?)\s*\}\}", RegexOptions.Compiled);
     private static readonly JsonSerializerOptions RowJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -362,6 +374,7 @@ public static class MockTemplate
             "header" => request.Headers.TryGetValue(name, out var h) ? h : "",
             "cookie" => MockCookies.Get(request, name) ?? "",
             "json" => MockJson.Get(request.Body, name) ?? "",
+            "form" => FormField(request.Body, name),
             "xml" => MockXml.Get(request.Body, name) ?? "",
             "soap" => MockSoap.Part(request, name) ?? "",
             "state" => data?.State?.Invoke(name) ?? MockStates.Initial,

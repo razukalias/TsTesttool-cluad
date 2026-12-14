@@ -209,7 +209,7 @@ public sealed class MockServerHost : IDisposable
                 entry.Data = $"{action.Database}: {result.Rows.Count} row(s), {result.Affected} changed" + (result.LastId > 0 ? $", last id {result.LastId}" : "") + $"\n{action.Sql}";
                 if (action.NotFoundStatus > 0 && result.Rows.Count == 0 && result.Affected == 0)
                 {
-                    response = new MockResponse { Status = action.NotFoundStatus, ContentType = response.ContentType, Body = action.NotFoundBody, Headers = response.Headers };
+                    response = new MockResponse { Status = action.NotFoundStatus, ContentType = response.ContentType, Body = action.NotFoundBody, Headers = action.NotFoundStatus is >= 300 and < 400 ? response.Headers : response.Headers.Where(h => !h.Name.Equals("Location", StringComparison.OrdinalIgnoreCase)).ToList() };
                     status = response.Status;
                     entry.Note = "The database found nothing: not-found answer";
                 }

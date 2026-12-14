@@ -135,6 +135,7 @@ Bodies and header values can use templates:
 | `{{path.id}}` | a value of the path pattern |
 | `{{query.page}}` `{{header.X-User}}` `{{cookie.session}}` | a query value, header, cookie |
 | `{{json.customer.name}}` `{{json.lines[0].sku}}` | a value of a JSON body |
+| `{{form.title}}` | a field of a posted form (`title=Broken+pipe&owner=anna`), as old ASP pages send them |
 | `{{xml.GetOrder.OrderId}}` `{{soap.action}}` `{{operation}}` | XML / SOAP / GraphQL values |
 | `{{body}}` | the whole request body |
 | `{{now}}` `{{guid}}` `{{random}}` | time (ISO 8601), a new GUID, a number 0–999999 |
@@ -298,6 +299,7 @@ Keep the `Databases` folder with your server file (for example in version contro
 | **A REST API on a database table** | list (`GET /orders`, `?limit=`), get (`GET /orders/{id}`), create (`POST`, 201 + `Location`), update (`PUT`, only the fields sent change), delete (`DELETE`, 204) – 404 for a missing id |
 | **A slow website (to try Browser steps)** | a small shop served as real HTML pages that is slow like real sites: products that arrive late behind "Loading…", a button that works only after a moment, a sign-in that redirects after about a second, a total that changes after the page is shown, a random answer time (0.3–3 s) and a save that fails about 3 times in 10. Open `http://localhost:<port>/slowshop` or record a Browser step against it to see where a script needs a wait |
 | **A complete test website (everything the Browser recorder meets)** | about 45 routes that make a whole site under `/testsite`: every form control (text, password, number, date, range, checkboxes, radios, selects, file, buttons of all kinds), content to check, a hover menu, late and disabled-then-enabled elements, double and right click, drag and drop, dialogs, iframes three levels deep and one from another origin, shadow DOM, new tabs and popups without an address bar, a table, a sign-in (user `demo`, password `demo`), error pages, a redirect, downloads and the slow shop under `/testsite/slow`. The start page links to everything. |
+| **Case cards (an old ASP-like site to try the hybrid load on)** | a case site under `/casecards` on the database `casecards` (made for you; case numbers start at 4711): **New case card → Save** (a form post that redirects to `case.asp?id=4711`) or **Save (script)** (answers `{"id":4711}`, then the page opens the case), **New sub case card** (`subcase_new.asp?parent=4711`, a hidden `parentId`) → **Save sub case**. The server takes a sub case only under a case of the same owner; otherwise it answers a normal page (status 200) saying *The parent case … is not yours*, as such sites do. `report.asp` lists every case with its number of sub cases. Record it as a Browser step with **Hybrid load** and an `owner` column (a different owner per row): after the run every owner's case should have its own sub cases. **Reset** the database (Databases tab) to start again at 4711. |
 
 The review page lists every route with its conditions, SQL and answers. By default the routes go to the **top** of the list so they
 answer first; untick that to add them at the end. Everything stays editable on the Routes tab.
