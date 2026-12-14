@@ -165,13 +165,16 @@ public static class WebFlowHar
             {
                 var value = param.Value;
                 var aspField = param.Name.StartsWith("__", StringComparison.Ordinal);   // ASP.NET WebForms: __VIEWSTATE, __EVENTVALIDATION … are long (several thousand characters) and must be taken from the page before
-                if (value.Length < 4 || value.Length > (aspField ? 400_000 : 600) || value.StartsWith("{{") || IsCommon(value)) continue;
+                // an id is often short (a case number 812): a field named …id may be 2 digits or more, other values 4 characters
+                var idField = Regex.IsMatch(param.Name, "id$", RegexOptions.IgnoreCase) && Regex.IsMatch(value, @"^\d{2,}$");
+                if ((value.Length < 4 && !idField) || value.Length > (aspField ? 400_000 : 600) || value.StartsWith("{{") || IsCommon(value)) continue;
                 for (var j = i - 1; j >= 0; j--)
                 {
                     var source = kept[j];
                     var at = source.ResponseBody.IndexOf(value, StringComparison.Ordinal);
-                    if (at < 0 || source.ResponseBody.Length > 3_000_000) continue;
-                    var take = Describe(source, value, at);
+                    // not in the page: a redirect after saving may name it (Location: case.asp?id=4711)
+                    var take = at >= 0 && source.ResponseBody.Length <= 3_000_000 ? Describe(source, value, at) : null;
+                    take ??= FromLocation(source, value);
                     if (take is null) continue;
                     var name = Unique(Clean(param.Name.Length > 0 ? param.Name : "value"), used);
                     take.Name = name;
@@ -206,8 +209,32 @@ public static class WebFlowHar
         var prefix = source.ResponseBody[Math.Max(0, at - 30)..at];
         var cut = prefix.LastIndexOfAny(['\n', '\r', '>']);
         if (cut >= 0 && cut < prefix.Length - 6) prefix = prefix[(cut + 1)..];
-        if (prefix.Length < 3) return null;
-        return new WebFlowExtract { From = "body", Pattern = Regex.Escape(prefix) + "([^\"'&<>\\s;,)]+)" };
+        if (prefix.Length >= 3) return new WebFlowExtract { From = "body", Pattern = Spaces(Regex.Escape(prefix)) + "([^\"'&<>\\s;,)]+)" };
+        // shown as text in a cell: <td id="caseNo">4711</td> or <th>Case</th><td>4711</td>: the tags before it make the pattern (spaces between them may differ)
+        var before = source.ResponseBody[Math.Max(0, at - 80)..at];
+        var tag = before.IndexOf('<');
+        if (tag < 0 || !before.TrimEnd().EndsWith('>')) return null;
+        var context = before[tag..].Trim();
+        if (context.Length < 4) return null;
+        var pattern = Spaces(Regex.Escape(context));
+        return new WebFlowExtract { From = "body", Pattern = pattern + @"\s*([^\s<]+)" };
+    }
+
+    /// <summary>Spaces and line breaks in an escaped pattern match any spacing (another page may indent differently).</summary>
+    private static string Spaces(string escaped) => Regex.Replace(escaped, @"(\\[ ntr]|\\\s|\s)+", @"\s*");
+
+    /// <summary>The value in the address a redirect sends the browser on to (Location header), as <c>Location:pattern</c>.</summary>
+    private static WebFlowExtract? FromLocation(WebFlowEntry source, string value)
+    {
+        if (!source.ResponseHeaders.TryGetValue("Location", out var location)) return null;
+        var at = location.IndexOf(value, StringComparison.Ordinal);
+        if (at < 0) { location = Uri.UnescapeDataString(location); at = location.IndexOf(value, StringComparison.Ordinal); if (at < 0) return null; }
+        // the name before it (id=, /cases/): the part from the last ? & / or = sign
+        var prefix = location[..at];
+        var cut = prefix.LastIndexOfAny(['?', '&', '/']);
+        var lead = cut >= 0 ? prefix[(cut + 1)..] : prefix;
+        var pattern = lead.Length > 0 ? Regex.Escape(lead) + @"([^&#/?]+)" : (cut >= 0 ? Regex.Escape(prefix[Math.Max(0, cut - 20)..(cut + 1)]) + @"([^&#/?]+)" : null);
+        return pattern is null ? null : new WebFlowExtract { From = "header", Pattern = "Location:" + pattern };
     }
 
     private static string? FindJsonPath(JsonNode? node, string value, string path)

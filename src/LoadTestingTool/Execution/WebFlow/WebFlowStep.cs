@@ -224,8 +224,12 @@ public sealed class WebFlowStepExecutor : IStepExecutor
     /// The checks a recording gives for free: the page must show the title it had when it was recorded, and must not land on a sign-in page that the
     /// recording did not land on. Empty when the answer passes them.
     /// </summary>
-    public static string AutoCheck(WebFlowRequest item, int status, string url, string body, string? expectFilled = null)
+    public static string AutoCheck(WebFlowRequest item, int status, string url, string body, string? expectFilled = null, bool redirectsFollowed = false)
     {
+        // the recording was sent on to the next page after saving (302), the replay stayed on the form: the server did not take what was sent
+        if (!redirectsFollowed && item.RecordedStatus is >= 300 and < 400 && status is >= 200 and < 300 && !item.Method.Equals("GET", StringComparison.OrdinalIgnoreCase))
+            return $"the recording was sent on to the next page ({item.RecordedStatus}) after this {item.Method.ToUpperInvariant()}, the replay stayed on the page ({status}): the server probably did not accept what was sent"
+                + (WebFlowHar.TitleOf(body) is { } stayed ? $" (its title is “{stayed}”)" : string.Empty);
         if (status >= 300) return string.Empty;
         var expected = expectFilled ?? item.ExpectText;
         if (!string.IsNullOrWhiteSpace(expected))
@@ -254,7 +258,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             outcome.Status = status; outcome.Ms = ms; outcome.Headers = headers; outcome.Body = body; outcome.Bytes = body.Length; outcome.Url = finalUrl; outcome.Tries = tries;
             outcome.Good = item.ExpectStatus > 0 ? status == item.ExpectStatus : status < 400;
             if (!outcome.Good) { outcome.Problem = $"{item.Method} {ShortPath(finalUrl)} answered {status}"; if (stopOnFailure) return outcome; }
-            if (outcome.Good && !options.AutoChecks.Equals("no", StringComparison.OrdinalIgnoreCase) && AutoCheck(item, status, finalUrl, body, item.ExpectText?.Contains("{{", StringComparison.Ordinal) == true ? session.Fill(item.ExpectText, row) : null) is { Length: > 0 } wrongPage)
+            if (outcome.Good && !options.AutoChecks.Equals("no", StringComparison.OrdinalIgnoreCase) && AutoCheck(item, status, finalUrl, body, item.ExpectText?.Contains("{{", StringComparison.Ordinal) == true ? session.Fill(item.ExpectText, row) : null, options.FollowRedirects.Equals("yes", StringComparison.OrdinalIgnoreCase)) is { Length: > 0 } wrongPage)
             {
                 outcome.Good = false; outcome.Problem = wrongPage;
                 if (stopOnFailure) return outcome;
@@ -369,7 +373,16 @@ public sealed class WebFlowStepExecutor : IStepExecutor
     {
         switch (take.From.ToLowerInvariant())
         {
-            case "header": return headers.TryGetValue(take.Pattern, out var h) ? h : null;
+            case "header":
+            {
+                // "Location" gives the whole header; "Location:id=(\d+)" a regular expression on it (its first group)
+                var colon = take.Pattern.IndexOf(':');
+                var name = colon > 0 ? take.Pattern[..colon] : take.Pattern;
+                if (!headers.TryGetValue(name, out var h)) return null;
+                if (colon <= 0) return h;
+                var m = Regex.Match(h, take.Pattern[(colon + 1)..]);
+                return m.Success ? (m.Groups.Count > 1 ? m.Groups[1].Value : m.Value) : null;
+            }
             case "url": { var m = Regex.Match(finalUrl, take.Pattern); return m.Success ? (m.Groups.Count > 1 ? m.Groups[1].Value : m.Value) : null; }
             case "json":
                 try { return JsonPath(JsonNode.Parse(body), take.Pattern); } catch (JsonException) { return null; }
