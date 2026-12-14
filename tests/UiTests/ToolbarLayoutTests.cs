@@ -94,13 +94,22 @@ public class ToolbarLayoutTests
     }
 
     [AvaloniaFact]
-    public void The_filter_boxes_sit_in_the_title_bar_row_not_above_the_grid()
+    public void The_row_filter_sits_in_the_title_bar_and_the_other_filters_in_its_Filters_popup()
     {
         using var dir = new TempDir();
         var (window, _) = Open(dir);
-        var filter = window.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark?.ToString()?.StartsWith("Headers:") == true);
         var titleBar = window.GetVisualDescendants().OfType<Border>().First(b => b.Padding == new Avalonia.Thickness(20, 14));
-        Assert.Contains(filter, titleBar.GetVisualDescendants());
+        Assert.Contains(titleBar.GetVisualDescendants().OfType<TextBox>(), t => t.Watermark?.ToString() == "Row contains…");
+        // the header, cell-value and row-number filters are in the Filters popup of the title bar; its title counts the ones that are on
+        var filters = titleBar.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "filters"));
+        var flyout = (Avalonia.Controls.Flyout)filters.Flyout!;
+        var boxes = ((StackPanel)flyout.Content!).Children.OfType<TextBox>().ToList();
+        Assert.Equal(["Headers: header1 & header2…", "Cell values: value1 & value2…", "Rows: 1,2,5-9…"], boxes.Select(b => b.Watermark?.ToString()));
+        Assert.Equal("Filters ▾", filters.Content);
+        var vm = (LoadTestingTool.UI.DataEditor.DataEditorViewModel)filters.DataContext!;
+        vm.HeaderFilter = "name"; vm.RowNumberFilter = "1-2";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Filters (2) ▾", filters.Content);
         window.Close();
     }
 

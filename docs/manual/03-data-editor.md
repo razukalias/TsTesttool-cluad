@@ -44,6 +44,7 @@ One row per data ID. The first columns are the request values (what each step se
 * **＋ Rows…** adds rows, **＋ Columns…** adds columns; the row menu duplicates, removes or clears values.
 * **Show every column** (a tick above the grid) shows all columns of all testcases instead of the ones of the selected testcase. It is on by default.
 * Filters above the grid: type in **Cell values** (`value1 & value2` finds rows holding either), add a column filter, or tick **Failed rows only**, **Failed cells only**, **Passed rows only**, **Missing columns only**.
+* The title bar holds **Row contains…** (rows with a cell holding the text) and **Filters ▾**: a popup with the column filters by **header** and by **cell value**, and **Only these rows** (`1,2,5-9`). The button counts the filters that are on, for example **Filters (2) ▾**. Undo, Redo, Reload, Backups and **Save** sit on the title line, next to the saved/unsaved mark.
 * **Find & replace** works on the whole sheet or only on the selection, optionally whole cell only and match case.
 * A **Data ID** or **step name** is taken when you leave the cell, because it renames the row's or the step's columns.
 

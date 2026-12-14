@@ -14,11 +14,22 @@ public sealed partial class DataEditorViewModel
     [ObservableProperty] private string _rowNumberFilter = string.Empty;
     [ObservableProperty] private string _valueFilter = string.Empty;
 
-    partial void OnHeaderFilterChanged(string value) { if (!_loading) BuildRows(); }
-    partial void OnValueFilterChanged(string value) { if (!_loading) BuildRows(); }
+    partial void OnHeaderFilterChanged(string value) { OnPropertyChanged(nameof(FiltersTitle)); if (!_loading) BuildRows(); }
+    partial void OnValueFilterChanged(string value) { OnPropertyChanged(nameof(FiltersTitle)); if (!_loading) BuildRows(); }
+
+    /// <summary>The title of the Filters button: "Filters", or "Filters (2)" when two of the header, row-number and cell-value filters are on.</summary>
+    public string FiltersTitle
+    {
+        get
+        {
+            var on = new[] { HeaderFilter, RowNumberFilter, ValueFilter }.Count(f => (f ?? string.Empty).Trim().Length > 0);
+            return on == 0 ? "Filters ▾" : $"Filters ({on}) ▾";
+        }
+    }
 
     partial void OnRowNumberFilterChanged(string value)
     {
+        OnPropertyChanged(nameof(FiltersTitle));
         if (_loading || _clearingFilters) return;
         if (ValueFilter.Trim().Length > 0) BuildRows(); else ApplyFilter();
     }

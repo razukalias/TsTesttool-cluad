@@ -91,6 +91,7 @@ Right-click an instance for its menu:
 * **Delete** removes it permanently (you are asked first).
 * **Duplicate** (the ⧉ button) copies workbook, templates and files, but not results or logs.
 * ⟳ **Refresh instances** picks up instance folders added or removed outside the editor.
+* **Buttons on a line**: the status and ▶ Run are always shown; the others (＋ add, ⇕ expand, ⚙ settings, ▲▼ move) appear when you point at the line.
 * **Filter**: type in the filter box above the tree. `&` between words means *any* of them, so `shop & demo` shows instances, testcases or steps matching either.
 * **⊞ / ⊟** expands or collapses everything at once.
 
