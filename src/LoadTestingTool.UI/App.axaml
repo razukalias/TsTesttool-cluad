@@ -13,18 +13,100 @@
       <Setter Property="Background" Value="{local:Pal #0A1421}" />
       <Setter Property="Foreground" Value="{local:Pal #E3EDF9}" />
     </Style>
+    <!-- Buttons: normal, .primary (the main action of a view: Save, Run), .run (green start), .quiet (no frame: Reset, links), .icon (square, a symbol with a tooltip), .danger -->
     <Style Selector="Button">
-      <Setter Property="Background" Value="{local:Pal #172A40}" />
+      <Setter Property="Background" Value="{local:Pal #152338}" />
       <Setter Property="Foreground" Value="{local:Pal #D7E5F5}" />
-      <Setter Property="BorderBrush" Value="{local:Pal #304961}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #2A3D57}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="12,5" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{local:Pal #1C3150}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #3B5678}" />
+      <Setter Property="Foreground" Value="{local:Pal #FFFFFF}" />
+    </Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{local:Pal #10233C}" />
+    </Style>
+    <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{local:Pal #111C2C}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #1E2C40}" />
+      <Setter Property="Foreground" Value="{local:Pal #56677E}" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="{local:Pal #1875F0}" />
-      <Setter Property="BorderBrush" Value="{local:Pal #3291FF}" />
+      <Setter Property="Background" Value="{local:Pal #2F7BF5}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #2F7BF5}" />
       <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{local:Pal #4A8DF7}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #4A8DF7}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.run">
+      <Setter Property="Background" Value="{local:Pal #1D6E4E}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #1D6E4E}" />
+      <Setter Property="Foreground" Value="{local:Pal #E9FFF5}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.run:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{local:Pal #23855E}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #23855E}" />
+    </Style>
+    <Style Selector="Button.quiet">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{local:Pal #7DB4FF}" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="MinHeight" Value="24" />
+    </Style>
+    <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{local:Pal #152338}" />
+      <Setter Property="Foreground" Value="{local:Pal #A9CCFF}" />
+    </Style>
+    <Style Selector="Button.icon">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinWidth" Value="32" />
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+    </Style>
+    <!-- Cards and text roles used by the forms -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{local:Pal #111B2E}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #1E2A40}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="9,3" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{local:Pal #8EA4BC}" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{local:Pal #8EA4BC}" />
+    </Style>
+    <Style Selector="ToolTip">
+      <Setter Property="Background" Value="{local:Pal #1A2940}" />
+      <Setter Property="Foreground" Value="{local:Pal #E3EDF9}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #2F4566}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="MaxWidth" Value="420" />
     </Style>
     <Style Selector="Button.danger">
       <Setter Property="Background" Value="{local:Pal #342131}" />
@@ -41,17 +123,22 @@
       <Setter Property="Foreground" Value="{local:Pal #79BCFF}" />
     </Style>
     <Style Selector="TextBox">
-      <Setter Property="Background" Value="{local:Pal #0C1928}" />
-      <Setter Property="BorderBrush" Value="{local:Pal #30445B}" />
-      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Background" Value="{local:Pal #0E1626}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #2A3D57}" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="10,7" />
       <Setter Property="MinHeight" Value="34" />
     </Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{local:Pal #2F7BF5}" />
+    </Style>
     <Style Selector="ComboBox">
-      <Setter Property="Background" Value="{local:Pal #0C1928}" />
-      <Setter Property="BorderBrush" Value="{local:Pal #30445B}" />
+      <Setter Property="Background" Value="{local:Pal #0E1626}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #2A3D57}" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="10,7" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="ComboBoxItem">
       <Setter Property="Foreground" Value="{local:Pal #E3EDF9}" />
@@ -66,12 +153,27 @@
       <Setter Property="Foreground" Value="{local:Pal #FFFFFF}" />
     </Style>
     <Style Selector="TabItem">
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="Padding" Value="10,10" />
-      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Foreground" Value="{local:Pal #8EA4BC}" />
+    </Style>
+    <Style Selector="TabItem:selected">
+      <Setter Property="Foreground" Value="{local:Pal #E6EDF7}" />
     </Style>
     <Style Selector="TabItem /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
+      <Setter Property="Background" Value="{local:Pal #2F7BF5}" />
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Border#NormalRectangle">
+      <Setter Property="Background" Value="{local:Pal #2F7BF5}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #2F7BF5}" />
+    </Style>
+    <Style Selector="ToggleSwitch">
+      <Setter Property="OnContent" Value="" />
+      <Setter Property="OffContent" Value="" />
     </Style>
   </Application.Styles>
 </Application>
