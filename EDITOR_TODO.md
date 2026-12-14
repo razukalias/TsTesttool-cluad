@@ -1748,3 +1748,8 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Fixed in e8e4584 (tested on the mock server's Case cards site, 5 variants): page check with the new number, AJAX answers lost by the recording, row values taken from pages.
 - Test on the real site: new version, delete the old `.hybrid.json`, run, search the new file for `4711`.
 - If still hard-coded, check: old file reused · case and sub case in different Browser steps · case opened from a list/search page · number written another way (`CASE-004711`) · the answer put aside as noise (script-like answer) · short number in a field not named …id · IE-only features (showModalDialog). Report whether case and sub case are in the same step and what surrounds the first `4711`.
+
+## Lite browser, browser users in hybrid load, formulas
+- Built: `LiteBrowser` (every row a real browser, many rows share one headless Chrome, no pictures/fonts/styles/media, no per-row traces), `LiteUsersPerChrome`, `LiteResources`; hybrid `HybridBrowserUsers` (first N rows run lite browsers), `HybridFormulas`; WebFlow values `{{$now:fmt}}`, `{{$utcnow:fmt}}`, `{{$random:a-b}}`, `{{= C# }}`.
+- Test on a real PC: how many lite users one PC carries (memory, CPU) on the real site; Windows sign-in in lite browsers (shared process, own context per row); lite browsers on agents/VMs; a formula on the real site's script-made value.
+- Not built: lite browsers' page speed in the dashboard per user group; a picker in the hybrid file view to turn a recorded value into a formula.

@@ -79,6 +79,16 @@ public sealed class WebFlowSession
             var file = n[8..].Trim();
             lock (_unique) { if (!_unique.TryGetValue(file, out var value)) _unique[file] = value = UniqueValues.Next(WorkspaceRoot, file); return value; }
         }
+        // {{$now:yyyyMMddHHmmss}}: the local time in a .NET format; {{$utcnow:…}} in UTC; {{$random:1000-9999}}: a whole number in that range
+        if (n.StartsWith("$now:", StringComparison.OrdinalIgnoreCase)) return DateTime.Now.ToString(n[5..], System.Globalization.CultureInfo.InvariantCulture);
+        if (n.StartsWith("$utcnow:", StringComparison.OrdinalIgnoreCase)) return DateTime.UtcNow.ToString(n[8..], System.Globalization.CultureInfo.InvariantCulture);
+        if (n.StartsWith("$random:", StringComparison.OrdinalIgnoreCase))
+        {
+            var range = n[8..].Split('-', 2, StringSplitOptions.TrimEntries);
+            if (range.Length == 2 && long.TryParse(range[0], out var low) && long.TryParse(range[1], out var high) && high >= low)
+                return Random.Shared.NextInt64(low, high + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            throw new InvalidDataException($"{{{{{n}}}}}: give the range as low-high, for example $random:1000-9999.");
+        }
         return n.ToLowerInvariant() switch
         {
             "$guid" => Guid.NewGuid().ToString(),
@@ -87,7 +97,7 @@ public sealed class WebFlowSession
             "$now" => DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture),
             "$today" => DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             "$random" => Random.Shared.Next(100000, 1000000).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            _ => throw new InvalidDataException($"{{{{{n}}}}} is not a built-in value: use $guid, $timestamp, $unixtime, $now, $today, $random or $unique:file."),
+            _ => throw new InvalidDataException($"{{{{{n}}}}} is not a built-in value: use $guid, $timestamp, $unixtime, $now, $now:format, $utcnow:format, $today, $random, $random:low-high or $unique:file."),
         };
     }
 
@@ -119,6 +129,15 @@ public sealed class WebFlowSession
         return slash > 0 ? new System.Net.NetworkCredential(user[(slash + 1)..], password, user[..slash]) : new System.Net.NetworkCredential(user, password);
     }
 
+    /// <summary>What a {{= formula }} can use: the row's columns, and over them the values taken from the answers so far.</summary>
+    private Dictionary<string, string> FormulaValuesOf(IReadOnlyDictionary<string, object?> row)
+    {
+        var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, cell) in row) if (cell is not null) all[key] = Convert.ToString(cell, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+        lock (Values) foreach (var (key, value) in Values) all[key] = value;
+        return all;
+    }
+
     private static readonly Regex Placeholder = new(@"\{\{\s*([^{}]+?)\s*\}\}", RegexOptions.Compiled);
 
     /// <summary>Fills <c>{{name}}</c> from the values taken out of earlier answers, then from the data row's request columns. <paramref name="encoding"/>: url, json or raw.</summary>
@@ -128,7 +147,7 @@ public sealed class WebFlowSession
         return Placeholder.Replace(text, m =>
         {
             var name = m.Groups[1].Value;
-            string? value = BuiltIn(name) ?? (Values.TryGetValue(name, out var taken) ? taken : row.TryGetValue(name, out var cell) && cell is not null ? Convert.ToString(cell, System.Globalization.CultureInfo.InvariantCulture) : null);
+            string? value = name.StartsWith('=') ? WebFlowFormula.Evaluate(name[1..].Trim(), FormulaValuesOf(row)) : BuiltIn(name) ?? (Values.TryGetValue(name, out var taken) ? taken : row.TryGetValue(name, out var cell) && cell is not null ? Convert.ToString(cell, System.Globalization.CultureInfo.InvariantCulture) : null);
             if (value is null) throw new InvalidDataException($"No value for {{{{{name}}}}}: it is neither taken out of an earlier answer nor a request column of this row.");
             return encoding switch { "url" => Uri.EscapeDataString(value), "json" => JsonSerializer.Serialize(value)[1..^1], _ => value };
         });

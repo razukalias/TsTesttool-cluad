@@ -316,7 +316,7 @@ Replays the requests of a web site as one user, without a browser: for load test
 **Record twice and compare.** After the first recording, press **Record again to compare** and do the same once more (another user is fine), or **Compare with a HAR…** for a second recording saved as a HAR file. Every value that differs between the two recordings would make a replay fail if it were sent as recorded:
 
 - found in an earlier answer → that request takes it out and the later one sends `{{name}}` (what **Find values** does);
-- a kind the replay can make itself → made fresh at every run: `{{$guid}}`, `{{$timestamp}}` (milliseconds), `{{$unixtime}}` (seconds), `{{$now}}`, `{{$random}}`;
+- a kind the replay can make itself → made fresh at every run: `{{$guid}}`, `{{$timestamp}}` (milliseconds), `{{$unixtime}}` (seconds), `{{$now}}`, `{{$now:yyyyMMddHHmmss}}` (local time in any .NET format; `{{$utcnow:…}}` in UTC), `{{$random}}`, `{{$random:1000-9999}}` (a whole number in that range), `{{= C# expression }}` (see *Formulas* under the hybrid load test);
 - anything else → listed: the page's scripts make it, so give it a request column or ask the developers how it is made.
 
 Values that are the same in both recordings stay as recorded. A page title that differs (it holds the user's name) is not used as a check.
@@ -351,7 +351,22 @@ Values a page's own JavaScript calculates (a signature) and live connections (We
 
 **A save that did not take.** When the recording was sent on to the next page after a POST (302) and the replay stays on the page (200), the request fails: the server did not accept what was sent (a missing parent id, a field it refused), even though the page itself loaded.
 
-**Hybrid load test.** Put a WebFlow step and a Browser step with **One user only** (`OneUserOnly: yes`) and **Measure page speed at the end** in the same testcase. Every row runs the WebFlow step and makes the load; one row runs the browser and measures how the pages feel meanwhile. Use the load profile of the instance (ramp-up, pacing, run for, requests per second) to shape the load.
+**Hybrid load test.** The easiest way is one Browser step with **Hybrid load** (`HybridLoad: yes`): the first data row runs the real browser and measures, every other row sends the same requests without a browser, with its own row values. The older way still works: a WebFlow step plus a Browser step with **One user only** (`OneUserOnly: yes`) and **Measure page speed at the end** in the same testcase; every row runs the WebFlow step, one row runs the browser. Either way, the load profile of the instance (ramp-up, pacing, run for, requests per second) shapes the load.
+
+**When the page's scripts matter: browser users and lite browsers.** The load users of a hybrid load do not run the page's JavaScript: they send what the browser sent, and take every value the server gives from their own answers. A value the script makes itself (a timestamp, a checksum, a random token), or a request the script only sends on some answers, is not made fresh. Two ways out:
+
+- **Browser users** (`HybridBrowserUsers`, for example `5`): the first row plus 4 more rows run the script in a **lite browser** (below); the rest are load users. Real behaviour where it matters, volume from the load users. Each row's `hybrid` output says `browser user`, `lite browser user` or `load user`.
+- **Formulas for values the page makes** (`HybridFormulas`): one line per field, `field = formula`. Every load user works the formula out for itself:
+
+  ```
+  ts = {{$now:yyyyMMddHHmmss}}
+  nr = {{$random:1000-9999}}
+  check = {{= Md5(parentId + owner) }}
+  ```
+
+  A formula replaces the browser's value in every request field of that name (also in a `.hybrid.json` of an earlier run). `{{= … }}` is a C# expression: values taken from earlier answers and the row's columns are used by name (`parentId`, `owner`), or `V("case no")` for a name with spaces; helpers `Md5`, `Sha256`, `Base64`, `Now("yyyyMMdd")`. A wrong formula fails the request and says what is wrong.
+
+**Lite browser** (`LiteBrowser: yes`, a mode of its own): every row runs the script in a real browser, so everything the page's scripts do happens (AJAX, values they make, popups, decisions), but many rows share one headless Chrome (**Users per browser**, default 25; each row is its own user with its own cookies and sign-in), pictures, fonts, styles and media are not loaded (**Load pictures and styles** `yes` loads them), and there are no action pictures or traces per row (a screenshot only when a row fails). A browser process with no rows left closes after 20 seconds, so the next round reuses it. Count on 20–50 users on one PC; spread more over agents. A lite browser runs headless and cannot be stepped through or shared with later steps (those steps then use a normal browser, and the `liteBrowser` output says so).
 
 ## If, For, ForEach, While
 

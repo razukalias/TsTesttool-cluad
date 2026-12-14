@@ -514,6 +514,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
         var keepOpen = false;   // true: this step's browser is shared and stays open for the later steps of the row
         string? harPath = null;   // SaveAsWebFlow: the network of the step, written by the browser when its context closes
         var borrowed = false;   // true: the browser belongs to an earlier step
+        var lite = false;   // true: a lite browser: the browser process is shared with other rows (LiteBrowsers), this step only owns its context
         try
         {
             options = variant is null ? given : BrowserMatrix.Apply(given, variant);
@@ -533,23 +534,38 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 shared = BrowserSessions.Find(request.Context, options.UseBrowserOf)
                     ?? throw new InvalidOperationException($"The browser of step '{options.UseBrowserOf.Trim()}' is not open. That step must run before this one in the same row, have 'Share this browser with later steps' on, and have succeeded; a shared browser is also closed when it is idle for {options.ShareMinutes} minutes or a step closed it.");
             // stepping through shows the actions in the page, so it needs a window: the step's own browser is then visible whatever Window says; a shared browser is as visible as its first step made it
-            var visible = shared is not null ? shared.Visible : stepThrough || options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase);
+            // lite browser: a headless context in a browser shared by many rows; not with stepping, a shared browser or one the later steps use
+            lite = Yes(options.LiteBrowser) && shared is null && !stepThrough && !Yes(options.ShareBrowser);
+            if (Yes(options.LiteBrowser) && !lite) result.Outputs["liteBrowser"] = "off: a lite browser cannot be stepped through or shared with later steps";
+            var visible = shared is not null ? shared.Visible : !lite && (stepThrough || options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase));
             if (stepThrough && !visible)
                 throw new InvalidOperationException($"Step through needs a visible browser, and the browser of step '{options.UseBrowserOf?.Trim()}' that this step works in is headless. Set Window to 'visible' on that step.");
             // a visible run that is not stepped through still shows a panel with the progress: it runs the actions one by one, without waiting for a button
             var passive = visible && !stepThrough;
             var traced = new List<StepAction>();
-            var recording = stepThrough || passive ? null : ActionPictures.Open(request.RowLabel, request.Step.StepName);   // debug: a picture before every action of a hidden run
+            var recording = stepThrough || passive || lite ? null : ActionPictures.Open(request.RowLabel, request.Step.StepName);   // debug: a picture before every action of a hidden run
             if (!(stepThrough || passive)) { var shownScript = scriptCode; (scriptCode, traced) = ActionTrace.Prepare(shownScript, ApplyFallbacks(shownScript), recording is not null); if (traced.Count == 0) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(shownScript)); }   // a stepped (or shown) run does it per action, when the action runs
             var headless = !visible;
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             if (shared is null)
             {
-                playwright = await Playwright.CreateAsync();
-                var browserType = BrowserLaunch.TypeFor(playwright, options.Browser);
-                var launch = BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize);
-                BrowserLaunch.AddWindowsSignIn(launch, options.Browser, options.WindowsSignInSites);   // the step's own list wins over the program's
-                browser = await browserType.LaunchAsync(launch);
+                async Task<IBrowser> Launch(IPlaywright with)
+                {
+                    var launch = BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize);
+                    BrowserLaunch.AddWindowsSignIn(launch, options.Browser, options.WindowsSignInSites);   // the step's own list wins over the program's
+                    return await BrowserLaunch.TypeFor(with, options.Browser).LaunchAsync(launch);
+                }
+                if (lite)
+                {
+                    var key = string.Join("\u001F", options.Browser, options.Channel, options.NaturalBrowser, options.SlowMoMs, options.WindowsSignInSites, fixedSize);
+                    (playwright, browser) = await LiteBrowsers.AcquireAsync(key, options.LiteUsersPerChrome, Launch, request.CancellationToken);
+                    result.Outputs["liteBrowser"] = $"shared headless browser ({LiteBrowsers.Processes} process(es) open)";
+                }
+                else
+                {
+                    playwright = await Playwright.CreateAsync();
+                    browser = await Launch(playwright);
+                }
                 var useLogin = string.IsNullOrWhiteSpace(options.UseLogin) ? null : BrowserLogins.NameFor(options.UseLogin, runtimeForNames);
                 var startState = useLogin is null ? null : BrowserLogins.Find(useLogin);
                 if (useLogin is not null) result.Outputs["login"] = startState is null ? $"no login saved as '{useLogin}': started clean" : $"started with the login saved as '{useLogin}'";
@@ -557,6 +573,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (!string.IsNullOrWhiteSpace(options.Device)) { contextOptions = BrowserMatrix.DeviceOptions(playwright, options.Device); contextOptions.StorageState = startState; result.Outputs["device"] = options.Device.Trim(); }
                 if (!string.IsNullOrWhiteSpace(options.SaveAsWebFlow) || options.Capture is not null) { harPath = Path.Combine(Path.GetTempPath(), $"tst-{Guid.NewGuid():N}.har"); contextOptions.RecordHarPath = harPath; contextOptions.RecordHarContent = HarContentPolicy.Embed; }
                 context = await browser.NewContextAsync(contextOptions);
+                if (lite && !Yes(options.LiteResources))
+                    await context.RouteAsync(_ => true, async route => { if (LiteBrowsers.Skipped(route.Request.ResourceType)) await route.AbortAsync(); else await route.FallbackAsync(); });
             }
             else { borrowed = true; playwright = shared.Playwright; browser = shared.Browser; context = shared.Context; tabs = shared.Tabs; result.Outputs["sharedBrowserOf"] = options.UseBrowserOf!.Trim(); }
             try
@@ -571,7 +589,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             BrowserDialogs.Install(context);
             var pageErrors = options.PageErrors.Trim().Equals("ignore", StringComparison.OrdinalIgnoreCase) ? null : new PageErrorWatch(options.IgnorePageErrors);
             pageErrors?.Attach(context);
-            var tracing = BrowserTrace.Wanted(options.Trace) && stepping is null;   // a stepped run has its own snapshots and Retry
+            var tracing = BrowserTrace.Wanted(options.Trace) && stepping is null && !lite;   // a stepped run has its own snapshots and Retry
             if (tracing) { try { await BrowserTrace.StartAsync(context, request.Step.StepName); } catch (PlaywrightException) { tracing = false; } }
             context.Page += (_, opened) => opened.FileChooser += (_, _) => { };   // a recorded click that opens the file box must not open it (the file is set by its own action)
             if (!borrowed) context.Page += (_, opened) => { lock (tabs) tabs.Add(opened); };   // every tab gets its number when it opens
@@ -726,9 +744,13 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it
                 if (!borrowed && !keepOpen)
                 {
-                    try { await context.DisposeAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
-                    try { await browser.CloseAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
-                    playwright.Dispose();
+                    try { if (context is not null) await context.DisposeAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+                    if (lite) { if (browser is not null) LiteBrowsers.Release(browser); }   // the process stays for the other rows
+                    else
+                    {
+                        try { await browser.CloseAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+                        playwright.Dispose();
+                    }
                     if (harPath is not null && File.Exists(harPath))
                     {
                         if (options.Capture is { } capture)
@@ -766,4 +788,5 @@ public sealed class BrowserStepExecutor : IStepExecutor
         }
         catch (Exception) { return string.Empty; }
     }
+    private static bool Yes(string? value) => (value ?? string.Empty).Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
 }

@@ -33,6 +33,8 @@ public static class HybridLoad
         public string? Problem;
         public readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Refreshed;
+        /// <summary>The rows that run a lite browser (HybridBrowserUsers above 1).</summary>
+        public readonly HashSet<string> LiteRows = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private static readonly ConcurrentDictionary<string, Hub> Hubs = new(StringComparer.OrdinalIgnoreCase);
@@ -81,7 +83,16 @@ public static class HybridLoad
         var hub = Hubs.GetOrAdd(key, _ => new Hub());
         var row = RowOf(request.RowLabel);
         var isBrowser = string.Equals(Interlocked.CompareExchange(ref hub.Owner, row, null) ?? row, row, StringComparison.OrdinalIgnoreCase);
-        return isBrowser ? await AsBrowserAsync(request, options, hub, runBrowser) : await AsLoadUserAsync(request, options, hub);
+        if (isBrowser) return await AsBrowserAsync(request, options, hub, runBrowser);
+        // "Browser users: 5": the next 4 rows run the script in a lite browser (the page's scripts run, values are fresh); the others send its requests
+        bool lite;
+        lock (hub.LiteRows) lite = hub.LiteRows.Contains(row) || (hub.LiteRows.Count < options.HybridBrowserUsers - 1 && hub.LiteRows.Add(row));
+        if (!lite) return await AsLoadUserAsync(request, options, hub);
+        var copy = JsonSerializer.Deserialize<BrowserStepOptions>(JsonSerializer.Serialize(options))!;
+        copy.HybridLoad = "no"; copy.LiteBrowser = "yes"; copy.Capture = null;
+        var result = await runBrowser(copy);
+        result.Outputs["hybrid"] = "lite browser user";
+        return result;
     }
 
     private static async Task<StepResult> AsBrowserAsync(StepExecutionRequest request, BrowserStepOptions options, Hub hub, Func<BrowserStepOptions, Task<StepResult>> runBrowser)
@@ -131,7 +142,7 @@ public static class HybridLoad
                 try
                 {
                     var old = WebFlowDefinition.Parse(File.ReadAllText(saved));
-                    if (old.Source == ScriptHash(request.TemplateText)) flow = old;
+                    if (old.Source == ScriptHash(request.TemplateText)) { ApplyFormulas(old, options.HybridFormulas); flow = old; }
                 }
                 catch (Exception ex) when (ex is IOException or JsonException) { }
             }
@@ -168,6 +179,31 @@ public static class HybridLoad
     /// The load users' requests from what the browser sent: noise left out, values that travel from answer to request connected, the browser user's
     /// row values replaced by their columns (so every row signs in as its own user), and each request in the transaction of the action that sent it.
     /// </summary>
+    /// <summary>
+    /// The formulas of HybridFormulas ("ts = {{$now:yyyyMMddHHmmss}}", one per line): every request field of that name gets the formula instead of the
+    /// browser's value, so each load user makes its own (a value the page's script computed). Returns what was changed.
+    /// </summary>
+    public static List<string> ApplyFormulas(WebFlowDefinition flow, string formulas)
+    {
+        var done = new List<string>();
+        foreach (var line in (formulas ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var eq = line.IndexOf('=');
+            if (eq <= 0 || line.StartsWith('#')) continue;
+            var name = line[..eq].Trim();
+            var value = line[(eq + 1)..].Trim();
+            var count = 0;
+            foreach (var request in flow.Requests)
+                foreach (var param in WebFlowParams.List(request).Where(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    if (param.Value == value) continue;
+                    WebFlowParams.Replace(request, param, value); count++;
+                }
+            if (count > 0) done.Add($"formula {name} = {value}: {count} field(s)");
+        }
+        return done;
+    }
+
     /// <summary>An answer the recording has no text for gets the one read while the browser ran (same method and address, in order).</summary>
     internal static void FillLostAnswers(List<WebFlowEntry> entries, HybridCapture capture)
     {
@@ -216,6 +252,7 @@ public static class HybridLoad
                 foreach (var header in request.Headers.Keys.ToList()) request.Headers[header] = Swap(request.Headers[header]);
                 if (!string.IsNullOrEmpty(request.ExpectText)) request.ExpectText = request.ExpectText.Replace(value, token, StringComparison.Ordinal);   // "Orders of anna" → "Orders of {{user}}"
             }
+        foreach (var applied in ApplyFormulas(flow, options.HybridFormulas)) report.Add(applied);
         foreach (var entry in entries.Where(e => e.Keep && e.Status >= 400)) report.Add($"{entry.Request.Method} {entry.Request.Url} answered {entry.Status} for the browser too");
         return (flow, report);
     }

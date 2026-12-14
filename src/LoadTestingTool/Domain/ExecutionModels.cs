@@ -341,6 +341,19 @@ public sealed class BrowserStepOptions
     public string HybridPageResources { get; set; } = "no";
     /// <summary>Hybrid load: the limits of the transactions (the browser's actions), one per line: "Sign in &lt; 2000", "* 5000".</summary>
     public string HybridSla { get; set; } = string.Empty;
+    /// <summary>Hybrid load: how many rows run a real browser (1 = only the first row; 5 = the first row plus 4 lite browsers that run the script, the rest send its requests).</summary>
+    public int HybridBrowserUsers { get; set; } = 1;
+    /// <summary>Hybrid load: values the page's script makes, given a formula for every load user, one per line: "ts = {{$now:yyyyMMddHHmmss}}", "token = {{= Md5(parentId) }}".</summary>
+    public string HybridFormulas { get; set; } = string.Empty;
+    /// <summary>
+    /// yes: a lite browser. Every row runs the script in a real browser, so the page's scripts run, but many rows share one headless Chrome (each its own
+    /// user: cookies, storage), pictures, fonts, styles and media are not loaded, and there are no action pictures or traces. 20–50 users on one PC.
+    /// </summary>
+    public string LiteBrowser { get; set; } = "no";
+    /// <summary>Lite browser: how many rows share one browser process before another one starts.</summary>
+    public int LiteUsersPerChrome { get; set; } = 25;
+    /// <summary>Lite browser: load pictures, fonts, styles and media too (yes/no); a site that needs them to work.</summary>
+    public string LiteResources { get; set; } = "no";
     /// <summary>The sites that may sign in with the Windows account (integrated authentication), commas between: *.corp.local, intranet. Empty: the browser's own rules (company policy).</summary>
     public string WindowsSignInSites { get; set; } = string.Empty;
     /// <summary>Filled by the hybrid load (not a setting): what the browser sent and when its actions started, for the load users' requests.</summary>
