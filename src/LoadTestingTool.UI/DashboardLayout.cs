@@ -18,9 +18,9 @@ internal static class DashboardStyle
 {
     public const string Build = "Dashboard 2026.10.31.1";
     public static IBrush Brush(string color) => Palette.Brush(color);
-    public static IBrush Panel => Brush("#101E2E");
+    public static IBrush Panel => Brush("#111B2E");
     public static IBrush Muted => Brush("#8EA4BC");
-    public static IBrush Line => Brush("#23364B");
+    public static IBrush Line => Brush("#1E2A40");
     public static IBrush Blue => Brush("#3291FF");
     public static IBrush Green => Brush("#39D39B");
     public static IBrush Red => Brush("#FF7588");
@@ -33,15 +33,15 @@ internal static class DashboardStyle
     };
     public static Button Action(string label, Action action, string? style = null)
     {
-        var button = new Button { Content = label, Padding = new Thickness(12, 8), Margin = new Thickness(0, 0, 8, 6), FontSize = 12 };
+        var button = new Button { Content = label, Padding = new Thickness(12, 6), Margin = new Thickness(0, 0, 8, 6), FontSize = 12 };
         if (style is not null) button.Classes.Add(style);
         button.Click += (_, _) => action();
         return button;
     }
     public static Border Card(Control child, Thickness? padding = null) => new()
     {
-        Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
-        Padding = padding ?? new Thickness(14), Child = child
+        Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+        Padding = padding ?? new Thickness(16), Child = child
     };
     public static string Status(string value) => value.ToUpperInvariant() switch
     {
@@ -51,9 +51,9 @@ internal static class DashboardStyle
     public static Border Tile(string label, string value, IBrush? color = null, string? note = null, double width = 128)
     {
         var caption = Text(label, 10, false, Muted); caption.TextWrapping = TextWrapping.Wrap;
-        var body = new StackPanel { Spacing = 2, Children = { caption, Text(value, 20, true, color ?? Brush("#E3EDF9")) } };
+        var body = new StackPanel { Spacing = 3, Children = { caption, Text(value, 20, true, color ?? Brush("#E3EDF9")) } };
         if (!string.IsNullOrWhiteSpace(note)) body.Children.Add(Text(note, 10, false, Muted));
-        var tile = new Border { Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8), Width = width, Margin = new Thickness(0, 0, 8, 8), Child = body };
+        var tile = new Border { Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10), Width = width, Margin = new Thickness(0, 0, 8, 8), Child = body };
         if (color is not null) tile.BorderBrush = color is SolidColorBrush solid ? new SolidColorBrush(solid.Color, 0.45) : Line;
         return tile;
     }
@@ -61,7 +61,7 @@ internal static class DashboardStyle
     public static Control Section(string title, string? hint = null)
     {
         var head = new StackPanel { Spacing = 2, Margin = new Thickness(0, 10, 0, 6) };
-        head.Children.Add(Text(title.ToUpperInvariant(), 10, true, Muted));
+        head.Children.Add(Text(title.ToUpperInvariant(), 11, true, Muted));
         if (!string.IsNullOrWhiteSpace(hint)) head.Children.Add(Text(hint, 10, false, Muted));
         head.Children.Add(new Border { Height = 1, Background = Line, Margin = new Thickness(0, 4, 0, 0) });
         foreach (var text in head.Children.OfType<TextBlock>()) text.TextWrapping = TextWrapping.Wrap;
@@ -72,7 +72,7 @@ internal static class DashboardStyle
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Text(label, 11, false, Muted), Text(value, 11, true) } };
         ToolTip.SetTip(line, value);
-        return new Border { Background = Brush("#17283B"), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4), Margin = new Thickness(0, 0, 8, 6), Child = line };
+        return new Border { Background = Brush("#152238"), CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5), Margin = new Thickness(0, 0, 8, 6), Child = line };
     }
     /// <summary>One bar split in proportion to the given amounts (a run of zero amounts shows an empty track).</summary>
     public static Control ProportionBar(params (long Amount, IBrush Color)[] parts)
@@ -1243,7 +1243,7 @@ public sealed partial class MainWindow
             top.Children.Add(stepTitle);
             var statusText = IsUnexpectedRequest(request) ? "Unexpected error" : request.Result == "PASS" ? "Passed" : request.Result == "SKIPPED" ? "Skipped" : "Failed";
             top.Children.Add(DashboardStyle.Badge(statusText));
-            top.Children.Add(DashboardStyle.Action("View details", () => LaunchStepDetails(request), "primary"));
+            top.Children.Add(DashboardStyle.Action("View details ›", () => LaunchStepDetails(request)));
             var position = stepPositions[rowKey];
             var context = DashboardStyle.Text($"{request.Testcase} / Row {request.DataId} · {request.Environment} · Step {position}/{stepTotals.GetValueOrDefault(rowKey, position)}{(request.LoopRound.Length > 0 ? $" · {request.LoopRound}" : "")} · {request.DurationMs} ms{(request.Agent.Length > 0 ? $" · on {request.Agent}" : "")}", 10, false, DashboardStyle.Muted);
             context.TextWrapping = TextWrapping.Wrap;

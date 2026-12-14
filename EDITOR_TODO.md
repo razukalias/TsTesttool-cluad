@@ -1757,5 +1757,6 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 ## UI redesign (parts 1–5 done 2026-12-14)
 - Done: shared styles (buttons, fields, tabs, popups, sections), step settings in sections with summaries and one run-mode choice, yes/no switches, defaults shown, changed dots; compact editor title bar with Filters popup; tree tools on hover; compact problems card; run settings as a page with a left menu and summary; step details header card with type and result badges.
 - Look at on the real PC: the new look in all three themes (dark, light, light grey), font sizes on a high-DPI screen.
-- Not done yet: the same section layout for the other step types' Config tab (HTTP, WebFlow, Desktop …), the dashboard/report window and the Mock server window in the new card style, a segmented Table | Records | Steps switch instead of the view droplist.
+- Done later the same day: dashboard, run views, report, history and Mock server windows use the new cards, tiles, pills and section headings (shared DashboardStyle); View details is a normal button.
+- Not done yet: sections for the WebFlow and Desktop tabs (they already have tabs, switches and defaults), a segmented Table | Records | Steps switch instead of the view droplist.
 - Test to look into: UiTests MockServerWindowTests.RunServesRequestsMonitorShowsThemAndStopEndsIt fails in this container also on 8a50fab (before the UI work): requests counted 0 / "Stopping…".
