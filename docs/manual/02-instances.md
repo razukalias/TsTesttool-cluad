@@ -45,6 +45,8 @@ Row H2 of testcase 1 also shows several accepted values in one cell (`PAID {or} 
 
 Every instance runs its data rows with the same few settings. Set them in the Data editor with **✎** next to the instance (the **✎** at the top sets them for all instances; an empty box means "use the setting of all instances", shown in grey). The Config tab of the dashboard shows the same values.
 
+The popup is a small settings page: its title and a summary line (environments, rows) on top, a menu on the left (**Environments**, **Rows**, **Debug**, **Agents**, **Load**, **Git**) and the settings of the chosen one on the right.
+
 | In the ✎ popup | Settings file key | Default | What it does |
 |---|---|---|---|
 | Rows run | `RowsExecutionMode` | `parallel` | `parallel`: several data rows (and iterations) run at the same time. `sequential`: one after another, in workbook order. |

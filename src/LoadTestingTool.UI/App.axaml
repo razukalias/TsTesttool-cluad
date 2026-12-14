@@ -171,6 +171,33 @@
       <Setter Property="Background" Value="{local:Pal #2F7BF5}" />
       <Setter Property="BorderBrush" Value="{local:Pal #2F7BF5}" />
     </Style>
+    <!-- popups (Flyout): the app's card colours, room for a settings page -->
+    <Style Selector="FlyoutPresenter">
+      <Setter Property="Background" Value="{local:Pal #111B2E}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #2A3D57}" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="14" />
+      <Setter Property="MaxWidth" Value="900" />
+    </Style>
+    <!-- settings with a menu on the left (run settings): the tabs are menu lines -->
+    <Style Selector="TabControl.sidetabs /template/ ItemsPresenter#PART_ItemsPresenter">
+      <Setter Property="Width" Value="150" />
+    </Style>
+    <Style Selector="TabControl.sidetabs TabItem">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="TabControl.sidetabs TabItem:selected">
+      <Setter Property="Background" Value="{local:Pal #163055}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TabControl.sidetabs TabItem:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{local:Pal #152338}" />
+    </Style>
     <!-- form sections (Expander): a card with a quiet header -->
     <Style Selector="Expander">
       <Setter Property="Background" Value="{local:Pal #0F1828}" />

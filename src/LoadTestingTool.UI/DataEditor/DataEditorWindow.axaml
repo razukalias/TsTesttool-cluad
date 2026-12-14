@@ -103,6 +103,7 @@
         <Style Selector="TreeView Button.treemove"><Setter Property="Opacity" Value="0" /></Style>
         <Style Selector="TreeView Grid:pointerover Button.treemove"><Setter Property="Opacity" Value="1" /></Style>
         <Style Selector="TreeView Button.treemove:focus"><Setter Property="Opacity" Value="1" /></Style>
+        <Style Selector="TreeView Button.treemove.keep"><Setter Property="Opacity" Value="1" /></Style>
         <Style Selector="Button.treemove">
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="MinHeight" Value="0" />
@@ -226,7 +227,15 @@
             <Button x:Name="GlobalRunSettingsButton" Grid.Column="1" Content="✎" Classes="treemove" FontSize="13" ToolTip.Tip="Edit environments and row execution for every instance (saved to appsettings.json)">
               <Button.Flyout>
                 <Flyout Placement="BottomEdgeAlignedLeft">
-                  <TabControl Width="330">
+                  <StackPanel Spacing="8" Width="620">
+                  <StackPanel Spacing="4" Margin="4,2,4,4">
+                    <TextBlock Text="Run settings · all instances" Classes="section" />
+                    <WrapPanel Tag="run-settings-summary">
+                      <Border Classes="badge" Background="{local:Pal #152238}" Margin="0,0,6,4" IsVisible="{Binding CanManageEnvironments}"><TextBlock FontSize="12" Text="{Binding GlobalEnvironmentsText, StringFormat='Environments: {0}'}" /></Border>
+                      <Border Classes="badge" Background="{local:Pal #152238}" Margin="0,0,6,4" IsVisible="{Binding HasExecution}"><TextBlock FontSize="12" Text="{Binding Execution.Summary, StringFormat='Rows: {0}'}" /></Border>
+                    </WrapPanel>
+                  </StackPanel>
+                  <TabControl Classes="sidetabs" TabStripPlacement="Left" Tag="run-settings-tabs">
                     <TabItem Header="Environments" IsVisible="{Binding CanManageEnvironments}">
                       <StackPanel Spacing="6" Margin="0,8,0,0">
                         <ItemsControl ItemsSource="{Binding GlobalEnvironmentChoices}">
@@ -261,6 +270,7 @@
                       <vm:GitPanel DataContext="{Binding Execution}" />
                     </TabItem>
                   </TabControl>
+                  </StackPanel>
                 </Flyout>
               </Button.Flyout>
             </Button>
@@ -334,10 +344,18 @@
                   </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
-                  <Button Classes="treemove" Content="✎" FontSize="12" IsVisible="{Binding HasRunSettings}" ToolTip.Tip="Edit this instance's environments and row execution (empty boxes use the global value)">
+                  <Button Classes="treemove keep" Content="✎" FontSize="12" IsVisible="{Binding HasRunSettings}" ToolTip.Tip="Edit this instance's environments and row execution (empty boxes use the global value)">
                     <Button.Flyout>
                       <Flyout Placement="BottomEdgeAlignedRight">
-                        <TabControl Width="330">
+                        <StackPanel Spacing="8" Width="620">
+                        <StackPanel Spacing="4" Margin="4,2,4,4">
+                          <TextBlock Text="{Binding DisplayName, StringFormat='Run settings · {0}'}" Classes="section" />
+                          <WrapPanel Tag="run-settings-summary">
+                            <Border Classes="badge" Background="{local:Pal #152238}" Margin="0,0,6,4" IsVisible="{Binding HasEnvironments}"><TextBlock FontSize="12" Text="{Binding EnvironmentsText, StringFormat='Environments: {0}'}" /></Border>
+                            <Border Classes="badge" Background="{local:Pal #152238}" Margin="0,0,6,4" IsVisible="{Binding HasExecution}"><TextBlock FontSize="12" Text="{Binding Execution.Summary, StringFormat='Rows: {0}'}" /></Border>
+                          </WrapPanel>
+                        </StackPanel>
+                        <TabControl Classes="sidetabs" TabStripPlacement="Left" Tag="instance-run-settings-tabs">
                           <TabItem Header="Environments" IsVisible="{Binding HasEnvironments}">
                             <StackPanel Spacing="6" Margin="0,8,0,0">
                               <ItemsControl ItemsSource="{Binding EnvironmentChoices}">
@@ -367,6 +385,7 @@
                             <vm:GitPanel DataContext="{Binding Execution}" />
                           </TabItem>
                         </TabControl>
+                        </StackPanel>
                       </Flyout>
                     </Button.Flyout>
                   </Button>
