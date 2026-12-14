@@ -197,4 +197,25 @@ public class ToolbarLayoutTests
         Assert.Equal(new[] { "Show every column", "Failed rows only", "Passed rows only", "Rows that differ between environments", "Failed columns only", "Bug columns only", "Passed columns only", "Missing columns only", "Differing columns (selected rows)", "Failed cells only" }, panel.Children.OfType<CheckBox>().Select(c => c.Content as string).ToArray());
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void The_view_modes_are_a_row_of_joined_buttons_that_follows_the_mode()
+    {
+        using var dir = new TempDir();
+        var (window, shell) = Open(dir);
+        var editor = shell.Current!;
+        Button Mode(int i) => window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "view-mode-" + i));
+        Assert.True(Mode(0).Classes.Contains("primary"));
+        Mode(1).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.True(editor.ShowSteps);
+        Assert.True(Mode(1).Classes.Contains("primary"));
+        Assert.False(Mode(0).Classes.Contains("primary"));
+        Mode(2).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.True(editor.ShowRecord);
+        editor.OpenDataTabCommand.Execute(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(Mode(0).Classes.Contains("primary"));
+        Assert.False(window.GetVisualDescendants().OfType<ComboBox>().Single(c => Equals(c.Tag, "view-mode")).IsVisible);   // the droplist is replaced
+        window.Close();
+    }
 }

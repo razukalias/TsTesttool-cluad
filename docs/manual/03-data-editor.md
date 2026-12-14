@@ -54,6 +54,8 @@ One row per data ID. The first columns are the request values (what each step se
 
 Right-click a testcase › **View mode**, or the view box above the grid, switches how its rows are shown. All four edit the same workbook, and Undo works in all of them.
 
+The view is chosen with the joined buttons at the top left of the editor: **▦ Table · ⚙ Config · ☰ Records · { } JSON** (the chosen one is blue).
+
 | View | Best for |
 |---|---|
 | **▦ Table view** | The grid: many rows at once, filters, copy and paste |

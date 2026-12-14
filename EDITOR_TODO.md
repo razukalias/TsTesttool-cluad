@@ -1758,5 +1758,6 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Done: shared styles (buttons, fields, tabs, popups, sections), step settings in sections with summaries and one run-mode choice, yes/no switches, defaults shown, changed dots; compact editor title bar with Filters popup; tree tools on hover; compact problems card; run settings as a page with a left menu and summary; step details header card with type and result badges.
 - Look at on the real PC: the new look in all three themes (dark, light, light grey), font sizes on a high-DPI screen.
 - Done later the same day: dashboard, run views, report, history and Mock server windows use the new cards, tiles, pills and section headings (shared DashboardStyle); View details is a normal button.
-- Not done yet: sections for the WebFlow and Desktop tabs (they already have tabs, switches and defaults), a segmented Table | Records | Steps switch instead of the view droplist.
+- Also done: view switch as joined buttons (Table · Config · Records · JSON), WebFlow Timing tab in sections (Pauses, Sending again, Page resources and limits).
+- Flaky in this container under a full UI run (pass alone): the Git tab test (time), MockServerWindowTests (a different one each run).
 - Test to look into: UiTests MockServerWindowTests.RunServesRequestsMonitorShowsThemAndStopEndsIt fails in this container also on 8a50fab (before the UI work): requests counted 0 / "Stopping…".

@@ -641,7 +641,8 @@
 
       <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" Margin="0,0,6,0" ClipToBounds="True">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
-          <ComboBox x:Name="ViewModeBox" Tag="view-mode" ItemsSource="{Binding ViewModes}" SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}" MinWidth="210" MinHeight="36" ToolTip.Tip="View mode. Table view: the rows of the request and response sheets, one row per data row. Config edit mode: the steps of the testcase as forms. Record view: one data row as a list, each value built from parts." />
+          <vm:ViewModeBar VerticalAlignment="Center" />
+          <ComboBox x:Name="ViewModeBox" Tag="view-mode" IsVisible="False" ItemsSource="{Binding ViewModes}" SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}" MinWidth="210" MinHeight="36" ToolTip.Tip="View mode. Table view: the rows of the request and response sheets, one row per data row. Config edit mode: the steps of the testcase as forms. Record view: one data row as a list, each value built from parts." />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowData}" VerticalAlignment="Center"><TextBlock Text="{Binding RowCountText}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" /><TextBlock Text="{Binding SelectionText}" Foreground="{local:Pal #8CC1FF}" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
         </Grid>
         <StackPanel Grid.Row="1" Spacing="10" Margin="0,0,0,10">
