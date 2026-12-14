@@ -51,9 +51,27 @@ public sealed class StepDetailsWindow : Window
             ? [new StepSection("Overview", problem)]
             : StepLogView.Build(blocks, _stepType, _environment);
 
-        var heading = DashboardStyle.Text($"{_stepType}  ·  {_testcase} / Row {_dataId} / {_stepName} / {_environment}", 16, true);
+        // a header card: the step type, where it ran, and the result as a badge
+        var heading = DashboardStyle.Text($"{_stepName}", 18, true);
+        var where = DashboardStyle.Text($"{_testcase}  ·  Row {_dataId}  ·  {_environment}", 12, false, DashboardStyle.Muted);
         var source = DashboardStyle.Text($"Source: {_sourceLabel ?? _logPath}", 11, false, DashboardStyle.Muted);
         source.TextWrapping = TextWrapping.Wrap;
+        var overview = _sections.FirstOrDefault(x => x.Title == "Overview")?.Text ?? string.Empty;
+        var resultLine = Regex.Match(overview, @"^\s*Result\s+(?<r>PASS|FAIL\w*|ERROR|SKIP\w*)(?<rest>[^\n]*)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        var typeBadge = new Border { Classes = { "badge" }, Background = DashboardStyle.Brush("#18335C"), VerticalAlignment = VerticalAlignment.Center, Child = DashboardStyle.Text(_stepType, 12, true, DashboardStyle.Brush("#9CC2FF")) };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Tag = "details-header" };
+        header.Children.Add(typeBadge);
+        var titles = new StackPanel { Spacing = 2, Margin = new Thickness(12, 0), Children = { heading, where } };
+        Grid.SetColumn(titles, 1); header.Children.Add(titles);
+        if (resultLine.Success)
+        {
+            var passed = resultLine.Groups["r"].Value.StartsWith("PASS", StringComparison.OrdinalIgnoreCase);
+            var badge = new Border { Classes = { "badge" }, Tag = "details-result", VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(12, 5),
+                Background = DashboardStyle.Brush(passed ? "#0F2E24" : "#3A1C24"),
+                Child = DashboardStyle.Text((resultLine.Groups["r"].Value.ToUpperInvariant() + " " + resultLine.Groups["rest"].Value.Trim().Trim('(', ')')).Trim(), 13, true, DashboardStyle.Brush(passed ? "#4ADE9B" : "#FF8998")) };
+            Grid.SetColumn(badge, 2); header.Children.Add(badge);
+        }
+        var card = new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 8, Children = { header, source } } };
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children =
         {
             _search,
@@ -66,7 +84,7 @@ public sealed class StepDetailsWindow : Window
         _search.TextChanged += (_, _) => RefreshCurrent();
         _tabs.SelectionChanged += (_, _) => RefreshCurrent();
         var root = new DockPanel { Margin = new Thickness(16) };
-        var top = new StackPanel { Spacing = 7, Children = { heading, source, tools } };
+        var top = new StackPanel { Spacing = 10, Margin = new Thickness(0, 0, 0, 6), Children = { card, tools } };
         DockPanel.SetDock(top, Dock.Top);
         root.Children.Add(top);
         _tabs.ItemsSource = _sections.Select(section => new TabItem { Header = section.Title, Content = new Border() }).ToList();
@@ -93,7 +111,7 @@ public sealed class StepDetailsWindow : Window
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = _fontSize,
                 Foreground = DashboardStyle.Brush("#E3EDF9"),
-                Padding = new Thickness(8),
+                Padding = new Thickness(12),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
                 MinHeight = 420,

@@ -1753,3 +1753,9 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Built: `LiteBrowser` (every row a real browser, many rows share one headless Chrome, no pictures/fonts/styles/media, no per-row traces), `LiteUsersPerChrome`, `LiteResources`; hybrid `HybridBrowserUsers` (first N rows run lite browsers), `HybridFormulas`; WebFlow values `{{$now:fmt}}`, `{{$utcnow:fmt}}`, `{{$random:a-b}}`, `{{= C# }}`.
 - Test on a real PC: how many lite users one PC carries (memory, CPU) on the real site; Windows sign-in in lite browsers (shared process, own context per row); lite browsers on agents/VMs; a formula on the real site's script-made value.
 - Not built: lite browsers' page speed in the dashboard per user group; a picker in the hybrid file view to turn a recorded value into a formula.
+
+## UI redesign (parts 1–5 done 2026-12-14)
+- Done: shared styles (buttons, fields, tabs, popups, sections), step settings in sections with summaries and one run-mode choice, yes/no switches, defaults shown, changed dots; compact editor title bar with Filters popup; tree tools on hover; compact problems card; run settings as a page with a left menu and summary; step details header card with type and result badges.
+- Look at on the real PC: the new look in all three themes (dark, light, light grey), font sizes on a high-DPI screen.
+- Not done yet: the same section layout for the other step types' Config tab (HTTP, WebFlow, Desktop …), the dashboard/report window and the Mock server window in the new card style, a segmented Table | Records | Steps switch instead of the view droplist.
+- Test to look into: UiTests MockServerWindowTests.RunServesRequestsMonitorShowsThemAndStopEndsIt fails in this container also on 8a50fab (before the UI work): requests counted 0 / "Stopping…".

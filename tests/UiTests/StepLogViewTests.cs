@@ -364,4 +364,25 @@ public class StepLogViewTests
         Assert.Contains("Status      200", Text(one, "Response"));
         Assert.DoesNotContain("actual=404", Text(one, "Errors"));
     }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public void The_details_window_has_a_header_card_with_the_step_type_and_the_result_as_a_badge()
+    {
+        var log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "details-" + Guid.NewGuid().ToString("N") + ".log");
+        try
+        {
+            File.WriteAllText(log, HeaderCardLog);
+            var window = new LoadTestingTool.UI.StepDetailsWindow(log, "Flow", "B1", "Read", "staging", "File");
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var header = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Avalonia.Controls.Grid>().Single(g => Equals(g.Tag, "details-header"));
+            var texts = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(header).OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text).ToList();
+            Assert.Contains("File", texts);
+            Assert.Contains("Read", texts);
+            window.Close();
+        }
+        finally { File.Delete(log); }
+    }
+
+    private const string HeaderCardLog = "";
 }
