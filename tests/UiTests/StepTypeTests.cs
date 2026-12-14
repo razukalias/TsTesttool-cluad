@@ -185,6 +185,8 @@ public class StepTypeTests
         var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs"));
         tabs.SelectedIndex = 1;
         Pump();
+        foreach (var part in section.GetVisualDescendants().OfType<Expander>().ToList()) part.IsExpanded = true;   // the sharing and login settings are in a closed section
+        Pump();
         var choice = section.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemsSource is IEnumerable<string> o && o.Contains(first.CurrentName));
         Assert.Equal(["", first.CurrentName], ((IEnumerable<string>)choice.ItemsSource!).ToList());   // only the earlier step that shares, and "none"
         Assert.Contains(section.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Work in the browser of step");
@@ -211,6 +213,8 @@ public class StepTypeTests
         Pump();
         var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs"));
         tabs.SelectedIndex = 1;
+        Pump();
+        foreach (var part in section.GetVisualDescendants().OfType<Expander>().ToList()) part.IsExpanded = true;   // the sharing and login settings are in a closed section
         Pump();
         var box = section.GetVisualDescendants().OfType<AutoCompleteBox>().Single();
         Assert.Equal(["admin_user_", "clerk"], ((IEnumerable<string>)box.ItemsSource!).ToList());
@@ -501,7 +505,7 @@ public class StepTypeTests
         var box = section.GetVisualDescendants().OfType<TextBox>().First(t => t.Text == "urn:old");
         box.Text = "urn:new";
         Leave(box);
-        var user = section.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark is { } w && w.StartsWith("Optional. Adds a WS-Security UsernameToken."));
+        var user = section.GetVisualDescendants().OfType<StackPanel>().First(p => p.Children.Count >= 2 && p.Children[0].GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "User name")).GetVisualDescendants().OfType<TextBox>().First();   // the field under the label "User name"
         user.Text = "svc";
         Leave(user);
         var json = JsonNode.Parse(shell.Current!.FocusedStep!.Value("stepconfig"))!.AsObject();
@@ -660,6 +664,48 @@ public class StepTypeTests
         Assert.False(File.Exists(System.IO.Path.Combine(editor.TemplatesFolder, "named-only.json")));
         editor.SaveCommand.Execute(null);
         Assert.True(File.Exists(System.IO.Path.Combine(editor.TemplatesFolder, "named-only.json")));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_browser_settings_are_in_sections_and_the_run_modes_are_one_choice_that_shows_its_own_settings()
+    {
+        using var dir = new TempDir();
+        var (window, _, step) = Open(dir);
+        window.Height = 1600;
+        step.Write("steptype", "Browser");
+        Pump();
+        StepTypeSection Section()
+        {
+            if (!window.GetVisualDescendants().OfType<StepTypeSection>().Any(x => x.IsEffectivelyVisible))
+            {
+                window.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "step-tab-browser")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Pump();
+            }
+            var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single(x => x.IsEffectivelyVisible);
+            section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs")).SelectedIndex = 1;
+            Pump();
+            return section;
+        }
+        var form = Section();
+        var titles = form.GetVisualDescendants().OfType<Expander>().Select(e => e.Tag as string).ToList();
+        Assert.Equal(["section-Browser and window", "section-run-mode", "section-Sharing, logins and Windows sign-in", "section-Page size, devices and other browsers"], titles);
+        Assert.Contains(form.GetVisualDescendants().OfType<ToggleSwitch>(), t => Equals(t.Tag, "switch-MeasureSpeed"));   // a yes/no is a switch
+        Assert.DoesNotContain(form.GetVisualDescendants().OfType<ComboBox>(), c => c.ItemsSource is IEnumerable<string> o && o.SequenceEqual(["no", "yes"]));
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBox>(), t => t.Watermark == "default 60");   // the default, not a cut-off sentence
+        Assert.True(form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Normal")).Classes.Contains("primary"));
+        Assert.DoesNotContain(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Browser users");
+        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Hybrid load")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump(); Pump();
+        form = Section();
+        Assert.True(form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Hybrid load")).Classes.Contains("primary"));
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Browser users");
+        Assert.StartsWith("Row 1 runs the real browser", form.GetVisualDescendants().OfType<TextBlock>().Single(t => Equals(t.Tag, "run-mode-explain")).Text);
+        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Lite browser")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump(); Pump();
+        form = Section();
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Users per browser");
+        Assert.DoesNotContain(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Browser users");   // hybrid is off again
         window.Close();
     }
 }

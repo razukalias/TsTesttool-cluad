@@ -171,6 +171,25 @@
       <Setter Property="Background" Value="{local:Pal #2F7BF5}" />
       <Setter Property="BorderBrush" Value="{local:Pal #2F7BF5}" />
     </Style>
+    <!-- form sections (Expander): a card with a quiet header -->
+    <Style Selector="Expander">
+      <Setter Property="Background" Value="{local:Pal #0F1828}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #1E2A40}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="Background" Value="{local:Pal #111B2E}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #1E2A40}" />
+      <Setter Property="MinHeight" Value="44" />
+    </Style>
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#ToggleButtonBackground">
+      <Setter Property="Background" Value="{local:Pal #152338}" />
+    </Style>
+    <Style Selector="Expander /template/ Border#ExpanderContent">
+      <Setter Property="Background" Value="{local:Pal #0F1828}" />
+      <Setter Property="BorderBrush" Value="{local:Pal #1E2A40}" />
+    </Style>
     <Style Selector="ToggleSwitch">
       <Setter Property="OnContent" Value="" />
       <Setter Property="OffContent" Value="" />

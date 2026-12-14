@@ -440,6 +440,16 @@ The bar and the popups of the recorder are drawn by the top page, over every fra
 
 Drag the panel by its title bar to move it out of the way. The **?** next to the title shows what every button does. Buttons that cannot work right now are hidden (Snapshot and Copy snapshot when the diagnostic log is off; Pick element and Apply code in the pause after a check in "asserts only").
 
+### Browser step: how the settings are laid out
+
+The **Browser** tab of a Browser step has three tabs: **Recording** (record, edit, install), **Browser** and **Debug**. The Browser tab is in sections; a closed section shows a summary line, and a section with settings changed from the default opens by itself (a yellow dot marks each changed setting):
+
+- **Browser and window**: browser, window, timeout, pauses, page speed, accessibility.
+- **Load: run mode**: one choice, as the modes exclude each other: **Normal** (every row its own browser), **Hybrid load**, **Lite browser**, **One user only**, **Record WebFlow**. The chosen mode shows its own settings (Hybrid: browser users, transaction limits, formulas …; Lite: users per browser, pictures and styles; Record WebFlow: the file name). Choosing a mode writes the keys `HybridLoad`, `LiteBrowser`, `OneUserOnly` and `SaveAsWebFlow` for you.
+- **Sharing, logins and Windows sign-in**, and **Page size, devices and other browsers**.
+
+In every step type a yes/no setting is a switch, and an empty box shows its default (`default 60`); the full explanation of a setting is behind its ⓘ.
+
 ### Browser step: page size
 
 **Page size** (Browser tab): *fill the window* makes the page follow the browser window (a visible Chrome or Edge opens maximized), *fixed size* uses Viewport width and height, and *auto* (default) uses the window for visible runs unless you set a size other than 1280 x 720. Headless runs always have a fixed size.

@@ -260,36 +260,38 @@ public sealed class StepTypeSection : UserControl
                 recordPanel.Children.Add(BrowserButtons());
                 var browserPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
                 var debugPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-                AddAll(browserPanel,
+                // sections by purpose, each with a summary line when closed; the load modes are one choice
+                browserPanel.Children.Add(Section("Browser and window", () => $"{Val("Browser", "default")} · {Val("Window", "headless")} · timeout {Val("TimeoutSeconds", "60")} s", true,
                     new Spec("Browser", "Browser", Kind.Combo, ["default", "msedge", "chrome", "chromium", "firefox", "webkit"], Hint: "default: Edge if it is installed, else Chrome, else the browser Playwright installs (TST_DEFAULT_BROWSER puts another one first). msedge and chrome use the browser installed on this computer (no separate channel setting is needed)"),
                     new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
-                    new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number),
+                    new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number, Hint: "Default 60. The longest the whole script may take"),
                     new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
                     new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
+                    new Spec("MeasureSpeed", "Measure page speed at the end", Kind.Combo, ["no", "yes"], Hint: "yes: when the script has run, how fast the page in view loaded: speed.ttfbMs (first byte), speed.fcpMs (first paint), speed.loadMs, speed.lcpMs (main content shown) and speed.cls (how much the page jumped), as outputs a response column can judge. In the script: await PageSpeed(\"home\", maxLoadMs: 3000)"),
+                    new Spec("Accessibility", "Check accessibility at the end", Kind.Combo, ["no", "critical", "serious", "moderate", "minor"], Hint: "When the script has run, the page is checked with axe-core by the WCAG 2.1 A and AA rules (labels, alternative texts, contrast, headings …). Every problem of this level or worse is a FAIL row. In the script: await CheckAccessibility(\"checkout\")")));
+                browserPanel.Children.Add(RunModeSection(
+                    new Spec("HybridBrowserUsers", "Browser users", Kind.Number, Hint: "Default 1. How many rows run a real browser: 1 is only the first row. 5: the first row plus 4 lite browsers that run the page scripts like a person (fresh values the script makes); the other rows send the requests", Visible: c => Is(c, "HybridLoad", "yes")),
+                    new Spec("HybridPageResources", "Load users fetch pictures, scripts and styles", Kind.Combo, ["no", "yes"], Hint: "yes: the load users also fetch what each page names (six at a time, once per user), so the server gets the real load", Visible: c => Is(c, "HybridLoad", "yes")),
+                    new Spec("HybridSla", "Transaction limits", Kind.Multi, Hint: "One per line: Sign in < 2000 (ms, or 2 s), * 5000 for every other one. A transaction is what one action of the script sent (its name). Every load user gets a PASS/FAIL row; the report adds count, average and p95", Visible: c => Is(c, "HybridLoad", "yes")),
+                    new Spec("HybridFormulas", "Formulas for values the page makes", Kind.Multi, Hint: "One per line, field = formula, for values the page's script computes: ts = {{$now:yyyyMMddHHmmss}}, nr = {{$random:1000-9999}}, check = {{= Md5(parentId) }}. Every load user works out its own", Visible: c => Is(c, "HybridLoad", "yes")),
+                    new Spec("LiteUsersPerChrome", "Users per browser", Kind.Number, Hint: "Default 25. How many rows share one browser process; more rows start another", Visible: c => Is(c, "LiteBrowser", "yes")),
+                    new Spec("LiteResources", "Load pictures and styles", Kind.Combo, ["no", "yes"], Hint: "Lite browser: yes loads pictures, fonts, styles and media too, for a site that needs them to work", Visible: c => Is(c, "LiteBrowser", "yes")),
+                    new Spec("SaveAsWebFlow", "Save what the browser sends as a WebFlow", Kind.Text, Hint: "A file name such as checkout-load.json: everything the browser sends while the step runs is written to Templates as WebFlow requests (pictures, analytics and other noise left out, values that travel from answer to request already connected). Choose that file as the template of a WebFlow step for a load test of the same flow")));
+                browserPanel.Children.Add(Section("Sharing, logins and Windows sign-in", () => string.Join(" · ", new[] { Is(_config, "ShareBrowser", "yes") ? "shared with later steps" : Val("UseBrowserOf", "") is { Length: > 0 } of ? "in the browser of " + of : "own browser", Val("UseLogin", "") is { Length: > 0 } login ? "login " + login : "no saved login", Val("WindowsSignInSites", "") is { Length: > 0 } sites ? "Windows sign-in: " + sites : "" }.Where(x => x.Length > 0)), false,
                     new Spec("ShareBrowser", "Share this browser with later steps", Kind.Combo, ["no", "yes"], Hint: "yes: the browser, its page and window stay open when this step has run, so a later Browser step of the same row can carry on in it (choose this step there). It is closed when the row ends, when a step closes it, or when nobody used it for the minutes below. If this step fails it is closed"),
                     new Spec("ShareMinutes", "Close it when idle for (minutes)", Kind.Number, Hint: "Default 10", Visible: c => Is(c, "ShareBrowser", "yes")),
                     new Spec("UseBrowserOf", "Work in the browser of step", Kind.Combo, SharingStepNames(), Hint: "Choose an earlier Browser step that shares its browser: this step then works in that open browser (same page and window) and starts none of its own, so the browser settings of this step do not apply. Empty: this step starts its own browser"),
                     new Spec("CloseSharedBrowser", "Close that browser after this step", Kind.Combo, ["no", "yes"], Visible: c => !string.IsNullOrWhiteSpace(c["UseBrowserOf"]?.ToString())),
                     new Spec("SaveLogin", "Save the login as", Kind.Text, Hint: "A name. When the script has run, the browser's login (cookies, local storage) is kept in memory under it while the program is open. May use _column_ (one login per user). Not written to a file"),
                     new Spec("UseLogin", "Start with the login saved as", Kind.Suggest, SavedLoginNames(), Hint: "Choose a login another Browser step saves (the list), or type a name (a name with _column_ parts too). It is the name an earlier step (or row) saved the login under: the browser starts logged in, so the script does not log in again. Not found: it starts clean (the result's login output says so)"),
+                    new Spec("WindowsSignInSites", "Sites that sign in with Windows", Kind.Text, Hint: "Windows integrated sign-in (Kerberos, NTLM) for these sites, commas between: *.corp.local, intranet. Empty: the browser's own rules (your company's policy) and the program's WindowsSignInSites setting. Load users of a hybrid load and WebFlow steps sign in with the account that runs the test, or with the columns WindowsUser and WindowsPassword of their row")));
+                browserPanel.Children.Add(Section("Page size, devices and other browsers", () => string.Join(" · ", new[] { "size " + Val("Viewport", "auto"), Val("Device", "") is { Length: > 0 } d ? d : "", Val("Sizes", "") is { Length: > 0 } z ? "screens: " + z : "", Val("Browsers", "") is { Length: > 0 } b ? "browsers: " + b : "" }.Where(x => x.Length > 0)), false,
                     new Spec("Viewport", "Page size", Kind.Combo, ["auto", "fill the window", "fixed size"], Hint: "fill the window: the page follows the browser window (it opens maximized). fixed size: the width and height below. auto: the window when visible, unless a size other than 1280 x 720 is set; headless always has a fixed size"),
-                    new Spec("ViewportWidth", "Viewport width", Kind.Number), new Spec("ViewportHeight", "Viewport height", Kind.Number),
+                    new Spec("ViewportWidth", "Viewport width", Kind.Number),
+                    new Spec("ViewportHeight", "Viewport height", Kind.Number),
                     new Spec("Device", "Pretend to be a device", Kind.Text, Hint: "A phone or tablet: iPhone 13, Pixel 7, iPad Mini, Galaxy S9+ … (Playwright's device names). The page gets its screen size, touch and user agent. Empty: a normal desktop browser"),
                     new Spec("Sizes", "Run on these screens", Kind.Text, Hint: "The script runs once per screen: 1366x768, 390x844, iPhone 13, iPad Mini (commas between). Every check row and the error name the screen; the step passes when all pass"),
-                    new Spec("Browsers", "Run in these browsers", Kind.Text, Hint: "The script runs once per browser: chrome, msedge, firefox, webkit (commas between); together with the screens, every combination"),
-                    new Spec("MeasureSpeed", "Measure page speed at the end", Kind.Combo, ["no", "yes"], Hint: "yes: when the script has run, how fast the page in view loaded: speed.ttfbMs (first byte), speed.fcpMs (first paint), speed.loadMs, speed.lcpMs (main content shown) and speed.cls (how much the page jumped), as outputs a response column can judge. In the script: await PageSpeed(\"home\", maxLoadMs: 3000)"),
-                    new Spec("SaveAsWebFlow", "Save what the browser sends as a WebFlow", Kind.Text, Hint: "A file name such as checkout-load.json: everything the browser sends while the step runs is written to Templates as WebFlow requests (pictures, analytics and other noise left out, values that travel from answer to request already connected). Choose that file as the template of a WebFlow step for a load test of the same flow"),
-                    new Spec("HybridLoad", "Hybrid load", Kind.Combo, ["no", "yes"], Hint: "yes: a load test in this one step. The first data row runs the real browser every round (it measures and checks); every other row sends the same requests the browser sent, without a browser, with its own row values (its own user name …). The first run's load rows wait until the browser has done one round; later runs start at once with the requests saved next to the template, until the script changes"),
-                    new Spec("HybridPageResources", "Load users fetch pictures, scripts and styles", Kind.Combo, ["no", "yes"], Hint: "yes: the load users also fetch what each page names (six at a time, once per user), so the server gets the real load", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("HybridSla", "Transaction limits", Kind.Multi, Hint: "One per line: Sign in < 2000 (ms, or 2 s), * 5000 for every other one. A transaction is what one action of the script sent (its name). Every load user gets a PASS/FAIL row; the report adds count, average and p95", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("HybridBrowserUsers", "Browser users", Kind.Number, Hint: "How many rows run a real browser. 1 (default): only the first row. 5: the first row plus 4 lite browsers that run the page scripts like a person (fresh values the script makes); the other rows send the requests", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("HybridFormulas", "Formulas for values the page makes", Kind.Multi, Hint: "One per line, field = formula, for values the page's script computes: ts = {{$now:yyyyMMddHHmmss}}, nr = {{$random:1000-9999}}, check = {{= Md5(parentId) }}. Every load user works out its own", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("LiteBrowser", "Lite browser", Kind.Combo, ["no", "yes"], Hint: "yes: every row runs the script in a real browser (the page scripts run: AJAX, values they make, popups), but many rows share one headless Chrome, each its own user, and pictures, fonts, styles and media are not loaded. 20–50 users on one PC; use agents for more"),
-                    new Spec("LiteUsersPerChrome", "Users per browser", Kind.Number, Hint: "Lite browser: how many rows share one browser process (default 25); more rows start another", Visible: c => Is(c, "LiteBrowser", "yes")),
-                    new Spec("LiteResources", "Load pictures and styles", Kind.Combo, ["no", "yes"], Hint: "Lite browser: yes loads pictures, fonts, styles and media too, for a site that needs them to work", Visible: c => Is(c, "LiteBrowser", "yes")),
-                    new Spec("WindowsSignInSites", "Sites that sign in with Windows", Kind.Text, Hint: "Windows integrated sign-in (Kerberos, NTLM) for these sites, commas between: *.corp.local, intranet. Empty: the browser's own rules (your company's policy) and the program's WindowsSignInSites setting. Load users of a hybrid load and WebFlow steps sign in with the account that runs the test, or with the columns WindowsUser and WindowsPassword of their row"),
-                    new Spec("OneUserOnly", "One user only", Kind.Combo, ["no", "yes"], Hint: "yes: only one data row of the run (the first that gets here) runs this step, in every iteration; the other rows skip it. A hybrid load test: WebFlow steps of all rows make the load, this one real browser measures the pages (with Measure page speed) meanwhile"),
-                    new Spec("Accessibility", "Check accessibility at the end", Kind.Combo, ["no", "critical", "serious", "moderate", "minor"], Hint: "When the script has run, the page is checked with axe-core by the WCAG 2.1 A and AA rules (labels, alternative texts, contrast, headings …). Every problem of this level or worse is a FAIL row. In the script: await CheckAccessibility(\"checkout\")"));
+                    new Spec("Browsers", "Run in these browsers", Kind.Text, Hint: "The script runs once per browser: chrome, msedge, firefox, webkit (commas between); together with the screens, every combination")));
                 AddAll(debugPanel,
                     new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
                     new Spec("StepThrough", "Step through (debug)", Kind.Combo, ["no", "yes", "asserts only"], Hint: "asserts only: the run goes at its own speed and waits (Next) only at the checks, showing ✓/✗ and the values next to the element. yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs"),
@@ -346,6 +348,95 @@ public sealed class StepTypeSection : UserControl
         } };
     }
 
+    /// <summary>A setting's value, or the default shown when it is empty.</summary>
+    private string Val(string key, string fallback) => _config[key]?.ToString() is { Length: > 0 } v ? v : fallback;
+
+    /// <summary>A part of a long form: a header with a summary line (shown when closed), and the fields inside.</summary>
+    private Control Section(string title, Func<string> summary, bool open, params Spec[] specs)
+    {
+        var body = new StackPanel { Spacing = 10, Margin = new Thickness(0, 8, 0, 4) };
+        AddAll(body, specs);
+        var changed = specs.Any(Changed);
+        open = open || changed;   // a section with changed settings opens by itself
+        var summaryText = new TextBlock { Text = summary(), FontSize = 12, Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), IsVisible = !open };
+        var head = new DockPanel { LastChildFill = true };
+        var titleText = new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(titleText, Dock.Left); head.Children.Add(titleText);
+        if (changed) { var dot = ChangedDot(); DockPanel.SetDock(dot, Dock.Right); head.Children.Add(dot); }
+        head.Children.Add(summaryText);
+        var expander = new Expander { Header = head, IsExpanded = open, Content = body, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = "section-" + title };
+        expander.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) summaryText.IsVisible = !expander.IsExpanded; };
+        return expander;
+    }
+
+    /// <summary>The Browser step's run modes are one choice (they exclude each other): Normal, Hybrid load, Lite browser, One user only, Record WebFlow; the chosen one shows its own settings.</summary>
+    private Control RunModeSection(params Spec[] specs)
+    {
+        string mode = Is(_config, "HybridLoad", "yes") ? "Hybrid load" : Is(_config, "LiteBrowser", "yes") ? "Lite browser" : Is(_config, "OneUserOnly", "yes") ? "One user only" : Val("SaveAsWebFlow", "").Length > 0 ? "Record WebFlow" : "Normal";
+        var modes = new (string Name, string Explain)[]
+        {
+            ("Normal", "Every row runs its own browser."),
+            ("Hybrid load", "Row 1 runs the real browser and measures; the next rows (Browser users) run lite browsers; all other rows send the browser's requests without a browser."),
+            ("Lite browser", "Every row runs the script in a real browser, many rows share one hidden Chrome without pictures and styles: 20–50 users on one PC."),
+            ("One user only", "Only one row of the run (the first that gets here) runs this step; the others skip it. With a WebFlow step for the load."),
+            ("Record WebFlow", "The browser runs as usual and everything it sends is saved as a WebFlow file, for a load test of the same flow."),
+        };
+        var body = new StackPanel { Spacing = 10, Margin = new Thickness(0, 8, 0, 4) };
+        var bar = new WrapPanel { Tag = "run-mode" };
+        foreach (var (name, _) in modes)
+        {
+            var chosen = name == mode;
+            var button = new Button { Content = name, Tag = "run-mode-" + name, Margin = new Thickness(0, 0, 6, 6), MinWidth = 104 };
+            if (chosen) button.Classes.Add("primary");
+            button.Click += (_, _) => SetRunMode(name);
+            bar.Children.Add(button);
+        }
+        body.Children.Add(bar);
+        body.Children.Add(new TextBlock { Text = modes.First(m => m.Name == mode).Explain, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Muted, Tag = "run-mode-explain" });
+        var own = mode switch
+        {
+            "Hybrid load" => new[] { "HybridBrowserUsers", "HybridPageResources", "HybridSla", "HybridFormulas" },
+            "Lite browser" => new[] { "LiteUsersPerChrome", "LiteResources" },
+            "Record WebFlow" => new[] { "SaveAsWebFlow" },
+            _ => [],
+        };
+        AddAll(body, specs.Where(sp => own.Contains(sp.Key)).ToArray());
+        var head = new DockPanel();
+        var titleText = new TextBlock { Text = "Load: run mode", FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        head.Children.Add(titleText);
+        head.Children.Add(new TextBlock { Text = mode, FontSize = 12, Foreground = Palette.Brush("#7DB4FF"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        return new Expander { Header = head, IsExpanded = true, Content = body, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = "section-run-mode" };
+    }
+
+    private void SetRunMode(string mode)
+    {
+        var none = new TextBlock();
+        Commit(new Spec("HybridLoad", "Hybrid load", Kind.Combo), mode == "Hybrid load" ? "yes" : "no", none);
+        Commit(new Spec("LiteBrowser", "Lite browser", Kind.Combo), mode == "Lite browser" ? "yes" : "no", none);
+        Commit(new Spec("OneUserOnly", "One user only", Kind.Combo), mode == "One user only" ? "yes" : "no", none);
+        if (mode != "Record WebFlow" && Val("SaveAsWebFlow", "").Length > 0) Commit(new Spec("SaveAsWebFlow", "Save as WebFlow", Kind.Text), string.Empty, none);
+        if (mode == "Record WebFlow" && Val("SaveAsWebFlow", "").Length == 0) Commit(new Spec("SaveAsWebFlow", "Save as WebFlow", Kind.Text), _step.CurrentName + "-load.json", none);
+        Dispatcher.UIThread.Post(Rebuild);
+    }
+
+    /// <summary>The value a setting has when it is not written: a yes/no is no, a listed default, else nothing.</summary>
+    private static string DefaultOf(Spec spec) => ComboDefaults.TryGetValue(spec.Key, out var d) ? d : IsYesNo(spec) ? "no" : string.Empty;
+    private static bool IsYesNo(Spec spec) => spec.Kind == Kind.Combo && spec.Options is { Length: 2 } o && o.Contains("no") && o.Contains("yes");
+    private bool Changed(Spec spec) => _config[spec.Key] is { } v && v.ToString() is { Length: > 0 } text && !string.Equals(text, DefaultOf(spec), StringComparison.OrdinalIgnoreCase);
+    private static Control ChangedDot() { var dot = new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = Palette.Brush("#F5C26B"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }; ToolTip.SetTip(dot, "Changed from the default"); return dot; }
+
+    /// <summary>The short text inside an empty single-line box: "default 10" when the hint says so, a short hint as it is; a long hint stays behind the ⓘ.</summary>
+    private static string? ShortHint(Spec spec)
+    {
+        if (spec.Hint is not { Length: > 0 } hint) return null;
+        if (spec.Kind is Kind.Multi or Kind.Json) return hint;
+        var m = System.Text.RegularExpressions.Regex.Match(hint, @"^Default (\S+?)[,.;]?(\s|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (m.Success) return "default " + m.Groups[1].Value;
+        var lead = System.Text.RegularExpressions.Regex.Match(hint, @"^(\d+ = [^.;,]+)");
+        if (lead.Success && lead.Value.Length <= 40) return lead.Value;
+        return hint.Length <= 48 ? hint : null;
+    }
+
     private static bool Is(JsonObject c, string key, string value) => string.Equals(c[key]?.ToString(), value, StringComparison.OrdinalIgnoreCase);
     private static bool IsProcedure(JsonObject c) => Is(c, "CommandType", "StoredProcedure");
     private static bool Writes(JsonObject c) => (c["Action"]?.ToString() ?? "").StartsWith("Write", StringComparison.OrdinalIgnoreCase) || (c["Action"]?.ToString() ?? "").StartsWith("Append", StringComparison.OrdinalIgnoreCase);
@@ -366,6 +457,20 @@ public sealed class StepTypeSection : UserControl
         var text = current is null ? string.Empty : spec.Kind == Kind.Json ? current.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) : current.ToString();
         var error = new TextBlock { FontSize = 11, Foreground = Palette.Brush("#FF7A7A"), TextWrapping = TextWrapping.Wrap, IsVisible = false };
         Control input;
+        if (IsYesNo(spec))
+        {
+            // yes/no: a switch on the label's line
+            var on = string.Equals(text.Length == 0 ? DefaultOf(spec) : text, "yes", StringComparison.OrdinalIgnoreCase);
+            var toggle = new ToggleSwitch { IsChecked = on, Tag = "switch-" + spec.Key, VerticalAlignment = VerticalAlignment.Center, MinWidth = 0 };
+            toggle.IsCheckedChanged += (_, _) => Commit(spec, toggle.IsChecked == true ? "yes" : "no", error);
+            var switchLabel = new TextBlock { Text = spec.Label, FontSize = 12, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            var switchHelp = (spec.Hint is { Length: > 0 } h ? h + " " : string.Empty) + $"The \"{spec.Key}\" key of the step config.";
+            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            var labelled = new StackPanel { Orientation = Orientation.Horizontal, Children = { StepFieldHelp.Labelled(switchLabel, switchHelp, SettingTarget(Type, spec.Key)) } };
+            if (Changed(spec)) labelled.Children.Add(ChangedDot());
+            line.Children.Add(labelled); Grid.SetColumn(toggle, 1); line.Children.Add(toggle);
+            return new StackPanel { Spacing = 2, Children = { line, error } };
+        }
         switch (spec.Kind)
         {
             case Kind.Combo:
@@ -393,7 +498,7 @@ public sealed class StepTypeSection : UserControl
             default:
                 var box = new TextBox
                 {
-                    Text = text, HorizontalAlignment = HorizontalAlignment.Stretch, Watermark = spec.Hint,
+                    Text = text, HorizontalAlignment = HorizontalAlignment.Stretch, Watermark = ShortHint(spec),
                     AcceptsReturn = spec.Kind is Kind.Multi or Kind.Json, TextWrapping = spec.Kind is Kind.Multi or Kind.Json ? TextWrapping.Wrap : TextWrapping.NoWrap,
                     MinHeight = spec.Kind is Kind.Multi or Kind.Json ? 70 : 0, FontFamily = spec.Kind is Kind.Multi or Kind.Json ? new FontFamily("Consolas,Menlo,monospace") : FontFamily.Default,
                 };
@@ -441,7 +546,9 @@ public sealed class StepTypeSection : UserControl
         var stack = new StackPanel { Spacing = 4 };
         var label = new TextBlock { Text = spec.Label, FontSize = 12, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         var help = (spec.Hint is { Length: > 0 } hint ? hint + " " : string.Empty) + $"The \"{spec.Key}\" key of the step config.";
-        stack.Children.Add(StepFieldHelp.Labelled(label, help, SettingTarget(Type, spec.Key)));
+        var labelLine = new StackPanel { Orientation = Orientation.Horizontal, Children = { StepFieldHelp.Labelled(label, help, SettingTarget(Type, spec.Key)) } };
+        if (Changed(spec)) labelLine.Children.Add(ChangedDot());
+        stack.Children.Add(labelLine);
         stack.Children.Add(input);
         stack.Children.Add(error);
         return stack;
