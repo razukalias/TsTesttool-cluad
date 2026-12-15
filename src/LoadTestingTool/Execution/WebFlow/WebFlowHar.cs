@@ -199,6 +199,11 @@ public static class WebFlowHar
 
     private static WebFlowExtract? Describe(WebFlowEntry source, string value, int at)
     {
+        bool Works(string pattern)
+        {
+            try { var m = Regex.Match(source.ResponseBody, pattern, RegexOptions.None, TimeSpan.FromSeconds(2)); return m.Success && m.Groups[1].Value == value; }
+            catch (RegexMatchTimeoutException) { return false; }
+        }
         if (source.MimeType.Contains("json") || source.ResponseBody.TrimStart().StartsWith('{') || source.ResponseBody.TrimStart().StartsWith('['))
         {
             try
@@ -212,10 +217,20 @@ public static class WebFlowHar
         var around = source.ResponseBody[Math.Max(0, at - 120)..at];
         var delta = Regex.Match(around, @"\|hiddenField\|([^|]+)\|$");
         if (delta.Success) return new WebFlowExtract { From = "body", Pattern = @"\|hiddenField\|" + Regex.Escape(delta.Groups[1].Value) + @"\|([^|]*)\|" };
+        const string ValuePart = "([^\"'&<>\\s;,)]+)";
+        // a field in an address or a script (…&CASEREF=210428&DOCUMENTREF=890505): its own name is the pattern, so other users' values before it don't matter
+        var field = Regex.Match(source.ResponseBody[Math.Max(0, at - 60)..at], @"[?&;""'\s(]([A-Za-z_][\w.\-]{1,40}[=:]\s*[""']?)$");
+        if (field.Success && Works(@"[?&;""'\s(]" + Regex.Escape(field.Groups[1].Value) + ValuePart)) return new WebFlowExtract { From = "body", Pattern = @"[?&;""'\s(]" + Regex.Escape(field.Groups[1].Value) + ValuePart };
         var prefix = source.ResponseBody[Math.Max(0, at - 30)..at];
         var cut = prefix.LastIndexOfAny(['\n', '\r', '>']);
         if (cut >= 0 && cut < prefix.Length - 6) prefix = prefix[(cut + 1)..];
-        if (prefix.Length >= 3) return new WebFlowExtract { From = "body", Pattern = Spaces(Regex.Escape(prefix)) + "([^\"'&<>\\s;,)]+)" };
+        if (prefix.Length >= 3)
+        {
+            // numbers in the text before it are often another user's (a case number): any number matches there
+            var exact = Spaces(Regex.Escape(prefix));
+            var loose = Regex.Replace(exact, @"\d+", @"\d+");
+            return new WebFlowExtract { From = "body", Pattern = (loose != exact && Works(loose + ValuePart) ? loose : exact) + ValuePart };
+        }
         // shown as text in a cell: <td id="caseNo">4711</td> or <th>Case</th><td>4711</td>: the tags before it make the pattern (spaces between them may differ)
         var before = source.ResponseBody[Math.Max(0, at - 80)..at];
         var tag = before.IndexOf('<');
