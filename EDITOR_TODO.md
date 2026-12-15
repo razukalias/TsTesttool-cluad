@@ -1761,3 +1761,8 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Also done: view switch as joined buttons (Table · Config · Records · JSON), WebFlow Timing tab in sections (Pauses, Sending again, Page resources and limits).
 - Flaky in this container under a full UI run (pass alone): the Git tab test (time), MockServerWindowTests (a different one each run).
 - Test to look into: UiTests MockServerWindowTests.RunServesRequestsMonitorShowsThemAndStopEndsIt fails in this container also on 8a50fab (before the UI work): requests counted 0 / "Stopping…".
+
+## Local AI for linking values and explaining failures (to discuss, not started)
+- Idea 1 (suggested first): a tiny ML.NET classifier (KB–MB, in the app, offline) that picks the right candidate when linking a value: pattern candidates and "same place" candidates, judged on kind (number/text), similarity of the text around it, distance from the recorded place, same field name. Trained on the tool's own linked and repaired values plus made-up cases from the mock sites (case cards …); learns the real site over time. Every pick is still checked (finds the browser's value in the browser's answer, a value of the same kind in the user's answer).
+- Idea 2 (later): a small language model (0.5–1.5B, e.g. Qwen2.5-0.5B/1.5B, SmolLM2), fine-tuned once on "failed request + both answers → explanation + suggestion" (needs a GPU or cloud machine for the training), run on the CPU (ONNX Runtime in the app, or Ollama/LM Studio) to explain failures in words and suggest formulas. Quality on the real pages to be tried.
+- Open questions: GPU and RAM on the test PC/server; Ollama vs built into the app; off by default (setting: Local AI on/off).
