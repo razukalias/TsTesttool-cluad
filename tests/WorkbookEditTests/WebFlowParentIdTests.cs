@@ -58,4 +58,15 @@ public class WebFlowParentIdTests
         Assert.Equal(string.Empty, WebFlowStepExecutor.AutoCheck(item, 200, item.Url, "<title>Sub case</title>", redirectsFollowed: true));
         Assert.Equal(string.Empty, WebFlowStepExecutor.AutoCheck(new WebFlowRequest { Method = "GET", Url = "https://app.local/a", RecordedStatus = 302 }, 200, "https://app.local/a", "x"));
     }
+
+    [Fact]
+    public void A_page_whose_title_differs_only_in_numbers_is_the_right_page()
+    {
+        var item = new WebFlowRequest { Method = "GET", Url = "https://app.local/ASP/StandardMandatoryCaseForm.asp?CASEREF={{CASEREF_2}}", RecordedStatus = 200, ExpectText = "TSTRKK 2026/7937 &Auml;rende" };
+        Assert.Equal(string.Empty, WebFlowStepExecutor.AutoCheck(item, 200, item.Url, "<HTML><HEAD><TITLE>TSTRKK 2026/7938 &Auml;rende</TITLE></HEAD></HTML>"));
+        Assert.Contains("did not show", WebFlowStepExecutor.AutoCheck(item, 200, item.Url, "<HTML><HEAD><TITLE>Logga in</TITLE></HEAD></HTML>"));
+        Assert.Contains("did not show", WebFlowStepExecutor.AutoCheck(item, 200, item.Url, "<HTML><HEAD><TITLE>TSTRKK 2026/7938 Fel</TITLE></HEAD></HTML>"));
+        var numbersOnly = new WebFlowRequest { Method = "GET", Url = "https://app.local/x", RecordedStatus = 200, ExpectText = "4711" };
+        Assert.Contains("did not show", WebFlowStepExecutor.AutoCheck(numbersOnly, 200, numbersOnly.Url, "<title>4712</title>"));
+    }
 }

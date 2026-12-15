@@ -319,7 +319,7 @@ Replays the requests of a web site as one user, without a browser: for load test
 - a kind the replay can make itself → made fresh at every run: `{{$guid}}`, `{{$timestamp}}` (milliseconds), `{{$unixtime}}` (seconds), `{{$now}}`, `{{$now:yyyyMMddHHmmss}}` (local time in any .NET format; `{{$utcnow:…}}` in UTC), `{{$random}}`, `{{$random:1000-9999}}` (a whole number in that range), `{{= C# expression }}` (see *Formulas* under the hybrid load test);
 - anything else → listed: the page's scripts make it, so give it a request column or ask the developers how it is made.
 
-Values that are the same in both recordings stay as recorded. A page title that differs (it holds the user's name) is not used as a check.
+Values that are the same in both recordings stay as recorded. A page title that differs (it holds the user's name) is not used as a check. A title that differs from the recorded one **only in numbers** still counts as the right page: each user's own case has its own numbers (recorded `TSTRKK 2026/7937 Ärende`, replayed `TSTRKK 2026/7938 Ärende`). A title that is only a number is still compared exactly.
 
 **Checks for free (Requests tab › Check the page like the recording, on by default).** A saved recording keeps, for each request, the status, the address and the start of the answer it got, and the page's title. A replayed page must show that title, and must not end on a sign-in page that the recording did not, so a sign-in or error page that comes back with *200 OK* still fails.
 

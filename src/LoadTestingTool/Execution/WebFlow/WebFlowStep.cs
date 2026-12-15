@@ -235,7 +235,10 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         if (!string.IsNullOrWhiteSpace(expected))
         {
             static string Flat(string text) => Regex.Replace(System.Net.WebUtility.HtmlDecode(text ?? string.Empty), @"\s+", " ").Trim();
-            if (!Flat(body).Contains(Flat(expected), StringComparison.OrdinalIgnoreCase))
+            // numbers may differ: each user's own record has its own numbers in the title ("TSTRKK 2026/7937 Ärende" for the browser, "… 2026/7938 …" for a load user)
+            static bool SameButNumbers(string page, string want) =>
+                Regex.IsMatch(want, @"\p{L}") && Regex.IsMatch(page, string.Join(@"\d+", Regex.Split(want, @"\d+").Select(Regex.Escape)), RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
+            if (!Flat(body).Contains(Flat(expected), StringComparison.OrdinalIgnoreCase) && !SameButNumbers(Flat(body), Flat(expected)))
                 return $"the page did not show “{expected}” as it did in the recording" + (WebFlowHar.TitleOf(body) is { } title ? $" (its title is “{title}”)" : string.Empty);
         }
         foreach (var word in new[] { "login", "signin", "sign-in", "logon" })
