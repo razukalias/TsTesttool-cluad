@@ -37,6 +37,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             session.WorkspaceRoot = request.WorkspaceRoot;
             var row = request.Context.Snapshot();
             var rows = new JsonArray();
+            var aiExamples = new List<LocalAi.LinkExample>();
             var ok = true;
             var n = 0;
             var signIn = Numbers(options.SignInRequests, flow.Requests.Count);
@@ -101,6 +102,12 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                     ok = false;
                     if (stop) { rows.Add(line); result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(outcome.Url)}): {outcome.Problem}." + (comparison is null ? string.Empty : $" (comparison: {comparison})"); goto done; }
                 }
+                aiExamples.AddRange(outcome.Examples);
+                foreach (var (name, value, count, sure) in outcome.AiPicked)
+                {
+                    line["ai"] = (line["ai"]?.GetValue<string>() ?? string.Empty) + name + " ";
+                    line["note"] = (line["note"]?.GetValue<string>() ?? string.Empty) + (line["note"] is null ? string.Empty : "  ") + $"The value {name} ({value}) was chosen by the local AI among {count} candidates (sure {sure:0.00}).";
+                }
                 foreach (var (name, value, better) in outcome.Placed)
                 {
                     line["placed"] = (line["placed"]?.GetValue<string>() ?? string.Empty) + name + " ";
@@ -131,6 +138,8 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             }
         done:
             EndTransaction();
+            // the choices of a run that went right are examples the local AI learns from (Train on my runs)
+            if (ok && aiExamples.Count > 0 && LocalAi.LocalAiSettings.Current is { Linking: true, KeepExamples: true }) LocalAi.LinkClassifier.Keep(session.WorkspaceRoot, aiExamples);
             if (transactions.Count > 0) result.Outputs["transactions"] = transactions.ToJsonString();
             if (signedInAgain > 0) result.Outputs["signedInAgain"] = signedInAgain;
             var body2 = new JsonObject { ["status"] = result.StatusCode, ["requests"] = rows, ["transactions"] = transactions.DeepClone() };
@@ -195,6 +204,10 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         public string Body { get; set; } = string.Empty;
         /// <summary>Values the pattern did not find and that were found at the same place in the answer (with a pattern that finds them, when one could be made).</summary>
         public List<(string Name, string Value, WebFlowExtract? Better)> Placed { get; } = [];
+        /// <summary>Values the local AI chose among several candidates (the pattern's first match was another), and how sure it was.</summary>
+        public List<(string Name, string Value, int Candidates, double Sure)> AiPicked { get; } = [];
+        /// <summary>The choices among several candidates, kept as examples for the local AI when the whole run succeeds.</summary>
+        public List<LocalAi.LinkExample> Examples { get; } = [];
         /// <summary>The request as it was sent (first line, headers, body), with the values filled in.</summary>
         public string Sent { get; set; } = string.Empty;
         public bool Good { get; set; }
@@ -290,6 +303,21 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             foreach (var take in item.Extract)
             {
                 var value = Take(take, body, headers, finalUrl);
+                // local AI (Tools → Local AI): several places may hold the value; the classifier picks the one most like the browser's value and place
+                List<LocalAi.LinkCandidate>? candidates = null;
+                if (LocalAi.LocalAiSettings.Current.Linking && take.From == "body" && take.Recorded is { Length: > 0 } aiRecorded && item.RecordedBody is { Length: > 0 } aiRecordedBody)
+                {
+                    Regex? regex = null;
+                    try { regex = new Regex(take.Pattern, RegexOptions.None, TimeSpan.FromSeconds(2)); } catch (ArgumentException) { }
+                    candidates = WebFlowPosition.Candidates(aiRecordedBody, body, aiRecorded, regex);
+                    if (candidates.Count >= 2)
+                    {
+                        var model = LocalAi.LinkClassifier.For(session.WorkspaceRoot);
+                        foreach (var c in candidates) c.Score = model.Probability(c.F);
+                        var best = candidates.MaxBy(c => c.Score)!;
+                        if (best.Score >= 0.5 && best.Value != value) { value = best.Value; outcome.AiPicked.Add((take.Name, best.Value, candidates.Count, best.Score)); }
+                    }
+                }
                 if (value is null && take.From is "body" or "json" && take.Recorded is { Length: > 0 } recordedValue && item.RecordedBody is { Length: > 0 } recordedBody
                     && WebFlowPosition.Find(recordedBody, body, recordedValue) is { } placed)
                 {
@@ -302,6 +330,7 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                 }
                 if (value is not null) session.Values[take.Name] = value;
                 outcome.Taken.Add((take.Name, value));
+                if (value is not null && candidates is { Count: >= 2 }) outcome.Examples.Add(new LocalAi.LinkExample { Name = take.Name, Candidates = candidates, Right = value });
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancel.IsCancellationRequested)

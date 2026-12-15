@@ -1,0 +1,37 @@
+# Local AI: help with linking values (optional, off by default)
+
+**Tools → Local AI…** turns on a small model that runs on this PC and helps a **hybrid load** or a **WebFlow** step link its values. Nothing is sent anywhere, and the setting is per PC: agents and other PCs stay off until it is turned on there.
+
+## What it does
+
+A load user takes each value it must send on (a new case number, a document reference …) from an answer, with a pattern made from the browser's recording. Sometimes a page holds a value of that kind at **several places**, for example a *Recently opened* link with another case before the case's own frame. The pattern then finds the wrong one first.
+
+With **Smart linking** on, the tool collects every candidate (each match of the pattern, and each place whose surroundings are those of the browser's value) and a classifier judges each by:
+
+- whether the pattern found it, and whether it is the pattern's first match;
+- whether it is the same kind as the browser's value (a number for a number) and about as long;
+- whether the text just before and after it is the same as around the browser's value (any number may differ);
+- whether it is at about the same place in the page, and has the same field name before it (`CASEREF=`).
+
+It takes the candidate it is most sure of (above 0.5). The request's line then says **"chosen by the local AI among N candidates (sure 0.97)"**. The rest works as without it: the value must still pass the page checks, and when nothing fits the request fails as before.
+
+## Settings
+
+| Choice | Means |
+|---|---|
+| **Off** (default) | The tool works exactly as without it: patterns, the same place, checks. |
+| **Smart linking** | The classifier picks when a value has several candidates. |
+| **Smart linking + explanations** | Comes later: explaining failed requests in words. |
+| **Keep the choices … as examples** | A run that went right keeps its choices among several candidates in the instance's `LocalAI/link-examples.jsonl`. |
+
+The setting is kept in `local-ai.json` in the program's settings folder (`%AppData%\TSLoadTestingTool`).
+
+## Train on my runs
+
+The classifier starts with sensible weights. **Train on my runs** teaches it from each instance's own examples, so it learns how *your* site writes its values. It takes seconds; the model is a small file, `LocalAI/link-model.json`, in the instance folder. The window shows per instance how many examples there are, what it was trained on, and after training how many of the examples it now picks right.
+
+## What it does not do
+
+- It never overrules a check: a wrong pick fails like any wrong value.
+- It does not make values the page's script computes: use **Formulas** or **Browser users** (see *Hybrid load*).
+- It needs the browser's recorded answer: record again (delete the `.hybrid.json`) after updating, so the recording keeps it.

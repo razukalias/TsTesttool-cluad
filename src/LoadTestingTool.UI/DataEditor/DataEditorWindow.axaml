@@ -295,6 +295,8 @@
                 ToolTip.Tip="Preview and permanently delete old workbook backups, logs, history and results." />
         <Button x:Name="AgentsButton" Content="Agents…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="The shared folder of the agents (other computers that take rows of a run) and which agents are online." />
+        <Button x:Name="LocalAiButton" Content="Local AI…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
+                ToolTip.Tip="A small model on this PC that helps link values in hybrid loads and WebFlow steps (off by default), and Train on my runs." />
         <Button x:Name="ReportButton" Content="Report…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Make a report of chosen instances and runs (filter by name, testcase, environment, result and dates) and save it as HTML or PDF." />
                 <Button x:Name="RerunCenterButton" Content="Re-run center…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12" Margin="0,0,0,6"

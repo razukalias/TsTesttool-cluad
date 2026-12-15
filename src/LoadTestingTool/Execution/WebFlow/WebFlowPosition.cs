@@ -69,4 +69,89 @@ public static class WebFlowPosition
         if (recorded.Length >= 8) return text.Length >= recorded.Length / 3 && text.Length <= recorded.Length * 3;
         return text.Length <= Math.Max(recorded.Length * 3, 12);
     }
+
+    /// <summary>
+    /// Every place in <paramref name="body"/> where the linked value may be: each match of the value's pattern, and each place whose surroundings are
+    /// those of the browser's value, with the features the local AI's classifier judges them by. Distinct values only.
+    /// </summary>
+    public static List<LocalAi.LinkCandidate> Candidates(string recordedBody, string body, string recordedValue, Regex? pattern)
+    {
+        var found = new List<(string Value, int At, bool Pattern, bool First)>();
+        if (pattern is not null)
+        {
+            var first = true;
+            try
+            {
+                foreach (Match m in pattern.Matches(body).Take(50))
+                {
+                    var g = m.Groups.Count > 1 ? m.Groups[1] : m.Groups[0];
+                    if (g.Value.Length > 0) found.Add((g.Value, g.Index, true, first));
+                    first = false;
+                }
+            }
+            catch (RegexMatchTimeoutException) { }
+        }
+        var at = recordedBody.IndexOf(recordedValue, StringComparison.Ordinal);
+        if (at < 0) return [];
+        var recorded = Split(recordedBody);
+        var mine = Split(body);
+        var firstToken = recorded.FindIndex(t => t.End > at);
+        var lastToken = recorded.FindLastIndex(t => t.Start < at + recordedValue.Length);
+        if (firstToken < 0 || lastToken < firstToken) return [];
+        var before = recorded.Skip(Math.Max(0, firstToken - Context)).Take(firstToken - Math.Max(0, firstToken - Context)).Select(t => t.Shape).ToList();
+        var after = recorded.Skip(lastToken + 1).Take(Context).Select(t => t.Shape).ToList();
+        var span = lastToken - firstToken + 1;
+        if (before.Count + after.Count >= 2)
+            for (var i = before.Count; i <= mine.Count - after.Count; i++)
+            {
+                if (!Same(mine, i - before.Count, before)) continue;
+                for (var end = i + 1; end <= Math.Min(mine.Count - after.Count, i + span * 4 + 8); end++)
+                {
+                    if (after.Count > 0 && !Same(mine, end, after)) continue;
+                    if (after.Count == 0 && end != i + span) continue;
+                    var text = body[mine[i].Start..mine[end - 1].End];
+                    if (LooksLike(text, recordedValue)) found.Add((text, mine[i].Start, false, false));
+                    break;
+                }
+            }
+        // features, one candidate per distinct value (the best-placed occurrence)
+        var recordedField = LocalAi.LinkClassifier.FieldBefore(recordedBody, at);
+        var recordedPlace = (double)at / Math.Max(1, recordedBody.Length);
+        var byValue = new Dictionary<string, LocalAi.LinkCandidate>(StringComparer.Ordinal);
+        var patternValues = found.Where(f => f.Pattern).Select(f => f.Value).ToHashSet(StringComparer.Ordinal);
+        var firstValue = found.FirstOrDefault(f => f.First).Value;
+        foreach (var (value, where, _, _) in found)
+        {
+            var place = 1 - Math.Min(1, Math.Abs((double)where / Math.Max(1, body.Length) - recordedPlace) * 4);
+            var context = ContextLikeness(recorded, firstToken, lastToken, mine, where, value.Length);
+            var field = LocalAi.LinkClassifier.FieldBefore(body, where);
+            double[] f =
+            [
+                patternValues.Contains(value) ? 1 : 0,
+                value == firstValue ? 1 : 0,
+                Regex.IsMatch(recordedValue, @"^\d+$") == Regex.IsMatch(value, @"^\d+$") ? 1 : 0,
+                (double)Math.Min(value.Length, recordedValue.Length) / Math.Max(value.Length, recordedValue.Length),
+                context,
+                place,
+                recordedField.Length > 0 && field == recordedField ? 1 : 0,
+            ];
+            if (!byValue.TryGetValue(value, out var known) || f[4] + f[5] > known.F[4] + known.F[5]) byValue[value] = new LocalAi.LinkCandidate { Value = value, F = f };
+        }
+        return byValue.Values.ToList();
+    }
+
+    /// <summary>How alike the six tokens before and after a place are to those around the browser's value (any number counts as the same): 0..1.</summary>
+    private static double ContextLikeness(List<Token> recorded, int firstToken, int lastToken, List<Token> mine, int where, int length)
+    {
+        var start = mine.FindIndex(t => t.End > where);
+        var stop = mine.FindLastIndex(t => t.Start < where + length);
+        if (start < 0 || stop < start) return 0;
+        var same = 0; var total = 0;
+        for (var k = 1; k <= Context; k++)
+        {
+            if (firstToken - k >= 0) { total++; if (start - k >= 0 && mine[start - k].Shape == recorded[firstToken - k].Shape) same++; }
+            if (lastToken + k < recorded.Count) { total++; if (stop + k < mine.Count && mine[stop + k].Shape == recorded[lastToken + k].Shape) same++; }
+        }
+        return total == 0 ? 0 : (double)same / total;
+    }
 }
