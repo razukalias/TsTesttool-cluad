@@ -40,6 +40,7 @@ public static class TreeIcons
         "Browser" => Browser,
         "Desktop" => Desktop,
         "WebFlow" => Browser,
+        "Web" => Browser,
         "ActionManual" => Hand,
         "If" => Branch,
         "While" or "For" or "ForEach" => Repeat,

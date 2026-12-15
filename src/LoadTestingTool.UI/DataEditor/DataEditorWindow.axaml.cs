@@ -686,7 +686,7 @@ public partial class DataEditorWindow : Window
                 Margin = new Avalonia.Thickness(4, 2),
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             };
-            box.Bind(ComboBox.SelectedItemProperty, new Binding($"Cells[{column.CellIndex}]") { Mode = BindingMode.TwoWay });
+            box.Bind(ComboBox.SelectedItemProperty, new Binding($"Cells[{column.CellIndex}]") { Mode = BindingMode.TwoWay, Converter = column.Title.Equals("steptype", StringComparison.OrdinalIgnoreCase) ? StepTypeShown.Instance : null });
             return box;
         })
     };
@@ -801,4 +801,12 @@ public partial class DataEditorWindow : Window
         panel.Children.Add(new TextBlock { Text = DataEditorViewModel.PlainName(column.Title), FontSize = 12.5, FontWeight = FontWeight.SemiBold });
         return panel;
     }
+}
+
+/// <summary>The step type column shows Web for Browser and WebFlow steps; choosing Web writes Browser.</summary>
+internal sealed class StepTypeShown : Avalonia.Data.Converters.IValueConverter
+{
+    public static readonly StepTypeShown Instance = new();
+    public object? Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => value is string s ? StepOptions.ShownType(s) : value;
+    public object? ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => value is string s ? StepOptions.StoredType(s) : value;
 }

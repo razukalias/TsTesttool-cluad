@@ -155,7 +155,14 @@ public sealed partial class StepRowViewModel : ObservableObject, IFormattedRow, 
 /// <summary>The fixed choices for config columns that have them; those columns become drop-downs.</summary>
 public static class StepOptions
 {
-    public static readonly IReadOnlyList<string> StepTypes = ["HTTP", "WCF", "GraphQL", "CaseQL", "SQL", "File", "Script", "Browser", "Desktop", "WebFlow", "ActionManual", "If", "While", "For", "ForEach"];
+    /// <summary>The step types to choose from. Web is the Browser and WebFlow steps in one: its "How it runs" choice writes Browser or WebFlow, which the workbook keeps.</summary>
+    public static readonly IReadOnlyList<string> StepTypes = ["HTTP", "WCF", "GraphQL", "CaseQL", "SQL", "File", "Script", "Web", "Desktop", "ActionManual", "If", "While", "For", "ForEach"];
+
+    /// <summary>How a stored step type is shown in a list: Browser and WebFlow (and web) are Web.</summary>
+    public static string ShownType(string? stored) => stored?.Trim().ToLowerInvariant() is "browser" or "webflow" or "web" ? "Web" : stored ?? string.Empty;
+
+    /// <summary>What a chosen step type is stored as: Web is a Browser step (its mode can make it a WebFlow).</summary>
+    public static string StoredType(string? chosen) => string.Equals(chosen?.Trim(), "Web", StringComparison.OrdinalIgnoreCase) ? "Browser" : chosen ?? string.Empty;
     public static readonly IReadOnlyList<string> Stages = ["Setup", "Test", "Teardown"];
     public static readonly IReadOnlyList<string> Verbs = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
     public static readonly IReadOnlyList<string> Booleans = ["True", "False"];

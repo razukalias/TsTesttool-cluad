@@ -90,7 +90,7 @@ public sealed class StepFormView : UserControl
     private bool _onBrowserTab;
     /// <summary>The step types whose settings have a tab of their own in the step form (Recording / settings tabs inside): Browser, WebFlow, Desktop.</summary>
     private bool IsBrowserStep => _step.TypeText.Trim().ToLowerInvariant() is "browser" or "webflow" or "desktop";
-    private string OwnTabName => _step.TypeText.Trim().ToLowerInvariant() switch { "webflow" => "WebFlow", "desktop" => "Desktop", _ => "Browser" };
+    private string OwnTabName => _step.TypeText.Trim().ToLowerInvariant() switch { "desktop" => "Desktop", _ => "Web" };
     /// <summary>A Browser step's settings have a tab of their own (when the form has tabs at all); the Config tab does not show them.</summary>
     private bool BrowserHasOwnTab => IsBrowserStep && _step.Editor is not null;
 
@@ -296,12 +296,16 @@ public sealed class StepFormView : UserControl
         else if (options is not null)
         {
             var choices = options.ToList();
-            if (title.Equals("steptype", StringComparison.OrdinalIgnoreCase) && !current.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase)) choices.RemoveAll(c => c.Equals("ActionManual", StringComparison.OrdinalIgnoreCase));
+            var isType = title.Equals("steptype", StringComparison.OrdinalIgnoreCase);
+            // the step type list shows Web for Browser and WebFlow; choosing Web writes Browser, and a step that is already Web keeps what it is
+            string Shown(string v) => isType ? StepOptions.ShownType(v) : v;
+            current = Shown(current);
+            if (isType && !current.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase)) choices.RemoveAll(c => c.Equals("ActionManual", StringComparison.OrdinalIgnoreCase));
             if (current.Length > 0 && !choices.Contains(current, StringComparer.OrdinalIgnoreCase)) choices.Add(current);
             var box = new ComboBox { ItemsSource = choices, HorizontalAlignment = HorizontalAlignment.Stretch, SelectedItem = choices.FirstOrDefault(c => string.Equals(c, current, StringComparison.OrdinalIgnoreCase)) };
-            box.SelectionChanged += (_, _) => { if (box.SelectedItem is string chosen && !string.Equals(chosen, _step.Value(title), StringComparison.Ordinal)) _step.Write(title, chosen); };
+            box.SelectionChanged += (_, _) => { if (box.SelectedItem is string chosen && !string.Equals(chosen, Shown(_step.Value(title)), StringComparison.OrdinalIgnoreCase)) _step.Write(title, isType ? StepOptions.StoredType(chosen) : chosen); };
             input = box;
-            Follow(title, v => { if (v != (box.SelectedItem as string ?? string.Empty)) box.SelectedItem = choices.FirstOrDefault(c => string.Equals(c, v, StringComparison.OrdinalIgnoreCase)); });
+            Follow(title, v => { v = Shown(v); if (v != (box.SelectedItem as string ?? string.Empty)) box.SelectedItem = choices.FirstOrDefault(c => string.Equals(c, v, StringComparison.OrdinalIgnoreCase)); });
         }
         else
         {

@@ -28,6 +28,9 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             if (!string.IsNullOrWhiteSpace(options.Source)) json = await File.ReadAllTextAsync(WorkspaceGuard.Resolve(request.WorkspaceRoot, options.Source), request.CancellationToken);
             if (string.IsNullOrWhiteSpace(json)) throw new InvalidDataException("A WebFlow step needs the recorded requests (the Template, a .json file, or Inline in the step settings).");
             var flow = WebFlowDefinition.Parse(json);
+            var (changed, lostChanges) = WebFlowChanges.Apply(flow, options.RequestChanges);
+            if (changed.Count > 0) result.Outputs["myChanges"] = changed.Count;
+            if (lostChanges.Count > 0) result.Outputs["myChangesNotFound"] = string.Join(", ", lostChanges.Select(c => $"{c.Method} {c.Path} #{c.Nth}"));
             if (flow.Requests.Count == 0) throw new InvalidDataException("The WebFlow has no requests.");
             result.RequestText = string.Join(Environment.NewLine, flow.Requests.Select(r => $"{r.Method} {r.Url}"));
             result.LogBody = result.RequestText;

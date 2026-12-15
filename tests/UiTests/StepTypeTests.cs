@@ -126,7 +126,8 @@ public class StepTypeTests
         Assert.True(form.ShowingBrowser);
         var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single(x => x.IsEffectivelyVisible);
         var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs"));
-        Assert.Equal(["Recording", "Browser", "Debug"], tabs.Items.OfType<TabItem>().Select(t => (string?)t.Header));
+        Assert.Equal(["Script", "Browser", "Debug"], tabs.Items.OfType<TabItem>().Select(t => (string?)t.Header));
+        Assert.Equal("Real browser", section.GetVisualDescendants().OfType<ComboBox>().Single(c => Equals(c.Tag, "web-mode")).SelectedItem);
         // the recording tab is open first: its buttons are there, the settings of the other tabs are not drawn yet
         Assert.Contains(section.GetVisualDescendants().OfType<Button>(), b => Equals(b.Tag, "browser-install"));
         Assert.DoesNotContain(section.GetVisualDescendants().OfType<ComboBox>(), c => c.ItemsSource is IEnumerable<string> o && o.Contains("asserts only"));
@@ -141,7 +142,7 @@ public class StepTypeTests
     }
 
     [AvaloniaTheory]
-    [InlineData("WebFlow", "webflow-tabs", "Recording,Requests,Timing", "webflow-record", "Each request within (s)")]
+    [InlineData("WebFlow", "webflow-tabs", "Recording,Requests,Timing and checks", "webflow-record", "Each request within (s)")]
     [InlineData("Desktop", "desktop-tabs", "Recording,Program,Screenshot", "desktop-record", "Whole script within (s)")]
     public void A_WebFlow_or_Desktop_step_has_its_own_tab_with_tabs_like_a_browser_step_and_only_the_fields_it_uses(string type, string tabsTag, string headers, string recordButton, string settingLabel)
     {
@@ -151,7 +152,7 @@ public class StepTypeTests
         Pump();
         var ownTab = window.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "step-tab-browser"));
         Assert.True(ownTab.IsVisible);
-        Assert.Equal(type, ownTab.Content);
+        Assert.Equal(type == "WebFlow" ? "Web" : type, ownTab.Content);
         var form = window.GetVisualDescendants().OfType<StepFormView>().Single();
         var labels = window.GetVisualDescendants().OfType<TextBlock>().Select(x => x.Text).ToList();
         foreach (var unused in new[] { "Verb", "Target URL", "Content type", "Expected status", "Response timeout" }) Assert.DoesNotContain(labels, l => l is not null && l.Equals(unused, StringComparison.OrdinalIgnoreCase));   // the HTTP step's fields are not shown
@@ -667,45 +668,83 @@ public class StepTypeTests
         window.Close();
     }
 
+    /// <summary>The visible Web settings of the step, with the tab of this tag open.</summary>
+    private static StepTypeSection WebTab(Window window, string tab)
+    {
+        if (!window.GetVisualDescendants().OfType<StepTypeSection>().Any(x => x.IsEffectivelyVisible))
+        {
+            window.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "step-tab-browser")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Pump();
+        }
+        var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single(x => x.IsEffectivelyVisible);
+        var tabs = section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs") || Equals(t.Tag, "webflow-tabs"));
+        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Tag, tab));
+        Pump();
+        return section;
+    }
+
+    private static List<string?> TabHeaders(StepTypeSection section) => section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs") || Equals(t.Tag, "webflow-tabs")).Items.OfType<TabItem>().Select(t => (string?)t.Header).ToList();
+
+    private static void ChooseMode(StepTypeSection section, string mode)
+    {
+        section.GetVisualDescendants().OfType<ComboBox>().Single(c => Equals(c.Tag, "web-mode")).SelectedItem = mode;
+        Pump(); Pump();
+    }
+
     [AvaloniaFact]
-    public void The_browser_settings_are_in_sections_and_the_run_modes_are_one_choice_that_shows_its_own_settings()
+    public void The_web_step_has_one_How_it_runs_choice_and_each_mode_shows_its_own_tabs_and_settings()
     {
         using var dir = new TempDir();
-        var (window, _, step) = Open(dir);
+        var (window, shell, first) = Open(dir);
+        var name = first.CurrentName;
+        LoadTestingTool.UI.DataEditor.StepRowViewModel Step() => shell.Current!.StepRows.Single(r => r.CurrentName == name);
         window.Height = 1600;
-        step.Write("steptype", "Browser");
+        Step().Write("steptype", "Browser");
+        Step().Write("templetsource", "login.cs");
         Pump();
-        StepTypeSection Section()
-        {
-            if (!window.GetVisualDescendants().OfType<StepTypeSection>().Any(x => x.IsEffectivelyVisible))
-            {
-                window.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "step-tab-browser")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                Pump();
-            }
-            var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single(x => x.IsEffectivelyVisible);
-            section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs")).SelectedIndex = 1;
-            Pump();
-            return section;
-        }
-        var form = Section();
+        var form = WebTab(window, "tab-browser");
         var titles = form.GetVisualDescendants().OfType<Expander>().Select(e => e.Tag as string).ToList();
-        Assert.Equal(["section-Browser and window", "section-run-mode", "section-Sharing, logins and Windows sign-in", "section-Page size, devices and other browsers"], titles);
+        Assert.Equal(["section-Browser and window", "section-Sharing, logins and Windows sign-in", "section-Page size, devices and other browsers"], titles);
         Assert.Contains(form.GetVisualDescendants().OfType<ToggleSwitch>(), t => Equals(t.Tag, "switch-MeasureSpeed"));   // a yes/no is a switch
         Assert.DoesNotContain(form.GetVisualDescendants().OfType<ComboBox>(), c => c.ItemsSource is IEnumerable<string> o && o.SequenceEqual(["no", "yes"]));
         Assert.Contains(form.GetVisualDescendants().OfType<TextBox>(), t => t.Watermark == "default 60");   // the default, not a cut-off sentence
-        Assert.True(form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Normal")).Classes.Contains("primary"));
-        Assert.DoesNotContain(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Browser users");
-        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Hybrid load")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Pump(); Pump();
-        form = Section();
-        Assert.True(form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Hybrid load")).Classes.Contains("primary"));
+        Assert.Equal("Web · Real browser", form.GetVisualDescendants().OfType<TextBlock>().Single(t => Equals(t.Tag, "web-badge")).Text);
+        Assert.Equal(["Script", "Browser", "Debug"], TabHeaders(form));
+
+        ChooseMode(form, "Hybrid load");
+        form = WebTab(window, "tab-requests");
+        Assert.Equal(["Script", "Requests", "Browser", "Timing and checks", "Debug"], TabHeaders(form));
+        Assert.Contains("\"HybridLoad\":\"yes\"", Step().Value("stepconfig").Replace(" ", string.Empty));
         Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Browser users");
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Start load users with");
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Keep this recording");
+        Assert.StartsWith("Not recorded yet", form.GetVisualDescendants().OfType<TextBlock>().Single(t => Equals(t.Tag, "web-recording-info")).Text);
         Assert.StartsWith("Row 1 runs the real browser", form.GetVisualDescendants().OfType<TextBlock>().Single(t => Equals(t.Tag, "run-mode-explain")).Text);
-        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Lite browser")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Pump(); Pump();
-        form = Section();
+        form = WebTab(window, "tab-timing");   // the load users get the WebFlow pauses and sending again
+        Assert.Contains(form.GetVisualDescendants().OfType<Expander>(), e => Equals(e.Tag, "section-Pauses"));
+
+        ChooseMode(form, "Lite browser");
+        form = WebTab(window, "tab-browser");
+        Assert.Equal(["Script", "Browser", "Debug"], TabHeaders(form));
         Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Users per browser");
         Assert.DoesNotContain(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Browser users");   // hybrid is off again
+        Assert.Contains("\"HybridLoad\":\"no\"", Step().Value("stepconfig").Replace(" ", string.Empty));
+
+        // Requests only makes it a WebFlow step with the requests as its template; back again restores the script
+        Step().Write("stepconfig", "{\"SaveAsWebFlow\":\"login-load.json\"}");
+        Pump(); Pump();
+        form = WebTab(window, "tab-requests");
+        Assert.Equal(["Script", "Requests", "Browser", "Debug"], TabHeaders(form));
+        ChooseMode(form, "Requests only");
+        Assert.Equal("WebFlow", Step().Value("steptype"));
+        Assert.Equal("login-load.json", Step().Value("templetsource"));
+        form = WebTab(window, "tab-requests");
+        Assert.Equal(["Recording", "Requests", "Timing and checks"], TabHeaders(form));
+        Assert.Equal("Web · Requests only", form.GetVisualDescendants().OfType<TextBlock>().Single(t => Equals(t.Tag, "web-badge")).Text);
+        ChooseMode(form, "Real browser");
+        Assert.Equal("Browser", Step().Value("steptype"));
+        Assert.Equal("login.cs", Step().Value("templetsource"));
+        Assert.Contains("\"WebRequests\":\"login-load.json\"", Step().Value("stepconfig").Replace(" ", string.Empty));
         window.Close();
     }
 
@@ -716,40 +755,61 @@ public class StepTypeTests
         var (window, _, step) = Open(dir);
         window.Height = 1600;
         step.Write("steptype", "Browser");
+        step.Write("stepconfig", "{\"HybridLoad\":\"yes\"}");
         Pump();
-        StepTypeSection Section()
-        {
-            if (!window.GetVisualDescendants().OfType<StepTypeSection>().Any(x => x.IsEffectivelyVisible))
-            {
-                window.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "step-tab-browser")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                Pump();
-            }
-            var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single(x => x.IsEffectivelyVisible);
-            section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs")).SelectedIndex = 1;
-            Pump();
-            return section;
-        }
-        var form = Section();
+        var form = WebTab(window, "tab-requests");
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(form.HybridFile()!)!);
         File.WriteAllText(form.HybridFile()!, new LoadTestingTool.Execution.WebFlow.WebFlowDefinition
         {
+            Requests = [new LoadTestingTool.Execution.WebFlow.WebFlowRequest { Method = "GET", Url = "https://site/asp/start.asp" }],
             Suggestions = [new LoadTestingTool.Execution.WebFlow.HybridSuggestion { Field = "ts", Value = "1765800000", Why = "a time stamp of the recording", Formula = "{{$unixtime}}" }],
             Noise = [new LoadTestingTool.Execution.WebFlow.HybridNoise { Path = "/asp/emptypage.asp", Count = 9, Why = "an empty page" }],
         }.ToJson());
-        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Hybrid load")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        step.Write("stepconfig", "{\"HybridLoad\":\"yes\",\"HybridBrowserUsers\":1}");   // shown again with the file
         Pump(); Pump();
-        form = Section();
+        form = WebTab(window, "tab-requests");
+        Assert.StartsWith("Recorded ", form.GetVisualDescendants().OfType<TextBlock>().Single(t => Equals(t.Tag, "web-recording-info")).Text);
         Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Suggestions from the last recording (2)");
         Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "9 request(s) look like noise for the load users");
         form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "hybrid-noise-use-all")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Pump(); Pump();
-        form = Section();
+        form = WebTab(window, "tab-requests");
         Assert.Contains(form.GetVisualDescendants().OfType<TextBox>(), t => (t.Text ?? string.Empty).Contains("/asp/emptypage.asp"));
         form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "hybrid-suggestion-use-ts")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Pump(); Pump();
-        form = Section();
+        form = WebTab(window, "tab-requests");
         Assert.DoesNotContain(form.GetVisualDescendants().OfType<StackPanel>(), p => Equals(p.Tag, "hybrid-suggestions"));   // used: no longer suggested
         Assert.Contains(form.GetVisualDescendants().OfType<TextBox>(), t => (t.Text ?? string.Empty).Contains("ts = {{$unixtime}}"));
+        // Record again deletes the saved requests, so the next run records new ones
+        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "web-record-again")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump(); Pump();
+        Assert.False(File.Exists(form.HybridFile()!));
+        form = WebTab(window, "tab-requests");
+        Assert.StartsWith("Not recorded yet", form.GetVisualDescendants().OfType<TextBlock>().Single(t => Equals(t.Tag, "web-recording-info")).Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Browser_and_WebFlow_steps_show_as_Web_in_the_step_type_list_and_keep_what_they_are()
+    {
+        using var dir = new TempDir();
+        var (window, shell, first) = Open(dir);
+        var name = first.CurrentName;
+        LoadTestingTool.UI.DataEditor.StepRowViewModel Step() => shell.Current!.StepRows.Single(r => r.CurrentName == name);
+        Step().Write("steptype", "WebFlow");
+        Pump(); Pump();
+        var typeBox = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.ItemsSource is IEnumerable<string> o && o.Contains("Web") && o.Contains("Desktop") && !o.Contains("Browser"));
+        Assert.Equal("Web", typeBox.SelectedItem);
+        Assert.Equal("WebFlow", Step().Value("steptype"));   // shown as Web, still a WebFlow step
+        typeBox.SelectedItem = "HTTP";
+        Pump(); Pump();
+        Assert.Equal("HTTP", Step().Value("steptype"));
+        typeBox = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.ItemsSource is IEnumerable<string> o && o.Contains("Web") && o.Contains("Desktop"));
+        typeBox.SelectedItem = "Web";
+        Pump(); Pump();
+        Assert.Equal("Browser", Step().Value("steptype"));   // a new Web step is a Browser step (Real browser)
+        Assert.Equal("Web", LoadTestingTool.UI.DataEditor.StepOptions.ShownType("webflow"));
+        Assert.Equal("Browser", LoadTestingTool.UI.DataEditor.StepOptions.StoredType("Web"));
         window.Close();
     }
 }

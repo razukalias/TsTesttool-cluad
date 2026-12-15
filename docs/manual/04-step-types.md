@@ -138,6 +138,33 @@ Runs a C# script (trusted scripts must be enabled in the instance settings). The
 * **Prepare a value** (`DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")`) that no token gives.
 * **Compare two responses** in code and return `{ equal = true }`; assert `{eq}Compare.equal` = `True`.
 
+## Web (Browser and WebFlow in one)
+
+The step type list has one entry, **Web**, for a web page or flow. At the top of its settings, **How it runs** chooses the mode; each mode shows only its own tabs and settings, and a badge says it (Web · Hybrid load).
+
+| How it runs | What runs | Stored in the workbook as | Tabs |
+|---|---|---|---|
+| Real browser | every row runs the script in its own browser | Browser | Script, Browser, Debug |
+| Lite browser | every row runs the script, many rows share one hidden Chrome | Browser + `LiteBrowser` | Script, Browser, Debug |
+| Hybrid load | row 1 a real browser that records, the next rows lite browsers, the rest send its requests | Browser + `HybridLoad` | Script, Requests, Browser, Timing and checks, Debug |
+| One user only | the first row that gets here runs it, the others skip it | Browser + `OneUserOnly` | Script, Browser, Debug |
+| Record requests | the browser runs and what it sends is saved as a requests file | Browser + `SaveAsWebFlow` | Script, Requests, Browser, Debug |
+| Requests only | no browser: every row sends the recorded requests | WebFlow | Recording, Requests, Timing and checks |
+
+The runner is the same as before: a Browser or WebFlow step in an older workbook opens as Web with its mode read from its settings. Choosing **Requests only** makes the step a WebFlow step whose Template is the recorded requests (the Record requests file, else the hybrid recording); the script is kept (`WebScript`) and comes back when a browser mode is chosen again (the requests file is then kept in `WebRequests`).
+
+**Timing and checks** of a hybrid load: the load users now use the same pauses and sending again as a Requests only step (`Think`, `WaitBetweenMs`, `RetryCount` …).
+
+### Recorded requests: date, Record again, which recording the load users use
+
+The Requests tab shows the recorded requests: when they were recorded, how many, and how many of my changes. The browser user (row 1) records again every run and writes the file. **Start load users with** decides what the load users use meanwhile: *last run* (they start at once with last run's requests when the script is the same) or *new recording* (they wait for this run's). **Keep this recording** freezes the file: row 1 only measures. **Record again** deletes the file, so the next run makes a new one (use it after the site or this program changed).
+
+### View requests: a list with a filter, and my changes
+
+**View requests…** opens the recorded requests as a list: a find box (address, body, value names and patterns) and chips **Pages · Background · Noise · Linked · Failed · Changed**. Marks: 🔗 a linked value, ⚠ failed in the last run (with **Open comparison**), ✎ my change, ✂ left out. A request shows its address, body, the values it takes from its answer (from and pattern), its checks (page title, status) and its headers.
+
+In Hybrid load and Requests only a request can be changed: **Leave out this request**, another address or body (`{{name}}`, `{{= … }}` formulas), another pattern for a value, other checks. **Save my change** keeps the change in the step (`RequestChanges`), not in the file: a new recording writes a new file, and the changes are put on it again, matched by method, path and which one with that path it is (the first, the second …). A change whose request is no longer in the recording is reported in the step's checks. **Undo my change** takes it back. In Record requests the list is read only.
+
 ## Browser
 
 Drives a real browser (Chromium, Firefox or WebKit) with a Playwright C# script, for flows that need a page: log in, fill a form, check what the page shows. The script is the **Template** of the step.
@@ -444,10 +471,10 @@ Drag the panel by its title bar to move it out of the way. The **?** next to the
 
 ### Browser step: how the settings are laid out
 
-The **Browser** tab of a Browser step has three tabs: **Recording** (record, edit, install), **Browser** and **Debug**. The Browser tab is in sections; a closed section shows a summary line, and a section with settings changed from the default opens by itself (a yellow dot marks each changed setting):
+The **Web** tab of a Web step in a browser mode has the tabs **Script** (record, edit, install), **Browser** and **Debug**, plus **Requests** and **Timing and checks** in the modes that send requests (see Web above). The Browser tab is in sections; a closed section shows a summary line, and a section with settings changed from the default opens by itself (a yellow dot marks each changed setting):
 
 - **Browser and window**: browser, window, timeout, pauses, page speed, accessibility.
-- **Load: run mode**: one choice, as the modes exclude each other: **Normal** (every row its own browser), **Hybrid load**, **Lite browser**, **One user only**, **Record WebFlow**. The chosen mode shows its own settings (Hybrid: browser users, transaction limits, formulas …; Lite: users per browser, pictures and styles; Record WebFlow: the file name). Choosing a mode writes the keys `HybridLoad`, `LiteBrowser`, `OneUserOnly` and `SaveAsWebFlow` for you.
+- The load modes are no longer a section here: **How it runs** at the top chooses Real browser, Lite browser, Hybrid load, One user only, Record requests or Requests only. The chosen mode shows its own settings (Hybrid: in Requests; Lite: users per browser, pictures and styles, in Browser; Record requests: the file name, in Requests). Choosing a mode writes the keys `HybridLoad`, `LiteBrowser`, `OneUserOnly` and `SaveAsWebFlow` for you.
 - **Sharing, logins and Windows sign-in**, and **Page size, devices and other browsers**.
 
 In every step type a yes/no setting is a switch, and an empty box shows its default (`default 60`); the full explanation of a setting is behind its ⓘ.

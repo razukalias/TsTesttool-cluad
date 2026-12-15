@@ -1475,6 +1475,12 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [x] DONE split limits: column made by the recording moves with its assert; tab numbers stay stable (`Tab(n)`); typed request-column values work across parts. Left: undo of a split is one Undo per new step.
 
 ## To test on the real PC (not yet seen there)
+- [ ] Web step: an old Browser step and an old WebFlow step open as **Web** with the right mode; the step type column and the Add step menu show Web (no Browser / WebFlow).
+- [ ] Web step: switch Hybrid load → Requests only → Hybrid load: the template goes to the requests file and back to the script.
+- [ ] Hybrid on the real site: Requests tab shows the recording date; **View requests…** lists the requests, the chips and the find box work, ⚠ opens the comparison of the last failure.
+- [ ] Hybrid: change a value pattern in View requests, Save my change, run again with a new recording (Record again): the change is still used (✎), the file stays the recording.
+- [ ] Hybrid: Start load users with = new recording waits for row 1; Keep this recording = row 1 does not record again.
+- [ ] Hybrid load users: Think time / Send a failed request again (Timing and checks) are used.
 - [ ] Rebuild, then run the shared-browser sample with step through `yes`: the 30 s step-timeout no longer cuts a stepped Browser step.
 - [ ] Step 1 shares its browser: the finished panel shows **Go to next step ▶** and **Close browser**; Go to next step hands the panel to step 2.
 - [ ] Step 1 `yes` and step 2 `no` (and the reverse): the panel follows into the next step (progress panel when `no`).

@@ -12,6 +12,7 @@ public sealed partial class DataEditorViewModel
     {
         if (SelectedTestcase is not { } testcase) return null;
         var prefix = type.Equals("HTTP", StringComparison.OrdinalIgnoreCase) ? "Step" : type;
+        type = StepOptions.StoredType(type);   // Web is stored as a Browser step
         var number = prefix == "Step" ? StepRows.Count : 0;
         string name;
         do name = prefix + (++number).ToString(CultureInfo.InvariantCulture);

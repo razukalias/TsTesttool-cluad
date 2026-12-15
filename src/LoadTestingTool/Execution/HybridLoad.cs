@@ -99,14 +99,16 @@ public static class HybridLoad
     private static async Task<StepResult> AsBrowserAsync(StepExecutionRequest request, BrowserStepOptions options, Hub hub, Func<BrowserStepOptions, Task<StepResult>> runBrowser)
     {
         // the first round of the run records what the browser sends; later rounds only measure
-        var capture = hub.Refreshed ? null : new HybridCapture();
+        // Keep this recording: the browser user only measures, the load users use the saved file as it is
+        var keep = options.HybridKeep.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) && File.Exists(SavedPath(request));
+        var capture = hub.Refreshed || keep ? null : new HybridCapture();
         var copy = JsonSerializer.Deserialize<BrowserStepOptions>(JsonSerializer.Serialize(options))!;
         copy.HybridLoad = "no"; copy.Capture = capture;
         StepResult result;
         try { result = await runBrowser(copy); }
         catch (Exception ex) { hub.Problem = ex.Message; hub.Ready.TrySetResult(); throw; }
         result.Outputs["hybrid"] = "browser user";
-        if (capture is null) return result;
+        if (capture is null) { if (keep) hub.Ready.TrySetResult(); return result; }
         hub.Refreshed = true;
         if (capture.Har.Length == 0)
         {
@@ -121,6 +123,10 @@ public static class HybridLoad
             var path = SavedPath(request);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, flow.ToJson());
+            // my changes go on the users' requests, not into the file: the file stays the recording, so View requests can show and undo them
+            var (applied, notFound) = WebFlowChanges.Apply(flow, options.RequestChanges);
+            report.AddRange(applied);
+            foreach (var lost in notFound) report.Add($"my change to {lost.Method} {lost.Path} (#{lost.Nth}) found no such request in the new recording");
             hub.Flow = flow;
             result.Outputs["hybridRequests"] = flow.Requests.Count;
             result.Outputs["hybridFile"] = path;
@@ -143,7 +149,14 @@ public static class HybridLoad
                 try
                 {
                     var old = WebFlowDefinition.Parse(File.ReadAllText(saved));
-                    if (old.Source == ScriptHash(request.TemplateText)) { ApplyFormulas(old, options.HybridFormulas); HybridNoiseFinder.LeaveOut(old, options.HybridLeaveOut); flow = old; }
+                    var keep = options.HybridKeep.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
+                    var fresh = options.HybridStart.Trim().Equals("new recording", StringComparison.OrdinalIgnoreCase);
+                    if (keep || (!fresh && old.Source == ScriptHash(request.TemplateText)))
+                    {
+                        ApplyFormulas(old, options.HybridFormulas); HybridNoiseFinder.LeaveOut(old, options.HybridLeaveOut); WebFlowChanges.Apply(old, options.RequestChanges);
+                        flow = old;
+                        lock (hub) hub.Flow ??= old;   // the browser user does not record when the recording is kept
+                    }
                 }
                 catch (Exception ex) when (ex is IOException or JsonException) { }
             }
@@ -161,7 +174,14 @@ public static class HybridLoad
                     ErrorMessage = done == hub.Ready.Task ? $"Hybrid load: no requests for the load users, because {hub.Problem ?? "the browser user stopped"}." : $"Hybrid load: the browser user had not finished its first round after {wait.TotalMinutes:0} minutes.",
                 };
         }
-        var webflow = new WebFlowStepOptions { AutoChecks = "yes", PageResources = options.HybridPageResources, Sla = options.HybridSla, StopOnError = "yes" };
+        // the pauses and sending again come from the step's Timing and checks (the same keys as a WebFlow step); the rest is the hybrid's own
+        var timing = StepConfig.Read<WebFlowStepOptions>(new RequestStep { StepName = request.Step.StepName, StepType = StepType.WebFlow, StepConfig = string.IsNullOrWhiteSpace(request.Step.StepConfig) ? "{}" : request.Step.StepConfig });
+        var webflow = new WebFlowStepOptions
+        {
+            AutoChecks = "yes", PageResources = options.HybridPageResources, Sla = options.HybridSla, StopOnError = "yes",
+            Think = timing.Think, MaxThinkMs = timing.MaxThinkMs, WaitBetweenMs = timing.WaitBetweenMs, WaitBetweenMaxMs = timing.WaitBetweenMaxMs,
+            RetryCount = timing.RetryCount, RetryWaitMs = timing.RetryWaitMs, RetryOn = timing.RetryOn,
+        };
         var step = new RequestStep
         {
             StepName = request.Step.StepName, StepType = StepType.WebFlow, StepConfig = JsonSerializer.Serialize(webflow), Enabled = request.Step.Enabled,
@@ -187,7 +207,16 @@ public static class HybridLoad
                 }
                 if (changed > 0)
                 {
-                    try { File.WriteAllText(SavedPath(request), flow.ToJson()); } catch (IOException) { }
+                    // into the file as recorded (without my changes and left-out requests): the same repairs, by request name
+                    try
+                    {
+                        var file = WebFlowDefinition.Parse(File.ReadAllText(SavedPath(request)));
+                        foreach (var repair in repairs.OfType<JsonObject>())
+                            if (file.Requests.FirstOrDefault(r => r.Name == (string?)repair["request"])?.Extract.FirstOrDefault(e => e.Name == (string?)repair["name"]) is { } inFile)
+                            { inFile.From = (string?)repair["from"] ?? inFile.From; inFile.Pattern = (string?)repair["pattern"] ?? inFile.Pattern; }
+                        File.WriteAllText(SavedPath(request), file.ToJson());
+                    }
+                    catch (Exception ex) when (ex is IOException or JsonException) { }
                     result.Outputs["hybridRepaired"] = $"{changed} pattern(s) made again from a load user's answer and saved";
                 }
             }

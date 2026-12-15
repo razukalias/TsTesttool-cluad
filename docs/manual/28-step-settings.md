@@ -92,6 +92,8 @@ Every setting a step type has in the step form, with the name it has in the **St
 
 ## WebFlow
 
+The Web step in the mode **Requests only** (stored as a WebFlow step). The tabs are Recording, Requests and Timing and checks.
+
 | Tab | In the form | StepConfig key | Default | Choices / meaning |
 |---|---|---|---|---|
 | Requests | Each request within (s) | `RequestTimeoutSeconds` | `60` | Default 60. |
@@ -114,6 +116,8 @@ Every setting a step type has in the step form, with the name it has in the **St
 | Requests | The session has run out when | `SessionExpiredWhen` | `401, 440, login, signin` | Statuses and words of the address, commas between. Default: 401, 440, login, signin |
 
 ## Browser
+
+The Web step in the browser modes (stored as a Browser step): Real browser, Lite browser, Hybrid load, One user only, Record requests. The hybrid load users also use the WebFlow keys `Think`, `MaxThinkMs`, `WaitBetweenMs`, `WaitBetweenMaxMs`, `RetryCount`, `RetryWaitMs` and `RetryOn` (tab Timing and checks).
 
 | Tab | In the form | StepConfig key | Default | Choices / meaning |
 |---|---|---|---|---|
@@ -142,6 +146,11 @@ Every setting a step type has in the step form, with the name it has in the **St
 | Browser | Browser users | `HybridBrowserUsers` | `1` | How many rows run a real browser. 1 (default): only the first row. 5: the first row plus 4 lite browsers that run the page scripts like a person (fresh values the script makes); the other rows send the requests |
 | Browser | Formulas for values the page makes | `HybridFormulas` | – | One per line, field = formula, for values the page's script computes: ts = {{$now:yyyyMMddHHmmss}}, nr = {{$random:1000-9999}}, check = {{= Md5(parentId) }}. Every load user works out its own |
 | Browser | Leave out these requests | `HybridLeaveOut` | – | One path per line, `*` for any text: `/asp/emptypage.asp`, `*.css`, `/asp/keepalive*`. The load users of a hybrid load do not send them; a request a value is taken from, and a POST or other change (a save, an upload), is never left out. The suggestions after a recording offer the paths that look like noise (**Use**, **Use all**). |
+| Requests | Start load users with | `HybridStart` | `last run` | `last run` · `new recording`. last run: when the script has not changed, the load users of a hybrid load start at once with last run's requests (this run's recording is used next time). new recording: they wait until row 1 has recorded this run; use it when the site or this program changed. |
+| Requests | Keep this recording | `HybridKeep` | `no` | `no` · `yes`. yes: the browser user does not record again and the load users always use the saved requests as they are (with my changes, formulas and left-out requests). **Record again** turns it off. |
+| Requests | View requests… (my changes) | `RequestChanges` | – | Written by **View requests…**: my changes to the recorded requests (turned off, another address or body, another pattern for a value it takes, other checks), as a JSON list. They are kept in the step, not in the recording, and put on every new recording, matched by method, path and which one it is. Also a key of a Requests only (WebFlow) step. |
+| – | (kept when the mode changes) | `WebScript` | – | Written by **How it runs**: the script of the step while it runs as Requests only, so choosing a browser mode again brings it back. |
+| – | (kept when the mode changes) | `WebRequests` | – | Written by **How it runs**: the requests file of the step while it runs in a browser mode, so choosing Requests only again brings it back. |
 | Browser | Lite browser | `LiteBrowser` | `no` | `no` · `yes`. yes: every row runs the script in a real browser (the page scripts run: AJAX, values they make, popups), but many rows share one headless Chrome, each its own user, and pictures, fonts, styles and media are not loaded. 20–50 users on one PC; use agents for more |
 | Browser | Users per browser | `LiteUsersPerChrome` | `25` | Lite browser: how many rows share one browser process (default 25); more rows start another |
 | Browser | Load pictures and styles | `LiteResources` | `no` | `no` · `yes`. Lite browser: yes loads pictures, fonts, styles and media too, for a site that needs them to work |

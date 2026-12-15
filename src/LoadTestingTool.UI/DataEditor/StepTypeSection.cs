@@ -20,7 +20,7 @@ namespace LoadTestingTool.UI.DataEditor;
 public sealed class StepTypeSection : UserControl
 {
     /// <summary>What an empty choice box shows for settings that have a default (nothing is written until the person picks).</summary>
-    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "default", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no", ["Diagnostics"] = "no", ["UnderscoreVariables"] = "auto", ["RetryOn"] = "errors", ["Trace"] = "no", ["LiteBrowser"] = "no", ["LiteResources"] = "no", ["PageErrors"] = "report", ["Heal"] = "suggest", ["RepairSimilar"] = "yes", ["MeasureSpeed"] = "no", ["Accessibility"] = "no", ["PageResources"] = "no", ["AutoChecks"] = "yes", ["OneUserOnly"] = "no", ["HybridLoad"] = "no", ["HybridPageResources"] = "no" };
+    private static readonly Dictionary<string, string> ComboDefaults = new(StringComparer.OrdinalIgnoreCase) { ["Browser"] = "default", ["Window"] = "headless", ["Screenshot"] = "onfailure", ["StepThrough"] = "no", ["Diagnostics"] = "no", ["UnderscoreVariables"] = "auto", ["RetryOn"] = "errors", ["Trace"] = "no", ["LiteBrowser"] = "no", ["LiteResources"] = "no", ["PageErrors"] = "report", ["Heal"] = "suggest", ["RepairSimilar"] = "yes", ["MeasureSpeed"] = "no", ["Accessibility"] = "no", ["PageResources"] = "no", ["AutoChecks"] = "yes", ["OneUserOnly"] = "no", ["HybridLoad"] = "no", ["HybridPageResources"] = "no", ["HybridStart"] = "last run", ["HybridKeep"] = "no" };
     /// <summary>"" and the names of the Browser steps before this one (in the same testcase) that share their browser.</summary>
     private string[] SharingStepNames()
     {
@@ -95,8 +95,7 @@ public sealed class StepTypeSection : UserControl
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
         "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the instance settings.",
         "desktop" => "Drives a Windows program (WPF, WinForms, Win32, UWP, Electron…) through Windows UI Automation with a C# script (the Template): Launch, Window, Click, Fill, Type, ExpectText… Runs on Windows only.",
-        "webflow" => "Replays recorded HTTP requests as one user per data row (cookies and Windows sign-in kept), without a browser: for load tests of web sites. Record… writes the requests for you.",
-        "browser" => "Drives a real browser with a Playwright C# script (the Template). Record… writes the script for you from what you do in a browser.",
+        "webflow" or "browser" => "A web page or flow: a real browser with a Playwright C# script, or the requests it sends without a browser (for load). How it runs picks which; Record… writes the script or the requests for you.",
         "wcf" => "A SOAP call to a WCF (or any SOAP) service over HTTP. The Template is the request body (one element such as <GetOrder xmlns=\"…\">…</GetOrder>) or a whole <Envelope>; it is put in an envelope for you. Faults fail the step.",
         "http" => "Sends the Template as the request body. For multipart/form-data, define the form parts here.",
         "actionmanual" => "Pauses the run until someone confirms the manual action; the wait limit is in the step settings.",
@@ -221,93 +220,9 @@ public sealed class StepTypeSection : UserControl
                 _body.Children.Add(new TabControl { Tag = "desktop-tabs", Items = { new TabItem { Header = "Recording", Tag = "tab-recording", Content = recordPanel }, new TabItem { Header = "Program", Tag = "tab-program", Content = programPanel }, new TabItem { Header = "Screenshot", Tag = "tab-screenshot", Content = picturePanel } } });
                 break;
             }
-            case "webflow":
-            {
-                var recordPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-                var requestPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-                var timingPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-                recordPanel.Children.Add(Note("The recorded requests are the Template (a .json file). Record… opens a browser and lists what it sends; Edit requests… changes the list. {{name}} in a request is a value taken out of an earlier answer or a request column."));
-                recordPanel.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { WebFlowRecordButton(false), WebFlowRecordButton(true) } });
-                AddAll(requestPanel,
-                    new Spec("RequestTimeoutSeconds", "Each request within (s)", Kind.Number, Hint: "Default 60."),
-                    new Spec("StopOnError", "Stop at the first failure", Kind.Combo, ["yes", "no"], Hint: "yes: the flow ends at the first request that does not get the expected answer or does not give a value a later request needs."),
-                    new Spec("WindowsSignIn", "Windows sign-in", Kind.Combo, ["yes", "no"], Hint: "yes: the Windows account of the runner signs in when the site asks (Negotiate/NTLM). Needs Windows, signed in to the domain."),
-                    new Spec("FollowRedirects", "Follow redirects", Kind.Combo, ["no", "yes"], Hint: "no: the recording holds every redirect hop, so the hops are sent as recorded. yes: the client follows a redirect itself (use it for a flow written by hand)."),
-                    new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
-                    new Spec("Inline", "Inline requests (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", Visible: c => c.ContainsKey("Inline")));
-                timingPanel.Children.Add(Section("Pauses", () => string.Join(" · ", new[] { Is(_config, "Think", "yes") ? "recorded pauses (up to " + Val("MaxThinkMs", "3000") + " ms)" : "no recorded pauses", Val("WaitBetweenMs", "") is { Length: > 0 } w ? "wait " + w + (Val("WaitBetweenMaxMs", "") is { Length: > 0 } m ? "–" + m : "") + " ms" : "" }.Where(x => x.Length > 0)), true,
-                    new Spec("Think", "Keep the recorded pauses", Kind.Combo, ["no", "yes"], Hint: "yes: the pauses between the recorded requests are kept, up to the limit below (a more realistic load)."),
-                    new Spec("MaxThinkMs", "Longest pause (ms)", Kind.Number, Hint: "Default 3000.", Visible: c => string.Equals(c["Think"]?.ToString(), "yes", StringComparison.OrdinalIgnoreCase)),
-                    new Spec("WaitBetweenMs", "Wait between requests (ms)", Kind.Number, Hint: "0 = none. A pause before every request except the first. When it is set it is used instead of the recorded pauses."),
-                    new Spec("WaitBetweenMaxMs", "… up to (ms)", Kind.Number, Hint: "Larger than the wait above: the pause is a random time between the two, so that many users do not send in step.", Visible: c => !string.IsNullOrWhiteSpace(c["WaitBetweenMs"]?.ToString()))));
-                timingPanel.Children.Add(Section("Sending a failed request again", () => Val("RetryCount", "0") is "0" ? "never" : $"{Val("RetryCount", "0")} times, {Val("RetryWaitMs", "1000")} ms apart, on {Val("RetryOn", "errors")}", false,
-                    new Spec("RetryCount", "Send a failed request again (times)", Kind.Number, Hint: "0 = never. A request that failed is sent again this many times before the step fails. Careful with requests that change something on the server (POST, PUT, DELETE): a request that reached the server but got a 5xx answer may have been done."),
-                    new Spec("RetryWaitMs", "Wait before sending again (ms)", Kind.Number, Hint: "Default 1000.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString())),
-                    new Spec("RetryOn", "Send again when", Kind.Combo, ["errors", "any failure"], Hint: "errors: a connection error, a time-out, 408, 429 or a 5xx answer. any failure: also an answer that is not the expected one.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString()))));
-                timingPanel.Children.Add(Section("Page resources and transaction limits", () => string.Join(" · ", new[] { Is(_config, "PageResources", "yes") ? "fetches pictures, scripts, styles" : "pages only", Val("Sla", "").Length > 0 ? "limits set" : "no limits" }), false,
-                    new Spec("PageResources", "Fetch the page's pictures, scripts and styles", Kind.Combo, ["no", "yes"], Hint: "yes: after each page, what it names (img, script, stylesheet) is fetched too, six at a time and each once per user, like a browser with its cache. The server gets the real load and the transaction times include it. A resource that fails is a FAIL row"),
-                    new Spec("Sla", "Transaction limits", Kind.Multi, Hint: "One per line: Sign in < 2000 (ms, or 2 s), * 5000 for every other transaction. A transaction is what one action of the recording sent (Click button “Sign in”); each gets its time (tx.Sign in.ms) and a PASS/FAIL row; the report adds count, average, p95 and how often it was over the limit")));
-                AddAll(requestPanel,
-                    new Spec("AutoChecks", "Check the page like the recording", Kind.Combo, ["yes", "no"], Hint: "yes: a page must show the title it had in the recording, and must not end on a sign-in page that the recording did not. A sign-in or error page that comes back with 200 then fails"),
-                    new Spec("SignInRequests", "Requests that sign in", Kind.Text, Hint: "For example 1-3. When the session runs out (see below), these requests are sent again and then the request once more, so a long run goes on"),
-                    new Spec("SessionExpiredWhen", "The session has run out when", Kind.Text, Hint: "Statuses and words of the address, commas between. Default: 401, 440, login, signin", Visible: c => !string.IsNullOrWhiteSpace(c["SignInRequests"]?.ToString())));
-                _body.Children.Add(new TabControl { Tag = "webflow-tabs", Items = { new TabItem { Header = "Recording", Tag = "tab-recording", Content = recordPanel }, new TabItem { Header = "Requests", Tag = "tab-requests", Content = requestPanel }, new TabItem { Header = "Timing", Tag = "tab-timing", Content = timingPanel } } });
+            case "webflow" or "browser":
+                BuildWeb();
                 break;
-            }
-            case "browser":
-            {
-                // the panel is long: the recording, the browser settings and the debugging each have a tab
-                var recordPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-                recordPanel.Children.Add(Note("The Playwright C# script is the Template. Record… opens a browser and writes it from your clicks; Edit script… changes it. In the script, page, context, browser and Runtime are ready; _column_ reads a request column."));
-                recordPanel.Children.Add(BrowserButtons());
-                var browserPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-                var debugPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-                // sections by purpose, each with a summary line when closed; the load modes are one choice
-                browserPanel.Children.Add(Section("Browser and window", () => $"{Val("Browser", "default")} · {Val("Window", "headless")} · timeout {Val("TimeoutSeconds", "60")} s", true,
-                    new Spec("Browser", "Browser", Kind.Combo, ["default", "msedge", "chrome", "chromium", "firefox", "webkit"], Hint: "default: Edge if it is installed, else Chrome, else the browser Playwright installs (TST_DEFAULT_BROWSER puts another one first). msedge and chrome use the browser installed on this computer (no separate channel setting is needed)"),
-                    new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
-                    new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number, Hint: "Default 60. The longest the whole script may take"),
-                    new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
-                    new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
-                    new Spec("MeasureSpeed", "Measure page speed at the end", Kind.Combo, ["no", "yes"], Hint: "yes: when the script has run, how fast the page in view loaded: speed.ttfbMs (first byte), speed.fcpMs (first paint), speed.loadMs, speed.lcpMs (main content shown) and speed.cls (how much the page jumped), as outputs a response column can judge. In the script: await PageSpeed(\"home\", maxLoadMs: 3000)"),
-                    new Spec("Accessibility", "Check accessibility at the end", Kind.Combo, ["no", "critical", "serious", "moderate", "minor"], Hint: "When the script has run, the page is checked with axe-core by the WCAG 2.1 A and AA rules (labels, alternative texts, contrast, headings …). Every problem of this level or worse is a FAIL row. In the script: await CheckAccessibility(\"checkout\")")));
-                browserPanel.Children.Add(RunModeSection(
-                    new Spec("HybridBrowserUsers", "Browser users", Kind.Number, Hint: "Default 1. How many rows run a real browser: 1 is only the first row. 5: the first row plus 4 lite browsers that run the page scripts like a person (fresh values the script makes); the other rows send the requests", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("HybridPageResources", "Load users fetch pictures, scripts and styles", Kind.Combo, ["no", "yes"], Hint: "yes: the load users also fetch what each page names (six at a time, once per user), so the server gets the real load", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("HybridSla", "Transaction limits", Kind.Multi, Hint: "One per line: Sign in < 2000 (ms, or 2 s), * 5000 for every other one. A transaction is what one action of the script sent (its name). Every load user gets a PASS/FAIL row; the report adds count, average and p95", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("HybridFormulas", "Formulas for values the page makes", Kind.Multi, Hint: "One per line, field = formula, for values the page's script computes: ts = {{$now:yyyyMMddHHmmss}}, nr = {{$random:1000-9999}}, check = {{= Md5(parentId) }}. Every load user works out its own", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("HybridLeaveOut", "Leave out these requests", Kind.Multi, Hint: "One path per line, * for any text: /asp/emptypage.asp, *.css, /asp/keepalive*. The load users do not send them (GET only: a save or upload is never left out, nor a request a value is taken from)", Visible: c => Is(c, "HybridLoad", "yes")),
-                    new Spec("LiteUsersPerChrome", "Users per browser", Kind.Number, Hint: "Default 25. How many rows share one browser process; more rows start another", Visible: c => Is(c, "LiteBrowser", "yes")),
-                    new Spec("LiteResources", "Load pictures and styles", Kind.Combo, ["no", "yes"], Hint: "Lite browser: yes loads pictures, fonts, styles and media too, for a site that needs them to work", Visible: c => Is(c, "LiteBrowser", "yes")),
-                    new Spec("SaveAsWebFlow", "Save what the browser sends as a WebFlow", Kind.Text, Hint: "A file name such as checkout-load.json: everything the browser sends while the step runs is written to Templates as WebFlow requests (pictures, analytics and other noise left out, values that travel from answer to request already connected). Choose that file as the template of a WebFlow step for a load test of the same flow")));
-                browserPanel.Children.Add(Section("Sharing, logins and Windows sign-in", () => string.Join(" · ", new[] { Is(_config, "ShareBrowser", "yes") ? "shared with later steps" : Val("UseBrowserOf", "") is { Length: > 0 } of ? "in the browser of " + of : "own browser", Val("UseLogin", "") is { Length: > 0 } login ? "login " + login : "no saved login", Val("WindowsSignInSites", "") is { Length: > 0 } sites ? "Windows sign-in: " + sites : "" }.Where(x => x.Length > 0)), false,
-                    new Spec("ShareBrowser", "Share this browser with later steps", Kind.Combo, ["no", "yes"], Hint: "yes: the browser, its page and window stay open when this step has run, so a later Browser step of the same row can carry on in it (choose this step there). It is closed when the row ends, when a step closes it, or when nobody used it for the minutes below. If this step fails it is closed"),
-                    new Spec("ShareMinutes", "Close it when idle for (minutes)", Kind.Number, Hint: "Default 10", Visible: c => Is(c, "ShareBrowser", "yes")),
-                    new Spec("UseBrowserOf", "Work in the browser of step", Kind.Combo, SharingStepNames(), Hint: "Choose an earlier Browser step that shares its browser: this step then works in that open browser (same page and window) and starts none of its own, so the browser settings of this step do not apply. Empty: this step starts its own browser"),
-                    new Spec("CloseSharedBrowser", "Close that browser after this step", Kind.Combo, ["no", "yes"], Visible: c => !string.IsNullOrWhiteSpace(c["UseBrowserOf"]?.ToString())),
-                    new Spec("SaveLogin", "Save the login as", Kind.Text, Hint: "A name. When the script has run, the browser's login (cookies, local storage) is kept in memory under it while the program is open. May use _column_ (one login per user). Not written to a file"),
-                    new Spec("UseLogin", "Start with the login saved as", Kind.Suggest, SavedLoginNames(), Hint: "Choose a login another Browser step saves (the list), or type a name (a name with _column_ parts too). It is the name an earlier step (or row) saved the login under: the browser starts logged in, so the script does not log in again. Not found: it starts clean (the result's login output says so)"),
-                    new Spec("WindowsSignInSites", "Sites that sign in with Windows", Kind.Text, Hint: "Windows integrated sign-in (Kerberos, NTLM) for these sites, commas between: *.corp.local, intranet. Empty: the browser's own rules (your company's policy) and the program's WindowsSignInSites setting. Load users of a hybrid load and WebFlow steps sign in with the account that runs the test, or with the columns WindowsUser and WindowsPassword of their row")));
-                browserPanel.Children.Add(Section("Page size, devices and other browsers", () => string.Join(" · ", new[] { "size " + Val("Viewport", "auto"), Val("Device", "") is { Length: > 0 } d ? d : "", Val("Sizes", "") is { Length: > 0 } z ? "screens: " + z : "", Val("Browsers", "") is { Length: > 0 } b ? "browsers: " + b : "" }.Where(x => x.Length > 0)), false,
-                    new Spec("Viewport", "Page size", Kind.Combo, ["auto", "fill the window", "fixed size"], Hint: "fill the window: the page follows the browser window (it opens maximized). fixed size: the width and height below. auto: the window when visible, unless a size other than 1280 x 720 is set; headless always has a fixed size"),
-                    new Spec("ViewportWidth", "Viewport width", Kind.Number),
-                    new Spec("ViewportHeight", "Viewport height", Kind.Number),
-                    new Spec("Device", "Pretend to be a device", Kind.Text, Hint: "A phone or tablet: iPhone 13, Pixel 7, iPad Mini, Galaxy S9+ … (Playwright's device names). The page gets its screen size, touch and user agent. Empty: a normal desktop browser"),
-                    new Spec("Sizes", "Run on these screens", Kind.Text, Hint: "The script runs once per screen: 1366x768, 390x844, iPhone 13, iPad Mini (commas between). Every check row and the error name the screen; the step passes when all pass"),
-                    new Spec("Browsers", "Run in these browsers", Kind.Text, Hint: "The script runs once per browser: chrome, msedge, firefox, webkit (commas between); together with the screens, every combination")));
-                AddAll(debugPanel,
-                    new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
-                    new Spec("StepThrough", "Step through (debug)", Kind.Combo, ["no", "yes", "asserts only"], Hint: "asserts only: the run goes at its own speed and waits (Next) only at the checks, showing ✓/✗ and the values next to the element. yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs"),
-                    new Spec("StepWaitSeconds", "Wait for an element while stepping (s)", Kind.Number, Hint: "Default 10, 0 = the Timeout of the step. While stepping through, an action waits this long for its element, so a wrong locator fails soon and you can Retry, Edit or Pick. The panel shows how long an action has been working"),
-                    new Spec("Diagnostics", "Diagnostic log", Kind.Combo, ["no", "on failure"], Hint: "on failure: a failed run saves a snapshot in the Logs folder next to the workbook: every page and frame (address, text, HTML), the browser console, failed requests and screenshots. Step through always takes one when an action fails and has a Snapshot button. Password values are left out"),
-                    new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]),
-                    new Spec("Trace", "Trace", Kind.Combo, ["no", "on failure", "always"], Hint: "A Playwright trace: every action with the page before and after it, the network, the console and the timing, in a .zip in the Traces folder. A failed step gets an Open trace button in the overview, which replays it in the trace viewer. Not taken while stepping through"),
-                    new Spec("PageErrors", "Errors in the page", Kind.Combo, ["report", "fail", "ignore"], Hint: "JavaScript errors, errors in the browser console, answers with status 400 or more, and requests that got no answer, while the step runs. report: listed in a row that passes. fail: the step fails. ignore: not looked at"),
-                    new Spec("IgnorePageErrors", "Page errors that do not count", Kind.Multi, Hint: "One per line: a part of the text (analytics.example.com) or /a pattern/. A missing favicon never counts", Visible: c => !Is(c, "PageErrors", "ignore")),
-                    new Spec("Heal", "When another saved way found the element", Kind.Combo, ["suggest", "update", "no"], Hint: "The chosen locator found nothing and another way saved with the recording worked. suggest: the script with that way is written next to the template (name.healed.cs) and the overview offers Update the script. update: the template is changed at once (the old one goes to .backup). no: nothing is written"));
-                _body.Children.Add(new TabControl { Tag = "browser-tabs", Items = { new TabItem { Header = "Recording", Tag = "tab-recording", Content = recordPanel }, new TabItem { Header = "Browser", Tag = "tab-browser", Content = browserPanel }, new TabItem { Header = "Debug", Tag = "tab-debug", Content = debugPanel } } });
-                break;
-            }
             case "http" when string.Equals(_step.Value("contenttype").Trim(), "multipart/form-data", StringComparison.OrdinalIgnoreCase):
                 _body.Children.Add(BuildParts());
                 break;
@@ -372,46 +287,281 @@ public sealed class StepTypeSection : UserControl
         return expander;
     }
 
-    /// <summary>The Browser step's run modes are one choice (they exclude each other): Normal, Hybrid load, Lite browser, One user only, Record WebFlow; the chosen one shows its own settings.</summary>
-    private Control RunModeSection(params Spec[] specs)
+    /// <summary>The Web step's ways to run (one choice): the first five are a Browser step with its keys, Requests only is a WebFlow step.</summary>
+    internal static readonly (string Name, string Explain)[] WebModes =
+    [
+        ("Real browser", "Every row runs the script in its own browser."),
+        ("Lite browser", "Every row runs the script in a real browser, many rows share one hidden Chrome without pictures and styles: 20–50 users on one PC."),
+        ("Hybrid load", "Row 1 runs the real browser and records; the next rows (Browser users) run lite browsers; all other rows send the browser's requests without a browser."),
+        ("One user only", "Only one row of the run (the first that gets here) runs this step; the others skip it."),
+        ("Record requests", "The browser runs as usual and everything it sends is saved as a requests file, for Requests only or another step."),
+        ("Requests only", "No browser: every row sends the recorded requests (the Template is a .json file), with its own cookies and values."),
+    ];
+
+    /// <summary>The mode this Web step runs in, read from its type and settings.</summary>
+    internal string WebMode => Type == "webflow" ? "Requests only" : Is(_config, "HybridLoad", "yes") ? "Hybrid load" : Is(_config, "LiteBrowser", "yes") ? "Lite browser" : Is(_config, "OneUserOnly", "yes") ? "One user only" : Val("SaveAsWebFlow", "").Length > 0 ? "Record requests" : "Real browser";
+
+    /// <summary>The tab that was open, so a change that rebuilds the form does not jump back to the first tab.</summary>
+    private string? _webTab;
+
+    private static StackPanel TabPanel() => new() { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+
+    /// <summary>The Web step (Browser and WebFlow in one): How it runs at the top, and the tabs of that mode.</summary>
+    private void BuildWeb()
     {
-        string mode = Is(_config, "HybridLoad", "yes") ? "Hybrid load" : Is(_config, "LiteBrowser", "yes") ? "Lite browser" : Is(_config, "OneUserOnly", "yes") ? "One user only" : Val("SaveAsWebFlow", "").Length > 0 ? "Record WebFlow" : "Normal";
-        var modes = new (string Name, string Explain)[]
+        var mode = WebMode;
+        _body.Children.Add(WebModeBar(mode));
+        var tabs = new List<TabItem>();
+        void Tab(string header, string tag, Control content) => tabs.Add(new TabItem { Header = header, Tag = tag, Content = content });
+        if (mode == "Requests only")
         {
-            ("Normal", "Every row runs its own browser."),
-            ("Hybrid load", "Row 1 runs the real browser and measures; the next rows (Browser users) run lite browsers; all other rows send the browser's requests without a browser."),
-            ("Lite browser", "Every row runs the script in a real browser, many rows share one hidden Chrome without pictures and styles: 20–50 users on one PC."),
-            ("One user only", "Only one row of the run (the first that gets here) runs this step; the others skip it. With a WebFlow step for the load."),
-            ("Record WebFlow", "The browser runs as usual and everything it sends is saved as a WebFlow file, for a load test of the same flow."),
-        };
-        var body = new StackPanel { Spacing = 10, Margin = new Thickness(0, 8, 0, 4) };
-        var bar = new WrapPanel { Tag = "run-mode" };
-        foreach (var (name, _) in modes)
-        {
-            var chosen = name == mode;
-            var button = new Button { Content = name, Tag = "run-mode-" + name, Margin = new Thickness(0, 0, 6, 6), MinWidth = 104 };
-            if (chosen) button.Classes.Add("primary");
-            button.Click += (_, _) => SetRunMode(name);
-            bar.Children.Add(button);
+            var record = TabPanel();
+            record.Children.Add(Note("The recorded requests are the Template (a .json file). Record… opens a browser and lists what it sends; Edit requests… changes the list. {{name}} in a request is a value taken out of an earlier answer or a request column."));
+            record.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { WebFlowRecordButton(false), WebFlowRecordButton(true) } });
+            Tab("Recording", "tab-recording", record);
+            Tab("Requests", "tab-requests", RequestsOnlyPanel());
+            Tab("Timing and checks", "tab-timing", TimingPanel(hybrid: false));
         }
-        body.Children.Add(bar);
-        body.Children.Add(new TextBlock { Text = modes.First(m => m.Name == mode).Explain, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Muted, Tag = "run-mode-explain" });
-        var own = mode switch
+        else
         {
-            "Hybrid load" => new[] { "HybridBrowserUsers", "HybridPageResources", "HybridSla", "HybridFormulas", "HybridLeaveOut" },
-            "Lite browser" => new[] { "LiteUsersPerChrome", "LiteResources" },
-            "Record WebFlow" => new[] { "SaveAsWebFlow" },
-            _ => [],
-        };
-        AddAll(body, specs.Where(sp => own.Contains(sp.Key)).ToArray());
-        if (mode == "Hybrid load" && specs.FirstOrDefault(sp => sp.Key == "HybridFormulas") is { } formulasSpec && SuggestionsPanel(formulasSpec, specs.FirstOrDefault(sp => sp.Key == "HybridLeaveOut")) is { } suggestions) body.Children.Add(suggestions);
-        var head = new DockPanel();
-        var titleText = new TextBlock { Text = "Load: run mode", FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
-        head.Children.Add(titleText);
-        head.Children.Add(new TextBlock { Text = mode, FontSize = 12, Foreground = Palette.Brush("#7DB4FF"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-        return new Expander { Header = head, IsExpanded = true, Content = body, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = "section-run-mode" };
+            var script = TabPanel();
+            script.Children.Add(Note("The Playwright C# script is the Template. Record… opens a browser and writes it from your clicks; Edit script… changes it. In the script, page, context, browser and Runtime are ready; _column_ reads a request column."));
+            script.Children.Add(BrowserButtons());
+            Tab("Script", "tab-recording", script);
+            if (mode == "Hybrid load") Tab("Requests", "tab-requests", HybridRequestsPanel());
+            if (mode == "Record requests") Tab("Requests", "tab-requests", RecordRequestsPanel());
+            Tab("Browser", "tab-browser", BrowserPanel(mode));
+            if (mode == "Hybrid load") Tab("Timing and checks", "tab-timing", TimingPanel(hybrid: true));
+            Tab("Debug", "tab-debug", DebugPanel());
+        }
+        var control = new TabControl { Tag = mode == "Requests only" ? "webflow-tabs" : "browser-tabs" };
+        foreach (var tab in tabs) control.Items.Add(tab);
+        var again = tabs.FindIndex(t => Equals(t.Tag, _webTab));
+        control.SelectedIndex = again < 0 ? 0 : again;
+        control.SelectionChanged += (_, _) => { if (control.SelectedItem is TabItem t) _webTab = t.Tag as string; };
+        _body.Children.Add(control);
     }
 
+    /// <summary>"How it runs": one drop-down for the mode, its explanation, and a badge (Web · Hybrid load).</summary>
+    private Control WebModeBar(string mode)
+    {
+        var combo = new ComboBox { ItemsSource = WebModes.Select(m => m.Name).ToList(), SelectedItem = mode, Tag = "web-mode", HorizontalAlignment = HorizontalAlignment.Stretch };
+        combo.SelectionChanged += (_, _) => { if (combo.SelectedItem is string chosen && chosen != mode) SetWebMode(chosen); };
+        var head = new DockPanel();
+        var badge = new Border { Classes = { "badge" }, Padding = new Thickness(8, 2), CornerRadius = new CornerRadius(8), Background = Palette.Brush("#1B3358"), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = "Web · " + mode, FontSize = 12, Foreground = Palette.Brush("#7DB4FF"), Tag = "web-badge" } };
+        DockPanel.SetDock(badge, Dock.Right); head.Children.Add(badge);
+        head.Children.Add(new TextBlock { Text = "How it runs", FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+        var panel = new StackPanel { Spacing = 6, Children =
+        {
+            head, combo,
+            new TextBlock { Text = WebModes.First(m => m.Name == mode).Explain, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Muted, Tag = "run-mode-explain" },
+        } };
+        return new Border { Classes = { "card" }, Padding = new Thickness(12), Child = panel, Tag = "web-mode-card" };
+    }
+
+    /// <summary>
+    /// Changes the mode. Between the browser modes only the keys change; to Requests only the step becomes a WebFlow step whose Template is the
+    /// recorded requests (the script is kept in WebScript), and back again (the requests file is kept in WebRequests).
+    /// </summary>
+    internal void SetWebMode(string chosen)
+    {
+        if (chosen == "Requests only")
+        {
+            if (Type == "webflow") return;
+            var script = _step.Value("templetsource").Trim();
+            if (script.Length > 0) _config["WebScript"] = script;
+            var requests = Val("WebRequests", "");
+            if (requests.Length == 0) requests = Val("SaveAsWebFlow", "");
+            if (requests.Length == 0 && HybridFile() is { } hybrid && System.IO.File.Exists(hybrid) && TemplatesFolder() is { } templates) requests = System.IO.Path.GetRelativePath(templates, hybrid).Replace('\\', '/');
+            Save();
+            _step.Write("templetsource", requests);
+            _step.Write("steptype", "WebFlow");
+        }
+        else
+        {
+            if (Type == "webflow")
+            {
+                var requests = _step.Value("templetsource").Trim();
+                if (requests.Length > 0) _config["WebRequests"] = requests;
+                Save();
+                _step.Write("templetsource", Val("WebScript", ""));
+                _step.Write("steptype", "Browser");
+            }
+            SetRunMode(chosen);
+        }
+        Dispatcher.UIThread.Post(Rebuild);
+    }
+
+    private Control BrowserPanel(string mode)
+    {
+        var panel = TabPanel();
+        panel.Children.Add(Section("Browser and window", () => $"{Val("Browser", "default")} · {Val("Window", "headless")} · timeout {Val("TimeoutSeconds", "60")} s", true,
+                new Spec("Browser", "Browser", Kind.Combo, ["default", "msedge", "chrome", "chromium", "firefox", "webkit"], Hint: "default: Edge if it is installed, else Chrome, else the browser Playwright installs (TST_DEFAULT_BROWSER puts another one first). msedge and chrome use the browser installed on this computer (no separate channel setting is needed)"),
+                new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
+                new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number, Hint: "Default 60. The longest the whole script may take"),
+                new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
+                new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
+                new Spec("MeasureSpeed", "Measure page speed at the end", Kind.Combo, ["no", "yes"], Hint: "yes: when the script has run, how fast the page in view loaded: speed.ttfbMs (first byte), speed.fcpMs (first paint), speed.loadMs, speed.lcpMs (main content shown) and speed.cls (how much the page jumped), as outputs a response column can judge. In the script: await PageSpeed(\"home\", maxLoadMs: 3000)"),
+                new Spec("Accessibility", "Check accessibility at the end", Kind.Combo, ["no", "critical", "serious", "moderate", "minor"], Hint: "When the script has run, the page is checked with axe-core by the WCAG 2.1 A and AA rules (labels, alternative texts, contrast, headings …). Every problem of this level or worse is a FAIL row. In the script: await CheckAccessibility(\"checkout\")")));
+        if (mode == "Lite browser")
+            panel.Children.Add(Section("Lite browser", () => $"{Val("LiteUsersPerChrome", "25")} users per browser · " + (Is(_config, "LiteResources", "yes") ? "loads pictures and styles" : "no pictures or styles"), true,
+                new Spec("LiteUsersPerChrome", "Users per browser", Kind.Number, Hint: "Default 25. How many rows share one browser process; more rows start another", Visible: c => Is(c, "LiteBrowser", "yes")),
+                new Spec("LiteResources", "Load pictures and styles", Kind.Combo, ["no", "yes"], Hint: "Lite browser: yes loads pictures, fonts, styles and media too, for a site that needs them to work", Visible: c => Is(c, "LiteBrowser", "yes"))));
+        if (mode == "One user only") panel.Children.Add(Note("Only the first row that gets here runs this step; the other rows skip it (they pass). Use it for a step that sets something up once, with a Requests only step for the load."));
+        panel.Children.Add(Section("Sharing, logins and Windows sign-in", () => string.Join(" · ", new[] { Is(_config, "ShareBrowser", "yes") ? "shared with later steps" : Val("UseBrowserOf", "") is { Length: > 0 } of ? "in the browser of " + of : "own browser", Val("UseLogin", "") is { Length: > 0 } login ? "login " + login : "no saved login", Val("WindowsSignInSites", "") is { Length: > 0 } sites ? "Windows sign-in: " + sites : "" }.Where(x => x.Length > 0)), false,
+                new Spec("ShareBrowser", "Share this browser with later steps", Kind.Combo, ["no", "yes"], Hint: "yes: the browser, its page and window stay open when this step has run, so a later Browser step of the same row can carry on in it (choose this step there). It is closed when the row ends, when a step closes it, or when nobody used it for the minutes below. If this step fails it is closed"),
+                new Spec("ShareMinutes", "Close it when idle for (minutes)", Kind.Number, Hint: "Default 10", Visible: c => Is(c, "ShareBrowser", "yes")),
+                new Spec("UseBrowserOf", "Work in the browser of step", Kind.Combo, SharingStepNames(), Hint: "Choose an earlier Browser step that shares its browser: this step then works in that open browser (same page and window) and starts none of its own, so the browser settings of this step do not apply. Empty: this step starts its own browser"),
+                new Spec("CloseSharedBrowser", "Close that browser after this step", Kind.Combo, ["no", "yes"], Visible: c => !string.IsNullOrWhiteSpace(c["UseBrowserOf"]?.ToString())),
+                new Spec("SaveLogin", "Save the login as", Kind.Text, Hint: "A name. When the script has run, the browser's login (cookies, local storage) is kept in memory under it while the program is open. May use _column_ (one login per user). Not written to a file"),
+                new Spec("UseLogin", "Start with the login saved as", Kind.Suggest, SavedLoginNames(), Hint: "Choose a login another Browser step saves (the list), or type a name (a name with _column_ parts too). It is the name an earlier step (or row) saved the login under: the browser starts logged in, so the script does not log in again. Not found: it starts clean (the result's login output says so)"),
+                new Spec("WindowsSignInSites", "Sites that sign in with Windows", Kind.Text, Hint: "Windows integrated sign-in (Kerberos, NTLM) for these sites, commas between: *.corp.local, intranet. Empty: the browser's own rules (your company's policy) and the program's WindowsSignInSites setting. Load users of a hybrid load and WebFlow steps sign in with the account that runs the test, or with the columns WindowsUser and WindowsPassword of their row")));
+        panel.Children.Add(Section("Page size, devices and other browsers", () => string.Join(" · ", new[] { "size " + Val("Viewport", "auto"), Val("Device", "") is { Length: > 0 } d ? d : "", Val("Sizes", "") is { Length: > 0 } z ? "screens: " + z : "", Val("Browsers", "") is { Length: > 0 } b ? "browsers: " + b : "" }.Where(x => x.Length > 0)), false,
+                new Spec("Viewport", "Page size", Kind.Combo, ["auto", "fill the window", "fixed size"], Hint: "fill the window: the page follows the browser window (it opens maximized). fixed size: the width and height below. auto: the window when visible, unless a size other than 1280 x 720 is set; headless always has a fixed size"),
+                new Spec("ViewportWidth", "Viewport width", Kind.Number),
+                new Spec("ViewportHeight", "Viewport height", Kind.Number),
+                new Spec("Device", "Pretend to be a device", Kind.Text, Hint: "A phone or tablet: iPhone 13, Pixel 7, iPad Mini, Galaxy S9+ … (Playwright's device names). The page gets its screen size, touch and user agent. Empty: a normal desktop browser"),
+                new Spec("Sizes", "Run on these screens", Kind.Text, Hint: "The script runs once per screen: 1366x768, 390x844, iPhone 13, iPad Mini (commas between). Every check row and the error name the screen; the step passes when all pass"),
+                new Spec("Browsers", "Run in these browsers", Kind.Text, Hint: "The script runs once per browser: chrome, msedge, firefox, webkit (commas between); together with the screens, every combination")));
+        return panel;
+    }
+
+    private Control DebugPanel()
+    {
+        var panel = TabPanel();
+        AddAll(panel,
+                new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
+                new Spec("StepThrough", "Step through (debug)", Kind.Combo, ["no", "yes", "asserts only"], Hint: "asserts only: the run goes at its own speed and waits (Next) only at the checks, showing ✓/✗ and the values next to the element. yes: the actions wait in a panel in the page and run one at a time (Next, Run to end, Skip, Stop); a failing action stops so you can fix its locator. Needs Window = visible. Set back to no before unattended runs"),
+                new Spec("StepWaitSeconds", "Wait for an element while stepping (s)", Kind.Number, Hint: "Default 10, 0 = the Timeout of the step. While stepping through, an action waits this long for its element, so a wrong locator fails soon and you can Retry, Edit or Pick. The panel shows how long an action has been working"),
+                new Spec("Diagnostics", "Diagnostic log", Kind.Combo, ["no", "on failure"], Hint: "on failure: a failed run saves a snapshot in the Logs folder next to the workbook: every page and frame (address, text, HTML), the browser console, failed requests and screenshots. Step through always takes one when an action fails and has a Snapshot button. Password values are left out"),
+                new Spec("Screenshot", "Screenshot", Kind.Combo, ["onfailure", "always", "never"]),
+                new Spec("Trace", "Trace", Kind.Combo, ["no", "on failure", "always"], Hint: "A Playwright trace: every action with the page before and after it, the network, the console and the timing, in a .zip in the Traces folder. A failed step gets an Open trace button in the overview, which replays it in the trace viewer. Not taken while stepping through"),
+                new Spec("PageErrors", "Errors in the page", Kind.Combo, ["report", "fail", "ignore"], Hint: "JavaScript errors, errors in the browser console, answers with status 400 or more, and requests that got no answer, while the step runs. report: listed in a row that passes. fail: the step fails. ignore: not looked at"),
+                new Spec("IgnorePageErrors", "Page errors that do not count", Kind.Multi, Hint: "One per line: a part of the text (analytics.example.com) or /a pattern/. A missing favicon never counts", Visible: c => !Is(c, "PageErrors", "ignore")),
+                new Spec("Heal", "When another saved way found the element", Kind.Combo, ["suggest", "update", "no"], Hint: "The chosen locator found nothing and another way saved with the recording worked. suggest: the script with that way is written next to the template (name.healed.cs) and the overview offers Update the script. update: the template is changed at once (the old one goes to .backup). no: nothing is written"));
+        return panel;
+    }
+
+    /// <summary>Pauses and sending again: the WebFlow keys, used by Requests only and by the load users of a hybrid load.</summary>
+    private Control TimingPanel(bool hybrid)
+    {
+        var panel = TabPanel();
+        if (hybrid) panel.Children.Add(Note("For the load users (the rows that send the requests). The browser user runs at the speed of its script."));
+        panel.Children.Add(Section("Pauses", () => string.Join(" · ", new[] { Is(_config, "Think", "yes") ? "recorded pauses (up to " + Val("MaxThinkMs", "3000") + " ms)" : "no recorded pauses", Val("WaitBetweenMs", "") is { Length: > 0 } w ? "wait " + w + (Val("WaitBetweenMaxMs", "") is { Length: > 0 } m ? "–" + m : "") + " ms" : "" }.Where(x => x.Length > 0)), true,
+                new Spec("Think", "Keep the recorded pauses", Kind.Combo, ["no", "yes"], Hint: "yes: the pauses between the recorded requests are kept, up to the limit below (a more realistic load)."),
+                new Spec("MaxThinkMs", "Longest pause (ms)", Kind.Number, Hint: "Default 3000.", Visible: c => string.Equals(c["Think"]?.ToString(), "yes", StringComparison.OrdinalIgnoreCase)),
+                new Spec("WaitBetweenMs", "Wait between requests (ms)", Kind.Number, Hint: "0 = none. A pause before every request except the first. When it is set it is used instead of the recorded pauses."),
+                new Spec("WaitBetweenMaxMs", "… up to (ms)", Kind.Number, Hint: "Larger than the wait above: the pause is a random time between the two, so that many users do not send in step.", Visible: c => !string.IsNullOrWhiteSpace(c["WaitBetweenMs"]?.ToString()))));
+        panel.Children.Add(Section("Sending a failed request again", () => Val("RetryCount", "0") is "0" ? "never" : $"{Val("RetryCount", "0")} times, {Val("RetryWaitMs", "1000")} ms apart, on {Val("RetryOn", "errors")}", false,
+                new Spec("RetryCount", "Send a failed request again (times)", Kind.Number, Hint: "0 = never. A request that failed is sent again this many times before the step fails. Careful with requests that change something on the server (POST, PUT, DELETE): a request that reached the server but got a 5xx answer may have been done."),
+                new Spec("RetryWaitMs", "Wait before sending again (ms)", Kind.Number, Hint: "Default 1000.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString())),
+                new Spec("RetryOn", "Send again when", Kind.Combo, ["errors", "any failure"], Hint: "errors: a connection error, a time-out, 408, 429 or a 5xx answer. any failure: also an answer that is not the expected one.", Visible: c => !string.IsNullOrWhiteSpace(c["RetryCount"]?.ToString()))));
+        if (hybrid)
+            panel.Children.Add(Section("Page resources and transaction limits", () => string.Join(" · ", new[] { Is(_config, "HybridPageResources", "yes") ? "fetches pictures, scripts, styles" : "pages only", Val("HybridSla", "").Length > 0 ? "limits set" : "no limits" }), false,
+                new Spec("HybridPageResources", "Load users fetch pictures, scripts and styles", Kind.Combo, ["no", "yes"], Hint: "yes: the load users also fetch what each page names (six at a time, once per user), so the server gets the real load", Visible: c => Is(c, "HybridLoad", "yes")),
+                new Spec("HybridSla", "Transaction limits", Kind.Multi, Hint: "One per line: Sign in < 2000 (ms, or 2 s), * 5000 for every other one. A transaction is what one action of the script sent (its name). Every load user gets a PASS/FAIL row; the report adds count, average and p95", Visible: c => Is(c, "HybridLoad", "yes"))));
+        else
+            panel.Children.Add(Section("Page resources and transaction limits", () => string.Join(" · ", new[] { Is(_config, "PageResources", "yes") ? "fetches pictures, scripts, styles" : "pages only", Val("Sla", "").Length > 0 ? "limits set" : "no limits" }), false,
+                new Spec("PageResources", "Fetch the page's pictures, scripts and styles", Kind.Combo, ["no", "yes"], Hint: "yes: after each page, what it names (img, script, stylesheet) is fetched too, six at a time and each once per user, like a browser with its cache. The server gets the real load and the transaction times include it. A resource that fails is a FAIL row"),
+                new Spec("Sla", "Transaction limits", Kind.Multi, Hint: "One per line: Sign in < 2000 (ms, or 2 s), * 5000 for every other transaction. A transaction is what one action of the recording sent (Click button “Sign in”); each gets its time (tx.Sign in.ms) and a PASS/FAIL row; the report adds count, average, p95 and how often it was over the limit")));
+        return panel;
+    }
+
+    private Control RequestsOnlyPanel()
+    {
+        var panel = TabPanel();
+        var template = _step.Value("templetsource").Trim();
+        panel.Children.Add(RecordingCard(template.Length > 0 && TemplatesFolder() is { } t ? System.IO.Path.Combine(t, template) : null, hybrid: false, editable: true));
+        AddAll(panel,
+                new Spec("RequestTimeoutSeconds", "Each request within (s)", Kind.Number, Hint: "Default 60."),
+                new Spec("StopOnError", "Stop at the first failure", Kind.Combo, ["yes", "no"], Hint: "yes: the flow ends at the first request that does not get the expected answer or does not give a value a later request needs."),
+                new Spec("WindowsSignIn", "Windows sign-in", Kind.Combo, ["yes", "no"], Hint: "yes: the Windows account of the runner signs in when the site asks (Negotiate/NTLM). Needs Windows, signed in to the domain."),
+                new Spec("FollowRedirects", "Follow redirects", Kind.Combo, ["no", "yes"], Hint: "no: the recording holds every redirect hop, so the hops are sent as recorded. yes: the client follows a redirect itself (use it for a flow written by hand)."),
+                new Spec("UnderscoreVariables", "Names like _x_ in the template", Kind.Combo, ["auto", "replace", "ignore"], Hint: "auto: a Browser, Desktop or Script step replaces _name_ by the request column of that name and leaves every other _name_ as text; a WebFlow replaces none (a recording holds many names like __VIEWSTATE). replace: the names that are request columns are replaced (WebFlow too). ignore: nothing is replaced, every _name_ stays text."),
+                new Spec("Inline", "Inline requests (older workbooks)", Kind.Multi, Hint: "Used when no template is set.", Visible: c => c.ContainsKey("Inline")),
+                new Spec("AutoChecks", "Check the page like the recording", Kind.Combo, ["yes", "no"], Hint: "yes: a page must show the title it had in the recording, and must not end on a sign-in page that the recording did not. A sign-in or error page that comes back with 200 then fails"),
+                new Spec("SignInRequests", "Requests that sign in", Kind.Text, Hint: "For example 1-3. When the session runs out (see below), these requests are sent again and then the request once more, so a long run goes on"),
+                new Spec("SessionExpiredWhen", "The session has run out when", Kind.Text, Hint: "Statuses and words of the address, commas between. Default: 401, 440, login, signin", Visible: c => !string.IsNullOrWhiteSpace(c["SignInRequests"]?.ToString())));
+        return panel;
+    }
+
+    private Control RecordRequestsPanel()
+    {
+        var panel = TabPanel();
+        AddAll(panel, new Spec("SaveAsWebFlow", "Save what the browser sends as a WebFlow", Kind.Text, Hint: "A file name such as checkout-load.json: everything the browser sends while the step runs is written to Templates as WebFlow requests (pictures, analytics and other noise left out, values that travel from answer to request already connected). Choose that file as the template of a WebFlow step for a load test of the same flow"));
+        var file = Val("SaveAsWebFlow", "");
+        panel.Children.Add(RecordingCard(file.Length > 0 && TemplatesFolder() is { } t ? System.IO.Path.Combine(t, file) : null, hybrid: false, editable: false));
+        return panel;
+    }
+
+    private Control HybridRequestsPanel()
+    {
+        var panel = TabPanel();
+        panel.Children.Add(RecordingCard(HybridFile(), hybrid: true, editable: true));
+        var formulas = new Spec("HybridFormulas", "Formulas for values the page makes", Kind.Multi, Hint: "One per line, field = formula, for values the page's script computes: ts = {{$now:yyyyMMddHHmmss}}, nr = {{$random:1000-9999}}, check = {{= Md5(parentId) }}. Every load user works out its own", Visible: c => Is(c, "HybridLoad", "yes"));
+        var leaveOut = new Spec("HybridLeaveOut", "Leave out these requests", Kind.Multi, Hint: "One path per line, * for any text: /asp/emptypage.asp, *.css, /asp/keepalive*. The load users do not send them (GET only: a save or upload is never left out, nor a request a value is taken from)", Visible: c => Is(c, "HybridLoad", "yes"));
+        panel.Children.Add(Section("Load users", () => string.Join(" · ", new[] { $"{Val("HybridBrowserUsers", "1")} browser user(s)", Is(_config, "HybridKeep", "yes") ? "recording kept" : "start with " + Val("HybridStart", "last run"), Val("HybridFormulas", "").Length > 0 ? "formulas" : "", Val("HybridLeaveOut", "").Length > 0 ? "some left out" : "" }.Where(x => x.Length > 0)), true,
+                new Spec("HybridBrowserUsers", "Browser users", Kind.Number, Hint: "Default 1. How many rows run a real browser: 1 is only the first row. 5: the first row plus 4 lite browsers that run the page scripts like a person (fresh values the script makes); the other rows send the requests", Visible: c => Is(c, "HybridLoad", "yes")),
+                new Spec("HybridStart", "Start load users with", Kind.Combo, ["last run", "new recording"], Hint: "last run (default): when the script has not changed, the load users start at once with the requests of the last run, and this run's recording is used next time. new recording: they wait until row 1 has recorded this run (use it when the site or this program changed)", Visible: c => !Is(c, "HybridKeep", "yes")),
+                new Spec("HybridKeep", "Keep this recording", Kind.Combo, ["no", "yes"], Hint: "yes: the browser user does not record again; the load users always use the saved requests as they are (with my changes, formulas and left-out requests). Record again or no makes a new one"),
+                formulas, leaveOut));
+        if (SuggestionsPanel(formulas, leaveOut) is { } suggestions) panel.Children.Add(suggestions);
+        return panel;
+    }
+
+    /// <summary>The Templates folder of the workbook.</summary>
+    internal string? TemplatesFolder() => _step.Editor is { } editor ? System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".", "Templates") : null;
+
+    /// <summary>
+    /// The recorded requests of this step: when and how many, my changes, View requests… (a list with a filter, and edits kept as my changes) and,
+    /// for a hybrid load, Record again (the saved file is deleted, so the next run records a new one).
+    /// </summary>
+    private Control RecordingCard(string? file, bool hybrid, bool editable)
+    {
+        var exists = file is not null && System.IO.File.Exists(file);
+        var changes = LoadTestingTool.Execution.WebFlow.WebFlowChanges.Parse(Val("RequestChanges", ""));
+        string info;
+        if (!exists) info = hybrid ? "Not recorded yet: the first run records it (row 1)." : file is null ? "No requests file chosen yet." : "The file is not there yet: it is written when the step runs.";
+        else
+        {
+            var count = 0;
+            try { count = LoadTestingTool.Execution.WebFlow.WebFlowDefinition.Parse(System.IO.File.ReadAllText(file!)).Requests.Count; }
+            catch (Exception ex) when (ex is System.IO.IOException or JsonException) { }
+            info = $"Recorded {System.IO.File.GetLastWriteTime(file!):d MMM HH:mm} · {count} requests" + (changes.Count > 0 ? $" · {changes.Count} my change(s)" : string.Empty);
+        }
+        var view = new Button { Content = "View requests…", Tag = "web-view-requests", IsEnabled = exists };
+        ToolTip.SetTip(view, editable ? "The recorded requests with a filter; turn a request off, change its address, body or a value it takes. Your changes are kept in the step and put on every new recording." : "The recorded requests with a filter (to change them, use the file in a Requests only step).");
+        view.Click += (_, _) =>
+        {
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            var window = new RequestViewerWindow(file!, _step.CurrentName, TemplatesFolder() is { } t ? System.IO.Path.GetDirectoryName(t) ?? "." : ".", Val("RequestChanges", ""), editable ? json =>
+            {
+                Commit(new Spec("RequestChanges", "My changes", Kind.Text), json, new TextBlock());
+                Dispatcher.UIThread.Post(Rebuild);
+            } : null);
+            if (owner is not null) window.Show(owner); else window.Show();
+        };
+        var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { view } };
+        if (hybrid)
+        {
+            var again = new Button { Content = "Record again", Tag = "web-record-again", IsEnabled = exists };
+            ToolTip.SetTip(again, "Deletes the saved requests, so the next run records new ones (row 1 first, the load users wait for it). Your changes stay.");
+            again.Click += (_, _) =>
+            {
+                try { System.IO.File.Delete(file!); } catch (System.IO.IOException) { }
+                if (Is(_config, "HybridKeep", "yes")) Commit(new Spec("HybridKeep", "Keep", Kind.Combo), "no", new TextBlock());
+                Dispatcher.UIThread.Post(Rebuild);
+            };
+            buttons.Children.Add(again);
+        }
+        var panel = new StackPanel { Spacing = 6, Children =
+        {
+            new TextBlock { Text = "Recorded requests", FontWeight = FontWeight.SemiBold, FontSize = 13 },
+            new TextBlock { Text = info, FontSize = 12, Foreground = Muted, TextWrapping = TextWrapping.Wrap, Tag = "web-recording-info" },
+            buttons,
+        } };
+        return new Border { Classes = { "card" }, Padding = new Thickness(12), Child = panel, Tag = "web-recording-card" };
+    }
     /// <summary>The .hybrid.json of this step (next to its script, or Templates/&lt;step&gt;.hybrid.json), as the run saves it.</summary>
     internal string? HybridFile()
     {
@@ -495,11 +645,13 @@ public sealed class StepTypeSection : UserControl
     private void SetRunMode(string mode)
     {
         var none = new TextBlock();
+        if (mode == "Normal") mode = "Real browser";
+        if (mode == "Record WebFlow") mode = "Record requests";
         Commit(new Spec("HybridLoad", "Hybrid load", Kind.Combo), mode == "Hybrid load" ? "yes" : "no", none);
         Commit(new Spec("LiteBrowser", "Lite browser", Kind.Combo), mode == "Lite browser" ? "yes" : "no", none);
         Commit(new Spec("OneUserOnly", "One user only", Kind.Combo), mode == "One user only" ? "yes" : "no", none);
-        if (mode != "Record WebFlow" && Val("SaveAsWebFlow", "").Length > 0) Commit(new Spec("SaveAsWebFlow", "Save as WebFlow", Kind.Text), string.Empty, none);
-        if (mode == "Record WebFlow" && Val("SaveAsWebFlow", "").Length == 0) Commit(new Spec("SaveAsWebFlow", "Save as WebFlow", Kind.Text), _step.CurrentName + "-load.json", none);
+        if (mode != "Record requests" && Val("SaveAsWebFlow", "").Length > 0) Commit(new Spec("SaveAsWebFlow", "Save as WebFlow", Kind.Text), string.Empty, none);
+        if (mode == "Record requests" && Val("SaveAsWebFlow", "").Length == 0) Commit(new Spec("SaveAsWebFlow", "Save as WebFlow", Kind.Text), _step.CurrentName + "-load.json", none);
         Dispatcher.UIThread.Post(Rebuild);
     }
 

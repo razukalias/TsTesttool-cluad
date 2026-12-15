@@ -237,6 +237,8 @@ public sealed class WebFlowStepOptions
     public string SignInRequests { get; set; } = string.Empty;
     /// <summary>When the session has run out: statuses and words of the address, commas between (default "401, 440, login, signin").</summary>
     public string SessionExpiredWhen { get; set; } = "401, 440, login, signin";
+    /// <summary>My changes to the recorded requests (JSON list, made in View requests), matched by method and path.</summary>
+    public string RequestChanges { get; set; } = string.Empty;
 }
 
 public sealed class DesktopStepOptions
@@ -347,6 +349,12 @@ public sealed class BrowserStepOptions
     public string HybridFormulas { get; set; } = string.Empty;
     /// <summary>Hybrid load: requests the load users leave out, one path per line ("/asp/emptypage.asp", "*.css", "/asp/keepalive*"); a request a value is taken from is never left out.</summary>
     public string HybridLeaveOut { get; set; } = string.Empty;
+    /// <summary>Hybrid load: "last run" (default) lets the load users start at once with last run's requests when the script is the same; "new recording" makes them wait for this run's recording.</summary>
+    public string HybridStart { get; set; } = "last run";
+    /// <summary>Hybrid load: yes keeps the saved requests as they are: the browser user does not record again and the load users always use the file.</summary>
+    public string HybridKeep { get; set; } = "no";
+    /// <summary>My changes to the recorded requests (JSON list, made in View requests): applied again after every recording, matched by method and path.</summary>
+    public string RequestChanges { get; set; } = string.Empty;
     /// <summary>
     /// yes: a lite browser. Every row runs the script in a real browser, so the page's scripts run, but many rows share one headless Chrome (each its own
     /// user: cookies, storage), pictures, fonts, styles and media are not loaded, and there are no action pictures or traces. 20–50 users on one PC.
