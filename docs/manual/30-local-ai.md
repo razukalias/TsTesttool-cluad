@@ -30,6 +30,19 @@ The setting is kept in `local-ai.json` in the program's settings folder (`%AppDa
 
 The classifier starts with sensible weights. **Train on my runs** teaches it from each instance's own examples, so it learns how *your* site writes its values. It takes seconds; the model is a small file, `LocalAI/link-model.json`, in the instance folder. The window shows per instance how many examples there are, what it was trained on, and after training how many of the examples it now picks right.
 
+## Why rows failed (Run Summary)
+
+After a run with failed rows, the **Run Summary** has a section **Why rows failed**: the failed rows grouped by the same cause, each with how many rows, the step and request, the cause in words, **whose problem it probably is** (*your test*, *the server*, *not sure*), a suggestion, the rows, and **Open comparison** for one of them. It works by rules on the error texts and comparison files, always on, with nothing leaving this PC. Example:
+
+> **170 rows · Cases · request 81 POST /FileUploadApplication/Upload** · *your test*
+> the server refused an upload (400): the file is sent again as text and arrives damaged
+> → Let the users who upload run a real browser: Browser users in Hybrid load (or Lite browser).
+>
+> **10 rows · Cases · request 52 GET /ASP/StandardMandatoryCaseForm.asp** · *the server*
+> the server answered with its sign-in page: the user's session was lost (often a sign-in that times out under load)
+
+The causes it knows: a sign-in page instead of the page (session lost), 401/407 (sign-in), 403 (not allowed), 5xx (server error), an upload refused, a value not in the answer, a save the server did not take, another page than the browser's, no answer in time, another 4xx, the browser waiting in vain for an element, and load users without requests. Anything else is shown with its own text. An explanation in free words by a small language model comes later.
+
 ## Suggestions after a hybrid recording
 
 After the browser user has recorded, the Browser step's **Load: run mode** section (Hybrid load) shows **Suggestions from the last recording**: request fields that still carry the browser's own value but look like something each user should make for itself. These come from rules, with or without the local AI turned on:

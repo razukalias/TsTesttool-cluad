@@ -702,6 +702,29 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>Explain: the failed rows grouped by the same cause, each with whose problem it probably is, a suggestion and the comparison of one of them.</summary>
+    internal static Control? WhyRowsFailed(IEnumerable<DashboardRequest> failed)
+    {
+        var groups = LoadTestingTool.Execution.LocalAi.FailureExplainer.Explain(failed.Select(r => ($"{r.Testcase} / {r.DataId}", r.StepName, r.Error ?? string.Empty)));
+        if (groups.Count == 0) return null;
+        var list = new StackPanel { Spacing = 8, Tag = "why-rows-failed" };
+        foreach (var group in groups.Take(8))
+        {
+            var whoseColor = group.Whose switch { "the server" => "#FFB36B", "your test" => "#7DB4FF", _ => "#8EA4BC" };
+            var head = new WrapPanel();
+            head.Children.Add(DashboardStyle.Text($"{group.Count} row{(group.Count == 1 ? string.Empty : "s")}  ·  {group.Step}  ·  {group.Where}", 13, true));
+            head.Children.Add(new Border { Classes = { "badge" }, Background = DashboardStyle.Brush("#152238"), Margin = new Thickness(10, 0, 0, 0), Child = DashboardStyle.Text(group.Whose, 11, true, DashboardStyle.Brush(whoseColor)) });
+            var body = new StackPanel { Spacing = 4, Children = { head, Wrapped(DashboardStyle.Text(group.Cause, 12)), Wrapped(DashboardStyle.Text("→ " + group.Suggestion, 12, false, DashboardStyle.Muted)) } };
+            var rows = string.Join(", ", group.Rows) + (group.Count > group.Rows.Count ? $" … and {group.Count - group.Rows.Count} more" : string.Empty);
+            body.Children.Add(Wrapped(DashboardStyle.Text("Rows: " + rows, 11, false, DashboardStyle.Muted)));
+            if (group.Comparison is { } comparison && File.Exists(comparison))
+                body.Children.Add(DashboardStyle.Action("Open comparison", () => { try { SystemDefaultFileOpener.Open(comparison); } catch (Exception) { } }));
+            list.Children.Add(DashboardStyle.Card(body, new Thickness(12)));
+        }
+        if (groups.Count > 8) list.Children.Add(DashboardStyle.Text($"… and {groups.Count - 8} more cause(s)", 12, false, DashboardStyle.Muted));
+        return list;
+    }
+
     private static TextBlock Wrapped(TextBlock text) { text.TextWrapping = TextWrapping.Wrap; return text; }
     private static Control Field(string label, Control control) => new StackPanel { Spacing = 6, Children = { DashboardStyle.Text(label, 12, false, DashboardStyle.Muted), control } };
 
@@ -804,6 +827,7 @@ public sealed partial class MainWindow
         var passedColumn = ResultColumn("Passed results", passedRequests, DashboardStyle.Green, "No passed environments, testcases, or steps yet.");
         failedColumn.Margin = new Thickness(0, 0, 8, 0); passedColumn.Margin = new Thickness(0);
         resultColumns.Children.Add(failedColumn); Grid.SetColumn(passedColumn, 1); resultColumns.Children.Add(passedColumn);
+        if (WhyRowsFailed(failedRequests.Concat(unexpectedRequests)) is { } why) { _runSummaryPanel.Children.Add(DashboardStyle.Section("Why rows failed", "failed rows grouped by cause (rules; no data leaves this PC)")); _runSummaryPanel.Children.Add(why); }
         _runSummaryPanel.Children.Add(DashboardStyle.Section("Details"));
         _runSummaryPanel.Children.Add(resultColumns);
 
