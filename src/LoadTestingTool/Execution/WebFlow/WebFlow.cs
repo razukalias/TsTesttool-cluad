@@ -14,6 +14,14 @@ public sealed class HybridSuggestion
     public string Formula { get; set; } = string.Empty;
 }
 
+/// <summary>A path whose requests look like noise: how many there are and why.</summary>
+public sealed class HybridNoise
+{
+    public string Path { get; set; } = string.Empty;
+    public int Count { get; set; }
+    public string Why { get; set; } = string.Empty;
+}
+
 public sealed class WebFlowExtract
 {
     public string Name { get; set; } = string.Empty;
@@ -56,6 +64,8 @@ public sealed class WebFlowDefinition
     public string? Source { get; set; }
     /// <summary>What the recording suggests for values the load users would otherwise send as the browser sent them (a time stamp, a GUID, the Windows user …).</summary>
     public List<HybridSuggestion> Suggestions { get; set; } = [];
+    /// <summary>Requests of the recording that look like noise for the load users (an empty page, a style file, a keep-alive call …), by path.</summary>
+    public List<HybridNoise> Noise { get; set; } = [];
     /// <summary>Cookies the recording had that no answer set (page scripts made them); put into the session before the first request.</summary>
     public Dictionary<string, string> Cookies { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

@@ -276,6 +276,7 @@ public sealed class StepTypeSection : UserControl
                     new Spec("HybridPageResources", "Load users fetch pictures, scripts and styles", Kind.Combo, ["no", "yes"], Hint: "yes: the load users also fetch what each page names (six at a time, once per user), so the server gets the real load", Visible: c => Is(c, "HybridLoad", "yes")),
                     new Spec("HybridSla", "Transaction limits", Kind.Multi, Hint: "One per line: Sign in < 2000 (ms, or 2 s), * 5000 for every other one. A transaction is what one action of the script sent (its name). Every load user gets a PASS/FAIL row; the report adds count, average and p95", Visible: c => Is(c, "HybridLoad", "yes")),
                     new Spec("HybridFormulas", "Formulas for values the page makes", Kind.Multi, Hint: "One per line, field = formula, for values the page's script computes: ts = {{$now:yyyyMMddHHmmss}}, nr = {{$random:1000-9999}}, check = {{= Md5(parentId) }}. Every load user works out its own", Visible: c => Is(c, "HybridLoad", "yes")),
+                    new Spec("HybridLeaveOut", "Leave out these requests", Kind.Multi, Hint: "One path per line, * for any text: /asp/emptypage.asp, *.css, /asp/keepalive*. The load users do not send them (GET only: a save or upload is never left out, nor a request a value is taken from)", Visible: c => Is(c, "HybridLoad", "yes")),
                     new Spec("LiteUsersPerChrome", "Users per browser", Kind.Number, Hint: "Default 25. How many rows share one browser process; more rows start another", Visible: c => Is(c, "LiteBrowser", "yes")),
                     new Spec("LiteResources", "Load pictures and styles", Kind.Combo, ["no", "yes"], Hint: "Lite browser: yes loads pictures, fonts, styles and media too, for a site that needs them to work", Visible: c => Is(c, "LiteBrowser", "yes")),
                     new Spec("SaveAsWebFlow", "Save what the browser sends as a WebFlow", Kind.Text, Hint: "A file name such as checkout-load.json: everything the browser sends while the step runs is written to Templates as WebFlow requests (pictures, analytics and other noise left out, values that travel from answer to request already connected). Choose that file as the template of a WebFlow step for a load test of the same flow")));
@@ -397,13 +398,13 @@ public sealed class StepTypeSection : UserControl
         body.Children.Add(new TextBlock { Text = modes.First(m => m.Name == mode).Explain, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Muted, Tag = "run-mode-explain" });
         var own = mode switch
         {
-            "Hybrid load" => new[] { "HybridBrowserUsers", "HybridPageResources", "HybridSla", "HybridFormulas" },
+            "Hybrid load" => new[] { "HybridBrowserUsers", "HybridPageResources", "HybridSla", "HybridFormulas", "HybridLeaveOut" },
             "Lite browser" => new[] { "LiteUsersPerChrome", "LiteResources" },
             "Record WebFlow" => new[] { "SaveAsWebFlow" },
             _ => [],
         };
         AddAll(body, specs.Where(sp => own.Contains(sp.Key)).ToArray());
-        if (mode == "Hybrid load" && specs.FirstOrDefault(sp => sp.Key == "HybridFormulas") is { } formulasSpec && SuggestionsPanel(formulasSpec) is { } suggestions) body.Children.Add(suggestions);
+        if (mode == "Hybrid load" && specs.FirstOrDefault(sp => sp.Key == "HybridFormulas") is { } formulasSpec && SuggestionsPanel(formulasSpec, specs.FirstOrDefault(sp => sp.Key == "HybridLeaveOut")) is { } suggestions) body.Children.Add(suggestions);
         var head = new DockPanel();
         var titleText = new TextBlock { Text = "Load: run mode", FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
         head.Children.Add(titleText);
@@ -423,19 +424,52 @@ public sealed class StepTypeSection : UserControl
     }
 
     /// <summary>"Suggestions from the last recording": values the load users would send as the browser sent them, each with a Use button that adds its formula.</summary>
-    private Control? SuggestionsPanel(Spec formulasSpec)
+    private Control? SuggestionsPanel(Spec formulasSpec, Spec? leaveOutSpec)
     {
         var file = HybridFile();
         if (file is null || !System.IO.File.Exists(file)) return null;
         List<LoadTestingTool.Execution.WebFlow.HybridSuggestion> suggestions;
-        try { suggestions = LoadTestingTool.Execution.WebFlow.WebFlowDefinition.Parse(System.IO.File.ReadAllText(file)).Suggestions; }
+        List<LoadTestingTool.Execution.WebFlow.HybridNoise> noise;
+        try { var saved = LoadTestingTool.Execution.WebFlow.WebFlowDefinition.Parse(System.IO.File.ReadAllText(file)); suggestions = saved.Suggestions; noise = saved.Noise; }
         catch (Exception ex) when (ex is System.IO.IOException or System.Text.Json.JsonException) { return null; }
         var formulas = Val("HybridFormulas", string.Empty);
         var have = formulas.Split('\n').Select(l => l.Split('=')[0].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var open = suggestions.Where(x => !have.Contains(x.Field)).ToList();
-        if (open.Count == 0) return null;
+        var leftOut = Val("HybridLeaveOut", string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        var noisy = leaveOutSpec is null ? [] : noise.Where(n => !leftOut.Any(p => LoadTestingTool.Execution.HybridNoiseFinder.Matches(p, n.Path))).ToList();
+        if (open.Count + noisy.Count == 0) return null;
         var panel = new StackPanel { Spacing = 6, Tag = "hybrid-suggestions", Margin = new Thickness(0, 6, 0, 0) };
-        panel.Children.Add(new TextBlock { Text = $"Suggestions from the last recording ({open.Count})", FontWeight = FontWeight.SemiBold, FontSize = 13 });
+        panel.Children.Add(new TextBlock { Text = $"Suggestions from the last recording ({open.Count + noisy.Count})", FontWeight = FontWeight.SemiBold, FontSize = 13 });
+        void LeaveOut(IEnumerable<string> paths)
+        {
+            var now = Val("HybridLeaveOut", string.Empty).TrimEnd();
+            Commit(leaveOutSpec!, (now.Length > 0 ? now + "\n" : string.Empty) + string.Join("\n", paths), new TextBlock());
+            Dispatcher.UIThread.Post(Rebuild);
+        }
+        if (noisy.Count > 0)
+        {
+            var all = new Button { Content = "Use all", Tag = "hybrid-noise-use-all", VerticalAlignment = VerticalAlignment.Center };
+            ToolTip.SetTip(all, "Adds every path below to Leave out these requests.");
+            all.Click += (_, _) => LeaveOut(noisy.Select(n => n.Path));
+            var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            head.Children.Add(new TextBlock { Text = $"{noisy.Sum(n => n.Count)} request(s) look like noise for the load users", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            Grid.SetColumn(all, 1); head.Children.Add(all);
+            panel.Children.Add(head);
+            foreach (var n in noisy.Take(12))
+            {
+                var use = new Button { Content = "Use", Tag = "hybrid-noise-use-" + n.Path, VerticalAlignment = VerticalAlignment.Center };
+                ToolTip.SetTip(use, $"Adds {n.Path} to Leave out these requests.");
+                use.Click += (_, _) => LeaveOut([n.Path]);
+                var text = new StackPanel { Spacing = 1, Children =
+                {
+                    new TextBlock { Text = $"{n.Path}  ×{n.Count}", FontFamily = new FontFamily("Consolas"), FontSize = 12 },
+                    new TextBlock { Text = n.Why, FontSize = 11, Foreground = Muted, TextWrapping = TextWrapping.Wrap },
+                } };
+                var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                line.Children.Add(text); Grid.SetColumn(use, 1); line.Children.Add(use);
+                panel.Children.Add(line);
+            }
+        }
         foreach (var suggestion in open)
         {
             var use = new Button { Content = "Use", Tag = "hybrid-suggestion-use-" + suggestion.Field, VerticalAlignment = VerticalAlignment.Center };

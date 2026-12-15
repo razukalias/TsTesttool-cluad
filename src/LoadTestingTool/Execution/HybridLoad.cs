@@ -143,7 +143,7 @@ public static class HybridLoad
                 try
                 {
                     var old = WebFlowDefinition.Parse(File.ReadAllText(saved));
-                    if (old.Source == ScriptHash(request.TemplateText)) { ApplyFormulas(old, options.HybridFormulas); flow = old; }
+                    if (old.Source == ScriptHash(request.TemplateText)) { ApplyFormulas(old, options.HybridFormulas); HybridNoiseFinder.LeaveOut(old, options.HybridLeaveOut); flow = old; }
                 }
                 catch (Exception ex) when (ex is IOException or JsonException) { }
             }
@@ -272,10 +272,12 @@ public static class HybridLoad
                 foreach (var header in request.Headers.Keys.ToList()) request.Headers[header] = Swap(request.Headers[header]);
                 if (!string.IsNullOrEmpty(request.ExpectText)) request.ExpectText = request.ExpectText.Replace(value, token, StringComparison.Ordinal);   // "Orders of anna" → "Orders of {{user}}"
             }
+        if (HybridNoiseFinder.LeaveOut(flow, options.HybridLeaveOut) is > 0 and var left) report.Add($"left out {left} request(s) (Leave out these requests)");
         foreach (var applied in ApplyFormulas(flow, options.HybridFormulas)) report.Add(applied);
         // what each user should make for itself (a time stamp, a GUID, the Windows user): shown in the step's run-mode section with a Use button
         flow.Suggestions = HybridSuggestions.Find(flow, DateTimeOffset.Now, alreadyFormulas: (options.HybridFormulas ?? string.Empty).Split('\n').Select(l => l.Split('=')[0].Trim()).Where(n => n.Length > 0));
         foreach (var suggestion in flow.Suggestions) report.Add($"suggestion: {suggestion.Field} = {suggestion.Formula} ({suggestion.Why})");
+        flow.Noise = HybridNoiseFinder.Find(flow, (options.HybridLeaveOut ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         foreach (var entry in entries.Where(e => e.Keep && e.Status >= 400)) report.Add($"{entry.Request.Method} {entry.Request.Url} answered {entry.Status} for the browser too");
         return (flow, report);
     }

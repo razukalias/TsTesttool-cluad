@@ -152,4 +152,32 @@ public class LocalAiTests
         Assert.False(found.ContainsKey("id"));      // linked
         Assert.Equal("{{$now:yyyyMMddHHmmss}}", LoadTestingTool.Execution.HybridSuggestions.Find(flow, at, "rael02").Single(x => x.Field == "stamp").Formula);
     }
+
+    [Fact]
+    public void Noise_is_found_by_path_and_left_out_but_never_a_request_a_value_comes_from()
+    {
+        WebFlowRequest Get(string path, bool source = false) => new() { Method = "GET", Url = "https://app.local" + path + "?x=1", Extract = source ? [new WebFlowExtract { Name = "id", Pattern = "id=(\\d+)" }] : [] };
+        var flow = new WebFlowDefinition { Requests =
+        [
+            Get("/ASP/StandardMandatoryCaseForm.asp", source: true),
+            Get("/asp/emptypage.asp"), Get("/asp/emptypage.asp"), Get("/asp/emptypage.asp"),
+            Get("/css/w3d3.css"), Get("/JavaScript/quickbutton_subform.js"),
+            Get("/asp/keepalive.asp"), Get("/asp/keepalive.asp"),
+            Get("/asp/empty-but-used.asp", source: true),
+            new WebFlowRequest { Method = "POST", Url = "https://app.local/asp/emptysave.asp" },
+            Get("/Asp/StandardMandatoryCaseForm_T.asp"),
+        ] };
+        var noise = LoadTestingTool.Execution.HybridNoiseFinder.Find(flow).ToDictionary(n => n.Path, n => n.Count);
+        Assert.Equal(3, noise["/asp/emptypage.asp"]);
+        Assert.Equal(2, noise["/asp/keepalive.asp"]);
+        Assert.True(noise.ContainsKey("/css/w3d3.css") && noise.ContainsKey("/JavaScript/quickbutton_subform.js"));
+        Assert.False(noise.ContainsKey("/asp/empty-but-used.asp"));   // a value comes from it
+        Assert.False(noise.ContainsKey("/asp/emptysave.asp"));        // a POST
+        Assert.False(noise.ContainsKey("/Asp/StandardMandatoryCaseForm_T.asp"));
+        Assert.Empty(LoadTestingTool.Execution.HybridNoiseFinder.Find(flow, ["/asp/emptypage.asp", "*.css", "*.js", "/asp/keep*"]));
+        var left = LoadTestingTool.Execution.HybridNoiseFinder.LeaveOut(flow, "/asp/emptypage.asp\n*.css\n/asp/keep*\n/asp/empty*");
+        Assert.Equal(6, left);   // 3 empty pages, the style file, 2 keep-alives; empty-but-used stays (a value comes from it)
+        Assert.Contains(flow.Requests, r => r.Url.Contains("empty-but-used"));
+        Assert.Contains(flow.Requests, r => r.Url.Contains("emptysave"));   // /asp/empty* matches, but a POST (a save) is never left out
+    }
 }

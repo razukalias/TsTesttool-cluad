@@ -345,6 +345,8 @@ public sealed class BrowserStepOptions
     public int HybridBrowserUsers { get; set; } = 1;
     /// <summary>Hybrid load: values the page's script makes, given a formula for every load user, one per line: "ts = {{$now:yyyyMMddHHmmss}}", "token = {{= Md5(parentId) }}".</summary>
     public string HybridFormulas { get; set; } = string.Empty;
+    /// <summary>Hybrid load: requests the load users leave out, one path per line ("/asp/emptypage.asp", "*.css", "/asp/keepalive*"); a request a value is taken from is never left out.</summary>
+    public string HybridLeaveOut { get; set; } = string.Empty;
     /// <summary>
     /// yes: a lite browser. Every row runs the script in a real browser, so the page's scripts run, but many rows share one headless Chrome (each its own
     /// user: cookies, storage), pictures, fonts, styles and media are not loaded, and there are no action pictures or traces. 20–50 users on one PC.

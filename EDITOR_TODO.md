@@ -1776,4 +1776,7 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 
 - Built 2026-12-15: Tools → Local AI… (Off / Smart linking; explanations later), the classifier (7 features, logistic regression, per instance in LocalAI/), examples from runs that went right, Train on my runs, row note "chosen by the local AI", suggestions after a hybrid recording (rules: time stamps, GUIDs, Windows user) with Use. Manual chapter 30-local-ai.
 - Test on the real site: turn on Smart linking, run the hybrid case/sub case/upload a few times, Train on my runs, see what it picks.
-- Not built: Explain (language model), grouping failures, hiding noise requests by the classifier.
+- Built later 2026-12-15: Why rows failed in the Run Summary (rules: groups failed rows by cause, whose problem, suggestion, Open comparison); noise suggestions after a hybrid recording (static files, empty pages, keep-alive/polling/analytics; GET only, never a request a value comes from) with Use / Use all → Leave out these requests (HybridLeaveOut).
+- Not built yet:
+  - 3b Explain in words with a small language model: plan = Microsoft Phi-4-mini (MIT license, ~3.8B) run locally with Foundry Local or ONNX Runtime GenAI in the app; only on the PC where Explain is pressed; input = the rules' findings + both answers of one failed request; option "Smart linking + explanations" in Tools → Local AI. Decide: Foundry Local (separate install) or built in; try the very small model first for quality on the real pages.
+  - noise: learn from the person's Use/ignore choices (today rules only).

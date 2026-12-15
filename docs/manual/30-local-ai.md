@@ -55,7 +55,9 @@ After the browser user has recorded, the Browser step's **Load: run mode** secti
 | a GUID no answer gave | `{{$guid}}` |
 | your Windows user name (`rael02`, `TSNET\rael02`) | `{{WindowsUser}}`: give each row its own in a `WindowsUser` column |
 
-**Use** adds the line to **Formulas for values the page makes**; the suggestion then disappears. Nothing changes until you press Use. The suggestions are kept in the `.hybrid.json`.
+**Use** adds the line to **Formulas for values the page makes**; the suggestion then disappears.
+
+The same panel lists **requests that look like noise** for the load users, grouped by path with how many there were: style, script, picture and font files, empty pages (frame placeholders such as `/asp/emptypage.asp`), and background calls (keep-alive, polling, analytics). A request a value is taken from is never listed. **Use** (or **Use all**) adds the path to **Leave out these requests** (`HybridLeaveOut`): the load users no longer send it (only GET requests: a save or upload is never left out), so their load is the case flow and a failing keep-alive no longer marks a row red. Keep them when you want the browser's full traffic. The browser user is not affected. Nothing changes until you press Use. The suggestions are kept in the `.hybrid.json`.
 
 ## What it does not do
 

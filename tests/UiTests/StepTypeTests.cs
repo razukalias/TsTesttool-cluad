@@ -734,11 +734,17 @@ public class StepTypeTests
         File.WriteAllText(form.HybridFile()!, new LoadTestingTool.Execution.WebFlow.WebFlowDefinition
         {
             Suggestions = [new LoadTestingTool.Execution.WebFlow.HybridSuggestion { Field = "ts", Value = "1765800000", Why = "a time stamp of the recording", Formula = "{{$unixtime}}" }],
+            Noise = [new LoadTestingTool.Execution.WebFlow.HybridNoise { Path = "/asp/emptypage.asp", Count = 9, Why = "an empty page" }],
         }.ToJson());
         form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Hybrid load")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Pump(); Pump();
         form = Section();
-        Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Suggestions from the last recording (1)");
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Suggestions from the last recording (2)");
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "9 request(s) look like noise for the load users");
+        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "hybrid-noise-use-all")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump(); Pump();
+        form = Section();
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBox>(), t => (t.Text ?? string.Empty).Contains("/asp/emptypage.asp"));
         form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "hybrid-suggestion-use-ts")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Pump(); Pump();
         form = Section();
