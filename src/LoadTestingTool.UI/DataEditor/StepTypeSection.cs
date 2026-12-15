@@ -403,11 +403,59 @@ public sealed class StepTypeSection : UserControl
             _ => [],
         };
         AddAll(body, specs.Where(sp => own.Contains(sp.Key)).ToArray());
+        if (mode == "Hybrid load" && specs.FirstOrDefault(sp => sp.Key == "HybridFormulas") is { } formulasSpec && SuggestionsPanel(formulasSpec) is { } suggestions) body.Children.Add(suggestions);
         var head = new DockPanel();
         var titleText = new TextBlock { Text = "Load: run mode", FontWeight = FontWeight.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
         head.Children.Add(titleText);
         head.Children.Add(new TextBlock { Text = mode, FontSize = 12, Foreground = Palette.Brush("#7DB4FF"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
         return new Expander { Header = head, IsExpanded = true, Content = body, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = "section-run-mode" };
+    }
+
+    /// <summary>The .hybrid.json of this step (next to its script, or Templates/&lt;step&gt;.hybrid.json), as the run saves it.</summary>
+    internal string? HybridFile()
+    {
+        if (_step.Editor is not { } editor) return null;
+        var templates = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(editor.WorkbookPath)) ?? ".", "Templates");
+        var script = _step.Value("templetsource").Trim();
+        return script.Length > 0
+            ? System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.Combine(templates, script)) ?? templates, System.IO.Path.GetFileNameWithoutExtension(script) + ".hybrid.json")
+            : System.IO.Path.Combine(templates, string.Concat(_step.CurrentName.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_')) + ".hybrid.json");
+    }
+
+    /// <summary>"Suggestions from the last recording": values the load users would send as the browser sent them, each with a Use button that adds its formula.</summary>
+    private Control? SuggestionsPanel(Spec formulasSpec)
+    {
+        var file = HybridFile();
+        if (file is null || !System.IO.File.Exists(file)) return null;
+        List<LoadTestingTool.Execution.WebFlow.HybridSuggestion> suggestions;
+        try { suggestions = LoadTestingTool.Execution.WebFlow.WebFlowDefinition.Parse(System.IO.File.ReadAllText(file)).Suggestions; }
+        catch (Exception ex) when (ex is System.IO.IOException or System.Text.Json.JsonException) { return null; }
+        var formulas = Val("HybridFormulas", string.Empty);
+        var have = formulas.Split('\n').Select(l => l.Split('=')[0].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var open = suggestions.Where(x => !have.Contains(x.Field)).ToList();
+        if (open.Count == 0) return null;
+        var panel = new StackPanel { Spacing = 6, Tag = "hybrid-suggestions", Margin = new Thickness(0, 6, 0, 0) };
+        panel.Children.Add(new TextBlock { Text = $"Suggestions from the last recording ({open.Count})", FontWeight = FontWeight.SemiBold, FontSize = 13 });
+        foreach (var suggestion in open)
+        {
+            var use = new Button { Content = "Use", Tag = "hybrid-suggestion-use-" + suggestion.Field, VerticalAlignment = VerticalAlignment.Center };
+            ToolTip.SetTip(use, $"Adds \"{suggestion.Field} = {suggestion.Formula}\" to the formulas.");
+            use.Click += (_, _) =>
+            {
+                var now = Val("HybridFormulas", string.Empty).TrimEnd();
+                Commit(formulasSpec, (now.Length > 0 ? now + "\n" : string.Empty) + $"{suggestion.Field} = {suggestion.Formula}", new TextBlock());
+                Dispatcher.UIThread.Post(Rebuild);
+            };
+            var text = new StackPanel { Spacing = 1, Children =
+            {
+                new TextBlock { Text = $"{suggestion.Field} = {suggestion.Formula}", FontFamily = new FontFamily("Consolas"), FontSize = 12 },
+                new TextBlock { Text = $"was {suggestion.Value}: {suggestion.Why}", FontSize = 11, Foreground = Muted, TextWrapping = TextWrapping.Wrap },
+            } };
+            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            line.Children.Add(text); Grid.SetColumn(use, 1); line.Children.Add(use);
+            panel.Children.Add(line);
+        }
+        return new Border { Classes = { "card" }, Padding = new Thickness(12), Child = panel };
     }
 
     private void SetRunMode(string mode)

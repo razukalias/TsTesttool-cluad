@@ -5,6 +5,15 @@ using System.Text.RegularExpressions;
 namespace LoadTestingTool.Execution.WebFlow;
 
 /// <summary>One value that is taken out of an answer so that a later request can use it as <c>{{name}}</c>.</summary>
+/// <summary>A suggestion of the recording: the field, the browser's value, what it seems to be, and the formula each load user could send instead.</summary>
+public sealed class HybridSuggestion
+{
+    public string Field { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+    public string Why { get; set; } = string.Empty;
+    public string Formula { get; set; } = string.Empty;
+}
+
 public sealed class WebFlowExtract
 {
     public string Name { get; set; } = string.Empty;
@@ -45,6 +54,8 @@ public sealed class WebFlowDefinition
     public List<WebFlowRequest> Requests { get; set; } = [];
     /// <summary>For requests a Browser step made (hybrid load): the script they came from, so a changed script makes new ones.</summary>
     public string? Source { get; set; }
+    /// <summary>What the recording suggests for values the load users would otherwise send as the browser sent them (a time stamp, a GUID, the Windows user …).</summary>
+    public List<HybridSuggestion> Suggestions { get; set; } = [];
     /// <summary>Cookies the recording had that no answer set (page scripts made them); put into the session before the first request.</summary>
     public Dictionary<string, string> Cookies { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

@@ -30,6 +30,20 @@ The setting is kept in `local-ai.json` in the program's settings folder (`%AppDa
 
 The classifier starts with sensible weights. **Train on my runs** teaches it from each instance's own examples, so it learns how *your* site writes its values. It takes seconds; the model is a small file, `LocalAI/link-model.json`, in the instance folder. The window shows per instance how many examples there are, what it was trained on, and after training how many of the examples it now picks right.
 
+## Suggestions after a hybrid recording
+
+After the browser user has recorded, the Browser step's **Load: run mode** section (Hybrid load) shows **Suggestions from the last recording**: request fields that still carry the browser's own value but look like something each user should make for itself. These come from rules, with or without the local AI turned on:
+
+| Recorded value | Suggestion |
+|---|---|
+| `1765800000` (seconds since 1970, around the recording) | `ts = {{$unixtime}}` |
+| `1765800000123` (milliseconds) | `{{$timestamp}}` |
+| `20261215123000`, `2026-12-15T12:30:00`, `2026-12-15` (the recording's date) | `{{$now:yyyyMMddHHmmss}}` (the same format) |
+| a GUID no answer gave | `{{$guid}}` |
+| your Windows user name (`rael02`, `TSNET\rael02`) | `{{WindowsUser}}`: give each row its own in a `WindowsUser` column |
+
+**Use** adds the line to **Formulas for values the page makes**; the suggestion then disappears. Nothing changes until you press Use. The suggestions are kept in the `.hybrid.json`.
+
 ## What it does not do
 
 - It never overrules a check: a wrong pick fails like any wrong value.

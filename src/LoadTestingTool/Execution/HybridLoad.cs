@@ -273,6 +273,9 @@ public static class HybridLoad
                 if (!string.IsNullOrEmpty(request.ExpectText)) request.ExpectText = request.ExpectText.Replace(value, token, StringComparison.Ordinal);   // "Orders of anna" → "Orders of {{user}}"
             }
         foreach (var applied in ApplyFormulas(flow, options.HybridFormulas)) report.Add(applied);
+        // what each user should make for itself (a time stamp, a GUID, the Windows user): shown in the step's run-mode section with a Use button
+        flow.Suggestions = HybridSuggestions.Find(flow, DateTimeOffset.Now, alreadyFormulas: (options.HybridFormulas ?? string.Empty).Split('\n').Select(l => l.Split('=')[0].Trim()).Where(n => n.Length > 0));
+        foreach (var suggestion in flow.Suggestions) report.Add($"suggestion: {suggestion.Field} = {suggestion.Formula} ({suggestion.Why})");
         foreach (var entry in entries.Where(e => e.Keep && e.Status >= 400)) report.Add($"{entry.Request.Method} {entry.Request.Url} answered {entry.Status} for the browser too");
         return (flow, report);
     }

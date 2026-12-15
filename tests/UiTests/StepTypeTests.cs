@@ -708,4 +708,42 @@ public class StepTypeTests
         Assert.DoesNotContain(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Browser users");   // hybrid is off again
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void The_hybrid_mode_shows_the_suggestions_of_the_last_recording_and_Use_adds_the_formula()
+    {
+        using var dir = new TempDir();
+        var (window, _, step) = Open(dir);
+        window.Height = 1600;
+        step.Write("steptype", "Browser");
+        Pump();
+        StepTypeSection Section()
+        {
+            if (!window.GetVisualDescendants().OfType<StepTypeSection>().Any(x => x.IsEffectivelyVisible))
+            {
+                window.GetVisualDescendants().OfType<ToggleButton>().Single(b => Equals(b.Tag, "step-tab-browser")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Pump();
+            }
+            var section = window.GetVisualDescendants().OfType<StepTypeSection>().Single(x => x.IsEffectivelyVisible);
+            section.GetVisualDescendants().OfType<TabControl>().Single(t => Equals(t.Tag, "browser-tabs")).SelectedIndex = 1;
+            Pump();
+            return section;
+        }
+        var form = Section();
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(form.HybridFile()!)!);
+        File.WriteAllText(form.HybridFile()!, new LoadTestingTool.Execution.WebFlow.WebFlowDefinition
+        {
+            Suggestions = [new LoadTestingTool.Execution.WebFlow.HybridSuggestion { Field = "ts", Value = "1765800000", Why = "a time stamp of the recording", Formula = "{{$unixtime}}" }],
+        }.ToJson());
+        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "run-mode-Hybrid load")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump(); Pump();
+        form = Section();
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Suggestions from the last recording (1)");
+        form.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "hybrid-suggestion-use-ts")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump(); Pump();
+        form = Section();
+        Assert.DoesNotContain(form.GetVisualDescendants().OfType<StackPanel>(), p => Equals(p.Tag, "hybrid-suggestions"));   // used: no longer suggested
+        Assert.Contains(form.GetVisualDescendants().OfType<TextBox>(), t => (t.Text ?? string.Empty).Contains("ts = {{$unixtime}}"));
+        window.Close();
+    }
 }

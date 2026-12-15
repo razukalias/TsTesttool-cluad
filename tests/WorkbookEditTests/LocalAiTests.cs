@@ -130,4 +130,26 @@ public class LocalAiTests
         }
         finally { server.Stop(); LocalAiSettings.FilePath = old; try { Directory.Delete(root, true); } catch (IOException) { } }
     }
+
+    [Fact]
+    public void A_recording_suggests_formulas_for_time_stamps_guids_and_the_windows_user()
+    {
+        var at = DateTimeOffset.Now;
+        var flow = new WebFlowDefinition { Requests =
+        [
+            new WebFlowRequest { Method = "POST", Url = "https://app.local/save.asp?ts=" + at.ToUnixTimeSeconds(), BodyType = "form",
+                Body = $"id={{{{caseId}}}}&ms={at.ToUnixTimeMilliseconds()}&stamp={at:yyyyMMddHHmmss}&req=3f2504e0-4f89-11d3-9a0c-0305e82c3301&user=TSNET%5Crael02&nr=4711&old=20190101120000" },
+            new WebFlowRequest { Method = "GET", Url = "https://app.local/x?ts=" + at.ToUnixTimeSeconds() },
+        ] };
+        var found = LoadTestingTool.Execution.HybridSuggestions.Find(flow, at, "rael02", alreadyFormulas: ["stamp"]).ToDictionary(x => x.Field, x => x.Formula);
+        Assert.Equal("{{$unixtime}}", found["ts"]);
+        Assert.Equal("{{$timestamp}}", found["ms"]);
+        Assert.Equal("{{$guid}}", found["req"]);
+        Assert.Equal("{{WindowsUser}}", found["user"]);
+        Assert.False(found.ContainsKey("stamp"));   // already a formula
+        Assert.False(found.ContainsKey("nr"));      // an ordinary number
+        Assert.False(found.ContainsKey("old"));     // a date long before the recording
+        Assert.False(found.ContainsKey("id"));      // linked
+        Assert.Equal("{{$now:yyyyMMddHHmmss}}", LoadTestingTool.Execution.HybridSuggestions.Find(flow, at, "rael02").Single(x => x.Field == "stamp").Formula);
+    }
 }
