@@ -11,6 +11,8 @@ public sealed class WebFlowExtract
     /// <summary>body (a regular expression, its first group), json (a path such as <c>data.items[0].id</c>), header (the header's name) or url (a regular expression on the final address).</summary>
     public string From { get; set; } = "body";
     public string Pattern { get; set; } = string.Empty;
+    /// <summary>The value the browser got in the recording: when the pattern finds nothing, the value is looked for at the same place in the answer.</summary>
+    public string? Recorded { get; set; }
 }
 
 /// <summary>One recorded request. Text in the address, the headers and the body may hold <c>{{name}}</c>: a value taken out of an earlier answer, or a request column of the data row.</summary>

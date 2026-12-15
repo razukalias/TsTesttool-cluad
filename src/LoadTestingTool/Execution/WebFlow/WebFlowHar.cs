@@ -183,6 +183,7 @@ public static class WebFlowHar
                     if (take is null) continue;
                     var name = Unique(Clean(param.Name.Length > 0 ? param.Name : "value"), used);
                     take.Name = name;
+                    take.Recorded = value.Length <= 2000 ? value : null;   // a huge value (a ViewState) is not kept twice; its pattern is reliable
                     if (WebFlowStepExecutor.Take(take, source.ResponseBody, source.ResponseHeaders, source.Request.Url) != value) continue;   // the extraction must find just this value
                     source.Request.Extract.Add(take);
                     WebFlowParams.Replace(later.Request, param, "{{" + name + "}}");
@@ -196,6 +197,15 @@ public static class WebFlowHar
     }
 
     private static bool IsCommon(string value) => value is "true" or "false" or "null" or "undefined" or "application/json" || Regex.IsMatch(value, @"^(en|sv|nb|da|fi|de|fr)(-[A-Za-z]+)?$");
+
+    /// <summary>A pattern for <paramref name="value"/> in this answer (the same rules as when recording), or null.</summary>
+    internal static WebFlowExtract? PatternFor(string body, string mime, string value)
+    {
+        var at = body.IndexOf(value, StringComparison.Ordinal);
+        if (at < 0) return null;
+        var entry = new WebFlowEntry { Request = new WebFlowRequest(), ResponseBody = body, MimeType = mime.ToLowerInvariant() };
+        return Describe(entry, value, at);
+    }
 
     private static WebFlowExtract? Describe(WebFlowEntry source, string value, int at)
     {
@@ -295,7 +305,9 @@ public static class WebFlowHar
             // what the recording got: a failed replay is shown next to it; the page's title is what the replay must show too
             e.Request.RecordedStatus = e.Status;
             e.Request.RecordedUrl ??= e.Request.Url;
-            if (e.ResponseBody.Length > 0) e.Request.RecordedBody = e.ResponseBody.Length > 20000 ? e.ResponseBody[..20000] : e.ResponseBody;
+            // a page values are taken from is kept whole (the value may be looked for at the same place); others up to 20000 characters
+            var keep = e.Request.Extract.Count > 0 ? 3_000_000 : 20000;
+            if (e.ResponseBody.Length > 0) e.Request.RecordedBody = e.ResponseBody.Length > keep ? e.ResponseBody[..keep] : e.ResponseBody;
             if (e.Request.ExpectText is null && e.Status is >= 200 and < 300 && (e.MimeType.Contains("html") || e.ResponseBody.TrimStart().StartsWith("<!", StringComparison.Ordinal) || e.ResponseBody.Contains("<html", StringComparison.OrdinalIgnoreCase))
                 && TitleOf(e.ResponseBody) is { Length: >= 3 and <= 80 } title)
                 e.Request.ExpectText = title;

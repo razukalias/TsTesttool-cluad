@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
@@ -172,6 +173,25 @@ public static class HybridLoad
             RowLabel = request.RowLabel, Environment = request.Environment,
         });
         result.Outputs["hybrid"] = "load user";
+        // values found at the same place: their new patterns go into the shared requests and the file, so the next users and runs find them by pattern again
+        if (result.Outputs.Remove(WebFlowStepExecutor.RepairsKey, out var repaired) && repaired is JsonArray repairs && repairs.Count > 0)
+        {
+            lock (hub)
+            {
+                var changed = 0;
+                foreach (var repair in repairs.OfType<JsonObject>())
+                {
+                    var target = flow.Requests.FirstOrDefault(r => r.Name == (string?)repair["request"])?.Extract.FirstOrDefault(e => e.Name == (string?)repair["name"]);
+                    if (target is null || target.Pattern == (string?)repair["pattern"]) continue;
+                    target.From = (string?)repair["from"] ?? target.From; target.Pattern = (string?)repair["pattern"] ?? target.Pattern; changed++;
+                }
+                if (changed > 0)
+                {
+                    try { File.WriteAllText(SavedPath(request), flow.ToJson()); } catch (IOException) { }
+                    result.Outputs["hybridRepaired"] = $"{changed} pattern(s) made again from a load user's answer and saved";
+                }
+            }
+        }
         return result;
     }
 

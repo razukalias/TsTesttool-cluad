@@ -101,6 +101,17 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                     ok = false;
                     if (stop) { rows.Add(line); result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(outcome.Url)}): {outcome.Problem}." + (comparison is null ? string.Empty : $" (comparison: {comparison})"); goto done; }
                 }
+                foreach (var (name, value, better) in outcome.Placed)
+                {
+                    line["placed"] = (line["placed"]?.GetValue<string>() ?? string.Empty) + name + " ";
+                    line["note"] = (line["note"]?.GetValue<string>() ?? string.Empty) + (line["note"] is null ? string.Empty : "  ") + $"The value {name} was found at the same place in the answer ({value}), not by its pattern" + (better is null ? "." : $"; a new pattern was made: {better.From} {better.Pattern}");
+                    if (better is not null)
+                    {
+                        var repairs = result.Outputs.TryGetValue(RepairsKey, out var r) && r is JsonArray list ? list : new JsonArray();
+                        repairs.Add(new JsonObject { ["request"] = item.Name, ["name"] = name, ["from"] = better.From, ["pattern"] = better.Pattern });
+                        result.Outputs[RepairsKey] = repairs;
+                    }
+                }
                 foreach (var (name, value) in outcome.Taken)
                 {
                     if (value is not null) { result.Outputs[name] = value; continue; }
@@ -170,6 +181,9 @@ public sealed class WebFlowStepExecutor : IStepExecutor
     }
 
     /// <summary>What one request of the flow did: what was sent, what came back, whether it was the expected answer, and the values taken out of the answer.</summary>
+    /// <summary>The hidden output with the patterns made again from an answer ([{request, name, from, pattern}]): the hybrid load writes them into its file.</summary>
+    public const string RepairsKey = "_repairedPatterns";
+
     public sealed class Outcome
     {
         public int Status { get; set; }
@@ -179,6 +193,8 @@ public sealed class WebFlowStepExecutor : IStepExecutor
         public long Bytes { get; set; }
         public Dictionary<string, string> Headers { get; set; } = [];
         public string Body { get; set; } = string.Empty;
+        /// <summary>Values the pattern did not find and that were found at the same place in the answer (with a pattern that finds them, when one could be made).</summary>
+        public List<(string Name, string Value, WebFlowExtract? Better)> Placed { get; } = [];
         /// <summary>The request as it was sent (first line, headers, body), with the values filled in.</summary>
         public string Sent { get; set; } = string.Empty;
         public bool Good { get; set; }
@@ -274,6 +290,16 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             foreach (var take in item.Extract)
             {
                 var value = Take(take, body, headers, finalUrl);
+                if (value is null && take.From is "body" or "json" && take.Recorded is { Length: > 0 } recordedValue && item.RecordedBody is { Length: > 0 } recordedBody
+                    && WebFlowPosition.Find(recordedBody, body, recordedValue) is { } placed)
+                {
+                    // the pattern found nothing: the value at the same place in the answer; a pattern that finds it is made from this answer for next time
+                    value = placed;
+                    var mime = headers.TryGetValue("Content-Type", out var bodyType) ? bodyType : string.Empty;
+                    var better = WebFlowHar.PatternFor(body, mime, placed);
+                    if (better is not null && Take(better, body, headers, finalUrl) != placed) better = null;
+                    outcome.Placed.Add((take.Name, placed, better));
+                }
                 if (value is not null) session.Values[take.Name] = value;
                 outcome.Taken.Add((take.Name, value));
             }
