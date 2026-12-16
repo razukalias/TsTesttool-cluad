@@ -11,7 +11,11 @@ With **Smart linking** on, the tool collects every candidate (each match of the 
 - whether the pattern found it, and whether it is the pattern's first match;
 - whether it is the same kind as the browser's value (a number for a number) and about as long;
 - whether the text just before and after it is the same as around the browser's value (any number may differ);
-- whether it is at about the same place in the page, and has the same field name before it (`CASEREF=`).
+- whether it is at about the same place in the page, and has the same field name before it (`CASEREF=`);
+- whether it shows up as often as the browser's value did (the user's own case number is in the table **and** in the link, like the browser's; a colleague's newest case shown at the top only once);
+- whether the page further around it (about 24 words and signs on each side) is the same as around the browser's value: a page that repeats the same small table for another case differs a little further away.
+
+A model trained before the last two were added uses their starting weights until it is trained again (Train on my runs).
 
 It takes the candidate it is most sure of (above 0.5). The request's line then says **"chosen by the local AI among N candidates (sure 0.97)"**. The rest works as without it: the value must still pass the page checks, and when nothing fits the request fails as before.
 
@@ -58,6 +62,18 @@ After the browser user has recorded, the Browser step's **Load: run mode** secti
 **Use** adds the line to **Formulas for values the page makes**; the suggestion then disappears.
 
 The same panel lists **requests that look like noise** for the load users, grouped by path with how many there were: style, script, picture and font files, empty pages (frame placeholders such as `/asp/emptypage.asp`), and background calls (keep-alive, polling, analytics). A request a value is taken from is never listed. **Use** (or **Use all**) adds the path to **Leave out these requests** (`HybridLeaveOut`): the load users no longer send it (only GET requests: a save or upload is never left out), so their load is the case flow and a failing keep-alive no longer marks a row red. Keep them when you want the browser's full traffic. The browser user is not affected. Nothing changes until you press Use. The suggestions are kept in the `.hybrid.json`.
+
+## Trying it on a test site
+
+The tests `SmartScenarioTests` run a hybrid load with real Chrome against a small case site that makes each part work, and show what to expect:
+
+| Scenario | The site | Without | With |
+|---|---|---|---|
+| Choosing the value | the case page shows a colleague's newest case first, in the same table as the user's own | the load users send the colleague's number: "not yours", rows red | Smart linking picks each user's own case; the line says "chosen by the local AI among 2 candidates" |
+| Why rows failed | the server fails the load users: its sign-in page, a 500, a 4 s answer, a refused save | — | one group per cause: session lost / server failed (500) / no answer in time → *the server*; a save the server did not take → *your test* |
+| Suggestions | the page adds a time stamp, a date and time, a GUID used once; the person types the Windows user | the GUID is sent again: refused | ts, stamp, token and user are suggested; with Use all the load users pass |
+| Noise | keep-alive, tracking, an empty frame | the load users send them | listed as noise; with Use all they are no longer sent, the sub cases still saved |
+| My changes | the sub case form sends the parent's number backwards, made by script | refused: "the check number is wrong" | a change in View requests (`check={{= new string(parentId.Reverse().ToArray()) }}`) is put on a new recording, and every load user passes |
 
 ## What it does not do
 

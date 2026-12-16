@@ -38,10 +38,14 @@ public sealed class LinkClassifier
         "the same text just before and after it",
         "at about the same place in the page",
         "the same field name before it",
+        "shows up as often as the browser's value (in the same places)",
+        "the same page further around it",
     ];
 
-    public double Bias { get; set; } = -3.0;
-    public double[] Weights { get; set; } = [0.8, 0.6, 1.6, 0.8, 2.6, 1.4, 1.8];
+    internal static readonly double[] DefaultWeights = [0.8, 0.6, 1.6, 0.8, 2.6, 1.4, 1.8, 2.2, 1.6];
+
+    public double Bias { get; set; } = -5.0;
+    public double[] Weights { get; set; } = (double[])DefaultWeights.Clone();
     public int TrainedOn { get; set; }
 
     public double Probability(double[] f)
@@ -55,7 +59,8 @@ public sealed class LinkClassifier
     public LinkClassifier Train(IReadOnlyList<LinkExample> examples, int rounds = 300, double rate = 0.1)
     {
         var model = new LinkClassifier { Bias = Bias, Weights = (double[])Weights.Clone() };
-        var rows = examples.SelectMany(e => e.Candidates.Select(c => (c.F, Label: c.Value == e.Right ? 1.0 : 0.0))).Where(r => r.F.Length == Features.Length).ToList();
+        // examples kept before a feature was added have no value for it: 0 (it then teaches nothing about that feature)
+        var rows = examples.SelectMany(e => e.Candidates.Select(c => (F: c.F.Length >= Features.Length ? c.F[..Features.Length] : [.. c.F, .. new double[Features.Length - c.F.Length]], Label: c.Value == e.Right ? 1.0 : 0.0))).ToList();
         if (rows.Count == 0) return model;
         for (var round = 0; round < rounds; round++)
         {
@@ -84,7 +89,13 @@ public sealed class LinkClassifier
 
     public static LinkClassifier For(string workspaceRoot) => Loaded.GetOrAdd(Path.GetFullPath(workspaceRoot), root =>
     {
-        try { return File.Exists(ModelPath(root)) ? JsonSerializer.Deserialize<LinkClassifier>(File.ReadAllText(ModelPath(root))) ?? new LinkClassifier() : new LinkClassifier(); }
+        try
+        {
+            var model = File.Exists(ModelPath(root)) ? JsonSerializer.Deserialize<LinkClassifier>(File.ReadAllText(ModelPath(root))) ?? new LinkClassifier() : new LinkClassifier();
+            // a model trained before a feature was added gets the default weight for it (train again to learn it)
+            if (model.Weights.Length < DefaultWeights.Length) model.Weights = [.. model.Weights, .. DefaultWeights.Skip(model.Weights.Length)];
+            return model;
+        }
         catch (Exception ex) when (ex is IOException or JsonException) { return new LinkClassifier(); }
     });
 

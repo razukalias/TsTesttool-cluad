@@ -120,10 +120,13 @@ public static class WebFlowPosition
         var byValue = new Dictionary<string, LocalAi.LinkCandidate>(StringComparer.Ordinal);
         var patternValues = found.Where(f => f.Pattern).Select(f => f.Value).ToHashSet(StringComparer.Ordinal);
         var firstValue = found.FirstOrDefault(f => f.First).Value;
+        var recordedEcho = Occurrences(recordedBody, recordedValue);
         foreach (var (value, where, _, _) in found)
         {
             var place = 1 - Math.Min(1, Math.Abs((double)where / Math.Max(1, body.Length) - recordedPlace) * 4);
-            var context = ContextLikeness(recorded, firstToken, lastToken, mine, where, value.Length);
+            var context = ContextLikeness(recorded, firstToken, lastToken, mine, where, value.Length, Context);
+            var wide = ContextLikeness(recorded, firstToken, lastToken, mine, where, value.Length, WideContext);
+            var echo = Occurrences(body, value);
             var field = LocalAi.LinkClassifier.FieldBefore(body, where);
             double[] f =
             [
@@ -134,20 +137,29 @@ public static class WebFlowPosition
                 context,
                 place,
                 recordedField.Length > 0 && field == recordedField ? 1 : 0,
+                recordedEcho == 0 ? 0 : (double)Math.Min(echo, recordedEcho) / Math.Max(echo, recordedEcho),
+                wide,
             ];
-            if (!byValue.TryGetValue(value, out var known) || f[4] + f[5] > known.F[4] + known.F[5]) byValue[value] = new LocalAi.LinkCandidate { Value = value, F = f };
+            if (!byValue.TryGetValue(value, out var known) || f[4] + f[5] + f[8] > known.F[4] + known.F[5] + known.F[8]) byValue[value] = new LocalAi.LinkCandidate { Value = value, F = f };
         }
         return byValue.Values.ToList();
     }
 
-    /// <summary>How alike the six tokens before and after a place are to those around the browser's value (any number counts as the same): 0..1.</summary>
-    private static double ContextLikeness(List<Token> recorded, int firstToken, int lastToken, List<Token> mine, int where, int length)
+    /// <summary>How far around a value the page is compared for the wide-context feature (a page repeats the same small table, ids and all, for other cases).</summary>
+    private const int WideContext = 24;
+
+    /// <summary>How often a value stands in a text as a whole word (the user's own number shows wherever the browser's did; a colleague's only once).</summary>
+    private static int Occurrences(string text, string value) =>
+        value.Length == 0 ? 0 : Regex.Matches(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(value) + @"(?![\p{L}\p{N}])").Count;
+
+    /// <summary>How alike the tokens before and after a place (<paramref name="window"/> on each side) are to those around the browser's value (any number counts as the same): 0..1.</summary>
+    private static double ContextLikeness(List<Token> recorded, int firstToken, int lastToken, List<Token> mine, int where, int length, int window)
     {
         var start = mine.FindIndex(t => t.End > where);
         var stop = mine.FindLastIndex(t => t.Start < where + length);
         if (start < 0 || stop < start) return 0;
         var same = 0; var total = 0;
-        for (var k = 1; k <= Context; k++)
+        for (var k = 1; k <= window; k++)
         {
             if (firstToken - k >= 0) { total++; if (start - k >= 0 && mine[start - k].Shape == recorded[firstToken - k].Shape) same++; }
             if (lastToken + k < recorded.Count) { total++; if (stop + k < mine.Count && mine[stop + k].Shape == recorded[lastToken + k].Shape) same++; }

@@ -180,7 +180,7 @@ public static class HybridLoad
         {
             AutoChecks = "yes", PageResources = options.HybridPageResources, Sla = options.HybridSla, StopOnError = "yes",
             Think = timing.Think, MaxThinkMs = timing.MaxThinkMs, WaitBetweenMs = timing.WaitBetweenMs, WaitBetweenMaxMs = timing.WaitBetweenMaxMs,
-            RetryCount = timing.RetryCount, RetryWaitMs = timing.RetryWaitMs, RetryOn = timing.RetryOn,
+            RetryCount = timing.RetryCount, RetryWaitMs = timing.RetryWaitMs, RetryOn = timing.RetryOn, RequestTimeoutSeconds = timing.RequestTimeoutSeconds,
         };
         var step = new RequestStep
         {

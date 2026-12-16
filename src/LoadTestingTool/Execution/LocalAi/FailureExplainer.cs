@@ -46,7 +46,8 @@ public static class FailureExplainer
     {
         var m = RequestError.Match(error.Trim());
         if (!m.Success) return Other(step, error);
-        var where = $"request {m.Groups["n"].Value} {m.Groups["method"].Value} {m.Groups["path"].Value}";
+        // without the query: each user has its own numbers there (case.asp?id=4712, 4713), and the same request is one group
+        var where = $"request {m.Groups["n"].Value} {m.Groups["method"].Value} {m.Groups["path"].Value.Split('?')[0]}";
         var problem = m.Groups["problem"].Value;
         var comparison = m.Groups["comparison"].Success ? m.Groups["comparison"].Value.Trim() : null;
         var replayed = ReplayedText(comparison);

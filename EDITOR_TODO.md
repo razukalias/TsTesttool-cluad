@@ -1475,6 +1475,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [x] DONE split limits: column made by the recording moves with its assert; tab numbers stay stable (`Tab(n)`); typed request-column values work across parts. Left: undo of a split is one Undo per new step.
 
 ## To test on the real PC (not yet seen there)
+- [ ] Local AI after the update (two new things it judges by): with Smart linking on, a page that lists another case in the same markup before yours; Train on my runs once to update an older model.
 - [ ] Web step: an old Browser step and an old WebFlow step open as **Web** with the right mode; the step type column and the Add step menu show Web (no Browser / WebFlow).
 - [ ] Web step: switch Hybrid load → Requests only → Hybrid load: the template goes to the requests file and back to the script.
 - [ ] Hybrid on the real site: Requests tab shows the recording date; **View requests…** lists the requests, the chips and the find box work, ⚠ opens the comparison of the last failure.
