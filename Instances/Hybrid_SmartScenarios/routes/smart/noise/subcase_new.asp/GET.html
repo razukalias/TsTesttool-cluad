@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset='utf-8'><title>New sub case</title><link rel='stylesheet' href='/smart/css/site.css'><script src='/smart/js/app.js'></script></head><body><h1>New sub case card</h1>
+<form id='f' method='post' action='/smart/noise/subcase_save.asp'>
+  <input type='hidden' id='pid' name='parentId' value='{{query.parent}}'>
+  <p>Under case {{query.parent}}</p>
+  <p><label>Owner <input id='sub-owner' name='owner'></label></p>
+  <p><label>Title <input id='sub-title' name='title'></label></p>
+  <p><button id='sub-save'>Save sub case</button></p>
+</form><img src='/smart/img/logo.png' alt=''><iframe src='/smart/emptypage.asp' style='display:none'></iframe><script>fetch('/smart/keepalive.asp'); fetch('/smart/collect?e=view');</script></body></html>

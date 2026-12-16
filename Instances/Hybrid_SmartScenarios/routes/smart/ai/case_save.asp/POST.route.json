@@ -1,0 +1,13 @@
+{
+  "name": "Smart: ai: save case (answers the case page)",
+  "data": {
+    "database": "Databases/smartcases.db",
+    "sql": "insert into cases (kind, title, owner) values (\u0027ai\u0027, @title, @owner);\nselect c.id, c.owner, c.title, case when (select max(id) from cases where kind = \u0027ai\u0027 and owner \u003C\u003E c.owner) is null then \u0027\u0027 else \u0027\u003Ctable class=\u0027\u0027news\u0027\u0027\u003E\u003Ctr\u003E\u003Cth\u003ECase no\u003C/th\u003E\u003Ctd id=\u0027\u0027no\u0027\u0027\u003E\u0027 || (select max(id) from cases where kind = \u0027ai\u0027 and owner \u003C\u003E c.owner) || \u0027\u003C/td\u003E\u003C/tr\u003E\u003C/table\u003E\u0027 end as news from cases c where c.id = last_insert_rowid();",
+    "parameters": {
+      "title": "{{form.title}}",
+      "owner": "{{form.owner}}"
+    },
+    "notFoundStatus": 0,
+    "notFoundBody": ""
+  }
+}

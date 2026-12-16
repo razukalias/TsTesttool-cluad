@@ -1,0 +1,12 @@
+{
+  "name": "Smart: noise: case card",
+  "data": {
+    "database": "Databases/smartcases.db",
+    "sql": "select c.id, c.owner, c.title, \u0027\u0027 as news from cases c where c.id = @id;",
+    "parameters": {
+      "id": "{{query.id}}"
+    },
+    "notFoundStatus": 404,
+    "notFoundBody": "\u003C!doctype html\u003E\u003Chtml\u003E\u003Chead\u003E\u003Cmeta charset=\u0027utf-8\u0027\u003E\u003Ctitle\u003ENo such case\u003C/title\u003E\u003Cstyle\u003Ebody{font-family:Segoe UI,Arial;margin:24px}td,th{border:1px solid #bbb;padding:4px 8px}.err{color:#b00020}.news{background:#f4f4f4}\u003C/style\u003E\u003C/head\u003E\u003Cbody\u003E\u003Cp class=\u0027err\u0027\u003EThere is no case {{query.id}}.\u003C/p\u003E\u003C/body\u003E\u003C/html\u003E"
+  }
+}

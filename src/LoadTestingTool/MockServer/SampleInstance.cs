@@ -13,6 +13,8 @@ public static class SampleInstance
     public const string TemplateName = "Complex: every step type, with files and a mock server (runs offline)";
     public const string SimpleTemplateName = "Simple: one HTTP step against a mock server (runs offline)";
     public const string SharedBrowserTemplateName = "Shared browser: Browser, REST, Browser in the same page (runs offline)";
+    public const string SmartTemplateName = "Hybrid smart scenarios: local AI, Why rows failed, suggestions, noise, my changes (runs offline, needs Chrome)";
+    public const int SmartPort = 8150;
     public const string MockConfigFile = "MockServer.json";
     public const string ProfileName = "AllStepsSqlite";
     public const int DefaultPort = 8099;
@@ -169,6 +171,87 @@ public static class SampleInstance
         return Path.Combine(folder, workbookName);
     }
 
+    /// <summary>
+    /// The smart scenarios (<see cref="MockSmartSite"/>): seven testcases of one Web step each (How it runs = Hybrid load, three rows: row 1 the browser user,
+    /// the others replay), against the mock server of the instance. Each shows one smart part: the local AI's choice, Why rows failed (three causes),
+    /// the suggestions, the noise list and a change in View requests.
+    /// </summary>
+    public static string BuildSmartScenarios(string folder, string workbookName = "DataEngine.xlsx", int port = SmartPort)
+    {
+        folder = Path.GetFullPath(folder);
+        foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
+        var origin = $"http://127.0.0.1:{port}";
+        MockSmartSite.EnsureDatabase(folder);
+        new MockServerConfig { Name = "SmartScenarios", Port = port, Routes = MockSmartSite.Routes() }.Save(Path.Combine(folder, MockConfigFile));
+
+        // one script per testcase: a hybrid recording is kept per script (Templates/<script>.hybrid.json)
+        (int Index, string Case, string Step, string Variant, string Script, string[] Owners, string Extra, string Note)[] cases =
+        [
+            (1, "AI_ChooseValue", "AiCases", "ai", "smart-ai.csx", ["anna", "bertil", "cecilia"], "",
+                "The case page shows a colleague's newest case first, in the same table as yours. Tools → Local AI = Smart linking: every row saves its sub case under its own case (the request line says 'chosen by the local AI among 2 candidates'). Off: rows 2 and 3 fail at Save sub case ('not yours'), and Why rows failed says 'a save the server did not take' (your test)."),
+            (2, "Fail_SignIn", "SignInCases", "fail", "smart-fail-signin.csx", ["anna", "signin-bertil", "signin-cecilia"], "",
+                "Rows 2 and 3 get the sign-in page when they save. Expected: they fail; Run Summary → Why rows failed: 'the server answered with its sign-in page' (the server)."),
+            (3, "Fail_ServerError", "ErrorCases", "fail", "smart-fail-error.csx", ["anna", "error-bertil", "error-cecilia"], "",
+                "Rows 2 and 3 get a 500 when they save. Expected: they fail; Why rows failed: 'the server failed (500)' (the server)."),
+            (4, "Fail_Slow", "SlowCases", "fail", "smart-fail-slow.csx", ["anna", "slow-bertil", "slow-cecilia"], ",\"RequestTimeoutSeconds\":2",
+                "Rows 2 and 3 wait 4 s for the save; the step allows 2 s (RequestTimeoutSeconds). Expected: they fail; Why rows failed: 'no answer in time' (the server)."),
+            (5, "Suggestions", "StampCases", "stamps", "smart-stamps.csx", ["anna", "bertil", "cecilia"], "",
+                "The form adds a time stamp, a date, a GUID used once, and who handles it. First run: rows 2 and 3 fail ('already sent'). The Web tab → Requests lists suggestions ts, stamp, token, user: Use them (not user when all rows run as you) and run again: all pass."),
+            (6, "Noise", "NoiseCases", "noise", "smart-noise.csx", ["anna", "bertil", "cecilia"], "",
+                "Every page pulls a keep-alive, a tracking call, an empty frame, a style and a picture. After a run, the Web tab → Requests lists them as noise; Use all and run again: the load users no longer send them, and all pass."),
+            (7, "MyChange", "CheckCases", "check", "smart-check.csx", ["anna", "bertil", "cecilia"], "",
+                "The sub case form sends check = parent × 7 + 3, made by script. First run: rows 2 and 3 fail ('check number is wrong'). View requests… → POST /smart/check/subcase_save.asp → in the body put check={{= (int.Parse(parentId) * 7 + 3).ToString() }} (use the name the body has for the parent, here parentId) → Save my change. Record again and run: all pass, and the change stays on every new recording."),
+        ];
+        var steps = new List<Step>();
+        foreach (var c in cases)
+        {
+            File.WriteAllText(Path.Combine(folder, "Templates", c.Script), MockSmartSite.Script(origin, c.Variant));
+            steps.Add(new(c.Index, c.Case, c.Step, "Browser", c.Script, Config: "{\"Browser\":\"chrome\",\"HybridLoad\":\"yes\"" + c.Extra + "}", Note: c.Note, StopOnFailure: false));
+        }
+        using (var workbook = new XLWorkbook())
+        {
+            WriteConfig(workbook, steps, threads: 3, timeout: 120);
+            var request = workbook.Worksheets.Add("request");
+            string[] rh = ["testcaseindex", "testcase", "dataid", "owner"];
+            for (var c = 0; c < rh.Length; c++) request.Cell(1, c + 1).Value = rh[c];
+            var r = 2;
+            foreach (var c in cases)
+                for (var i = 0; i < c.Owners.Length; i++)
+                {
+                    object[] values = [c.Index, c.Case, $"{c.Variant.ToUpperInvariant()[0]}{c.Index}-{i + 1}", c.Owners[i]];
+                    for (var k = 0; k < values.Length; k++) request.Cell(r, k + 1).Value = XLCellValue.FromObject(values[k]);
+                    r++;
+                }
+            Style(request, rh.Length);
+            var response = workbook.Worksheets.Add("response");   // no checks of answers: the hybrid's own page checks judge the rows
+            string[] ph = ["testcaseindex", "testcase", "dataid"];
+            for (var c = 0; c < ph.Length; c++) response.Cell(1, c + 1).Value = ph[c];
+            for (var row = 2; row < r; row++)
+                for (var c = 1; c <= 3; c++) response.Cell(row, c).Value = request.Cell(row, c).Value;
+            Style(response, ph.Length);
+            var readme = workbook.Worksheets.Add("README");
+            string[][] lines =
+            [
+                ["Hybrid smart scenarios", "Seven testcases, one Web step each (How it runs = Hybrid load). Row 1 of each runs a real browser and records; rows 2 and 3 send its requests without a browser."],
+                ["Before you run", $"Editor → Mock server… → open {MockConfigFile} from this folder → Run (port {port}). The Web steps need Chrome. To start the case numbers at 4711 again: Mock server → Databases → smartcases → Reset."],
+                ["Local AI", "Testcase AI_ChooseValue needs Tools → Local AI = Smart linking to pass; with it off it shows the failure the AI fixes."],
+                ["Expected failures", "Fail_SignIn, Fail_ServerError and Fail_Slow fail on purpose (rows 2 and 3): open the Run Summary → Why rows failed. Suggestions, Noise and MyChange fail on the first run until you use what the tool suggests (see each step's note)."],
+                ["Site", $"{origin}{MockSmartSite.DefaultPath} links to the five sites; {origin}{MockSmartSite.DefaultPath}/report.asp lists every case with its sub cases."],
+            ];
+            for (var i = 0; i < lines.Length; i++) { readme.Cell(i + 1, 1).Value = lines[i][0]; readme.Cell(i + 1, 2).Value = lines[i][1]; }
+            readme.Column(1).Width = 24; readme.Column(2).Width = 120;
+            workbook.SaveAs(Path.Combine(folder, workbookName));
+        }
+        File.WriteAllText(Path.Combine(folder, "README.md"),
+            "# Hybrid smart scenarios\n\n" +
+            $"A mock server site (`{MockConfigFile}`, port {port}, database `smartcases`) and a workbook of seven testcases, each one Web step with **How it runs = Hybrid load** and three rows. Row 1 is the browser user (it records); rows 2 and 3 replay its requests. Each testcase makes one smart part of the hybrid load work:\n\n" +
+            "| Testcase | The site | What to look at |\n|---|---|---|\n" +
+            string.Concat(cases.Select(c => $"| {c.Case} | `/smart/{c.Variant}` | {c.Note.Replace("|", "/")} |\n")) +
+            $"\n**Before you run:** editor → **Mock server…** → open `{MockConfigFile}` from this folder → **Run**. Chrome must be installed. Tools → Local AI decides testcase AI_ChooseValue.\n\n" +
+            "**Again from the start:** Mock server → Databases → `smartcases` → Reset (case numbers from 4711), and Record again (or delete `Templates/*.hybrid.json`).\n");
+        return Path.Combine(folder, workbookName);
+    }
+
     private static MockServerConfig MockConfig(int port) => new()
     {
         Name = "SampleInstance", Port = port,
@@ -236,14 +319,14 @@ public static class SampleInstance
         return s;
     }
 
-    private static void WriteConfig(XLWorkbook w, List<Step> steps)
+    private static void WriteConfig(XLWorkbook w, List<Step> steps, int threads = 1, int timeout = 30)
     {
         var sheet = w.Worksheets.Add("config");
         for (var c = 0; c < Headers.Length; c++) sheet.Cell(1, c + 1).Value = Headers[c];
         var row = 2;
         foreach (var st in steps)
         {
-            object[] values = [st.Index, st.Case, st.Name, st.Type, st.Template, st.Url, st.Verb, st.Content, 1, 1, 0, st.Expected, st.StopOnFailure, st.Enabled, 30, "Test", st.Parent, st.Condition, st.Config, "application/json", "application/json", true, st.Note];
+            object[] values = [st.Index, st.Case, st.Name, st.Type, st.Template, st.Url, st.Verb, st.Content, threads, 1, 0, st.Expected, st.StopOnFailure, st.Enabled, timeout, "Test", st.Parent, st.Condition, st.Config, "application/json", "application/json", true, st.Note];
             for (var c = 0; c < values.Length; c++)
             {
                 if (values[c] is string text && text.Length == 0) continue;

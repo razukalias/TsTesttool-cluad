@@ -1,0 +1,25 @@
+{
+  "name": "Smart: fail: save sub case (only under the owner\u0027s own case)",
+  "response": {
+    "status": 302,
+    "contentType": "text/html",
+    "headers": [
+      {
+        "name": "Location",
+        "value": "/smart/fail/case.asp?id={{form.parentId}}\u0026sub=Sub\u002Bcase\u002B{{lastid}}\u002Bsaved"
+      }
+    ]
+  },
+  "data": {
+    "database": "Databases/smartcases.db",
+    "sql": "insert into subcases (parent_id, title, owner) select id, @title, @owner from cases where id = @parent and owner = @owner;",
+    "parameters": {
+      "parent": "{{form.parentId}}",
+      "title": "{{form.title}}",
+      "owner": "{{form.owner}}",
+      "check": "{{form.check}}"
+    },
+    "notFoundStatus": 200,
+    "notFoundBody": "\u003C!doctype html\u003E\u003Chtml\u003E\u003Chead\u003E\u003Cmeta charset=\u0027utf-8\u0027\u003E\u003Ctitle\u003ENew sub case\u003C/title\u003E\u003Cstyle\u003Ebody{font-family:Segoe UI,Arial;margin:24px}td,th{border:1px solid #bbb;padding:4px 8px}.err{color:#b00020}.news{background:#f4f4f4}\u003C/style\u003E\u003C/head\u003E\u003Cbody\u003E\u003Ch1\u003ENew sub case card\u003C/h1\u003E\u003Cp class=\u0027err\u0027 id=\u0027error\u0027\u003EThe sub case was not saved: the parent case {{form.parentId}} is not yours.\u003C/p\u003E\u003C/body\u003E\u003C/html\u003E"
+  }
+}

@@ -1475,6 +1475,7 @@ NOT DONE (needs a decision or is bigger): SQL Connection drop-list (the profiles
 - [x] DONE split limits: column made by the recording moves with its assert; tab numbers stay stable (`Tab(n)`); typed request-column values work across parts. Left: undo of a split is one Undo per new step.
 
 ## To test on the real PC (not yet seen there)
+- [ ] Instance `Instances/Hybrid_SmartScenarios` (or ＋ → Hybrid smart scenarios): start its mock server, run all seven testcases; AI_ChooseValue with Smart linking on and off; open Why rows failed for the Fail_ testcases; use the suggestions, noise and a change in View requests as the notes say.
 - [ ] Local AI after the update (two new things it judges by): with Smart linking on, a page that lists another case in the same markup before yours; Train on my runs once to update an older model.
 - [ ] Web step: an old Browser step and an old WebFlow step open as **Web** with the right mode; the step type column and the Add step menu show Web (no Browser / WebFlow).
 - [ ] Web step: switch Hybrid load → Requests only → Hybrid load: the template goes to the requests file and back to the script.

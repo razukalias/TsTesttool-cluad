@@ -1,0 +1,13 @@
+{
+  "name": "Smart: fail: owner signin\u2026 gets the sign-in page",
+  "conditions": [
+    {
+      "source": "body",
+      "name": "",
+      "op": "contains",
+      "value": "owner=signin",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ]
+}

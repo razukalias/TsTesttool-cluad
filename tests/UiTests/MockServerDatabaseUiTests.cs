@@ -237,4 +237,21 @@ public class TestSiteWizardTests
         Assert.Equal(["cases", "subcases"], LoadTestingTool.MockServer.MockDatabase.Tables(db).Select(t => t.Name).Where(n => n != "sqlite_sequence").Order().ToArray());
         Assert.Equal(routes.Count, wizard.Build().Count);   // a second time keeps the database
     }
+
+    [AvaloniaFact]
+    public void The_smart_scenarios_wizard_makes_five_sites_and_their_database()
+    {
+        using var dir = new TempDir();
+        var servers = dir.Combine("MockServers");
+        var wizard = new MockRouteWizardWindow(servers);
+        wizard.Choose(MockRouteWizardWindow.Kind.SmartScenarios);
+        var routes = wizard.Build();
+        foreach (var site in LoadTestingTool.MockServer.MockSmartSite.Variants)
+            Assert.Contains(routes, r => r.Path == $"/smart/{site}/case_save.asp" && r.Data?.Database == "Databases/smartcases.db");
+        Assert.Equal(4, routes.Count(r => r.Path == "/smart/fail/case_save.asp"));   // sign-in page, 500, slow, normal
+        Assert.Contains(routes, r => r.Path == "/smart/keepalive.asp");
+        var db = LoadTestingTool.MockServer.MockDatabase.PathOf(servers, "smartcases");
+        Assert.Equal(["cases", "subcases", "tokens"], LoadTestingTool.MockServer.MockDatabase.Tables(db).Select(t => t.Name).Where(n => n != "sqlite_sequence").Order().ToArray());
+        Assert.Empty(new LoadTestingTool.MockServer.MockServerConfig { Name = "s", Port = 8150, Routes = routes }.Validate());
+    }
 }

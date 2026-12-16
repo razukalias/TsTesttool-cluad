@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset='utf-8'><title>New case</title><style>body{font-family:Segoe UI,Arial;margin:24px}td,th{border:1px solid #bbb;padding:4px 8px}.err{color:#b00020}.news{background:#f4f4f4}</style></head><body><h1>New case card (stamps)</h1>
+<form id='f' method='post' action='/smart/stamps/case_save.asp'><input type='hidden' name='ts' id='ts'><input type='hidden' name='stamp' id='stamp'><input type='hidden' name='token' id='token'><p><label>Handled by <input id='who' name='user'></label></p>
+  <p><label>Owner <input id='owner' name='owner'></label></p>
+  <p><label>Title <input id='title' name='title'></label></p>
+  <p><button id='save'>Save</button></p>
+</form><script>document.getElementById('f').onsubmit = function () {
+  var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+  document.getElementById('ts').value = Math.floor(d.getTime() / 1000);
+  document.getElementById('stamp').value = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+  document.getElementById('token').value = crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, function () { return (Math.random() * 16 | 0).toString(16); });
+};</script></body></html>

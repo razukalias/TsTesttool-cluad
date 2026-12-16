@@ -1,0 +1,12 @@
+{
+  "name": "Smart: ai: case card",
+  "data": {
+    "database": "Databases/smartcases.db",
+    "sql": "select c.id, c.owner, c.title, case when (select max(id) from cases where kind = \u0027ai\u0027 and owner \u003C\u003E c.owner) is null then \u0027\u0027 else \u0027\u003Ctable class=\u0027\u0027news\u0027\u0027\u003E\u003Ctr\u003E\u003Cth\u003ECase no\u003C/th\u003E\u003Ctd id=\u0027\u0027no\u0027\u0027\u003E\u0027 || (select max(id) from cases where kind = \u0027ai\u0027 and owner \u003C\u003E c.owner) || \u0027\u003C/td\u003E\u003C/tr\u003E\u003C/table\u003E\u0027 end as news from cases c where c.id = @id;",
+    "parameters": {
+      "id": "{{query.id}}"
+    },
+    "notFoundStatus": 404,
+    "notFoundBody": "\u003C!doctype html\u003E\u003Chtml\u003E\u003Chead\u003E\u003Cmeta charset=\u0027utf-8\u0027\u003E\u003Ctitle\u003ENo such case\u003C/title\u003E\u003Cstyle\u003Ebody{font-family:Segoe UI,Arial;margin:24px}td,th{border:1px solid #bbb;padding:4px 8px}.err{color:#b00020}.news{background:#f4f4f4}\u003C/style\u003E\u003C/head\u003E\u003Cbody\u003E\u003Cp class=\u0027err\u0027\u003EThere is no case {{query.id}}.\u003C/p\u003E\u003C/body\u003E\u003C/html\u003E"
+  }
+}

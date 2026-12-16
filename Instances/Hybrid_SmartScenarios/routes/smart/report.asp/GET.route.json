@@ -1,0 +1,10 @@
+{
+  "name": "Smart: report",
+  "data": {
+    "database": "Databases/smartcases.db",
+    "sql": "select c.kind, c.id, c.owner, c.title, count(s.id) as subcases from cases c left join subcases s on s.parent_id = c.id group by c.id order by c.id;",
+    "parameters": {},
+    "notFoundStatus": 0,
+    "notFoundBody": ""
+  }
+}

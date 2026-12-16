@@ -12,7 +12,7 @@ namespace LoadTestingTool.UI;
 /// </summary>
 public sealed class MockRouteWizardWindow : Window
 {
-    internal enum Kind { Fixed, ByRequest, InTurn, Login, RestApi, SlowSite, TestSite, FramesetSite, CaseCards, FromFolder }
+    internal enum Kind { Fixed, ByRequest, InTurn, Login, RestApi, SlowSite, TestSite, FramesetSite, CaseCards, SmartScenarios, FromFolder }
 
     private static readonly (Kind Kind, string Title, string Text)[] Kinds =
     [
@@ -25,6 +25,7 @@ public sealed class MockRouteWizardWindow : Window
         (Kind.TestSite, "A complete test website (everything the Browser recorder meets)", "About 40 routes that make a whole site: every form control, content to check, hover menus, late elements, dialogs, iframes three levels deep (and from another origin), shadow DOM, new tabs and popup windows, a table, a sign-in (demo / demo), error pages, downloads and the slow shop."),
         (Kind.FramesetSite, "A frameset website (top, left, centre, right and bottom frames)", "A site made like the old case systems: a top bar, a left menu, a centre form, a right panel and a bottom status bar, each in its own frame with a small form, and in each an iframe (the centre has an iframe inside an iframe, the right one comes from another origin). To try the Browser recorder in narrow and thin frames."),
         (Kind.CaseCards, "Case cards (an old ASP-like site to try the hybrid load on)", "Save a case card and it gets a new number from a database (case.asp?id=4711); a sub case card names its parent, and the server only takes it when the parent is the same owner's. Saves by a form post that redirects, or by script. Makes the database casecards."),
+        (Kind.SmartScenarios, "Smart scenarios (case cards that make the local AI, Why rows failed, suggestions, noise and my changes work)", "Five case-card sites under one path: ai (a colleague's case shown first in the same table), fail (owners signin…, error…, slow… get the sign-in page, a 500, a slow answer), stamps (time stamp, date, one-time GUID, who handles it), noise (keep-alive, tracking, empty frame, styles) and check (a number made by script). Makes the database smartcases."),
         (Kind.FromFolder, "Routes from a folder", "Read a routes folder (a folder per path segment, a payload file per route: orders/GET.json, site/GET.html, service/POST.xml …) and add every route in it. Sub folders are sub routes."),
     ];
 
@@ -70,6 +71,7 @@ public sealed class MockRouteWizardWindow : Window
     private readonly TextBox _routesFolderPath = new() { Width = 460, Watermark = "C:\\mocks\\shop\\routes" };
     private readonly TextBox _framesetPath = new() { Width = 200, Text = MockFramesetSite.DefaultPath };
     private readonly TextBox _caseCardsPath = new() { Width = 200, Text = MockCaseCardSite.DefaultPath };
+    private readonly TextBox _smartPath = new() { Width = 200, Text = MockSmartSite.DefaultPath };
     private readonly NumericUpDown _frameDelay = new() { Minimum = 0, Maximum = 60000, Value = 1500, FormatString = "0", Width = 130 };
     private readonly NumericUpDown _listDelay = new() { Minimum = 0, Maximum = 60000, Value = 1800, FormatString = "0", Width = 130 };
     private readonly NumericUpDown _buttonDelay = new() { Minimum = 0, Maximum = 60000, Value = 1500, FormatString = "0", Width = 130 };
@@ -202,6 +204,10 @@ public sealed class MockRouteWizardWindow : Window
                 panel.Children.Add(new WrapPanel { Children = { Field("Start page", _caseCardsPath) } });
                 panel.Children.Add(Wrap(DashboardStyle.Text("Open http://localhost:<port><start page>: New case card → Save (or Save (script)) → New sub case card → Save sub case. Record that as a Browser step with Hybrid load = yes and give every data row its own owner column. report.asp lists every case with its number of sub cases: after a run, each owner's case should have its sub cases. A refused sub case answers 200 with \"The parent case … is not yours\". The database casecards (Databases tab) starts case numbers at 4711; Reset it to start again.", 12, false, DashboardStyle.Muted)));
                 break;
+            case Kind.SmartScenarios:
+                panel.Children.Add(new WrapPanel { Children = { Field("Start page", _smartPath) } });
+                panel.Children.Add(Wrap(DashboardStyle.Text("Open http://localhost:<port><start page>: it links to the five sites. Record one flow (New case → Save → New sub case → Save sub case) as a Web step with How it runs = Hybrid load, one owner column per row. What each shows: ai — with Smart linking (Tools → Local AI) every user saves under its own case, without it they get \"not yours\"; fail — owners named signin…, error… or slow… fail, and Why rows failed names the cause; stamps — the suggestions list ts, stamp, token and user; noise — the noise list; check — fix check in View requests with {{= (int.Parse(parentId) * 7 + 3).ToString() }}. The instance template \"Hybrid smart scenarios\" has all five ready.", 12, false, DashboardStyle.Muted)));
+                break;
             case Kind.FromFolder:
                 panel.Children.Add(new WrapPanel { Children = { Field("Routes folder", _routesFolderPath) } });
                 panel.Children.Add(Wrap(DashboardStyle.Text("A file is a route when its name is a method and a type: GET.json, POST.xml, PUT~2.json (a second one for the same path). The folders above it are the path: orders/_id/GET.json is GET /orders/{id}; _any is *, _rest is **. A GET.route.json next to it can hold the name, status, headers, delay and conditions.", 12, false, DashboardStyle.Muted)));
@@ -255,6 +261,7 @@ public sealed class MockRouteWizardWindow : Window
             Kind.TestSite => MockTestSite.Routes((_testSitePath.Text ?? MockTestSite.DefaultPath).Trim()),
             Kind.FromFolder => ReadFolder((_routesFolderPath.Text ?? "").Trim()),
             Kind.CaseCards => CaseCards(),
+            Kind.SmartScenarios => SmartScenarios(),
             Kind.FramesetSite => MockFramesetSite.Routes((_framesetPath.Text ?? MockFramesetSite.DefaultPath).Trim(), (int)(_frameDelay.Value ?? 0)),
             _ => BuildRestApi()
         };
@@ -264,6 +271,12 @@ public sealed class MockRouteWizardWindow : Window
     {
         MockCaseCardSite.EnsureDatabase(_serversFolder);
         return MockCaseCardSite.Routes((_caseCardsPath.Text ?? MockCaseCardSite.DefaultPath).Trim(), MockDatabase.RouteReference(MockCaseCardSite.DatabaseName));
+    }
+
+    private List<MockRoute> SmartScenarios()
+    {
+        MockSmartSite.EnsureDatabase(_serversFolder);
+        return MockSmartSite.Routes((_smartPath.Text ?? MockSmartSite.DefaultPath).Trim(), MockDatabase.RouteReference(MockSmartSite.DatabaseName));
     }
 
     private static List<MockRoute> ReadFolder(string folder)

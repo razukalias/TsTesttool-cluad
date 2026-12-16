@@ -1,0 +1,34 @@
+{
+  "name": "Smart: fail: owner slow\u2026 waits 4 s",
+  "conditions": [
+    {
+      "source": "body",
+      "name": "",
+      "op": "contains",
+      "value": "owner=slow",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ],
+  "response": {
+    "status": 302,
+    "contentType": "text/html",
+    "headers": [
+      {
+        "name": "Location",
+        "value": "/smart/fail/case.asp?id={{lastid}}"
+      }
+    ],
+    "delayMs": 4000
+  },
+  "data": {
+    "database": "Databases/smartcases.db",
+    "sql": "insert into cases (kind, title, owner) values (\u0027fail\u0027, @title, @owner);",
+    "parameters": {
+      "title": "{{form.title}}",
+      "owner": "{{form.owner}}"
+    },
+    "notFoundStatus": 0,
+    "notFoundBody": ""
+  }
+}

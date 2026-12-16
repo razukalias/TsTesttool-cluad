@@ -19,6 +19,7 @@ Press **＋** above the tree. Give the instance a name and choose a template:
 |---|---|---|
 | **Simple: one HTTP step against a mock server** | One testcase `FirstTest` with one HTTP step and two data rows. A `MockServer.json` with the route it calls. | You start a new test and want an empty, working frame |
 | **Complex: every step type, with files and a mock server** | Ten testcases, one per step type, each step explained in its `note` column; example files; a SQLite sample database and a `MockServer.json` with every route the steps call | You want to learn the tool, or copy a working example of a step type |
+| **Hybrid smart scenarios: local AI, Why rows failed, suggestions, noise, my changes** | Seven testcases of one Web step each (How it runs = Hybrid load, three rows), the smart scenarios site (`/smart`, database `smartcases`) in `MockServer.json`. AI_ChooseValue passes with Tools → Local AI = Smart linking; Fail_SignIn, Fail_ServerError and Fail_Slow fail on purpose (see Why rows failed); Suggestions, Noise and MyChange pass after you use what the tool suggests (each step's note says how). Needs Chrome. Also in the repository as `Instances/Hybrid_SmartScenarios`. | You want to see the hybrid load's smart parts work before trying your own site |
 
 Both run **offline**: start the mock server first (**Tools ▾ › Mock server…** › open `MockServer.json` › **Run**), then run the instance.
 

@@ -65,7 +65,9 @@ The same panel lists **requests that look like noise** for the load users, group
 
 ## Trying it on a test site
 
-The tests `SmartScenarioTests` run a hybrid load with real Chrome against a small case site that makes each part work, and show what to expect:
+**In the program:** make an instance from the template **Hybrid smart scenarios** (＋ above the tree), start its mock server (Tools ▾ › Mock server… › `MockServer.json` › Run) and run it; or add the routes to your own mock server with the route wizard → **Smart scenarios**. The table below says what each testcase shows.
+
+The tests `SmartScenarioTests` and `SmartInstanceTests` run a hybrid load with real Chrome against a small case site that makes each part work, and show what to expect:
 
 | Scenario | The site | Without | With |
 |---|---|---|---|

@@ -1,0 +1,16 @@
+{
+  "name": "Smart: fail: owner error\u2026 gets a server error",
+  "conditions": [
+    {
+      "source": "body",
+      "name": "",
+      "op": "contains",
+      "value": "owner=error",
+      "ignoreCase": false,
+      "group": ""
+    }
+  ],
+  "response": {
+    "status": 500
+  }
+}
