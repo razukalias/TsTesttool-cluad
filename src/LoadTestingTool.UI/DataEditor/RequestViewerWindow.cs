@@ -195,7 +195,14 @@ public sealed class RequestViewerWindow : Window
         _details.Children.Add(off);
         _details.Children.Add(Label("Address  ({{name}} is a value taken from an earlier answer or a column; {{= … }} a formula)"));
         _details.Children.Add(url);
-        if (r.Method is not ("GET" or "HEAD") || !string.IsNullOrEmpty(r.Body)) { _details.Children.Add(Label("Body")); _details.Children.Add(body); }
+        if (r.Parts is { Count: > 0 })
+        {
+            _details.Children.Add(Label("Upload (multipart): the file of a row comes from its column UploadFile or UploadFile_<field>, else the recorded one is sent"));
+            _details.Children.Add(new TextBlock { Tag = "request-parts", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Text = string.Join(Environment.NewLine, r.Parts.Select(part => part.IsFile
+                ? $"{part.Name} = file {part.FileName} ({part.Size:N0} bytes, {part.ContentType}){(part.Base64 is null ? ", too big to keep: name a file in UploadFile" : string.Empty)}"
+                : $"{part.Name} = {(part.Text is { Length: > 80 } t ? t[..80] + "…" : part.Text)}")) });
+        }
+        else if (r.Method is not ("GET" or "HEAD") || !string.IsNullOrEmpty(r.Body)) { _details.Children.Add(Label("Body")); _details.Children.Add(body); }
         var takes = new List<(WebFlowExtract Recorded, TextBox From, TextBox Pattern)>();
         if (r.Extract.Count > 0)
         {

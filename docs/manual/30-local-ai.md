@@ -38,9 +38,9 @@ The classifier starts with sensible weights. **Train on my runs** teaches it fro
 
 After a run with failed rows, the **Run Summary** has a section **Why rows failed**: the failed rows grouped by the same cause, each with how many rows, the step and request, the cause in words, **whose problem it probably is** (*your test*, *the server*, *not sure*), a suggestion, the rows, and **Open comparison** for one of them. It works by rules on the error texts and comparison files, always on, with nothing leaving this PC. Example:
 
-> **170 rows · Cases · request 81 POST /FileUploadApplication/Upload** · *your test*
-> the server refused an upload (400): the file is sent again as text and arrives damaged
-> → Let the users who upload run a real browser: Browser users in Hybrid load (or Lite browser).
+> **170 rows · Cases · request 81 POST /FileUploadApplication/Upload** · *not sure*
+> the server refused an upload (400)
+> → Uploads are replayed as real multipart bodies … delete the .hybrid.json and record again, or give each row its own file in the column UploadFile.
 >
 > **10 rows · Cases · request 52 GET /ASP/StandardMandatoryCaseForm.asp** · *the server*
 > the server answered with its sign-in page: the user's session was lost (often a sign-in that times out under load)

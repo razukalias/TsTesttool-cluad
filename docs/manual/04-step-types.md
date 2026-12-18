@@ -165,6 +165,12 @@ The Requests tab shows the recorded requests: when they were recorded, how many,
 
 In Hybrid load and Requests only a request can be changed: **Leave out this request**, another address or body (`{{name}}`, `{{= … }}` formulas), another pattern for a value, other checks. **Save my change** keeps the change in the step (`RequestChanges`), not in the file: a new recording writes a new file, and the changes are put on it again, matched by method, path and which one with that path it is (the first, the second …). A change whose request is no longer in the recording is reported in the step's checks. **Undo my change** takes it back. In Record requests the list is read only.
 
+### Uploading a file in Hybrid load and Requests only
+
+A file the browser sent (a *Choose file* field or a script that sets the file) is kept in the recording as a real **multipart** upload: each field and each file (up to 5 MB) with its name, file name and type. The load users send it as a proper multipart body, byte for byte, and the fields can hold `{{name}}` like any other request.
+
+To let each row send a file of its own, give the data row a column **`UploadFile`** (or **`UploadFile_<field>`** for one field when the form has several files) with a path under the workbook folder, for example `Files/case42.pdf`. The file name and type follow that file. A file bigger than 5 MB is not kept in the recording: the rows must then name one in `UploadFile`. **View requests…** shows the parts of an upload. A recording made before this version has no file in it: delete the `.hybrid.json` (or press **Record again**).
+
 ## Browser
 
 Drives a real browser (Chromium, Firefox or WebKit) with a Playwright C# script, for flows that need a page: log in, fill a form, check what the page shows. The script is the **Template** of the step.

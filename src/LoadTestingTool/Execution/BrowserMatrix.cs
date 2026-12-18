@@ -111,9 +111,10 @@ public static class OneUser
 /// <summary>Browser setting SaveAsWebFlow: what the browser sent while the step ran (a HAR file Playwright wrote) becomes WebFlow requests, noise left out and values that travel connected.</summary>
 public static class BrowserToWebFlow
 {
-    public static string Save(string harPath, string workspaceRoot, string name)
+    public static string Save(string harPath, string workspaceRoot, string name, IEnumerable<(string Method, string Url, string ContentType, byte[] Data)>? uploads = null)
     {
         var entries = WebFlow.WebFlowHar.Parse(File.ReadAllText(harPath));
+        WebFlow.WebFlowHar.AttachUploads(entries, uploads);
         WebFlow.WebFlowHar.Correlate(entries);
         var flow = WebFlow.WebFlowHar.ToFlow(entries);
         var file = name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? name : name + ".json";

@@ -129,7 +129,7 @@ public sealed class WebFlowRecorder : IAsyncDisposable
             var postMime = headers.FirstOrDefault(h => h.Key.Equals("content-type", StringComparison.OrdinalIgnoreCase)).Value ?? string.Empty;
             var timing = request.Timing;
             var started = timing.StartTime > 0 ? DateTimeOffset.FromUnixTimeMilliseconds((long)timing.StartTime) : DateTimeOffset.Now;
-            var entry = WebFlowHar.FromParts(request.Method, request.Url, headers, request.PostData, postMime, response.Status, responseHeaders, mime, body, timing.ResponseEnd > 0 ? (long)timing.ResponseEnd : 0, started);
+            var entry = WebFlowHar.FromParts(request.Method, request.Url, headers, request.PostData, postMime, response.Status, responseHeaders, mime, body, timing.ResponseEnd > 0 ? (long)timing.ResponseEnd : 0, started, request.PostDataBuffer);
             int count;
             lock (_entries) { _entries.Add(entry); count = _entries.Count; }
             Counted?.Invoke(count);

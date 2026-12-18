@@ -103,7 +103,7 @@ public static class WebFlowHar
     }
 
     /// <summary>One request and its answer as a browser reported them (headers as name/value pairs); the noise is marked hidden, the headers a replay must not send are left out.</summary>
-    public static WebFlowEntry FromParts(string method, string url, IEnumerable<KeyValuePair<string, string>> headers, string? postText, string postMime, int status, IEnumerable<KeyValuePair<string, string>> responseHeaders, string mime, string? body, long ms, DateTimeOffset started)
+    public static WebFlowEntry FromParts(string method, string url, IEnumerable<KeyValuePair<string, string>> headers, string? postText, string postMime, int status, IEnumerable<KeyValuePair<string, string>> responseHeaders, string mime, string? body, long ms, DateTimeOffset started, byte[]? postBytes = null)
     {
         var request = new WebFlowRequest { Method = method, Url = url };
         var cookie = string.Empty;
@@ -114,7 +114,9 @@ public static class WebFlowHar
             request.Headers[h.Key] = h.Value;
         }
         if (request.Headers.TryGetValue("Authorization", out var auth) && Regex.IsMatch(auth, @"^\s*(Negotiate|NTLM)\b", RegexOptions.IgnoreCase)) request.Headers.Remove("Authorization");
-        if (postText is not null)
+        if (postText is null && postBytes is { Length: > 0 } && MultipartBody.IsMultipart(postMime))
+            request.Parts = MultipartBody.Parse(postBytes, postMime);
+        else if (postText is not null)
         {
             var low = postMime.ToLowerInvariant();
             request.Body = postText;
@@ -126,6 +128,22 @@ public static class WebFlowHar
         entry.Hidden = HiddenReason(entry);
         entry.Keep = entry.Hidden.Length == 0;
         return entry;
+    }
+
+    /// <summary>Gives each kept request that has no body but was a multipart upload in the browser its parts (the browser's own list of raw bodies, in order).</summary>
+    public static void AttachUploads(List<WebFlowEntry> entries, IEnumerable<(string Method, string Url, string ContentType, byte[] Data)>? uploads)
+    {
+        var left = (uploads ?? []).ToList();
+        foreach (var entry in entries.Where(e => e.Keep && e.Request.Method is not ("GET" or "HEAD")))
+        {
+            var at = left.FindIndex(u => u.Method.Equals(entry.Request.Method, StringComparison.OrdinalIgnoreCase) && u.Url == entry.Request.Url);
+            if (at < 0) continue;
+            entry.Request.Parts = MultipartBody.Parse(left[at].Data, left[at].ContentType);
+            entry.Request.Body = null;   // the HAR's own text of it, with the binary parts damaged
+            entry.Request.BodyType = "raw";
+            entry.Request.Headers.Remove("Content-Type");
+            left.RemoveAt(at);
+        }
     }
 
     public static string PathOf(string url) { try { return new Uri(url).AbsolutePath; } catch (UriFormatException) { return url; } }

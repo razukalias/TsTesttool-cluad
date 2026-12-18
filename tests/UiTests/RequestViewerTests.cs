@@ -105,4 +105,33 @@ public class RequestViewerTests
         Assert.True(window.GetVisualDescendants().OfType<TextBox>().First(t => Equals(t.Tag, "request-url")).IsReadOnly);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void An_upload_shows_its_fields_and_files_instead_of_a_body()
+    {
+        using var dir = new TempDir();
+        Directory.CreateDirectory(dir.Path);
+        var file = Path.Combine(dir.Path, "up.hybrid.json");
+        File.WriteAllText(file, new WebFlowDefinition
+        {
+            Requests = [new WebFlowRequest { Name = "u1", Method = "POST", Url = "https://site/FileUpload/Upload", RecordedStatus = 200, Parts =
+            [
+                new WebFlowPart { Name = "title", Text = "Hej" },
+                new WebFlowPart { Name = "file", FileName = "rapport.pdf", ContentType = "application/pdf", Size = 1234, Base64 = Convert.ToBase64String(new byte[] { 1, 2, 3 }) },
+                new WebFlowPart { Name = "big", FileName = "big.bin", ContentType = "application/octet-stream", Size = 9000000 },
+            ] }],
+        }.ToJson());
+        var window = new RequestViewerWindow(file, "Up", dir.Path, string.Empty, null);
+        window.Show();
+        Pump();
+        T Find<T>(string tag) where T : Control => window.GetVisualDescendants().OfType<T>().First(c => Equals(c.Tag, tag));
+        Find<ListBox>("requests-list").SelectedIndex = 0;
+        Pump();
+        var parts = Find<TextBlock>("request-parts").Text!;
+        Assert.Contains("title = Hej", parts);
+        Assert.Contains("file = file rapport.pdf (1,234 bytes, application/pdf)", parts);
+        Assert.Contains("too big to keep", parts);
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBox>(), b => Equals(b.Tag, "request-body"));
+        window.Close();
+    }
 }

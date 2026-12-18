@@ -18,6 +18,8 @@ public sealed class HybridCapture
     /// <summary>The answers to the page's own calls (fetch, XMLHttpRequest), taken on the way in: the recording loses one when the page goes on at once (a save that
     /// answers {"id":4711} and then opens the new case), and that answer is where the new id comes from.</summary>
     public List<(string Method, string Url, string Body)> Answers { get; } = [];
+    /// <summary>The raw body of every multipart upload the browser sent (the HAR keeps no body for one).</summary>
+    public List<(string Method, string Url, string ContentType, byte[] Data)> Uploads { get; } = [];
 }
 
 /// <summary>
@@ -284,6 +286,7 @@ public static class HybridLoad
             if (sent[at].Action.Length > 0) entry.Request.Transaction = sent[at].Action;
             sent.RemoveAt(at);
         }
+        WebFlowHar.AttachUploads(entries, capture.Uploads);
         var flow = WebFlowHar.ToFlow(entries);
         var report = new List<string>();
         // the values of the browser user's row become their columns: row 2 then sends its own user name, order number …

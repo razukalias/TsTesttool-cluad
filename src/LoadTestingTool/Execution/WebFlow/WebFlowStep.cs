@@ -400,7 +400,12 @@ public sealed class WebFlowStepExecutor : IStepExecutor
             if (header.Key.Equals("authorization", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(value, @"^\s*(Negotiate|NTLM)\b", RegexOptions.IgnoreCase)) continue;   // the sign-in is done by the connection
             message.Headers.TryAddWithoutValidation(header.Key, value);
         }
-        if (item.Body is not null && item.Method is not ("GET" or "HEAD"))
+        if (item.Parts is { Count: > 0 } && item.Method is not ("GET" or "HEAD"))
+        {
+            message.Content = MultipartBody.Build(item.Parts, text => session.Fill(text, row), row, session.WorkspaceRoot, out var described);
+            sentBody = described;
+        }
+        else if (item.Body is not null && item.Method is not ("GET" or "HEAD"))
         {
             var text = session.Fill(item.Body, row, item.BodyType.ToLowerInvariant() switch { "form" => "url", "json" => "json", _ => "raw" });
             sentBody = text;

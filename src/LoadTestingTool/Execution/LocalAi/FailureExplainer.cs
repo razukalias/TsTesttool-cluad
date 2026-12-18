@@ -68,8 +68,8 @@ public static class FailureExplainer
             return (where, $"the server failed ({status})", "the server",
                 "A server error under load is a finding of the test: look in the server's log at the time of the run.", comparison);
         if (upload && status is >= 400 and < 500)
-            return (where, $"the server refused an upload ({status}): the file is sent again as text and arrives damaged", "your test",
-                "Let the users who upload run a real browser: Browser users in Hybrid load (or Lite browser).", comparison);
+            return (where, $"the server refused an upload ({status})", "not sure",
+                "Uploads are replayed as real multipart bodies. A recording made before this version has no file in it: delete the .hybrid.json and record again. If the server wants a different file for each user, give each row its own in the column UploadFile (a path under the workbook folder). Otherwise let the users who upload run a real browser.", comparison);
         if (problem.Contains("was not found in the answer", StringComparison.Ordinal))
         {
             var name = Regex.Match(problem, @"value (\S+) was not found") is { Success: true } v ? v.Groups[1].Value : "a value";

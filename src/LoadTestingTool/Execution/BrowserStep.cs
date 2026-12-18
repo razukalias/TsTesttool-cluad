@@ -536,12 +536,14 @@ public sealed class BrowserStepExecutor : IStepExecutor
         var options = new BrowserStepOptions();
         IPlaywright playwright = null!; IBrowser browser = null!; IBrowserContext context = null!;
         var keepOpen = false;   // true: this step's browser is shared and stays open for the later steps of the row
+        List<(string Method, string Url, string ContentType, byte[] Data)> uploads = [];   // the raw multipart bodies: the hybrid capture's own list when there is one
         string? harPath = null;   // SaveAsWebFlow: the network of the step, written by the browser when its context closes
         var borrowed = false;   // true: the browser belongs to an earlier step
         var lite = false;   // true: a lite browser: the browser process is shared with other rows (LiteBrowsers), this step only owns its context
         try
         {
             options = variant is null ? given : BrowserMatrix.Apply(given, variant);
+            uploads = options.Capture?.Uploads ?? uploads;
             var code = string.IsNullOrWhiteSpace(request.TemplateText) ? options.Inline : request.TemplateText;
             if (!string.IsNullOrWhiteSpace(options.Source)) code = await File.ReadAllTextAsync(WorkspaceGuard.Resolve(request.WorkspaceRoot, options.Source), request.CancellationToken);
             if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException("A Browser step needs a script (the Template, or Inline in the step settings).");
@@ -650,6 +652,21 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     catch (PlaywrightException) { }
                 });
             }
+            // the raw body of every multipart upload: the HAR keeps none, and the browser hands the bytes of a file over only to a route. Registered after the hybrid
+            // route above, so it runs first and passes every request on (Fallback) untouched
+            if (harPath is not null)
+                await context.RouteAsync(_ => true, async route =>
+                {
+                    try
+                    {
+                        var sent = route.Request;
+                        if (sent.Method is "POST" or "PUT" or "PATCH" && sent.Headers.TryGetValue("content-type", out var contentType) && contentType is not null && LoadTestingTool.Execution.WebFlow.MultipartBody.IsMultipart(contentType)
+                            && sent.PostDataBuffer is { Length: > 0 } body)
+                            lock (uploads) uploads.Add((sent.Method, sent.Url, contentType, body));
+                    }
+                    catch (PlaywrightException) { }
+                    await route.FallbackAsync();
+                });
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
             if (stepping is null || stepping.Passive) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
@@ -793,7 +810,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                             catch (IOException) { }
                         }
                         if (!string.IsNullOrWhiteSpace(options.SaveAsWebFlow))
-                        try { result.Outputs["webflow"] = BrowserToWebFlow.Save(harPath, request.WorkspaceRoot, options.SaveAsWebFlow.Trim()); }
+                        try { result.Outputs["webflow"] = BrowserToWebFlow.Save(harPath, request.WorkspaceRoot, options.SaveAsWebFlow.Trim(), uploads); }
                         catch (Exception ex) { result.Outputs["webflowError"] = ex.Message; }
                         finally { try { File.Delete(harPath); } catch (IOException) { } }
                     }

@@ -40,6 +40,8 @@ public sealed class WebFlowRequest
     public string Url { get; set; } = string.Empty;
     public Dictionary<string, string> Headers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string? Body { get; set; }
+    /// <summary>A multipart/form-data upload: its fields and files (replayed as a real multipart body, with a file of the row's own when it has one). Then Body is not used.</summary>
+    public List<WebFlowPart>? Parts { get; set; }
     /// <summary>form, json or raw: how a value put into the body is written (url-encoded, JSON-escaped, as it is).</summary>
     public string BodyType { get; set; } = "raw";
     /// <summary>The status the answer must have; 0: any status below 400.</summary>
