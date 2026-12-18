@@ -40,6 +40,18 @@ public sealed class SharedBrowser(IPlaywright playwright, IBrowser browser, IBro
 /// <summary>The shared browsers of the testcase rows: one set per row (its execution context), so rows that run side by side never meet. Closed when the row ends, when a step closes them, or when idle too long.</summary>
 public static class BrowserSessions
 {
+    /// <summary>True when the step's settings say Window = headless in so many words (the editor writes it when headless is chosen), as opposed to leaving Window out.</summary>
+    internal static bool WindowWrittenAsHeadless(RequestStep step)
+    {
+        try
+        {
+            using var document = StepConfig.Parse(step);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && document.RootElement.EnumerateObject().Any(p => p.Name.Equals("Window", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == System.Text.Json.JsonValueKind.String && p.Value.GetString()!.Trim().Equals("headless", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception) { return false; }
+    }
+
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LoadTestingTool.Domain.ExecutionContext, System.Collections.Concurrent.ConcurrentDictionary<string, SharedBrowser>> Rows = new();
 
     private static System.Collections.Concurrent.ConcurrentDictionary<string, SharedBrowser> Of(LoadTestingTool.Domain.ExecutionContext row) => Rows.GetValue(row, _ => new(StringComparer.OrdinalIgnoreCase));
@@ -523,6 +535,12 @@ public sealed class BrowserStepExecutor : IStepExecutor
             if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException("A Browser step needs a script (the Template, or Inline in the step settings).");
             var assertsOnly = options.StepThrough.Trim().Equals("asserts only", StringComparison.OrdinalIgnoreCase);
             var stepThrough = assertsOnly || options.StepThrough.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
+            // Window = headless wins over the debug setting: stepping needs a window, so with a hidden window the step simply runs at its own speed
+            if (stepThrough && string.IsNullOrWhiteSpace(options.UseBrowserOf) && BrowserSessions.WindowWrittenAsHeadless(request.Step))
+            {
+                stepThrough = false; assertsOnly = false;
+                result.Outputs["stepThrough"] = "off: Window is headless, and a headless browser opens no window to step through (set Window to visible to step through)";
+            }
             result.RequestText = code;
             result.LogMethod = $"Browser ({BrowserLaunch.ResolveDefault(options.Browser, !options.Window.Trim().Equals("visible", StringComparison.OrdinalIgnoreCase))})";
             result.LogBody = code;
