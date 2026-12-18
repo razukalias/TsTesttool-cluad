@@ -53,6 +53,21 @@ Repeats while the condition holds, checked before every round: `max=10;delayms=2
 * **Wait for a job:** poll `/jobs/42` while `"<From_response_Poll.state_r>" ne DONE`, `max=10;delayms=2000`.
 * **Page through results:** loop while the answer holds a `next` link.
 
+## Poll: wait until
+
+A **Poll** step repeats the steps inside it **until** its Condition holds: waiting for a job to finish, a record to appear, a mail to arrive. It is a While turned around: the steps run **at least once**, then the condition is checked; while it does not hold the step waits and tries again.
+
+| Step config | Default | Meaning |
+|---|---|---|
+| `max` | 30 | Most tries. |
+| `delayms` | 1000 | Wait between tries (ms). |
+| `timeoutms` | – | Gives up when the whole wait took longer than this (checked between tries). |
+| `onlimit` | fail | `fail` makes the step fail when it gives up; `continue` goes on with the next step. |
+| `onfailure` | stop | What happens when a step inside fails: `stop`, `break` (ends the wait) or `continue` (tries again). |
+| `rows` | yes | `no` writes no result row per try. |
+
+Example: Condition `<From_response_Job.state_r> eq DONE`, `max=20;delayms=2000`, with the HTTP step `Job` inside, checks the job every 2 seconds, at most 20 times. The try number is `_round_` (from 1) and `<From_response_Wait.output_r>`. Put a Transaction around a Poll to time the whole wait.
+
 ## Transaction
 
 Groups the steps inside it into **one named transaction with one time**, like a business action in a load test ("Open case", "Save case"). It sends nothing itself and runs its steps once, in order.

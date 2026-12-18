@@ -27,7 +27,7 @@ public sealed partial class DataEditorViewModel
             {
                 case "for": names.Add(config.GetValueOrDefault("var", "i")); break;
                 case "foreach": names.Add(config.GetValueOrDefault("var", "item")); names.Add(config.GetValueOrDefault("index", "index")); break;
-                case "while": names.Add("round"); break;
+                case "while" or "poll": names.Add("round"); break;
             }
             var parent = current.Get("parent").Trim();
             if (parent.EndsWith(":else", StringComparison.OrdinalIgnoreCase)) parent = parent[..^5].Trim();
@@ -49,7 +49,7 @@ public sealed partial class DataEditorViewModel
         var rows = _document.Config.Rows.Where(r => !r.IsBlank && (SelectedTestcase is not { } t || WorkbookDocument.EffectiveIndex(r) == t.Index)).ToList();
         var at = rows.FindIndex(r => string.Equals(r.Get("stepname").Trim(), stepName?.Trim(), StringComparison.OrdinalIgnoreCase));
         for (var i = at - 1; i >= 0; i--)
-            if (rows[i].Get("steptype").Trim().ToLowerInvariant() is not ("if" or "while" or "for" or "foreach")) return rows[i].Get("stepname").Trim();
+            if (rows[i].Get("steptype").Trim().ToLowerInvariant() is not ("if" or "while" or "for" or "foreach" or "poll")) return rows[i].Get("stepname").Trim();
         return null;
     }
 

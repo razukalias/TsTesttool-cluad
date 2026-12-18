@@ -61,12 +61,12 @@ public sealed class StepFormView : UserControl
         "browser" or "desktop" or "webflow" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "actionmanual" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "manualtimeoutminutes"],
         "if" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
-        "while" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
+        "while" or "poll" => ["steptype", "parent", "stage", "enabled", "async", "condition"],
         "for" or "foreach" => ["steptype", "parent", "stage", "enabled", "async"],
         _ => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "verb", "targeturl", "contenttype", "templetsource", "expectedstatus", "timeout", "responsetimeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
     };
 
-    private static bool IsControl(string type) => type.Trim().ToLowerInvariant() is "if" or "while" or "for" or "foreach" or "transaction";
+    private static bool IsControl(string type) => type.Trim().ToLowerInvariant() is "if" or "while" or "for" or "foreach" or "transaction" or "poll";
 
     private static bool UsesTemplate(string type) => !type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase) && !IsControl(type);
     private static bool UsesHeaders(string type) => type.Trim().ToLowerInvariant() is not ("sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "if" or "while" or "for" or "foreach");
@@ -239,7 +239,7 @@ public sealed class StepFormView : UserControl
         if (UsesHeaders(type)) _settings.Children.Add(HeadersSection());
         if (!IsControl(type) && !type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase)) _settings.Children.Add(new OutputVariablesView(_step));
         _loopView = null;
-        if (type.Trim().ToLowerInvariant() is "for" or "foreach" or "while" or "transaction") _settings.Children.Add(_loopView = new LoopSettingsView(_step, type.Trim().ToLowerInvariant() switch { "for" => "For", "foreach" => "ForEach", "transaction" => "Transaction", _ => "While" }, Follow));
+        if (type.Trim().ToLowerInvariant() is "for" or "foreach" or "while" or "transaction" or "poll") _settings.Children.Add(_loopView = new LoopSettingsView(_step, type.Trim().ToLowerInvariant() switch { "for" => "For", "foreach" => "ForEach", "transaction" => "Transaction", "poll" => "Poll", _ => "While" }, Follow));
         if (IsControl(type)) _settings.Children.Add(new ControlOutputView(_step, !type.Trim().ToLowerInvariant().Equals("if") && !type.Trim().ToLowerInvariant().Equals("transaction")));
         _settings.Children.Add(RawConfig());
         if (_step.Editor is { } owner)
@@ -691,7 +691,7 @@ public sealed class StepFormView : UserControl
         foreach (var row in rows)
         {
             var kind = row.TypeText.Trim().ToLowerInvariant();
-            if (kind is not ("if" or "for" or "foreach" or "while") || InsideThis(row.CurrentName)) continue;
+            if (kind is not ("if" or "for" or "foreach" or "while" or "poll") || InsideThis(row.CurrentName)) continue;
             if (kind == "if")
             {
                 yield return ($"{row.CurrentName}  (If, then branch)", row.CurrentName);

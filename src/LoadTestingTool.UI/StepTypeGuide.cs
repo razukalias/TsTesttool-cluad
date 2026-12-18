@@ -157,6 +157,14 @@ public static class StepTypeGuide
             "Output: <From_response_Wait.output_r> is the round number and <From_response_Wait.index_r> the round from 0.",
         ], "max=10;delayms=2000"),
 
+        ["poll"] = new("Poll step (wait until)",
+        [
+            "Repeats the steps inside it until the Condition holds, for example waiting for a job to finish or for a record to appear. The steps run at least once, then the condition is checked; when it does not hold yet the step waits and tries again.",
+            "Most tries (default 30) and Wait between tries (default 1000 ms) say how long to wait; Whole wait timeout stops it after a time. When it gives up = fail (default) or continue.",
+            "Example: Condition <From_response_Job.state_r> eq DONE, Most tries 20, Wait 2000 -> checks the job every 2 s, at most 20 times, then fails.",
+            "Output: <From_response_Wait.output_r> is the try number. Put a Transaction around it to time the whole wait.",
+        ], "max=20;delayms=2000"),
+
         ["actionmanual"] = new("Action manual step",
         [
             "Pauses the row until a person confirms the manual action in the Action Manual tab of the Overview.",
@@ -201,7 +209,7 @@ public static class StepTypeGuide
         more.Click += (_, _) =>
         {
             var name = guide.Title.Replace(" step", string.Empty).Replace("Action manual", "ActionManual");
-            var page = name is "If" or "For" or "ForEach" or "While" or "Transaction" ? "loops-and-conditions" : "step-types";
+            var page = name is "If" or "For" or "ForEach" or "While" or "Transaction" or "Poll" ? "loops-and-conditions" : "step-types";
             LoadTestingTool.UI.Manual.ManualWindow.Open(TopLevel.GetTopLevel(more) as Window, page + "#" + LoadTestingTool.UI.Manual.ManualLibrary.Slug(name));
         };
         body.Children.Add(more);

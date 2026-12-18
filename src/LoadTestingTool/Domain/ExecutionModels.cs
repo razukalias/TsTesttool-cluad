@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -418,6 +418,7 @@ public static class StepTypeParser
         "actionmanual" or "manual" or "manualhandling" or "manual-action" => StepType.ActionManual,
         "if" => StepType.If,
         "while" => StepType.While,
+        "poll" or "waituntil" or "wait until" or "wait-until" or "until" => StepType.Poll,
         "for" or "vfor" => StepType.For,
         "foreach" or "for-each" => StepType.ForEach,
         "transaction" or "group" or "timer" => StepType.Transaction,
@@ -636,6 +637,7 @@ public static class StepTypeExtensions
         StepType.ActionManual => "ActionManual",
         StepType.If => "If",
         StepType.While => "While",
+        StepType.Poll => "Poll",
         StepType.For => "For",
         StepType.ForEach => "ForEach",
         StepType.Transaction => "Transaction",
@@ -647,7 +649,7 @@ public static class StepTypeExtensions
     /// <summary>HTTP and WCF steps are sent from a template to a target URL and answered with a status, headers and a body.</summary>
     public static bool IsHttpLike(this StepType type) => type is StepType.Http or StepType.Wcf;
 
-    public static bool IsControl(this StepType type) => type is StepType.If or StepType.While or StepType.For or StepType.ForEach or StepType.Transaction;
+    public static bool IsControl(this StepType type) => type is StepType.If or StepType.While or StepType.For or StepType.ForEach or StepType.Transaction or StepType.Poll;
 }
 
 public static class ExecutionStageExtensions

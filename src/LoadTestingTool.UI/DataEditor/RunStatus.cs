@@ -23,7 +23,7 @@ public sealed record StepOutcome(string Testcase, string Step, string DataId, st
     public static string NoteOf(string stepType, string output, string index)
     {
         if (stepType.Equals("If", StringComparison.OrdinalIgnoreCase)) return output.Equals("true", StringComparison.OrdinalIgnoreCase) ? "T" : output.Equals("false", StringComparison.OrdinalIgnoreCase) ? "F" : string.Empty;
-        return stepType is "For" or "ForEach" or "While" or "for" or "foreach" or "while" && int.TryParse(index, out var at) ? $"({at + 1})" : string.Empty;
+        return stepType is "For" or "ForEach" or "While" or "Poll" or "for" or "foreach" or "while" or "poll" && int.TryParse(index, out var at) ? $"({at + 1})" : string.Empty;
     }
 }
 

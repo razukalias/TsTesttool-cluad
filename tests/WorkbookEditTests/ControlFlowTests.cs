@@ -662,6 +662,37 @@ public class ControlFlowTests
     }
 
     [Fact]
+    public async Task Poll_runs_its_steps_until_the_condition_holds_and_at_least_once()
+    {
+        var polls = 0;
+        var result = await RunAsync(Build(new TempDir(),
+            new Step("Wait", "Poll", Condition: "<From_response_Check.state_r> eq DONE", Config: "max=10;delayms=1"),
+            new Step("Check", Parent: "Wait", Url: "/poll"),
+            new Step("After", Url: "/after")), p => p == "/poll" ? $"{{\"state\":\"{(++polls >= 3 ? "DONE" : "WAIT")}\"}}" : "{}");
+        Assert.Equal(["/poll", "/poll", "/poll", "/after"], result.Paths);
+
+        // already true before the first try: the steps still run once
+        var once = await RunAsync(Build(new TempDir(),
+            new Step("Wait", "Poll", Condition: "1 eq 1", Config: "max=10;delayms=1"), new Step("Check", Parent: "Wait", Url: "/poll"), new Step("After", Url: "/after")), Ok);
+        Assert.Equal(["/poll", "/after"], once.Paths);
+    }
+
+    [Fact]
+    public async Task A_poll_that_never_gets_there_fails_at_the_limit_or_carries_on_with_onlimit_continue()
+    {
+        var failing = await RunAsync(Build(new TempDir(),
+            new Step("Wait", "Poll", Condition: "1 eq 2", Config: "max=3;delayms=1"), new Step("Check", Parent: "Wait", Url: "/poll"), new Step("After", Url: "/after")), Ok);
+        Assert.Equal(["/poll", "/poll", "/poll"], failing.Paths);
+        var failure = failing.Run.Testcases.SelectMany(t => t.Requests).Single(r => r.Result == "FAIL");
+        Assert.Equal("Wait", failure.StepName);
+        Assert.Contains("still not true after 3 tries", failure.ErrorMessage);
+
+        var carrying = await RunAsync(Build(new TempDir(),
+            new Step("Wait", "Poll", Condition: "1 eq 2", Config: "max=2;delayms=1;onlimit=continue"), new Step("Check", Parent: "Wait", Url: "/poll"), new Step("After", Url: "/after")), Ok);
+        Assert.Equal(["/poll", "/poll", "/after"], carrying.Paths);
+    }
+
+    [Fact]
     public async Task A_guid_in_a_step_inside_a_loop_is_new_every_round()
     {
         var result = await RunAsync(Build(new TempDir(),

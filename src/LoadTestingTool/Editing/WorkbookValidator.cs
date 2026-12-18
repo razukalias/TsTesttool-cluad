@@ -100,9 +100,9 @@ public static class WorkbookValidator
                 Add(problems, ProblemSeverity.Warning, table, row, outProblem);
         if (!type.IsControl()) return;
         var config = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));
-        if (type is StepType.If or StepType.While && Text(row, "condition").Length == 0)
+        if (type is StepType.If or StepType.While or StepType.Poll && Text(row, "condition").Length == 0)
             Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a condition, for example _status_ eq 200.");
-        else if (type is StepType.If or StepType.While)
+        else if (type is StepType.If or StepType.While or StepType.Poll)
         {
             var condition = Text(row, "condition");
             if ((LoadTestingTool.Execution.ConditionScript.IsScript(condition) ? LoadTestingTool.Execution.ConditionScript.Check(condition) : LoadTestingTool.Execution.ConditionEvaluator.Check(condition)) is { } problem)
@@ -112,8 +112,8 @@ public static class WorkbookValidator
             Add(problems, ProblemSeverity.Error, table, row, "A For step needs 'to' or 'count' in its Step config, for example from=1;to=5.");
         if (type == StepType.ForEach && !config.ContainsKey("items"))
             Add(problems, ProblemSeverity.Error, table, row, "A ForEach step needs 'items' in its Step config: a <From_response_Step.list_r> reference, a JSON array or a comma list.");
-        if (type == StepType.While && !config.ContainsKey("max"))
-            Add(problems, ProblemSeverity.Warning, table, row, "A While step without 'max' stops after 100 rounds and then fails; set max (and delayms) for a polling loop.");
+        if (type is StepType.While or StepType.Poll && !config.ContainsKey("max"))
+            Add(problems, ProblemSeverity.Warning, table, row, (type == StepType.Poll ? "A Poll step without 'max' gives up after 30 tries and then fails; set max (and delayms) to say how long to wait." : "A While step without 'max' stops after 100 rounds and then fails; set max (and delayms) for a polling loop."));
         var onFailure = config.GetValueOrDefault("onfailure", "");
         if (onFailure.Length > 0 && onFailure.ToLowerInvariant() is not ("stop" or "break" or "continue"))
             Add(problems, ProblemSeverity.Error, table, row, $"onfailure '{onFailure}' must be stop, break or continue.");
@@ -353,7 +353,7 @@ public static class WorkbookValidator
         {
             var loops = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var guard = 0;
             for (var at = first.ToLowerInvariant(); guard++ < 50 && parents.TryGetValue((testcase, at), out var parent) && parent.Length > 0; at = parent.ToLowerInvariant())
-                if (byTestcase[testcase].FirstOrDefault(s => s.Name.Equals(parent, StringComparison.OrdinalIgnoreCase)).Type is StepType.For or StepType.ForEach or StepType.While) loops.Add(parent);
+                if (byTestcase[testcase].FirstOrDefault(s => s.Name.Equals(parent, StringComparison.OrdinalIgnoreCase)).Type is StepType.For or StepType.ForEach or StepType.While or StepType.Poll) loops.Add(parent);
             for (var at = second.ToLowerInvariant(); guard++ < 100 && parents.TryGetValue((testcase, at), out var parent) && parent.Length > 0; at = parent.ToLowerInvariant())
                 if (loops.Contains(parent)) return true;
             return false;
@@ -373,7 +373,7 @@ public static class WorkbookValidator
                 var type = steps[at].Type;
                 if (path.Equals("output", StringComparison.OrdinalIgnoreCase) && type is not (StepType.File or StepType.Script) && !type.IsControl())
                     Add(problems, ProblemSeverity.Warning, table, row, $"{where}: {name}.output exists only on File, Script, If and loop steps ({name} is {type.WireName()}).");
-                if (path.Equals("index", StringComparison.OrdinalIgnoreCase) && type is not (StepType.For or StepType.ForEach or StepType.While))
+                if (path.Equals("index", StringComparison.OrdinalIgnoreCase) && type is not (StepType.For or StepType.ForEach or StepType.While or StepType.Poll))
                     Add(problems, ProblemSeverity.Warning, table, row, $"{where}: {name}.index exists only on loop steps ({name} is {type.WireName()}).");
             }
         }

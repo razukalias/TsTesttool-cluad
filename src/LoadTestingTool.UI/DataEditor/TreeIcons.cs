@@ -45,7 +45,7 @@ public static class TreeIcons
         "Web" => Browser,
         "ActionManual" => Hand,
         "If" => Branch,
-        "While" or "For" or "ForEach" => Repeat,
+        "While" or "For" or "ForEach" or "Poll" => Repeat,
         "Transaction" => Timer,
         "Call" => Link,
         _ => Http,

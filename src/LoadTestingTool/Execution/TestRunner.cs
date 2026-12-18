@@ -462,7 +462,7 @@ public sealed class TestRunner
                     }
                     try
                     {
-                        var max = await NumberAsync("max", control.StepType == StepType.While ? 100 : 10000);
+                        var max = await NumberAsync("max", control.StepType == StepType.While ? 100 : control.StepType == StepType.Poll ? 30 : 10000);
                         totalMs = await NumberAsync("timeoutms", totalMs);   // the whole loop; checked between rounds, a running step has its own timeout
                         switch (control.StepType)
                         {
@@ -542,7 +542,8 @@ public sealed class TestRunner
                             }
                             default:   // While
                             {
-                                var delay = await NumberAsync("delayms", 0);
+                                var isPoll = control.StepType == StepType.Poll;   // Poll = wait UNTIL the condition holds: the steps inside run at least once, then again after the delay until it does
+                                var delay = await NumberAsync("delayms", isPoll ? 1000 : 0);
                                 var rounds = 0;
                                 S().LoopVars.TryGetValue("round", out var savedRound);
                                 var savedWhileNames = S().InnerLoopNames;
@@ -552,13 +553,18 @@ public sealed class TestRunner
                                     while (true)
                                     {
                                         bool met;
-                                        try { met = await ConditionAsync(); }
-                                        catch (RuntimeReferenceException) when (rounds == 0) { met = true; }   // a polling loop reads the response of a step inside it: before that step has run once, the wait is not over
+                                        if (isPoll && rounds == 0) met = true;   // a poll always checks once before it can be done
+                                        else
+                                        {
+                                            try { met = await ConditionAsync(); }
+                                            catch (RuntimeReferenceException) when (rounds == 0) { met = true; }   // a polling loop reads the response of a step inside it: before that step has run once, the wait is not over
+                                            if (isPoll) met = !met;   // Poll: the condition is what it waits FOR
+                                        }
                                         if (!met) break;
                                         if (rounds >= max)
                                         {
                                             if (config.GetValueOrDefault("onlimit", "fail").Equals("continue", StringComparison.OrdinalIgnoreCase)) { _logger.Warn($"WHILE LIMIT | step={control.StepName} | stopped after {max} rounds, continuing"); break; }
-                                            return FailControl($"The condition '{control.Condition}' was still true after {max} rounds (set 'max' or 'onlimit=continue').");
+                                            return FailControl(isPoll ? $"The condition '{control.Condition}' was still not true after {max} tries (set 'max' or 'onlimit=continue')." : $"The condition '{control.Condition}' was still true after {max} rounds (set 'max' or 'onlimit=continue').");
                                         }
                                         rounds++;
                                         S().LoopVars["round"] = rounds.ToString(System.Globalization.CultureInfo.InvariantCulture);

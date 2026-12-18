@@ -7,7 +7,7 @@ internal static class ControlStepSettings
 {
     internal sealed record Setting(string Key, string Label, string Placeholder, string Help);
 
-    public static bool IsControl(string type) => type is "If" or "While" or "For" or "ForEach" or "Transaction";
+    public static bool IsControl(string type) => type is "If" or "While" or "For" or "ForEach" or "Transaction" or "Poll";
 
     public static IReadOnlyList<Setting> For(string type) => type switch
     {
@@ -17,6 +17,15 @@ internal static class ControlStepSettings
             new("sla", "Limit", "2000", "Longest time it may take: 2000 (ms) or 2 s. When it takes longer the step fails. Empty = no limit, the time is only reported."),
             new("onfailure", "When a step inside fails", "stop", "stop (default) ends the data row; continue goes on with the next step."),
             new("rows", "Result row", "yes", "yes (default): the transaction writes a small result row whose output is the time in milliseconds. no: no row unless the response sheet checks output."),
+        ],
+        "Poll" =>
+        [
+            new("max", "Most tries", "30", "Gives up after this many tries."),
+            new("delayms", "Wait between tries (ms)", "1000", "Pause before the next try."),
+            new("timeoutms", "Whole wait timeout (ms)", "", "Gives up when the wait took longer than this (checked between tries)."),
+            new("onlimit", "When it gives up", "fail", "fail (default) makes the step fail; continue goes on with the next step."),
+            new("onfailure", "When a step inside fails", "stop", "stop (default) ends the data row; break ends the wait; continue tries again."),
+            new("rows", "Result rows", "yes", "yes (default): every try writes a small result row. no: no rows unless the response sheet checks output or index."),
         ],
         "While" =>
         [
