@@ -193,6 +193,7 @@ public sealed class TestRunner
                 async Task<bool> RunStepBodyAsync(RequestStep request)
                 {
                     RelativeScope.Current = new RelativeScope { PreviousStep = PreviousRequestStep(request), LastRound = RelativeScope.Current?.LastRound };
+                    if (request.StepType == StepType.Call) return await RunCallAsync(request);
                     if (request.StepType.IsControl()) return await RunControlAsync(request);
                     Dictionary<string, string> variables;
                     IReadOnlySet<string> redactedVariables;
@@ -297,12 +298,35 @@ public sealed class TestRunner
                     if (result.Result == "FAIL" && request.StopOnFailure) { _logger.Warn($"Stopping current data row after failed dataid={data.DataId}, step {request.StepName} because stopOnFailure=true."); return false; }
                     return true;
                 }
+                // the steps a control step finds its children in: the testcase's own, or those of the testcase a Call step is running
+                IReadOnlyList<RequestStep> scopeSteps = testcase.Steps;
+                var callDepth = 0;
                 string? PreviousRequestStep(RequestStep current)
                 {
-                    var list = testcase.Steps.ToList();
+                    var list = scopeSteps.ToList();
                     var at = list.FindIndex(x => ReferenceEquals(x, current));
                     for (var i = at - 1; i >= 0; i--) if (!list[i].StepType.IsControl() && list[i].TestcaseIndex == current.TestcaseIndex) return list[i].StepName;
                     return null;
+                }
+                async Task<bool> RunCallAsync(RequestStep call)
+                {
+                    string? FailCall(string message)
+                    {
+                        var failure = CreateControlFailure(run, testcase, data.DataId, call, Interlocked.Increment(ref stepOrder), threadId, iteration, environment, message);
+                        AddRequest(testcaseResult, failure); Publish(failure);
+                        _logger.Warn($"CALL FAILED | step={call.StepName} | {message}");
+                        return null;
+                    }
+                    var target = StepConfig.Read<CallStepOptions>(call).Testcase.Trim();
+                    var called = workbook.Testcases.FirstOrDefault(t => t.Testcase.Equals(target, StringComparison.OrdinalIgnoreCase));
+                    if (called is null) { FailCall($"Call '{call.StepName}': there is no testcase called '{target}'."); return false; }
+                    if (called.TestcaseIndex == testcase.TestcaseIndex) { FailCall($"Call '{call.StepName}': a testcase cannot call itself."); return false; }
+                    if (callDepth >= 8) { FailCall($"Call '{call.StepName}': testcases call each other too deep (more than 8 levels): '{target}' calls back."); return false; }
+                    var saved = scopeSteps;
+                    scopeSteps = called.Steps; callDepth++;
+                    _logger.Info($"CALL | step={call.StepName} | testcase={called.Testcase} | steps={called.Steps.Count}");
+                    try { return await RunSequenceAsync(called.Steps.Where(step => step.Parent.Length == 0 || !called.Steps.Any(p => p.StepName.Equals(step.Parent, StringComparison.OrdinalIgnoreCase)))); }
+                    finally { scopeSteps = saved; callDepth--; }
                 }
                 async Task<bool> RunSequenceAsync(IEnumerable<RequestStep> steps)
                 {
@@ -352,7 +376,7 @@ public sealed class TestRunner
                         AddRequest(testcaseResult, row);
                         Publish(row);
                     }
-                    IEnumerable<RequestStep> Inside(bool elseBranch) => testcase.Steps.Where(step => step.Parent.Equals(control.StepName, StringComparison.OrdinalIgnoreCase) && step.InElse == elseBranch).ToList();
+                    IEnumerable<RequestStep> Inside(bool elseBranch) => scopeSteps.Where(step => step.Parent.Equals(control.StepName, StringComparison.OrdinalIgnoreCase) && step.InElse == elseBranch).ToList();
                     async Task<string> TextAsync(string text)
                     {
                         var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

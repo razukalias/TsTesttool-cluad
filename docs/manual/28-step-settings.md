@@ -63,6 +63,12 @@ Every setting a step type has in the step form, with the name it has in the **St
 | Content type | `ContentType` | `application/octet-stream` | The content type written into the file reference (used when a later HTTP step uploads the file). |
 | Max bytes | `MaxBytes` | `52428800` | ReadBinary, WriteBinary and AppendBinary refuse a file bigger than this (bytes; default 50 MB, 0 = no limit), so a wrong path cannot load a huge file into memory. |
 
+## Call
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Testcase to call | `Testcase` | – | The name of a testcase of this workbook (not this one) whose steps are run here, in this row's own session. |
+
 ## Script
 
 | In the form | StepConfig key | Default | Choices / meaning |

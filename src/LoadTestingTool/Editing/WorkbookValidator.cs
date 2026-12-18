@@ -58,6 +58,14 @@ public static class WorkbookValidator
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a script: write it as the template (or Inline in the step settings)." + (type == StepType.Browser ? " Record… in the step settings records one." : string.Empty));
             else if (!type.IsHttpLike() && type is not StepType.ActionManual and not StepType.Browser and not StepType.Desktop && !type.IsControl() && Text(row, "stepconfig").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a StepConfig.");
+            if (type == StepType.Call)
+            {
+                var wanted = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig")).GetValueOrDefault("testcase", string.Empty).Trim();
+                if (wanted.Length == 0) Add(problems, ProblemSeverity.Error, table, row, "A Call step needs 'testcase' in its Step config: the name of the testcase to run here, for example testcase=Login.");
+                else if (wanted.Equals(testcase, StringComparison.OrdinalIgnoreCase)) Add(problems, ProblemSeverity.Error, table, row, "A testcase cannot call itself.");
+                else if (!table.Rows.Any(r => !r.IsBlank && Text(r, "testcase").Equals(wanted, StringComparison.OrdinalIgnoreCase)))
+                    Add(problems, ProblemSeverity.Error, table, row, $"The Call step names the testcase '{wanted}', which is not in this workbook.");
+            }
             if (type == StepType.Wcf && Text(row, "verb") is { Length: > 0 } verb && !verb.Equals("POST", StringComparison.OrdinalIgnoreCase))
                 Add(problems, ProblemSeverity.Warning, table, row, $"wcf steps always send POST (SOAP); the verb '{verb}' is ignored.");
             CheckControlStep(problems, table, row, type);

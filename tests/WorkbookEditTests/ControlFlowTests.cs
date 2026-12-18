@@ -96,6 +96,60 @@ public class ControlFlowTests
 
     private static string Ok(string path) => "{\"ok\":true,\"items\":[\"x\",\"y\"]}";
 
+    private static string CallWorkbook(TempDir dir, string callConfig)
+    {
+        Directory.CreateDirectory(dir.Combine("Templates"));
+        File.WriteAllText(System.IO.Path.Combine(dir.Combine("Templates"), "t.json"), "{}");
+        return Workbooks.CreateSmall(dir, (config, request, response) =>
+        {
+            config.Cell(1, 9).Value = "parent"; config.Cell(1, 10).Value = "condition"; config.Cell(1, 11).Value = "stepconfig";
+            (int Index, string Case, string Name, string Type, string Parent, string Url, string Config)[] rows =
+            [
+                (1, "Flow", "Before", "HTTP", "", "/before", ""), (1, "Flow", "Use", "Call", "", "", callConfig), (1, "Flow", "After", "HTTP", "", "/after", ""),
+                (2, "Login", "Open", "HTTP", "", "/login/open", ""), (2, "Login", "Wrap", "Transaction", "", "", "name=Login"), (2, "Login", "Token", "HTTP", "Wrap", "/login/token", ""),
+            ];
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var r = i + 2; var x = rows[i]; var http = x.Type == "HTTP";
+                config.Cell(r, 1).Value = x.Index; config.Cell(r, 2).Value = x.Case; config.Cell(r, 3).Value = x.Name; config.Cell(r, 4).Value = x.Type;
+                config.Cell(r, 5).Value = http ? "t.json" : ""; config.Cell(r, 6).Value = http ? "http://127.0.0.1:1" + x.Url : ""; config.Cell(r, 7).Value = "POST"; config.Cell(r, 8).Value = true;
+                config.Cell(r, 9).Value = x.Parent; config.Cell(r, 11).Value = x.Config;
+            }
+            request.Cell(5, 1).Value = 2; request.Cell(5, 2).Value = "Login"; request.Cell(5, 3).Value = "D1";
+            response.Cell(5, 1).Value = 2; response.Cell(5, 2).Value = "Login"; response.Cell(5, 3).Value = "D1";
+        });
+    }
+
+    [Fact]
+    public async Task A_call_step_runs_the_steps_of_another_testcase_in_place_with_their_own_control_steps()
+    {
+        var path = CallWorkbook(new TempDir(), "testcase=Login");
+        var (steps, paths, _) = await RunAsync(path, Ok);
+        Assert.Equal(["/before", "/login/open", "/login/token", "/after"], paths);
+        Assert.Contains("Token", steps);
+        Assert.Contains("Wrap", steps);   // the called testcase's Transaction step ran with its child
+    }
+
+    [Fact]
+    public async Task A_call_to_a_testcase_that_is_not_there_fails_the_step_with_the_name()
+    {
+        var path = CallWorkbook(new TempDir(), "testcase=Nope");
+        var (_, paths, run) = await RunAsync(path, Ok);
+        Assert.Equal(["/before"], paths);
+        Assert.Contains("no testcase called 'Nope'", run.Testcases.SelectMany(t => t.Requests).Single(r => r.StepName == "Use").ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("", "needs 'testcase'")]
+    [InlineData("testcase=Flow", "cannot call itself")]
+    [InlineData("testcase=Nope", "is not in this workbook")]
+    public void The_validator_checks_the_testcase_a_call_step_names(string config, string expected)
+    {
+        var path = CallWorkbook(new TempDir(), config.Length == 0 ? "x=1" : config);
+        var problems = LoadTestingTool.Editing.WorkbookValidator.Validate(LoadTestingTool.Editing.WorkbookDocument.Load(path)).Select(p => p.Message).ToList();
+        Assert.Contains(problems, m => m.Contains(expected));
+    }
+
     [Fact]
     public async Task A_transaction_runs_the_steps_inside_and_reports_one_time_for_them()
     {

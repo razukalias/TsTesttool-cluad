@@ -145,6 +145,10 @@ public sealed class StepTypeSection : UserControl
         if (type is "http" or "wcf" or "graphql" or "caseql") _body.Children.Add(AuthField());
         switch (type)
         {
+            case "call":
+                _body.Children.Add(Note("Runs the steps of another testcase here, in this row's own session (its cookies, values and browser), so a login is written once. The steps inside it read their request columns from this row: give the row the columns the called testcase's steps use (Step.column, or shared columns), and read its answers in later steps as <From_response_Step.path_r>."));
+                AddAll(new Spec("Testcase", "Testcase to call", Kind.Text, Hint: "The name of a testcase of this workbook (not this one). Example: Login"));
+                break;
             case "actionmanual":
                 AddAll(new Spec("Message", "Message", Kind.Multi, Hint: "What the person sees when the run stops here. May use _column_ values and <From_response_Step.path_r>. Example: Approve order _orderId_ for <From_response_Create.customer.name_r> in the test system, then press Pass. Empty = the ManualInfo column of the data sheet."));
                 break;

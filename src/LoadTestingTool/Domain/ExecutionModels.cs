@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -379,6 +379,13 @@ public sealed class ScriptStepOptions
     public string? Inline { get; set; }
 }
 
+/// <summary>The Call step: runs the steps of another testcase here, in this row's own session (its cookies, values and browser), so a login is written once.</summary>
+public sealed class CallStepOptions
+{
+    /// <summary>The name of the testcase whose steps are run (one of the testcases of this workbook, not this one).</summary>
+    public string Testcase { get; set; } = string.Empty;
+}
+
 public sealed class MultipartPart
 {
     public string Name { get; set; } = string.Empty;
@@ -414,6 +421,7 @@ public static class StepTypeParser
         "for" or "vfor" => StepType.For,
         "foreach" or "for-each" => StepType.ForEach,
         "transaction" or "group" or "timer" => StepType.Transaction,
+        "call" or "include" or "subflow" or "sub-flow" or "run testcase" => StepType.Call,
         _ => throw new InvalidDataException($"Unsupported StepType '{value}'.")
     };
 }
@@ -631,6 +639,7 @@ public static class StepTypeExtensions
         StepType.For => "For",
         StepType.ForEach => "ForEach",
         StepType.Transaction => "Transaction",
+        StepType.Call => "Call",
         _ => "HTTP"
     };
 

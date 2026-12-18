@@ -198,7 +198,7 @@ public class ManualCoverageTests
     [InlineData(typeof(LoadTestingTool.Domain.GraphQlStepOptions))] [InlineData(typeof(LoadTestingTool.Domain.FileStepOptions))]
     [InlineData(typeof(LoadTestingTool.Domain.SqlStepOptions))] [InlineData(typeof(LoadTestingTool.Domain.WebFlowStepOptions))]
     [InlineData(typeof(LoadTestingTool.Domain.DesktopStepOptions))] [InlineData(typeof(LoadTestingTool.Domain.BrowserStepOptions))]
-    [InlineData(typeof(LoadTestingTool.Domain.ScriptStepOptions))]
+    [InlineData(typeof(LoadTestingTool.Domain.ScriptStepOptions))] [InlineData(typeof(LoadTestingTool.Domain.CallStepOptions))]
     public void Every_step_setting_is_in_the_manual(Type options) => AllNamed(options.Name, Settable(options));
 
     [Fact]

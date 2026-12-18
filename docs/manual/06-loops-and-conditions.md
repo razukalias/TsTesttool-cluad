@@ -68,6 +68,16 @@ The time runs from the first step inside starting to the last one ending (waits 
 
 *Examples:* `name=Open case;sla=2000` around a Login step and a Search step; the response sheet column `{lt}Open.output` = `2000` checks the time too. Later steps can read it as `<From_response_Open.output_r>`.
 
+## Call: one testcase inside another
+
+A **Call** step runs the steps of **another testcase** here, one after the other, in the row's own session: the cookies, the values taken from answers and the browser are shared with the steps around it. Write a login once as its own testcase (`Login`) and call it from every testcase that needs it (Step config `testcase=Login`).
+
+* The called steps take their request columns from the **calling row**: give it the columns the called steps use (`Login.user`, `Login.password`, or shared columns). Their expected values come from the called testcase's own response sheet, row with the same data id, when it has one.
+* Later steps read what the called steps gave as `<From_response_Token.access_r>` (the called step's own name).
+* A testcase may call another one, up to 8 levels deep. A Call to a testcase that is not there, or to itself, is an error (the validator says so before the run).
+* The called testcase also runs on its own when the whole workbook runs: untick it in the run list if you do not want that.
+* Control steps (If, For, Transaction …) inside the called testcase work as usual.
+
 ## The round number
 
 Next to a loop step in the tree the editor shows **(n)**: the round it is in during a run, or the round it ended on. The output of a loop step is `<From_response_Loop.output_r>` (the counter value or the item) and `<From_response_Loop.index_r>` (the round from 0).

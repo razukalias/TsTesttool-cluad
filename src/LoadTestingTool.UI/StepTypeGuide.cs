@@ -125,6 +125,14 @@ public static class StepTypeGuide
             "Output: <From_response_Loop.output_r> is the counter value and <From_response_Loop.index_r> the round counted from 0; the columns {eq}Loop.output / {eq}Loop.index check them every round (button Add output and index columns). Result rows can be switched off with Result rows = no.",
         ], "from=1;to=3;var=i"),
 
+        ["call"] = new("Call step",
+        [
+            "Runs the steps of another testcase here, one after the other, in this row's own session: the cookies, the values taken from answers (<From_response_Login.token_r>) and the browser are shared with the steps around it. Write a login once as its own testcase and call it from every testcase that needs it.",
+            "Testcase: the name of a testcase of this workbook (not this one). A testcase may call another one, up to 8 levels deep; a call back to a testcase that is already running is stopped.",
+            "The called steps take their request columns from this row (the columns named Step.column, or shared columns): give the row what the called testcase's steps need, for example Login.user and Login.password. Their expected values come from the called testcase's own response sheet row with the same data id, when it has one.",
+            "Untick the called testcase in the run list when you do not want it to run on its own as well.",
+        ], "testcase=Login"),
+
         ["transaction"] = new("Transaction step",
         [
             "Groups the steps inside it into one named transaction with one time, like a business action in a load test (\"Open case\", \"Save case\"). It sends nothing itself.",
