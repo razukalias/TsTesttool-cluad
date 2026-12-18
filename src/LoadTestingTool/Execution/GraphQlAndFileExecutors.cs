@@ -42,7 +42,7 @@ public sealed class GraphQlStepExecutor : IStepExecutor
             result.StatusCode = (int)response.StatusCode;
             foreach (var header in response.Headers.Concat(response.Content.Headers)) result.ResponseHeaders[header.Key] = string.Join(",", header.Value);
             result.RequestText = JsonSerializer.Serialize(payload, ReadableJsonOptions);
-            result.ResponseText = await response.Content.ReadAsStringAsync(request.CancellationToken);
+            result.ResponseText = await LoadTestingTool.Execution.ResponseText.ReadAsync(response.Content, request.CancellationToken);
             using var document = JsonDocument.Parse(result.ResponseText);
             if (document.RootElement.TryGetProperty("data", out var data))
             {

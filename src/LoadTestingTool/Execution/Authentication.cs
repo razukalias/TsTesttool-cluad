@@ -279,7 +279,7 @@ public sealed class AuthManager(AuthSettings settings, HttpClient loginClient, A
         try
         {
             using var response = await (CertificateInvoker(p) ?? loginClient).SendAsync(request, cancellationToken);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var body = await LoadTestingTool.Execution.ResponseText.ReadAsync(response.Content, cancellationToken);
             if (!response.IsSuccessStatusCode)
                 throw new InvalidDataException($"Authentication '{name}' failed: the login call to {request.RequestUri} answered {(int)response.StatusCode} {response.ReasonPhrase}. {Secrets.Mask(Short(body))}".TrimEnd());
             return ((int)response.StatusCode, body);
