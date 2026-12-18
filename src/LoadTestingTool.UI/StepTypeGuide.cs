@@ -165,6 +165,14 @@ public static class StepTypeGuide
             "Output: <From_response_Wait.output_r> is the try number. Put a Transaction around it to time the whole wait.",
         ], "max=20;delayms=2000"),
 
+        ["mail"] = new("Mail step",
+        [
+            "Waits for a mail in a test mailbox and gives the later steps what is in it: a code (for a login or a sign-up) and a link (to confirm or reset). Only a mail that came after the step started counts.",
+            "Server: the web address of Mailpit or MailHog (http://mail.test:8025), or an IMAP host (imap.example.com, user and password below). Mail to: the address the mail was sent to, for example _email_ of the data row. Subject contains and From contains narrow it down.",
+            "Code pattern: a regular expression; the default takes six digits, and the first group is taken when the pattern has one (code is (\\w+)). Link pattern: empty = the first link, or the first one that matches (verify|confirm).",
+            "Output: <From_response_Mail.code_r>, <From_response_Mail.link_r>, <From_response_Mail.subject_r>, <From_response_Mail.text_r>. Use the link in a following HTTP or Web step. Wait for the mail (s) defaults to 60; the step fails when no mail comes.",
+        ], "server=http://mail.test:8025;to=_email_;subject=Welcome"),
+
         ["actionmanual"] = new("Action manual step",
         [
             "Pauses the row until a person confirms the manual action in the Action Manual tab of the Overview.",

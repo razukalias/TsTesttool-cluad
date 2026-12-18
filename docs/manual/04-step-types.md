@@ -411,6 +411,23 @@ Control steps that run the steps inside them under a condition or repeatedly. Se
 
 A testcase that must only continue when the service is up: an `If` on the health check with the real steps inside it. See [Loops and conditions](loops-and-conditions.md) for all four.
 
+## Mail
+
+Waits for a mail in a **test mailbox** and gives the later steps what is in it: a **code** (a sign-in or sign-up code) and a **link** (to confirm an address or reset a password). Only a mail that came **after the step started** counts (a code of an earlier run is not taken).
+
+```
+Step type  Mail
+Step config  server=http://mail.test:8025;to=_email_;subject=Welcome
+```
+
+Later steps read it as `<From_response_Mail.code_r>`, `<From_response_Mail.link_r>`, `<From_response_Mail.subject_r>` and `<From_response_Mail.text_r>`. Use the link in a following HTTP or Web step, the code in a form or a request body.
+
+* **Test mail server:** give the web address of Mailpit or MailHog (`server=http://mail.test:8025`). Nothing else is needed.
+* **Real mailbox (IMAP):** give the host (`server=imap.example.com`), `user` and the password (Set password… in the form; port 993 with SSL, change it with `port`).
+* `to`, `from` and `subject` narrow the mail down (the mail's address or subject contains the text). `to` is usually the data row's address: `to=_email_`.
+* `pattern` is a regular expression for the code (default six digits, `\b\d{6}\b`; when it has a group, the group is taken: `code is (\w+)`). `linkPattern` takes the first link that matches (`verify|confirm`); empty = the first link.
+* `waitSeconds` (default 60): the step fails when no mail comes in time. `requireCode=true` fails the step when the mail has no code.
+
 ## ActionManual
 
 Pauses the row until a person presses **Pass** or **Fail** in the Action Manual tab of the Overview.

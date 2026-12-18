@@ -86,7 +86,7 @@ public sealed class StepTypeSection : UserControl
         DetachedFromVisualTree += (_, _) => _step.Cells.CollectionChanged -= follow;
     }
 
-    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual";
+    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail";
 
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
@@ -148,6 +148,20 @@ public sealed class StepTypeSection : UserControl
             case "call":
                 _body.Children.Add(Note("Runs the steps of another testcase here, in this row's own session (its cookies, values and browser), so a login is written once. The steps inside it read their request columns from this row: give the row the columns the called testcase's steps use (Step.column, or shared columns), and read its answers in later steps as <From_response_Step.path_r>."));
                 AddAll(new Spec("Testcase", "Testcase to call", Kind.Text, Hint: "The name of a testcase of this workbook (not this one). Example: Login"));
+                break;
+            case "mail":
+                _body.Children.Add(Note("Waits for a mail in a test mailbox and gives the later steps its code and link: <From_response_Step.code_r>, <From_response_Step.link_r>, <From_response_Step.subject_r>, <From_response_Step.text_r>. Only a mail that came after the step started counts. For a test mail server give its web address (Mailpit, MailHog); for a real mailbox give the IMAP host, user and password."));
+                AddAll(new Spec("Server", "Server", Kind.Text, Hint: "http://mail.test:8025 (Mailpit or MailHog) or imap.example.com (IMAP, SSL)"),
+                    new Spec("To", "Mail to", Kind.Text, Hint: "The address the mail was sent to, e.g. _email_. Empty = any mail."),
+                    new Spec("Subject", "Subject contains", Kind.Text), new Spec("From", "From contains", Kind.Text),
+                    new Spec("Pattern", "Code pattern", Kind.Text, Hint: @"A regular expression for the code; the first group is taken when it has one. Default six digits (\b\d{6}\b). Example: code is (\w+)"),
+                    new Spec("LinkPattern", "Link pattern", Kind.Text, Hint: "Empty = the first link of the mail. Example: verify|confirm = the first link that has one of these words."),
+                    new Spec("WaitSeconds", "Wait for the mail (s)", Kind.Text, Hint: "Default 60."),
+                    new Spec("RequireCode", "Fail when there is no code", Kind.Combo, ["false", "true"]),
+                    new Spec("Provider", "Kind", Kind.Combo, ["", "Mailpit", "MailHog", "Imap"], Hint: "Empty = a server that starts with http is a test mail server, any other is IMAP."),
+                    new Spec("User", "IMAP user", Kind.Text, Visible: c => c["Server"]?.ToString()?.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) != true),
+                    new Spec("Port", "IMAP port", Kind.Text, Hint: "Default 993.", Visible: c => c["Server"]?.ToString()?.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) != true));
+                _body.Children.Add(PasswordField("IMAP password", "The password of the IMAP user. Not needed for Mailpit or MailHog."));
                 break;
             case "actionmanual":
                 AddAll(new Spec("Message", "Message", Kind.Multi, Hint: "What the person sees when the run stops here. May use _column_ values and <From_response_Step.path_r>. Example: Approve order _orderId_ for <From_response_Create.customer.name_r> in the test system, then press Pass. Empty = the ManualInfo column of the data sheet."));

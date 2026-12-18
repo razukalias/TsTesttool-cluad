@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -379,6 +379,37 @@ public sealed class ScriptStepOptions
     public string? Inline { get; set; }
 }
 
+/// <summary>The Mail step: waits for a mail in a test mailbox and gives its subject, text, a code and a link to the later steps.</summary>
+public sealed class MailStepOptions
+{
+    /// <summary>The web address of Mailpit or MailHog (http://mail.test:8025), or the IMAP host (imap.example.com).</summary>
+    public string Server { get; set; } = string.Empty;
+    /// <summary>Mailpit, MailHog or Imap; empty = a server that starts with http is a test mail server, any other is IMAP.</summary>
+    public string Provider { get; set; } = string.Empty;
+    /// <summary>IMAP only: the port (993, SSL).</summary>
+    public int Port { get; set; } = 993;
+    /// <summary>IMAP only: the mailbox user.</summary>
+    public string User { get; set; } = string.Empty;
+    /// <summary>IMAP only: the password as <c>enc:v1:…</c> (Set password…) or a throw-away mailbox password.</summary>
+    public string? Password { get; set; }
+    /// <summary>The mail must be to this address (contains; empty = any).</summary>
+    public string To { get; set; } = string.Empty;
+    /// <summary>The mail must be from this sender (contains).</summary>
+    public string From { get; set; } = string.Empty;
+    /// <summary>The mail must have this text in its subject.</summary>
+    public string Subject { get; set; } = string.Empty;
+    /// <summary>What to take from the text: the first match (the first group when the pattern has one). Default: 6 digits. Empty = no code.</summary>
+    public string Pattern { get; set; } = @"\b\d{6}\b";
+    /// <summary>Which link to take: empty = the first link of the mail; a pattern = the first link that matches it.</summary>
+    public string LinkPattern { get; set; } = string.Empty;
+    /// <summary>How long to wait for the mail.</summary>
+    public int WaitSeconds { get; set; } = 60;
+    /// <summary>A mail that came this many seconds before the step started still counts (clocks differ).</summary>
+    public int ToleranceSeconds { get; set; } = 30;
+    /// <summary>True: the step fails when the mail has nothing that matches the pattern.</summary>
+    public bool RequireCode { get; set; }
+}
+
 /// <summary>The Call step: runs the steps of another testcase here, in this row's own session (its cookies, values and browser), so a login is written once.</summary>
 public sealed class CallStepOptions
 {
@@ -418,6 +449,7 @@ public static class StepTypeParser
         "actionmanual" or "manual" or "manualhandling" or "manual-action" => StepType.ActionManual,
         "if" => StepType.If,
         "while" => StepType.While,
+        "mail" or "email" or "inbox" => StepType.Mail,
         "poll" or "waituntil" or "wait until" or "wait-until" or "until" => StepType.Poll,
         "for" or "vfor" => StepType.For,
         "foreach" or "for-each" => StepType.ForEach,
@@ -637,6 +669,7 @@ public static class StepTypeExtensions
         StepType.ActionManual => "ActionManual",
         StepType.If => "If",
         StepType.While => "While",
+        StepType.Mail => "Mail",
         StepType.Poll => "Poll",
         StepType.For => "For",
         StepType.ForEach => "ForEach",

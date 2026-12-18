@@ -63,6 +63,24 @@ Every setting a step type has in the step form, with the name it has in the **St
 | Content type | `ContentType` | `application/octet-stream` | The content type written into the file reference (used when a later HTTP step uploads the file). |
 | Max bytes | `MaxBytes` | `52428800` | ReadBinary, WriteBinary and AppendBinary refuse a file bigger than this (bytes; default 50 MB, 0 = no limit), so a wrong path cannot load a huge file into memory. |
 
+## Mail
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Server | `Server` | – | The web address of Mailpit or MailHog (`http://mail.test:8025`) or an IMAP host (`imap.example.com`). |
+| Kind | `Provider` | empty | `Mailpit`, `MailHog` or `Imap`. Empty: a server that starts with `http` is a test mail server, any other is IMAP. |
+| Mail to | `To` | empty | The mail's recipient contains this text (empty = any mail). May use `_column_`. |
+| From contains | `From` | empty | The sender contains this text. |
+| Subject contains | `Subject` | empty | The subject contains this text. |
+| Code pattern | `Pattern` | `\b\d{6}\b` | A regular expression; the first group is taken when it has one. Empty = no code. |
+| Link pattern | `LinkPattern` | empty | The first link that matches; empty = the first link of the mail. |
+| Wait for the mail (s) | `WaitSeconds` | `60` | How long to wait before the step fails. |
+| Fail when there is no code | `RequireCode` | `false` | `true` fails the step when the mail has nothing that matches the code pattern. |
+| IMAP user | `User` | – | IMAP only. |
+| IMAP password | `Password` | – | IMAP only; saved encrypted with Set password…. |
+| IMAP port | `Port` | `993` | IMAP only (SSL). |
+| – | `ToleranceSeconds` | `30` | A mail that came this many seconds before the step started still counts (clocks differ). |
+
 ## Call
 
 | In the form | StepConfig key | Default | Choices / meaning |

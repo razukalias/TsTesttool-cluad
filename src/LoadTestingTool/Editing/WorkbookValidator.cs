@@ -58,6 +58,14 @@ public static class WorkbookValidator
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a script: write it as the template (or Inline in the step settings)." + (type == StepType.Browser ? " Record… in the step settings records one." : string.Empty));
             else if (!type.IsHttpLike() && type is not StepType.ActionManual and not StepType.Browser and not StepType.Desktop && !type.IsControl() && Text(row, "stepconfig").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a StepConfig.");
+            if (type == StepType.Mail)
+            {
+                var mailConfig = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));
+                if (!mailConfig.TryGetValue("server", out var mailServer) || mailServer.Trim().Length == 0)
+                    Add(problems, ProblemSeverity.Error, table, row, "A Mail step needs 'server' in its Step config: the web address of Mailpit or MailHog (http://mail.test:8025) or an IMAP host.");
+                else if (!mailServer.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) && !mailConfig.ContainsKey("user") && !mailServer.Contains('_') && !mailServer.Contains('<'))
+                    Add(problems, ProblemSeverity.Warning, table, row, "A Mail step with an IMAP host needs a 'user' (and a password) in its Step config.");
+            }
             if (type == StepType.Call)
             {
                 var wanted = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig")).GetValueOrDefault("testcase", string.Empty).Trim();
