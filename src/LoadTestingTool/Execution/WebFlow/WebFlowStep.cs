@@ -103,7 +103,9 @@ public sealed class WebFlowStepExecutor : IStepExecutor
                     var comparison = WebFlowDiff.Write(request.WorkspaceRoot, request.Step.StepName, n, item, outcome.Status, outcome.Url, outcome.Body);
                     if (comparison is not null) line["comparison"] = comparison;
                     ok = false;
-                    if (stop) { rows.Add(line); result.ErrorMessage = $"Request {n} ({item.Method} {ShortPath(outcome.Url)}): {outcome.Problem}." + (comparison is null ? string.Empty : $" (comparison: {comparison})"); goto done; }
+                    var failedText = $"Request {n} ({item.Method} {ShortPath(outcome.Url)}): {outcome.Problem}." + (comparison is null ? string.Empty : $" (comparison: {comparison})");
+                    if (stop) { rows.Add(line); result.ErrorMessage = failedText; goto done; }
+                    if (result.ErrorMessage.Length == 0) result.ErrorMessage = failedText;   // the run goes on, but the overview still names the first failure and its comparison file
                 }
                 aiExamples.AddRange(outcome.Examples);
                 foreach (var (name, value, count, sure) in outcome.AiPicked)
