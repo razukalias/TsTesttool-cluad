@@ -32,3 +32,27 @@ public class HeadlessWinsTests
         await BrowserSessions.CloseAsync(row);
     }
 }
+
+public class HeadlessWinsEverywhereTests
+{
+    private static RequestStep Step(string config) => new() { StepName = "B", StepType = StepType.Browser, StepConfig = config };
+
+    [Fact]
+    public void A_headless_step_with_step_through_keeps_its_timeout_and_the_step_through_alone_does_not()
+    {
+        var runner = typeof(TestRunner).GetMethod("IsSteppedBrowserStep", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        bool Stepped(string config) => (bool)runner.Invoke(null, [Step(config)])!;
+        Assert.False(Stepped("{\"Window\":\"headless\",\"StepThrough\":\"yes\"}"));   // runs unattended: the step timeout applies
+        Assert.True(Stepped("{\"StepThrough\":\"yes\"}"));
+        Assert.True(Stepped("{\"Window\":\"visible\",\"StepThrough\":\"yes\"}"));
+    }
+
+    [Fact]
+    public void Headless_wins_only_for_a_browser_of_the_steps_own()
+    {
+        var on = new BrowserStepOptions { StepThrough = "yes" };
+        Assert.True(BrowserSessions.HeadlessWins(Step("{\"Window\":\"headless\"}"), on));
+        Assert.False(BrowserSessions.HeadlessWins(Step("{\"Window\":\"headless\"}"), new BrowserStepOptions { StepThrough = "yes", UseBrowserOf = "B1" }));
+        Assert.False(BrowserSessions.HeadlessWins(Step("{\"Window\":\"headless\"}"), new BrowserStepOptions { StepThrough = "no" }));
+    }
+}

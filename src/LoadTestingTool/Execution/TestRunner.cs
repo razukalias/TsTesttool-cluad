@@ -937,7 +937,7 @@ public sealed class TestRunner
     private static bool IsSteppedBrowserStep(RequestStep step)
     {
         if (step.StepType != StepType.Browser) return false;
-        try { return !StepConfig.Read<BrowserStepOptions>(step).StepThrough.Trim().Equals("no", StringComparison.OrdinalIgnoreCase); }
+        try { var o = StepConfig.Read<BrowserStepOptions>(step); return !o.StepThrough.Trim().Equals("no", StringComparison.OrdinalIgnoreCase) && !BrowserSessions.HeadlessWins(step, o); }
         catch (Exception) { return false; }
     }
 

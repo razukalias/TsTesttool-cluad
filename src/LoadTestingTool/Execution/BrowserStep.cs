@@ -40,6 +40,11 @@ public sealed class SharedBrowser(IPlaywright playwright, IBrowser browser, IBro
 /// <summary>The shared browsers of the testcase rows: one set per row (its execution context), so rows that run side by side never meet. Closed when the row ends, when a step closes them, or when idle too long.</summary>
 public static class BrowserSessions
 {
+    /// <summary>Step through is on, the step works in a browser of its own, and its settings say Window = headless in so many words: headless wins.</summary>
+    internal static bool HeadlessWins(RequestStep step, BrowserStepOptions options)
+        => options.StepThrough.Trim().Length > 0 && !options.StepThrough.Trim().Equals("no", StringComparison.OrdinalIgnoreCase)
+           && string.IsNullOrWhiteSpace(options.UseBrowserOf) && WindowWrittenAsHeadless(step);
+
     /// <summary>True when the step's settings say Window = headless in so many words (the editor writes it when headless is chosen), as opposed to leaving Window out.</summary>
     internal static bool WindowWrittenAsHeadless(RequestStep step)
     {
@@ -509,10 +514,17 @@ public sealed class BrowserStepExecutor : IStepExecutor
         BrowserStepOptions options;
         try { options = StepConfig.Read<BrowserStepOptions>(request.Step); }
         catch (Exception ex) { return new StepResult { StepType = StepType, StepName = request.Step.StepName, ErrorMessage = ex.Message }; }
+        // Window = headless wins over the debug setting Step through: the step then runs (and is timed, matrixed, hybrid) like any unattended step
+        var headlessWins = BrowserSessions.HeadlessWins(request.Step, options);
+        if (headlessWins) options.StepThrough = "no";
         var variants = BrowserMatrix.Variants(options);
+        StepResult outcome;
         if (HybridLoad.Wanted(options) && variants.Count <= 1 && (options.StepThrough.Trim().Length == 0 || options.StepThrough.Trim().Equals("no", StringComparison.OrdinalIgnoreCase)))
-            return await HybridLoad.RunAsync(request, options, o => ExecuteAsync(request, o, variants.FirstOrDefault()));
-        return variants.Count <= 1 ? await ExecuteAsync(request, options, variants.FirstOrDefault()) : await BrowserMatrix.RunAsync(request, options, variants, (o, v) => ExecuteAsync(request, o, v));
+            outcome = await HybridLoad.RunAsync(request, options, o => ExecuteAsync(request, o, variants.FirstOrDefault()));
+        else
+            outcome = variants.Count <= 1 ? await ExecuteAsync(request, options, variants.FirstOrDefault()) : await BrowserMatrix.RunAsync(request, options, variants, (o, v) => ExecuteAsync(request, o, v));
+        if (headlessWins) outcome.Outputs["stepThrough"] = "off: Window is headless, and a headless browser opens no window to step through (set Window to visible to step through)";
+        return outcome;
     }
 
     private async Task<StepResult> ExecuteAsync(StepExecutionRequest request, BrowserStepOptions given, BrowserMatrix.Variant? variant)
