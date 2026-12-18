@@ -1788,3 +1788,12 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Not built yet:
   - 3b Explain in words with a small language model: plan = Microsoft Phi-4-mini (MIT license, ~3.8B) run locally with Foundry Local or ONNX Runtime GenAI in the app; only on the PC where Explain is pressed; input = the rules' findings + both answers of one failed request; option "Smart linking + explanations" in Tools → Local AI. Decide: Foundry Local (separate install) or built in; try the very small model first for quality on the real pages.
   - noise: learn from the person's Use/ignore choices (today rules only).
+
+## New step types: Transaction, Call, Poll, Mail, upload (built 2026-12-17 to 2026-12-19; manual: loops-and-conditions, step-types › Mail)
+- Built: file upload in Hybrid load / Requests only (`58a2099`), Transaction (`6e1f0a3`), Call (`1057350`), Poll (`9068020`), Mail with Mailpit / MailHog / IMAP (`5cfcdd3`), Mail with Microsoft 365 Graph and the built-in SMTP receiver (`d74135b`). Headless Window wins over Step through.
+- Test on the real PC / site: upload on the real ASP site (record again so the upload is kept); a Call of a Login testcase; a Poll around a real status check; Mail on a real mailbox (IMAP and Graph were only run against fake servers); the SMTP receiver with the real system sending to this PC (firewall).
+- Not built yet (Mail step):
+  - Exchange on-premises (EWS) with Windows login: only if the real site uses on-prem Exchange.
+  - POP3: few test setups use it.
+  - Gmail API (OAuth): only for Gmail test mailboxes.
+  - IMAP with OAuth (Microsoft 365 / Gmail with modern sign-in): today IMAP is user + password only.
