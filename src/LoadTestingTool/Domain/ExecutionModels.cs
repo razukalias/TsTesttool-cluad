@@ -384,8 +384,17 @@ public sealed class MailStepOptions
 {
     /// <summary>The web address of Mailpit or MailHog (http://mail.test:8025), or the IMAP host (imap.example.com).</summary>
     public string Server { get; set; } = string.Empty;
-    /// <summary>Mailpit, MailHog or Imap; empty = a server that starts with http is a test mail server, any other is IMAP.</summary>
+    /// <summary>Mailpit, MailHog, Graph (Microsoft 365), Imap or Smtp (the built-in receiver); empty = http… is a test mail server, smtp://… the built-in receiver, any other IMAP.</summary>
     public string Provider { get; set; } = string.Empty;
+    /// <summary>Graph only: the directory (tenant) id or domain of the Microsoft 365 organisation.</summary>
+    public string Tenant { get; set; } = string.Empty;
+    /// <summary>Graph only: the application (client) id of the app registration; the client secret is the Password.</summary>
+    public string ClientId { get; set; } = string.Empty;
+    /// <summary>Graph only: the mailbox to read (its address); empty = the To address.</summary>
+    public string Mailbox { get; set; } = string.Empty;
+    /// <summary>Graph only, for tests: the sign-in address and the Graph address (defaults: login.microsoftonline.com and graph.microsoft.com).</summary>
+    public string LoginUrl { get; set; } = "https://login.microsoftonline.com";
+    public string GraphUrl { get; set; } = "https://graph.microsoft.com";
     /// <summary>IMAP only: the port (993, SSL).</summary>
     public int Port { get; set; } = 993;
     /// <summary>IMAP only: the mailbox user.</summary>

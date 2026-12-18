@@ -168,7 +168,7 @@ public static class StepTypeGuide
         ["mail"] = new("Mail step",
         [
             "Waits for a mail in a test mailbox and gives the later steps what is in it: a code (for a login or a sign-up) and a link (to confirm or reset). Only a mail that came after the step started counts.",
-            "Server: the web address of Mailpit or MailHog (http://mail.test:8025), or an IMAP host (imap.example.com, user and password below). Mail to: the address the mail was sent to, for example _email_ of the data row. Subject contains and From contains narrow it down.",
+            "Kind: Mailpit/MailHog (Server = their web address, http://mail.test:8025), Graph (Microsoft 365: Tenant, Client id, Mailbox and the client secret as password; app registration with Mail.Read), IMAP (Server = host, user and password) or Smtp (Server = smtp://0.0.0.0:2525: a built-in receiver, point the system's SMTP at this PC). Mail to: the address the mail was sent to, for example _email_ of the data row. Subject contains and From contains narrow it down.",
             "Code pattern: a regular expression; the default takes six digits, and the first group is taken when the pattern has one (code is (\\w+)). Link pattern: empty = the first link, or the first one that matches (verify|confirm).",
             "Output: <From_response_Mail.code_r>, <From_response_Mail.link_r>, <From_response_Mail.subject_r>, <From_response_Mail.text_r>. Use the link in a following HTTP or Web step. Wait for the mail (s) defaults to 60; the step fails when no mail comes.",
         ], "server=http://mail.test:8025;to=_email_;subject=Welcome"),

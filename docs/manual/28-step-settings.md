@@ -67,8 +67,12 @@ Every setting a step type has in the step form, with the name it has in the **St
 
 | In the form | StepConfig key | Default | Choices / meaning |
 |---|---|---|---|
-| Server | `Server` | – | The web address of Mailpit or MailHog (`http://mail.test:8025`) or an IMAP host (`imap.example.com`). |
-| Kind | `Provider` | empty | `Mailpit`, `MailHog` or `Imap`. Empty: a server that starts with `http` is a test mail server, any other is IMAP. |
+| Server | `Server` | – | The web address of Mailpit or MailHog (`http://mail.test:8025`), an IMAP host (`imap.example.com`) or the built-in receiver (`smtp://0.0.0.0:2525`). Not needed for Graph. |
+| Kind | `Provider` | empty | `Mailpit`, `MailHog`, `Graph` (Microsoft 365), `Imap` or `Smtp` (the built-in receiver). Empty: a server that starts with `http` is a test mail server, `smtp://` the built-in receiver, any other is IMAP. |
+| Tenant | `Tenant` | – | Graph only: the directory (tenant) id or domain. |
+| Client id | `ClientId` | – | Graph only: the application (client) id of the app registration; the client secret is the password. |
+| Mailbox | `Mailbox` | empty | Graph only: the mailbox to read; empty = the `To` address. |
+| – | `LoginUrl`, `GraphUrl` | Microsoft's | Graph only, for tests: another sign-in and Graph address. |
 | Mail to | `To` | empty | The mail's recipient contains this text (empty = any mail). May use `_column_`. |
 | From contains | `From` | empty | The sender contains this text. |
 | Subject contains | `Subject` | empty | The subject contains this text. |
@@ -77,7 +81,7 @@ Every setting a step type has in the step form, with the name it has in the **St
 | Wait for the mail (s) | `WaitSeconds` | `60` | How long to wait before the step fails. |
 | Fail when there is no code | `RequireCode` | `false` | `true` fails the step when the mail has nothing that matches the code pattern. |
 | IMAP user | `User` | – | IMAP only. |
-| IMAP password | `Password` | – | IMAP only; saved encrypted with Set password…. |
+| Password / client secret | `Password` | – | IMAP password or Graph client secret; saved encrypted with Set password…. |
 | IMAP port | `Port` | `993` | IMAP only (SSL). |
 | – | `ToleranceSeconds` | `30` | A mail that came this many seconds before the step started still counts (clocks differ). |
 

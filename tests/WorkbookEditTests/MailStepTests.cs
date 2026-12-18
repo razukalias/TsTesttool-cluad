@@ -83,3 +83,83 @@ public class MailStepTests
         Assert.Contains("No mail to x@test", none.ErrorMessage);
     }
 }
+
+public class MailKindsTests
+{
+    private static async Task<LoadTestingTool.Domain.StepResult> Run(string config) => await new MailStepExecutor().ExecuteAsync(new LoadTestingTool.Domain.StepExecutionRequest
+    { Step = new LoadTestingTool.Domain.RequestStep { StepName = "Inbox", StepType = LoadTestingTool.Domain.StepType.Mail, StepConfig = config }, Context = new LoadTestingTool.Domain.ExecutionContext(), WorkspaceRoot = Path.GetTempPath(), CancellationToken = CancellationToken.None });
+
+    [Fact]
+    public async Task A_microsoft_365_mailbox_is_read_through_graph_with_the_client_secret()
+    {
+        var port = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); port.Start(); var number = ((System.Net.IPEndPoint)port.LocalEndpoint).Port; port.Stop();
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add($"http://127.0.0.1:{number}/");
+        server.Start();
+        string? tokenBody = null, bearer = null, graphPath = null;
+        _ = Task.Run(async () =>
+        {
+            while (server.IsListening)
+            {
+                System.Net.HttpListenerContext c;
+                try { c = await server.GetContextAsync(); } catch (Exception) { return; }
+                string body;
+                if (c.Request.Url!.AbsolutePath.EndsWith("/oauth2/v2.0/token")) { tokenBody = await new StreamReader(c.Request.InputStream).ReadToEndAsync(); body = "{\"access_token\":\"tok123\"}"; }
+                else
+                {
+                    bearer = c.Request.Headers["Authorization"]; graphPath = c.Request.Url.PathAndQuery;
+                    body = "{\"value\":[{\"subject\":\"Verify your address\",\"receivedDateTime\":\"" + DateTimeOffset.UtcNow.ToString("o") + "\",\"from\":{\"emailAddress\":{\"address\":\"no-reply@shop.test\"}},\"toRecipients\":[{\"emailAddress\":{\"address\":\"anna@corp.test\"}}],\"body\":{\"contentType\":\"html\",\"content\":\"<p>Code <b>482913</b></p><a href=\\\"https://app.test/verify/q\\\">Verify</a>\"}}]}";
+                }
+                var bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                c.Response.ContentType = "application/json"; await c.Response.OutputStream.WriteAsync(bytes); c.Response.Close();
+            }
+        });
+        var result = await Run($"{{\"provider\":\"Graph\",\"tenant\":\"contoso\",\"clientId\":\"app-1\",\"password\":\"s3cret\",\"mailbox\":\"anna@corp.test\",\"loginUrl\":\"http://127.0.0.1:{number}\",\"graphUrl\":\"http://127.0.0.1:{number}\",\"waitSeconds\":5}}");
+        server.Stop();
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal("482913", result.Outputs["code"]);
+        Assert.Equal("https://app.test/verify/q", result.Outputs["link"]);
+        Assert.Contains("client_id=app-1", tokenBody);
+        Assert.Contains("client_secret=s3cret", tokenBody);
+        Assert.Equal("Bearer tok123", bearer);
+        Assert.Contains("/v1.0/users/anna%40corp.test/messages", graphPath);
+    }
+
+    [Fact]
+    public async Task A_graph_step_without_tenant_or_client_id_says_what_is_missing()
+    {
+        Assert.Contains("needs a Tenant, a ClientId", (await Run("{\"provider\":\"Graph\"}")).ErrorMessage);
+    }
+
+    [Fact]
+    public async Task The_built_in_receiver_takes_a_mail_sent_to_its_port_and_the_step_picks_it_up()
+    {
+        var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); free.Start(); var number = ((System.Net.IPEndPoint)free.LocalEndpoint).Port; free.Stop();
+        var sink = SmtpSink.Ensure(System.Net.IPAddress.Loopback, number);   // listening before the system sends
+        try
+        {
+            var waiting = Run($"{{\"server\":\"smtp://127.0.0.1:{number}\",\"to\":\"anna@test\",\"subject\":\"Welcome\",\"waitSeconds\":10}}");
+            await Task.Delay(300);
+            using (var message = new System.Net.Mail.MailMessage("shop@test", "anna@test", "Welcome Anna", "Your code is 902114. Go to https://app.test/start now."))
+            using (var client = new System.Net.Mail.SmtpClient("127.0.0.1", number)) await client.SendMailAsync(message);
+            var result = await waiting;
+            Assert.True(result.Succeeded, result.ErrorMessage);
+            Assert.Equal("902114", result.Outputs["code"]);
+            Assert.Equal("https://app.test/start", result.Outputs["link"]);
+            Assert.Equal("Welcome Anna", result.Outputs["subject"]);
+        }
+        finally { sink.Dispose(); }
+    }
+
+    [Theory]
+    [InlineData("smtp://0.0.0.0:2525", "0.0.0.0", 2525)]
+    [InlineData("smtp://:2600", "0.0.0.0", 2600)]
+    [InlineData("smtp://2700", "0.0.0.0", 2700)]
+    [InlineData("smtp://localhost:25", "127.0.0.1", 25)]
+    public void The_receiver_address_is_read_from_the_server_text(string text, string address, int port)
+    {
+        var parsed = SmtpSink.Parse(text);
+        Assert.Equal((address, port), (parsed!.Value.Address.ToString(), parsed.Value.Port));
+        Assert.Null(SmtpSink.Parse("http://mail.test:8025"));
+    }
+}

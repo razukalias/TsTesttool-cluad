@@ -61,7 +61,12 @@ public static class WorkbookValidator
             if (type == StepType.Mail)
             {
                 var mailConfig = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));
-                if (!mailConfig.TryGetValue("server", out var mailServer) || mailServer.Trim().Length == 0)
+                if (mailConfig.TryGetValue("provider", out var mailKind) && mailKind.Trim().Equals("graph", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!mailConfig.TryGetValue("tenant", out var tenant) || tenant.Trim().Length == 0 || !mailConfig.TryGetValue("clientid", out var clientId) || clientId.Trim().Length == 0)
+                        Add(problems, ProblemSeverity.Error, table, row, "A Mail step of kind Graph needs 'tenant' and 'clientId' in its Step config (and the client secret saved with Set password…).");
+                }
+                else if (!mailConfig.TryGetValue("server", out var mailServer) || mailServer.Trim().Length == 0)
                     Add(problems, ProblemSeverity.Error, table, row, "A Mail step needs 'server' in its Step config: the web address of Mailpit or MailHog (http://mail.test:8025) or an IMAP host.");
                 else if (!mailServer.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) && !mailConfig.ContainsKey("user") && !mailServer.Contains('_') && !mailServer.Contains('<'))
                     Add(problems, ProblemSeverity.Warning, table, row, "A Mail step with an IMAP host needs a 'user' (and a password) in its Step config.");

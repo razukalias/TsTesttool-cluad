@@ -56,6 +56,29 @@ public static class MailFetcher
         return found.OrderByDescending(m => m.Date).ToList();
     }
 
+    /// <summary>The mails of one Microsoft 365 mailbox (Microsoft Graph) received since a time, newest first. Signs in as the app registration (client credentials).</summary>
+    public static async Task<IReadOnlyList<FetchedMail>> GraphMailsAsync(HttpClient http, MailStepOptions o, string secret, string mailbox, DateTimeOffset since, CancellationToken token)
+    {
+        using var login = await http.PostAsync($"{o.LoginUrl.TrimEnd('/')}/{Uri.EscapeDataString(o.Tenant)}/oauth2/v2.0/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        { ["client_id"] = o.ClientId, ["client_secret"] = secret, ["scope"] = "https://graph.microsoft.com/.default", ["grant_type"] = "client_credentials" }), token);
+        var tokenText = await login.Content.ReadAsStringAsync(token);
+        if (!login.IsSuccessStatusCode) throw new InvalidDataException("Microsoft 365 sign-in failed: " + (JsonNode.Parse(tokenText)?["error_description"]?.ToString() ?? login.StatusCode.ToString()).Split('\r', '\n')[0]);
+        var bearer = JsonNode.Parse(tokenText)?["access_token"]?.ToString() ?? throw new InvalidDataException("Microsoft 365 sign-in gave no access token.");
+        var from = Uri.EscapeDataString(since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture));
+        using var message = new HttpRequestMessage(HttpMethod.Get, $"{o.GraphUrl.TrimEnd('/')}/v1.0/users/{Uri.EscapeDataString(mailbox)}/messages?$filter=receivedDateTime ge {from}&$orderby=receivedDateTime desc&$top=50&$select=subject,from,toRecipients,receivedDateTime,body".Replace(" ", "%20"));
+        message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+        using var response = await http.SendAsync(message, token);
+        var text = await response.Content.ReadAsStringAsync(token);
+        if (!response.IsSuccessStatusCode) throw new InvalidDataException($"Microsoft Graph refused the mailbox '{mailbox}' ({(int)response.StatusCode}): " + (JsonNode.Parse(text)?["error"]?["message"]?.ToString() ?? text));
+        var found = new List<FetchedMail>();
+        foreach (var m in JsonNode.Parse(text)?["value"]?.AsArray() ?? [])
+            found.Add(new FetchedMail(m?["subject"]?.ToString() ?? string.Empty, m?["from"]?["emailAddress"]?["address"]?.ToString() ?? string.Empty,
+                string.Join(", ", (m?["toRecipients"]?.AsArray() ?? []).Select(r => r?["emailAddress"]?["address"]?.ToString() ?? string.Empty)),
+                DateTimeOffset.TryParse(m?["receivedDateTime"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date) ? date : DateTimeOffset.MinValue,
+                m?["body"]?["content"]?.ToString() ?? string.Empty));
+        return found;
+    }
+
     /// <summary>The first match of a pattern in a mail body (HTML tags left out); the first group when the pattern has one. Empty pattern = none.</summary>
     public static string Find(string body, string pattern)
     {
@@ -78,6 +101,21 @@ public static class MailFetcher
 
 public sealed class MailStepExecutor : IStepExecutor
 {
+    /// <summary>The built-in receivers a workbook's Mail steps need, started when the run starts so they are listening before the system sends its mail.</summary>
+    public static void StartReceivers(WorkbookModel workbook)
+    {
+        foreach (var step in workbook.Testcases.SelectMany(t => t.Steps))
+        {
+            if (step.StepType != StepType.Mail) continue;
+            try
+            {
+                var options = StepConfig.Read<MailStepOptions>(step);
+                if (SmtpSink.Parse(options.Server) is { } smtp) SmtpSink.Ensure(smtp.Address, smtp.Port);
+            }
+            catch (Exception) { /* the step reports its own problem when it runs */ }
+        }
+    }
+
     public StepType StepType => StepType.Mail;
 
     public async Task<StepResult> ExecuteAsync(StepExecutionRequest request)
@@ -89,7 +127,7 @@ public sealed class MailStepExecutor : IStepExecutor
             var options = StepConfig.Read<MailStepOptions>(request.Step);
             string R(string text) => request.Context.Resolve(text ?? string.Empty);
             var server = R(options.Server).Trim();
-            if (server.Length == 0) throw new InvalidDataException("The Mail step needs a Server: the web address of Mailpit or MailHog (http://mail.test:8025) or an IMAP host (imap.example.com).");
+            if (server.Length == 0 && !options.Provider.Trim().Equals("Graph", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The Mail step needs a Server: the web address of Mailpit or MailHog (http://mail.test:8025) or an IMAP host (imap.example.com).");
             var provider = R(options.Provider);
             var to = R(options.To).Trim(); var from = R(options.From).Trim(); var subject = R(options.Subject).Trim();
             var pattern = R(options.Pattern); var linkPattern = R(options.LinkPattern);
@@ -101,7 +139,34 @@ public sealed class MailStepExecutor : IStepExecutor
             result.LogDetails["server"] = server; result.LogDetails["to"] = to;
             var deadline = DateTimeOffset.UtcNow.AddSeconds(wait);
             FetchedMail? mail = null;
-            if (MailFetcher.IsTestServer(server, provider))
+            if (provider.Trim().Equals("graph", StringComparison.OrdinalIgnoreCase))
+            {
+                if (options.Tenant.Trim().Length == 0 || options.ClientId.Trim().Length == 0) throw new InvalidDataException("A Mail step of kind Graph needs a Tenant, a ClientId and the client secret (Set password…).");
+                var secret = R(options.Password ?? string.Empty); if (SecretProtector.IsProtected(secret)) secret = new SecretProtector().Unprotect(secret);
+                var mailbox = R(options.Mailbox).Trim().Length > 0 ? R(options.Mailbox).Trim() : to;
+                if (mailbox.Length == 0) throw new InvalidDataException("A Mail step of kind Graph needs a Mailbox (or a 'To' address) to read.");
+                result.LogMethod = "GRAPH"; options.GraphUrl = R(options.GraphUrl); options.LoginUrl = R(options.LoginUrl);
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                while (true)
+                {
+                    mail = (await MailFetcher.GraphMailsAsync(http, options, secret, mailbox, since, request.CancellationToken)).FirstOrDefault(m => MailFetcher.Matches(m, to, from, subject, since));
+                    if (mail is not null || DateTimeOffset.UtcNow >= deadline) break;
+                    await Task.Delay(3000, request.CancellationToken);
+                }
+            }
+            else if (SmtpSink.Parse(server) is { } smtp || provider.Trim().Equals("smtp", StringComparison.OrdinalIgnoreCase))
+            {
+                var (address, port) = SmtpSink.Parse(server) ?? (System.Net.IPAddress.Any, 2525);
+                var sink = SmtpSink.Ensure(address, port);   // normally already listening since the run started
+                result.LogMethod = "SMTP RECEIVER";
+                while (true)
+                {
+                    mail = sink.Mails.FirstOrDefault(m => MailFetcher.Matches(m, to, from, subject, since));
+                    if (mail is not null || DateTimeOffset.UtcNow >= deadline) break;
+                    await Task.Delay(500, request.CancellationToken);
+                }
+            }
+            else if (MailFetcher.IsTestServer(server, provider))
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
                 while (true)

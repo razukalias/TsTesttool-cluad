@@ -423,6 +423,8 @@ Step config  server=http://mail.test:8025;to=_email_;subject=Welcome
 Later steps read it as `<From_response_Mail.code_r>`, `<From_response_Mail.link_r>`, `<From_response_Mail.subject_r>` and `<From_response_Mail.text_r>`. Use the link in a following HTTP or Web step, the code in a form or a request body.
 
 * **Test mail server:** give the web address of Mailpit or MailHog (`server=http://mail.test:8025`). Nothing else is needed.
+* **Microsoft 365 (Graph):** `provider=Graph;tenant=contoso.onmicrosoft.com;clientId=<application id>;mailbox=<address>` and the **client secret** as the password (Set password…). It is an app registration in Entra ID with the application permission **Mail.Read**; an administrator should limit it to the test mailbox. It reads that one mailbox (`mailbox`, or the `to` address) and takes the newest mail that fits.
+* **Built-in receiver (SMTP):** `server=smtp://0.0.0.0:2525` starts a small receiving mail server in this program when the run starts. Point the system under test at this PC and port as its SMTP server (plain SMTP, no login; a firewall rule may be needed) and the Mail step picks up what it sends. Nothing is stored on disk.
 * **Real mailbox (IMAP):** give the host (`server=imap.example.com`), `user` and the password (Set password… in the form; port 993 with SSL, change it with `port`).
 * `to`, `from` and `subject` narrow the mail down (the mail's address or subject contains the text). `to` is usually the data row's address: `to=_email_`.
 * `pattern` is a regular expression for the code (default six digits, `\b\d{6}\b`; when it has a group, the group is taken: `code is (\w+)`). `linkPattern` takes the first link that matches (`verify|confirm`); empty = the first link.
