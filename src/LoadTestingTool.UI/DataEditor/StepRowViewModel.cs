@@ -156,7 +156,7 @@ public sealed partial class StepRowViewModel : ObservableObject, IFormattedRow, 
 public static class StepOptions
 {
     /// <summary>The step types to choose from. Web is the Browser and WebFlow steps in one: its "How it runs" choice writes Browser or WebFlow, which the workbook keeps.</summary>
-    public static readonly IReadOnlyList<string> StepTypes = ["HTTP", "WCF", "GraphQL", "CaseQL", "SQL", "File", "Script", "Web", "Desktop", "ActionManual", "If", "While", "For", "ForEach"];
+    public static readonly IReadOnlyList<string> StepTypes = ["HTTP", "WCF", "GraphQL", "CaseQL", "SQL", "File", "Script", "Web", "Desktop", "ActionManual", "If", "While", "For", "ForEach", "Transaction"];
 
     /// <summary>How a stored step type is shown in a list: Browser and WebFlow (and web) are Web.</summary>
     public static string ShownType(string? stored) => stored?.Trim().ToLowerInvariant() is "browser" or "webflow" or "web" ? "Web" : stored ?? string.Empty;

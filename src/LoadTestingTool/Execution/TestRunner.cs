@@ -449,6 +449,22 @@ public sealed class TestRunner
                                 await EmitAsync(met ? "true" : "false", null);
                                 return await RunSequenceAsync(Inside(!met));
                             }
+                            case StepType.Transaction:
+                            {
+                                // the steps inside are one transaction: one name and one time (from the first of them starting to the last one ending), judged against the limit
+                                var name = (await TextAsync(config.GetValueOrDefault("name", control.StepName))) is { Length: > 0 } given ? given : control.StepName;
+                                var limit = LoadTestingTool.Execution.WebFlow.TransactionLog.LimitFor(name, config.GetValueOrDefault("sla") ?? config.GetValueOrDefault("limit"));
+                                var timer = System.Diagnostics.Stopwatch.StartNew();
+                                var inside = await RunSequenceAsync(Inside(false));
+                                var ms = timer.ElapsedMilliseconds;
+                                LoadTestingTool.Execution.WebFlow.TransactionLog.Add(name, ms, limit);
+                                S().Correlation[$"{control.StepName}.ms"] = ms.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                _logger.Info($"TRANSACTION | step={control.StepName} | name={name} | ms={ms} | limit={limit} | steps ok={inside}");
+                                await EmitAsync(ms.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
+                                if (!inside) return onFailure == "continue";
+                                if (limit > 0 && ms > limit) return FailControl($"Transaction '{name}' took {ms} ms, more than its limit of {limit} ms.");
+                                return true;
+                            }
                             case StepType.For:
                             {
                                 var from = await NumberAsync("from", 1);

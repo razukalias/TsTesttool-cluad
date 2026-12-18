@@ -53,6 +53,21 @@ Repeats while the condition holds, checked before every round: `max=10;delayms=2
 * **Wait for a job:** poll `/jobs/42` while `"<From_response_Poll.state_r>" ne DONE`, `max=10;delayms=2000`.
 * **Page through results:** loop while the answer holds a `next` link.
 
+## Transaction
+
+Groups the steps inside it into **one named transaction with one time**, like a business action in a load test ("Open case", "Save case"). It sends nothing itself and runs its steps once, in order.
+
+| Setting | Key | Meaning |
+|---|---|---|
+| Transaction name | `name` | What it is called in the report. Empty: the step's name. |
+| Limit | `sla` | The longest time it may take: `2000` (ms) or `2 s`. When it takes longer the step fails ("Transaction 'Open case' took 2400 ms, more than its limit of 2000 ms"). Empty: no limit, the time is only reported. |
+| When a step inside fails | `onfailure` | `stop` (default) ends the data row, `continue` goes on with the next step. |
+| Result row | `rows` | `yes` (default): a small result row whose output is the time in milliseconds. |
+
+The time runs from the first step inside starting to the last one ending (waits included). Every transaction of the run is summed per name in the run's `transactions_*.json` and the log: how many, the average, the 95th percentile, the maximum and how many went over the limit. A Browser step in Hybrid load and a Requests only step already make transactions of their own actions; a Transaction step does the same for any steps.
+
+*Examples:* `name=Open case;sla=2000` around a Login step and a Search step; the response sheet column `{lt}Open.output` = `2000` checks the time too. Later steps can read it as `<From_response_Open.output_r>`.
+
 ## The round number
 
 Next to a loop step in the tree the editor shows **(n)**: the round it is in during a run, or the round it ended on. The output of a loop step is `<From_response_Loop.output_r>` (the counter value or the item) and `<From_response_Loop.index_r>` (the round from 0).

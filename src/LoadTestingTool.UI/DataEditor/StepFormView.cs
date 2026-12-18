@@ -66,7 +66,7 @@ public sealed class StepFormView : UserControl
         _ => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "verb", "targeturl", "contenttype", "templetsource", "expectedstatus", "timeout", "responsetimeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
     };
 
-    private static bool IsControl(string type) => type.Trim().ToLowerInvariant() is "if" or "while" or "for" or "foreach";
+    private static bool IsControl(string type) => type.Trim().ToLowerInvariant() is "if" or "while" or "for" or "foreach" or "transaction";
 
     private static bool UsesTemplate(string type) => !type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase) && !IsControl(type);
     private static bool UsesHeaders(string type) => type.Trim().ToLowerInvariant() is not ("sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "if" or "while" or "for" or "foreach");
@@ -239,8 +239,8 @@ public sealed class StepFormView : UserControl
         if (UsesHeaders(type)) _settings.Children.Add(HeadersSection());
         if (!IsControl(type) && !type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase)) _settings.Children.Add(new OutputVariablesView(_step));
         _loopView = null;
-        if (type.Trim().ToLowerInvariant() is "for" or "foreach" or "while") _settings.Children.Add(_loopView = new LoopSettingsView(_step, type.Trim().ToLowerInvariant() switch { "for" => "For", "foreach" => "ForEach", _ => "While" }, Follow));
-        if (IsControl(type)) _settings.Children.Add(new ControlOutputView(_step, !type.Trim().Equals("If", StringComparison.OrdinalIgnoreCase)));
+        if (type.Trim().ToLowerInvariant() is "for" or "foreach" or "while" or "transaction") _settings.Children.Add(_loopView = new LoopSettingsView(_step, type.Trim().ToLowerInvariant() switch { "for" => "For", "foreach" => "ForEach", "transaction" => "Transaction", _ => "While" }, Follow));
+        if (IsControl(type)) _settings.Children.Add(new ControlOutputView(_step, !type.Trim().ToLowerInvariant().Equals("if") && !type.Trim().ToLowerInvariant().Equals("transaction")));
         _settings.Children.Add(RawConfig());
         if (_step.Editor is { } owner)
         {

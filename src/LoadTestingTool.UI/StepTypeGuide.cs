@@ -125,6 +125,14 @@ public static class StepTypeGuide
             "Output: <From_response_Loop.output_r> is the counter value and <From_response_Loop.index_r> the round counted from 0; the columns {eq}Loop.output / {eq}Loop.index check them every round (button Add output and index columns). Result rows can be switched off with Result rows = no.",
         ], "from=1;to=3;var=i"),
 
+        ["transaction"] = new("Transaction step",
+        [
+            "Groups the steps inside it into one named transaction with one time, like a business action in a load test (\"Open case\", \"Save case\"). It sends nothing itself.",
+            "Name: what it is called in the report (empty = the step's name). Limit: the longest time it may take, 2000 (ms) or 2 s; when it takes longer the step fails. Empty: the time is only reported.",
+            "The time is measured from the first step inside starting to the last one ending (waits included). It is summed per name in the run's transactions file with the average, the 95th percentile, the maximum and how many were over the limit.",
+            "Output: <From_response_Open.output_r> is the time in milliseconds; the column {eq}Open.output (or {lt}) checks it. A step inside that fails ends the data row as usual.",
+        ], "name=Open case;sla=2000"),
+
         ["foreach"] = new("ForEach step",
         [
             "Repeats the steps inside it once per item. Items can be a comma list (a,b,c), a JSON array, a reference to a response list (<From_response_List.ids_r>) or a request column (_ids_).",
@@ -185,7 +193,7 @@ public static class StepTypeGuide
         more.Click += (_, _) =>
         {
             var name = guide.Title.Replace(" step", string.Empty).Replace("Action manual", "ActionManual");
-            var page = name is "If" or "For" or "ForEach" or "While" ? "loops-and-conditions" : "step-types";
+            var page = name is "If" or "For" or "ForEach" or "While" or "Transaction" ? "loops-and-conditions" : "step-types";
             LoadTestingTool.UI.Manual.ManualWindow.Open(TopLevel.GetTopLevel(more) as Window, page + "#" + LoadTestingTool.UI.Manual.ManualLibrary.Slug(name));
         };
         body.Children.Add(more);

@@ -20,7 +20,7 @@ public sealed class LoopSettingsView : StackPanel
     public LoopSettingsView(StepRowViewModel step, string type, Action<string, Action<string>> follow)
     {
         _step = step; Spacing = 6;
-        Children.Add(new TextBlock { Text = "LOOP SETTINGS", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Muted });
+        Children.Add(new TextBlock { Text = type == "Transaction" ? "TRANSACTION SETTINGS" : "LOOP SETTINGS", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Muted });
         Children.Add(new TextBlock { Text = Examples(type), FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Muted });
         foreach (var setting in ControlStepSettings.For(type))
         {
@@ -34,6 +34,7 @@ public sealed class LoopSettingsView : StackPanel
     /// <summary>Examples shown above the fields (also in the help of the step type).</summary>
     public static string Examples(string type) => type switch
     {
+        "Transaction" => "Examples:  Name  Open case, Limit  2000  →  the steps inside are timed as one \"Open case\" and must take at most 2 seconds.   Limit  2 s  works too.   The time is in the report and in <From_response_Open.output_r> (milliseconds).",
         "For" => "Examples:  From 1, To 5  →  rounds 1 2 3 4 5.   From 10, To 1, Step -3  →  10 7 4 1.   Count 3  →  3 rounds.   To = _rounds_  →  the number comes from the request column Step.rounds of each data row.   Use the counter as _i_ (or the name in Variable name) in the steps inside; the loop also gives <From_response_Step.output_r> (the value) and <From_response_Step.index_r> (round, from 0).",
         "ForEach" => "Examples:  Data file  users.csv  →  one round per row; use _item.email_ for a column.   Excel: Data file  people.xlsx, Sheet  People, Only this column  id  →  _item_ is the id.   JSON: Data file  d.json, Array path  $.data.users  →  _item.id_, _item.name_.   Items  <From_response_List.people_r>  →  a list of objects from a step response gives _item.<field>_ too.   Items  a,b,c  →  three rounds.   [\"x\",\"y\"]  →  a JSON list.   <From_response_List.ids_r>  →  the list a step returned.   _ids_  →  the request column Step.ids of the data row (a comma list).   Use the item as _item_ and its position as _index_ (from 0) in the steps inside.",
         "While" => "Examples:  Most rounds 10  →  never more than 10 tries.   Wait between rounds 2000  →  a pause of 2 seconds (polling).   When the limit is reached: continue  →  go on instead of failing.   Most rounds = _tries_  →  taken from the request column Step.tries.   The round is _round_ (from 1); the condition above decides when to stop.",

@@ -7,10 +7,17 @@ internal static class ControlStepSettings
 {
     internal sealed record Setting(string Key, string Label, string Placeholder, string Help);
 
-    public static bool IsControl(string type) => type is "If" or "While" or "For" or "ForEach";
+    public static bool IsControl(string type) => type is "If" or "While" or "For" or "ForEach" or "Transaction";
 
     public static IReadOnlyList<Setting> For(string type) => type switch
     {
+        "Transaction" =>
+        [
+            new("name", "Transaction name", "Open case", "What the transaction is called in the report. Empty = the step's name."),
+            new("sla", "Limit", "2000", "Longest time it may take: 2000 (ms) or 2 s. When it takes longer the step fails. Empty = no limit, the time is only reported."),
+            new("onfailure", "When a step inside fails", "stop", "stop (default) ends the data row; continue goes on with the next step."),
+            new("rows", "Result row", "yes", "yes (default): the transaction writes a small result row whose output is the time in milliseconds. no: no row unless the response sheet checks output."),
+        ],
         "While" =>
         [
             new("max", "Most rounds", "100", "Stops the loop after this many rounds."),

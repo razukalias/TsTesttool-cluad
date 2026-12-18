@@ -97,6 +97,51 @@ public class ControlFlowTests
     private static string Ok(string path) => "{\"ok\":true,\"items\":[\"x\",\"y\"]}";
 
     [Fact]
+    public async Task A_transaction_runs_the_steps_inside_and_reports_one_time_for_them()
+    {
+        LoadTestingTool.Execution.WebFlow.TransactionLog.Clear();
+        var path = Build(new TempDir(),
+            new Step("Open", "Transaction", Config: "name=Open case"),
+            new Step("A", Parent: "Open", Url: "/a"),
+            new Step("B", Parent: "Open", Url: "/b"),
+            new Step("After", Url: "/after"));
+        var (steps, paths, _) = await RunAsync(path, p => { Thread.Sleep(30); return Ok(p); });
+        Assert.Equal(["/a", "/b", "/after"], paths);
+        Assert.Contains("Open", steps);   // the transaction's own result row
+        var summary = Assert.Single(LoadTestingTool.Execution.WebFlow.TransactionLog.Summaries(), x => x.Name == "Open case");
+        Assert.Equal(1, summary.Count);
+        Assert.True(summary.AverageMs >= 55, $"two steps of 30 ms each: {summary.AverageMs} ms");
+        Assert.Equal(0, summary.OverLimit);
+    }
+
+    [Fact]
+    public async Task A_transaction_over_its_limit_fails_and_the_rest_of_the_row_stops()
+    {
+        LoadTestingTool.Execution.WebFlow.TransactionLog.Clear();
+        var path = Build(new TempDir(),
+            new Step("Slow", "Transaction", Config: "name=Slow one;sla=10"),
+            new Step("A", Parent: "Slow", Url: "/a"),
+            new Step("After", Url: "/after"));
+        var (_, paths, run) = await RunAsync(path, p => { Thread.Sleep(60); return Ok(p); });
+        Assert.Equal(["/a"], paths);
+        var failed = run.Testcases.SelectMany(t => t.Requests).Single(r => r.StepName == "Slow" && r.Result == "FAIL");
+        Assert.Contains("more than its limit of 10 ms", failed.ErrorMessage);
+        Assert.Equal(1, LoadTestingTool.Execution.WebFlow.TransactionLog.Summaries().Single(x => x.Name == "Slow one").OverLimit);
+    }
+
+    [Fact]
+    public async Task A_transaction_is_a_control_step_and_its_steps_may_sit_inside_it()
+    {
+        Assert.True(StepType.Transaction.IsControl());
+        Assert.Equal(StepType.Transaction, StepTypeParser.Parse("transaction"));
+        Assert.Equal("Transaction", StepType.Transaction.WireName());
+        var path = Build(new TempDir(), new Step("T", "Transaction"), new Step("A", Parent: "T", Url: "/a"));
+        var model = new WorkbookReader().Read(path);
+        Assert.Equal("T", model.Testcases[0].Steps.Single(x => x.StepName == "A").Parent);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task A_csharp_condition_can_use_references_variables_and_code()
     {
         async Task<List<string>> PathsFor(string condition)

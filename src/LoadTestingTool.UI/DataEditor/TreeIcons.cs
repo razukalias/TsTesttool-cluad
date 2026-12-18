@@ -26,6 +26,7 @@ public static class TreeIcons
     private const string Browser = "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18";
     private const string Hand = "M12 8m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M6 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1";
     private const string Branch = "M7 4v10 M7 17m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M17 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M17 9.5a6 6 0 0 1-6 6H9.5";
+    private const string Timer = "M12 13m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M12 13V9 M10 3h4 M12 3v3";
     private const string Repeat = "M4 12v-3a3 3 0 0 1 3-3h12 M16 3l3 3-3 3 M20 12v3a3 3 0 0 1-3 3H5 M8 21l-3-3 3-3";
 
     /// <summary>The icon of a step by its type name (HTTP, GraphQL, CaseQL, SQL, File, Script, ActionManual, If, While, For, ForEach); HTTP for anything else.</summary>
@@ -44,6 +45,7 @@ public static class TreeIcons
         "ActionManual" => Hand,
         "If" => Branch,
         "While" or "For" or "ForEach" => Repeat,
+        "Transaction" => Timer,
         _ => Http,
     };
 }

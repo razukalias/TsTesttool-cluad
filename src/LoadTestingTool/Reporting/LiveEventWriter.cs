@@ -23,7 +23,7 @@ public sealed class LiveEventWriter : IDisposable
     /// <summary>For If, For, ForEach and While rows: the "output" (true/false, the counter, the item) or "index" (round, from 0) of the small result row, so the editor can show the current round.</summary>
     private static string ControlValue(RequestResult request, string name)
     {
-        if (!(request.StepType is "If" or "For" or "ForEach" or "While") || string.IsNullOrEmpty(request.ResponseBody)) return string.Empty;
+        if (!(request.StepType is "If" or "For" or "ForEach" or "While" or "Transaction") || string.IsNullOrEmpty(request.ResponseBody)) return string.Empty;
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(request.ResponseBody);

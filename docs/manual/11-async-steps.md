@@ -1,6 +1,6 @@
 # Asynchronous steps
 
-Any step type (HTTP, WCF, GraphQL, SQL, File, Script, ActionManual, If, While, For, ForEach) can be marked **Run asynchronously**
+Any step type (HTTP, WCF, GraphQL, SQL, File, Script, ActionManual, If, While, For, ForEach, Transaction) can be marked **Run asynchronously**
 (step settings form, or `async` = true in the config sheet; a missing column means false and is added when you tick the box).
 
 * The runner **starts the step in the background and carries on** with the next step at once.

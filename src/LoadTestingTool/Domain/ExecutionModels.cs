@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -413,6 +413,7 @@ public static class StepTypeParser
         "while" => StepType.While,
         "for" or "vfor" => StepType.For,
         "foreach" or "for-each" => StepType.ForEach,
+        "transaction" or "group" or "timer" => StepType.Transaction,
         _ => throw new InvalidDataException($"Unsupported StepType '{value}'.")
     };
 }
@@ -629,14 +630,15 @@ public static class StepTypeExtensions
         StepType.While => "While",
         StepType.For => "For",
         StepType.ForEach => "ForEach",
+        StepType.Transaction => "Transaction",
         _ => "HTTP"
     };
 
-    /// <summary>If, While, For and ForEach hold other steps and send nothing themselves.</summary>
+    /// <summary>If, While, For, ForEach and Transaction hold other steps and send nothing themselves.</summary>
     /// <summary>HTTP and WCF steps are sent from a template to a target URL and answered with a status, headers and a body.</summary>
     public static bool IsHttpLike(this StepType type) => type is StepType.Http or StepType.Wcf;
 
-    public static bool IsControl(this StepType type) => type is StepType.If or StepType.While or StepType.For or StepType.ForEach;
+    public static bool IsControl(this StepType type) => type is StepType.If or StepType.While or StepType.For or StepType.ForEach or StepType.Transaction;
 }
 
 public static class ExecutionStageExtensions
