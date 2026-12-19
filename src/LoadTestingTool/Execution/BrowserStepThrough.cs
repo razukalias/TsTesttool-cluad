@@ -25,6 +25,10 @@ public sealed class StepThroughItem
     /// <summary>The expression in the code that finds the element (e.g. <c>page.GetByRole(...)</c>), when there is one.</summary>
     public string? LocatorText { get; set; }
     public List<string> Log { get; } = [];
+    /// <summary>How long the action took (its last try), for the step's Actions list.</summary>
+    public long Ms { get; set; }
+    /// <summary>Why it failed (its last try), for the step's Actions list.</summary>
+    public string Error { get; set; } = "";
 
     private static string Short(string code)
     {
@@ -318,7 +322,13 @@ public sealed class BrowserStepThrough
                 }
                 _state = await running;
                 item.Status = "done";
-                if (Passive && LogResults(item, globals, checksBefore, capturedBefore)) item.Status = "failed";   // a check that did not hold is shown, the run goes on
+                item.Ms = (long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds;
+                item.Error = string.Empty;
+                if (Passive && LogResults(item, globals, checksBefore, capturedBefore))
+                {
+                    item.Status = "failed";   // a check that did not hold is shown, the run goes on
+                    item.Error = string.Join("; ", item.Log.Where(l => l.StartsWith("✗", StringComparison.Ordinal)).TakeLast(3));
+                }
                 item.Log.Add($"Done in {(long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds} ms.");
                 if (checkItem) await WaitAfterCheckAsync(item, globals, checksBefore, capturedBefore, cancellationToken);
                 index++;
@@ -334,6 +344,8 @@ public sealed class BrowserStepThrough
                 // nobody steps: the action failed as it would without the panel, which shows where
                 item.Status = "failed";
                 item.Log.Add("Failed: " + FirstLines(ex.Message, 3));
+                item.Ms = (long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds;
+                item.Error = FirstLines(ex.Message, 3);
                 lock (_lock) { _mode = "finished"; _runBegun = null; }
                 throw;
             }
@@ -341,6 +353,8 @@ public sealed class BrowserStepThrough
             {
                 item.Status = "failed";
                 item.Log.Add("Failed: " + FirstLines(ex is CompilationErrorException ? ex.Message : ex.Message, 6));
+                item.Ms = (long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds;
+                item.Error = FirstLines(ex.Message, 3);
                 await SnapshotAsync(item, ex.ToString());   // what the browser shows at the failure, to send to whoever helps
                 _runToEnd = false;   // stop at the failure
             }
@@ -364,6 +378,19 @@ public sealed class BrowserStepThrough
         }
         lock (_lock) { _mode = "finished"; }
         return _state!.ReturnValue;
+    }
+
+    /// <summary>
+    /// The actions as the step's Actions list (the same as a hidden run's): passed, failed (the last try failed), skipped, or not run; an action that was
+    /// changed while stepping shows its new code and says so; a failure that Retry fixed counts as passed.
+    /// </summary>
+    public List<StepAction> ToActions()
+    {
+        List<StepThroughItem> items;
+        lock (_lock) items = Items.ToList();
+        return items.Select(i => new StepAction(i.Number, BrowserCode.SplitName(i.Code).Name, i.Changed ? i.Code + "\n// changed while stepping" : i.Code,
+            i.Status switch { "done" => "passed", "failed" => "failed", "skipped" => "skipped", _ => "notrun" },
+            i.Status is "done" or "failed" ? i.Ms : 0, i.Status == "failed" ? i.Error : string.Empty)).ToList();
     }
 
     /// <summary>

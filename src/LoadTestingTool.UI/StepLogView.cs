@@ -156,14 +156,14 @@ public static class StepLogView
     {
         if (actions.Count == 0) return "No actions were recorded for this step.";
         var text = new System.Text.StringBuilder();
-        var passed = actions.Count(a => a.Status == "passed"); var failed = actions.Count(a => a.Status == "failed"); var notRun = actions.Count - passed - failed;
-        text.AppendLine($"{passed} passed · {failed} failed · {notRun} not run");
+        var passed = actions.Count(a => a.Status == "passed"); var failed = actions.Count(a => a.Status == "failed"); var skipped = actions.Count(a => a.Status == "skipped"); var notRun = actions.Count - passed - failed - skipped;
+        text.AppendLine($"{passed} passed · {failed} failed · " + (skipped > 0 ? $"{skipped} skipped · " : string.Empty) + $"{notRun} not run");
         text.AppendLine();
         foreach (var a in actions)
         {
-            var mark = a.Status switch { "passed" => "✓ passed ", "failed" => "✗ FAILED ", _ => "○ not run" };
+            var mark = a.Status switch { "passed" => "✓ passed ", "failed" => "✗ FAILED ", "skipped" => "↷ skipped", _ => "○ not run" };
             var label = a.Name.Length > 0 ? $"{a.Name}  ·  " : string.Empty;
-            var time = a.Status == "notrun" ? string.Empty : $"   ({a.Ms} ms)";
+            var time = a.Status is "notrun" or "skipped" ? string.Empty : $"   ({a.Ms} ms)";
             var code = a.Code.Replace("\r", string.Empty).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("//")).ToList();
             text.AppendLine($"{a.Number,3}  {mark}  {label}{(code.Count > 0 ? code[0] : string.Empty)}{time}");
             foreach (var more in code.Skip(1)) text.AppendLine($"{string.Empty,17}{more}");

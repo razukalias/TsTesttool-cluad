@@ -729,6 +729,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 }
                 if (recording is not null) { await recording.EndAsync(page, false, string.Empty, globals, scriptOptions, traced.Count + 1); recording.StepEnded(true); }
                 if (traced.Count > 0) result.Actions = ActionTrace.Build(traced, globals.Marks, true, string.Empty);
+                else if (stepping is { Items.Count: > 0 }) result.Actions = stepping.ToActions();   // a visible or stepped run: its own list, action by action
                 if (options.Screenshot.Equals("always", StringComparison.OrdinalIgnoreCase)) result.Outputs["screenshot"] = await TakeScreenshotAsync(page, request, result.StepName);
                 if (borrowed && shared is not null) shared.Page = page;   // the page the step ended on (it may have opened another) is the one the next step starts on
                 if (!borrowed && options.ShareBrowser.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase) && stepping is not { BrowserClosed: true })
@@ -780,6 +781,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 }
                 var failedError = BrowserInstaller.Explain(ex.Message);
                 if (traced.Count > 0 && ex is not CompilationErrorException) result.Actions = ActionTrace.Build(traced, globals.Marks, false, failedError);
+                else if (stepping is { Items.Count: > 0 }) result.Actions = stepping.ToActions();
                 var actionLabel = globals.CurrentAction.Length > 0 && ex is not CompilationErrorException ? $"Action \"{globals.CurrentAction}\": " : ex is CompilationErrorException ? string.Empty : ActionTrace.FailedLabel(result.Actions);
                 result.ErrorMessage = actionLabel + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot{(result.Outputs.ContainsKey("screenshotMainPage") ? " of the window that failed" : string.Empty)}: {path})" : string.Empty) + (result.Outputs.TryGetValue("screenshotMainPage", out var mainShot) && mainShot is string mainPath && mainPath.Length > 0 ? $" (main page: {mainPath})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty) + (traceFile is not null ? $" (trace: {traceFile})" : string.Empty);
             }
