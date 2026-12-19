@@ -27,7 +27,7 @@ public sealed class DesktopStepExecutor : IStepExecutor
             options = StepConfig.Read<DesktopStepOptions>(request.Step);
             var code = string.IsNullOrWhiteSpace(request.TemplateText) ? options.Inline : request.TemplateText;
             if (!string.IsNullOrWhiteSpace(options.Source)) code = await File.ReadAllTextAsync(WorkspaceGuard.Resolve(request.WorkspaceRoot, options.Source), request.CancellationToken);
-            if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException("A Desktop step needs a script (the Template, or Inline in the step settings).");
+            if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException(MissingScript.Message("Desktop", request));
             result.RequestText = code;
             result.LogMethod = "Desktop (this PC)";
             result.LogBody = code;

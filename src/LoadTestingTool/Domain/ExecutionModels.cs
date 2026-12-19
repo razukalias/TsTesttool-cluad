@@ -104,6 +104,8 @@ public sealed class StepExecutionRequest
     public string TemplateText { get; init; } = string.Empty;
     /// <summary>The template file the text came from (empty when there is none); a step-through run can save its changes back to it.</summary>
     public string TemplatePath { get; init; } = string.Empty;
+    /// <summary>The run's Templates folder (empty when unknown); a step with no script looks there for a recording it could use.</summary>
+    public string TemplatesFolder { get; init; } = string.Empty;
     public required CancellationToken CancellationToken { get; init; }
     /// <summary>Which testcase and data row the step runs for ("Login · row 3"); the Browser step's panel shows it. Empty when unknown.</summary>
     public string RowLabel { get; init; } = string.Empty;

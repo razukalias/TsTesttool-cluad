@@ -546,7 +546,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             uploads = options.Capture?.Uploads ?? uploads;
             var code = string.IsNullOrWhiteSpace(request.TemplateText) ? options.Inline : request.TemplateText;
             if (!string.IsNullOrWhiteSpace(options.Source)) code = await File.ReadAllTextAsync(WorkspaceGuard.Resolve(request.WorkspaceRoot, options.Source), request.CancellationToken);
-            if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException("A Browser step needs a script (the Template, or Inline in the step settings).");
+            if (string.IsNullOrWhiteSpace(code)) throw new InvalidDataException(MissingScript.Message("Browser", request));
             var assertsOnly = options.StepThrough.Trim().Equals("asserts only", StringComparison.OrdinalIgnoreCase);
             var stepThrough = assertsOnly || options.StepThrough.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
             // Window = headless wins over the debug setting: stepping needs a window, so with a hidden window the step simply runs at its own speed
