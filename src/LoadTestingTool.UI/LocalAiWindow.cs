@@ -15,12 +15,14 @@ public sealed class LocalAiWindow : Window
 {
     private readonly IEnvironmentSettings? _settings;
     private readonly StackPanel _instances = new() { Spacing = 6, Tag = "local-ai-instances" };
+    private readonly TextBox _address = new() { Tag = "local-ai-address", MinWidth = 360 };
+    private readonly TextBox _model = new() { Tag = "local-ai-model", MinWidth = 360 };
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, Opacity = .85, Tag = "local-ai-message" };
 
     public LocalAiWindow(IEnvironmentSettings? settings)
     {
         _settings = settings;
-        Title = "Local AI"; Width = 720; Height = 640;
+        Title = "Local AI"; Width = 760; Height = 760;
         var current = LocalAiSettings.Current;
         RadioButton Mode(string text, string tip, LocalAiMode mode, bool enabled = true)
         {
@@ -31,6 +33,21 @@ public sealed class LocalAiWindow : Window
         }
         var keep = new CheckBox { Content = "Keep the choices of runs that went right as examples (in each instance's LocalAI folder)", IsChecked = current.KeepExamples, Tag = "local-ai-keep" };
         keep.IsCheckedChanged += (_, _) => Save(s => s.KeepExamples = keep.IsChecked == true);
+        var learnNoise = new CheckBox { Content = "Learn from Use / Keep on the noise suggestions of a hybrid recording", IsChecked = current.LearnNoise, Tag = "local-ai-learn-noise" };
+        ToolTip.SetTip(learnNoise, "A path you keep is not suggested again; a path you use teaches the tool other requests like it (the same file with other numbers, the same word). Per instance, in its LocalAI folder.");
+        learnNoise.IsCheckedChanged += (_, _) => Save(s => s.LearnNoise = learnNoise.IsChecked == true);
+        _address.Text = current.ModelAddress; _model.Text = current.ModelName;
+        _address.LostFocus += (_, _) => SaveModel();
+        _model.LostFocus += (_, _) => SaveModel();
+        var test = new Button { Content = "Test", Tag = "local-ai-test" };
+        ToolTip.SetTip(test, "Asks the server at the address which models it has.");
+        test.Click += async (_, _) =>
+        {
+            SaveModel();
+            test.IsEnabled = false; _message.Text = "Asking the model server…";
+            var result = await LocalLanguageModel.CheckAsync(LocalAiSettings.Current);
+            _message.Text = result.Text; test.IsEnabled = true;
+        };
         var train = new Button { Content = "Train on my runs", Classes = { "primary" }, Tag = "local-ai-train" };
         ToolTip.SetTip(train, "Teaches the classifier of every instance below from its own examples; takes seconds. The model is a small file in the instance's LocalAI folder.");
         train.Click += (_, _) => Train();
@@ -52,8 +69,17 @@ public sealed class LocalAiWindow : Window
                         new TextBlock { Text = "On this PC", Classes = { "section" } },
                         Mode("Off", "The tool works as without it: patterns, the same place, checks.", LocalAiMode.Off),
                         Mode("Smart linking", "The classifier picks among several candidates for a value; the row says \"chosen by the local AI\".", LocalAiMode.Linking),
-                        Mode("Smart linking + explanations (comes later)", "Also explains failed requests in words; not built yet.", LocalAiMode.LinkingAndExplanations, enabled: false),
+                        Mode("Smart linking + explanations", "Also Explain in words in the Run Summary's Why rows failed: a language model on this PC (Phi-4-mini by default) explains a group of failed rows from the error and the comparison of one row.", LocalAiMode.LinkingAndExplanations),
                         keep,
+                        learnNoise,
+                    } } },
+                    new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 6, Children =
+                    {
+                        new TextBlock { Text = "Language model for Explain in words", Classes = { "section" } },
+                        new TextBlock { Text = "A model server on this PC or in your own network (Ollama, Foundry Local or LM Studio). Easiest: install Ollama, run  ollama pull phi4-mini , keep the address below. Public addresses are refused, and the model is asked only when you press Explain in words.", TextWrapping = TextWrapping.Wrap, Opacity = .8, FontSize = 12 },
+                        Labelled("Address", _address),
+                        Labelled("Model", _model),
+                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { test } },
                     } } },
                     new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 8, Children =
                     {
@@ -72,10 +98,29 @@ public sealed class LocalAiWindow : Window
     private void Save(Action<LocalAiSettings> change)
     {
         var settings = LocalAiSettings.Current;
-        var copy = new LocalAiSettings { Mode = settings.Mode, KeepExamples = settings.KeepExamples };
+        var copy = settings.Copy();
         change(copy);
-        try { copy.Save(); _message.Text = copy.Mode == LocalAiMode.Off ? "Off: the tool works as without it." : "On for the next runs on this PC."; }
+        try { copy.Save(); _message.Text = copy.Mode == LocalAiMode.Off ? "Off: the tool works as without it." : copy.Explanations ? "On for the next runs on this PC; Explain in words is in the Run Summary's Why rows failed." : "On for the next runs on this PC."; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _message.Text = "Could not save: " + ex.Message; }
+    }
+
+    private void SaveModel()
+    {
+        var address = (_address.Text ?? string.Empty).Trim();
+        var model = (_model.Text ?? string.Empty).Trim();
+        if (address.Length == 0) address = LocalLanguageModel.DefaultAddress;
+        if (model.Length == 0) model = LocalLanguageModel.DefaultModel;
+        if (address == LocalAiSettings.Current.ModelAddress && model == LocalAiSettings.Current.ModelName) return;
+        if (!LocalLanguageModel.IsLocal(address, out var why)) { _message.Text = "Not saved: " + why + "."; _address.Text = LocalAiSettings.Current.ModelAddress; return; }
+        Save(s => { s.ModelAddress = address; s.ModelName = model; });
+    }
+
+    private static Control Labelled(string label, Control control)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("80,*") };
+        grid.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(control, 1); grid.Children.Add(control);
+        return grid;
     }
 
     private IEnumerable<string> InstanceFolders() =>
@@ -88,11 +133,24 @@ public sealed class LocalAiWindow : Window
         {
             var examples = File.Exists(LinkClassifier.ExamplesPath(folder)) ? File.ReadLines(LinkClassifier.ExamplesPath(folder)).Count() : 0;
             var trained = LinkClassifier.For(folder).TrainedOn;
-            if (examples == 0 && trained == 0) continue;
-            _instances.Children.Add(new TextBlock { Text = $"{Path.GetFileName(folder)}: {examples} example(s), " + (trained > 0 ? $"trained on {trained}" : "not trained yet (starting weights)"), Tag = "local-ai-instance" });
+            var choices = NoiseLearning.Load(folder);
+            if (examples == 0 && trained == 0 && choices.Count == 0) continue;
+            var text = $"{Path.GetFileName(folder)}: {examples} example(s), " + (trained > 0 ? $"trained on {trained}" : "not trained yet (starting weights)")
+                + (choices.Count > 0 ? $"; noise: {choices.Count(c => c.Used)} left out, {choices.Count(c => !c.Used)} kept" : string.Empty);
+            var line = new DockPanel { Tag = "local-ai-instance-line" };
+            if (choices.Count > 0)
+            {
+                var forget = new Button { Content = "Forget noise choices", FontSize = 11, Padding = new Thickness(8, 2), Tag = "local-ai-forget-noise" };
+                ToolTip.SetTip(forget, "Forgets what Use and Keep taught the tool for this instance; the rules' suggestions stay.");
+                var instance = folder;
+                forget.Click += (_, _) => { NoiseLearning.Forget(instance); ShowInstances(); };
+                DockPanel.SetDock(forget, Dock.Right); line.Children.Add(forget);
+            }
+            line.Children.Add(new TextBlock { Text = text, Tag = "local-ai-instance", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+            _instances.Children.Add(line);
         }
         if (_instances.Children.Count == 0)
-            _instances.Children.Add(new TextBlock { Text = "No examples yet. With Smart linking on, runs where a value had several candidates and that went right add examples.", TextWrapping = TextWrapping.Wrap, Opacity = .75 });
+            _instances.Children.Add(new TextBlock { Text = "No examples yet. With Smart linking on, runs where a value had several candidates and that went right add examples; Use and Keep on noise suggestions add noise choices.", TextWrapping = TextWrapping.Wrap, Opacity = .75 });
     }
 
     private void Train()

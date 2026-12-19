@@ -1,6 +1,6 @@
-# Local AI: help with linking values (optional, off by default)
+# Local AI: linking values, explaining failures, learning noise (optional, off by default)
 
-**Tools → Local AI…** turns on a small model that runs on this PC and helps a **hybrid load** or a **WebFlow** step link its values. Nothing is sent anywhere, and the setting is per PC: agents and other PCs stay off until it is turned on there.
+**Tools → Local AI…** turns on a small model that runs on this PC and helps a **hybrid load** or a **WebFlow** step link its values; it can also explain failed rows in words with a language model in your own network, and it learns from your choices on noise suggestions. Nothing leaves your network, and the setting is per PC: agents and other PCs stay off until it is turned on there.
 
 ## What it does
 
@@ -25,8 +25,10 @@ It takes the candidate it is most sure of (above 0.5). The request's line then s
 |---|---|
 | **Off** (default) | The tool works exactly as without it: patterns, the same place, checks. |
 | **Smart linking** | The classifier picks when a value has several candidates. |
-| **Smart linking + explanations** | Comes later: explaining failed requests in words. |
+| **Smart linking + explanations** | Also **Explain in words** in the Run Summary's *Why rows failed* (see below). |
 | **Keep the choices … as examples** | A run that went right keeps its choices among several candidates in the instance's `LocalAI/link-examples.jsonl`. |
+| **Learn from Use / Keep on the noise suggestions** | On by default. See *Noise: learning from your choices*. |
+| **Address / Model** | The language model server for Explain in words (default `http://localhost:11434/v1`, `phi4-mini`). **Test** asks the server which models it has. |
 
 The setting is kept in `local-ai.json` in the program's settings folder (`%AppData%\TSLoadTestingTool`).
 
@@ -45,7 +47,19 @@ After a run with failed rows, the **Run Summary** has a section **Why rows faile
 > **10 rows · Cases · request 52 GET /ASP/StandardMandatoryCaseForm.asp** · *the server*
 > the server answered with its sign-in page: the user's session was lost (often a sign-in that times out under load)
 
-The causes it knows: a sign-in page instead of the page (session lost), 401/407 (sign-in), 403 (not allowed), 5xx (server error), an upload refused, a value not in the answer, a save the server did not take, another page than the browser's, no answer in time, another 4xx, the browser waiting in vain for an element, and load users without requests. Anything else is shown with its own text. An explanation in free words by a small language model comes later.
+### Explain in words (Smart linking + explanations)
+
+With **Smart linking + explanations** on, each group has an **Explain in words** button. It asks a small language model (Microsoft **Phi-4-mini** by default) why these rows failed. The model gets the rules' finding, the error text and the lines of one row's comparison file (the differing lines first, about 5,000 characters at most), and answers in a few sentences: **Why:** and **Try:**. It takes some seconds to a minute on a CPU. The rules' finding stays above it; the model never changes a result.
+
+The model runs in a model server on this PC, or on a machine in your own network:
+
+1. Install **Ollama** (ollama.com) and run `ollama pull phi4-mini` once (about 2.5 GB). It then listens on `http://localhost:11434/v1`, the default address.
+2. Or start **Foundry Local** (`foundry model run phi-4-mini`) or **LM Studio**, and paste its address (ending in `/v1`) and the model's name in Tools → Local AI.
+3. Press **Test**: it says whether the server has the model.
+
+Only this PC and private network addresses are allowed (`localhost`, `10.…`, `172.16–31.…`, `192.168.…`, a machine name without dots or ending in `.local`/`.lan`/`.internal`). A public address is refused before anything is sent, and the request never goes through a proxy, so the pages of a run do not leave your network. The model is asked only when you press the button. If no server answers, the message says what to start.
+
+The causes it knows: a sign-in page instead of the page (session lost), 401/407 (sign-in), 403 (not allowed), 5xx (server error), an upload refused, a value not in the answer, a save the server did not take, another page than the browser's, no answer in time, another 4xx, the browser waiting in vain for an element, and load users without requests. Anything else is shown with its own text. An explanation in free words is **Explain in words** below.
 
 ## Suggestions after a hybrid recording
 
@@ -61,7 +75,17 @@ After the browser user has recorded, the Browser step's **Load: run mode** secti
 
 **Use** adds the line to **Formulas for values the page makes**; the suggestion then disappears.
 
-The same panel lists **requests that look like noise** for the load users, grouped by path with how many there were: style, script, picture and font files, empty pages (frame placeholders such as `/asp/emptypage.asp`), and background calls (keep-alive, polling, analytics). A request a value is taken from is never listed. **Use** (or **Use all**) adds the path to **Leave out these requests** (`HybridLeaveOut`): the load users no longer send it (only GET requests: a save or upload is never left out), so their load is the case flow and a failing keep-alive no longer marks a row red. Keep them when you want the browser's full traffic. The browser user is not affected. Nothing changes until you press Use. The suggestions are kept in the `.hybrid.json`.
+The same panel lists **requests that look like noise** for the load users, grouped by path with how many there were: style, script, picture and font files, empty pages (frame placeholders such as `/asp/emptypage.asp`), and background calls (keep-alive, polling, analytics). A request a value is taken from is never listed. **Use** (or **Use all**) adds the path to **Leave out these requests** (`HybridLeaveOut`): the load users no longer send it (only GET requests: a save or upload is never left out), so their load is the case flow and a failing keep-alive no longer marks a row red. Keep them when you want the browser's full traffic. The browser user is not affected. Nothing changes until you press Use. **Keep** says a request is not noise. The suggestions are kept in the `.hybrid.json`.
+
+### Noise: learning from your choices
+
+Use and Keep are remembered per instance (`LocalAI/noise-choices.json`) and change the next suggestions:
+
+- A path you **kept** is not suggested again. A kind of suggestion (style and picture files, background calls, empty pages) you kept three times and never used is no longer made.
+- A path you **used** teaches the tool other requests like it, even when no rule knows them: the same file with other numbers (`/asp/status_9.asp` → `/asp/status_12.asp`), and a word that is in the file names of two or more paths you used (`refreshstatus`). They show *"like … which you left out before"*.
+- The rules still decide what is never suggested: a request a value is taken from, and anything but a GET.
+
+Turn it off with **Learn from Use / Keep** in Tools → Local AI; **Forget noise choices** there clears an instance's choices.
 
 ## Trying it on a test site
 

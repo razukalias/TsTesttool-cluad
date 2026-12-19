@@ -23,7 +23,7 @@ public class LocalAiWindowTests
             window.Show();
             T Find<T>(string tag) where T : Control => window.GetVisualDescendants().OfType<T>().First(c => Equals(c.Tag, tag));
             Assert.True(Find<RadioButton>("local-ai-Off").IsChecked);
-            Assert.False(Find<RadioButton>("local-ai-LinkingAndExplanations").IsEnabled);
+            Assert.True(Find<RadioButton>("local-ai-LinkingAndExplanations").IsEnabled);
             Find<RadioButton>("local-ai-Linking").IsChecked = true;
             Assert.Equal(LocalAiMode.Linking, LocalAiSettings.Current.Mode);
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Cases: 5 example(s), not trained yet (starting weights)");
@@ -32,6 +32,21 @@ public class LocalAiWindowTests
             Assert.True(File.Exists(LinkClassifier.ModelPath(instance)));
             Find<RadioButton>("local-ai-Off").IsChecked = true;
             Assert.Equal(LocalAiMode.Off, LocalAiSettings.Current.Mode);
+            // the model's address: a public one is refused and the old one stays
+            Assert.Equal("http://localhost:11434/v1", Find<TextBox>("local-ai-address").Text);
+            Find<TextBox>("local-ai-address").Text = "https://api.openai.com/v1";
+            Find<TextBox>("local-ai-address").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+            Assert.StartsWith("Not saved:", Find<TextBlock>("local-ai-message").Text);
+            Assert.Equal("http://localhost:11434/v1", LocalAiSettings.Current.ModelAddress);
+            Find<TextBox>("local-ai-address").Text = "http://192.168.1.20:11434/v1";
+            Find<TextBox>("local-ai-model").Text = "phi4-mini:3.8b";
+            Find<TextBox>("local-ai-model").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+            Assert.Equal("http://192.168.1.20:11434/v1", LocalAiSettings.Current.ModelAddress);
+            Assert.Equal("phi4-mini:3.8b", LocalAiSettings.Current.ModelName);
+            Find<CheckBox>("local-ai-learn-noise").IsChecked = false;
+            Assert.False(LocalAiSettings.Current.LearnNoise);
+            Find<RadioButton>("local-ai-LinkingAndExplanations").IsChecked = true;
+            Assert.True(LocalAiSettings.Current.Explanations);
             window.Close();
         }
         finally { LocalAiSettings.FilePath = old; }

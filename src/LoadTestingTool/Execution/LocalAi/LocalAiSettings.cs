@@ -14,6 +14,15 @@ public sealed class LocalAiSettings
     /// <summary>Keep the linked values of the runs as examples the classifier learns from (in each instance's LocalAI folder).</summary>
     public bool KeepExamples { get; set; } = true;
 
+    /// <summary>The address of the language model server on this PC or in your own network (OpenAI-style: Ollama, Foundry Local, LM Studio). Used only by Explain in words.</summary>
+    public string ModelAddress { get; set; } = LocalLanguageModel.DefaultAddress;
+
+    /// <summary>The model the server runs, e.g. phi4-mini (Ollama) or Phi-4-mini-instruct-generic-cpu (Foundry Local).</summary>
+    public string ModelName { get; set; } = LocalLanguageModel.DefaultModel;
+
+    /// <summary>Learn from Use / Keep on the noise suggestions of a hybrid recording (in each instance's LocalAI folder).</summary>
+    public bool LearnNoise { get; set; } = true;
+
     public static string FilePath { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TSLoadTestingTool", "local-ai.json");
 
@@ -38,6 +47,9 @@ public sealed class LocalAiSettings
     }
 
     public bool Linking => Mode != LocalAiMode.Off;
+    public bool Explanations => Mode == LocalAiMode.LinkingAndExplanations;
+
+    public LocalAiSettings Copy() => new() { Mode = Mode, KeepExamples = KeepExamples, ModelAddress = ModelAddress, ModelName = ModelName, LearnNoise = LearnNoise };
 
     public void Save()
     {

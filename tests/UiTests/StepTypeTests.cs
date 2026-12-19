@@ -749,6 +749,52 @@ public class StepTypeTests
     }
 
     [AvaloniaFact]
+    public void Keep_on_a_noise_suggestion_is_remembered_and_Use_teaches_requests_like_it()
+    {
+        using var dir = new TempDir();
+        var old = LoadTestingTool.Execution.LocalAi.LocalAiSettings.FilePath;
+        LoadTestingTool.Execution.LocalAi.LocalAiSettings.FilePath = System.IO.Path.Combine(dir.Path, "local-ai.json");
+        try
+        {
+            var (window, _, step) = Open(dir);
+            window.Height = 1600;
+            step.Write("steptype", "Browser");
+            step.Write("stepconfig", "{\"HybridLoad\":\"yes\"}");
+            Pump();
+            var form = WebTab(window, "tab-requests");
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(form.HybridFile()!)!);
+            var flow = new LoadTestingTool.Execution.WebFlow.WebFlowDefinition
+            {
+                Requests = new[] { "/asp/keepalive.asp", "/asp/emptypage.asp", "/asp/status_1.asp", "/asp/status_2.asp", "/asp/case.asp" }.Select(p => new LoadTestingTool.Execution.WebFlow.WebFlowRequest { Method = "GET", Url = "https://site" + p }).ToList(),
+            };
+            flow.Noise = LoadTestingTool.Execution.HybridNoiseFinder.Find(flow);
+            File.WriteAllText(form.HybridFile()!, flow.ToJson());
+            step.Write("stepconfig", "{\"HybridLoad\":\"yes\",\"HybridBrowserUsers\":1}");
+            Pump(); Pump();
+            form = WebTab(window, "tab-requests");
+            Button Find(string tag) => WebTab(window, "tab-requests").GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, tag));
+            Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Suggestions from the last recording (2)");
+            Find("hybrid-noise-keep-/asp/keepalive.asp").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Pump(); Pump();
+            form = WebTab(window, "tab-requests");
+            Assert.Empty(form.GetVisualDescendants().OfType<Button>().Where(b => Equals(b.Tag, "hybrid-noise-use-/asp/keepalive.asp")));   // kept: not suggested again
+            var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(step.Editor!.WorkbookPath))!;
+            Assert.False(Assert.Single(LoadTestingTool.Execution.LocalAi.NoiseLearning.Load(root)).Used);
+            // a status page the person leaves out by hand once teaches the others like it
+            LoadTestingTool.Execution.LocalAi.NoiseLearning.Remember(root, [new LoadTestingTool.Execution.WebFlow.HybridNoise { Path = "/asp/status_9.asp", Why = "by hand" }], used: true);
+            step.Write("stepconfig", "{\"HybridLoad\":\"yes\",\"HybridBrowserUsers\":2}");
+            Pump(); Pump();
+            form = WebTab(window, "tab-requests");
+            Assert.Contains(form.GetVisualDescendants().OfType<TextBlock>(), t => (t.Text ?? "").StartsWith("like /asp/status_9.asp"));
+            Find("hybrid-noise-use-/asp/status_1.asp").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Pump(); Pump();
+            Assert.Contains(LoadTestingTool.Execution.LocalAi.NoiseLearning.Load(root), c => c.Path == "/asp/status_1.asp" && c.Used);
+            window.Close();
+        }
+        finally { LoadTestingTool.Execution.LocalAi.LocalAiSettings.FilePath = old; }
+    }
+
+    [AvaloniaFact]
     public void The_hybrid_mode_shows_the_suggestions_of_the_last_recording_and_Use_adds_the_formula()
     {
         using var dir = new TempDir();

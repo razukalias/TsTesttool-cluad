@@ -608,8 +608,13 @@ public sealed class StepTypeSection : UserControl
         if (file is null || !System.IO.File.Exists(file)) return null;
         List<LoadTestingTool.Execution.WebFlow.HybridSuggestion> suggestions;
         List<LoadTestingTool.Execution.WebFlow.HybridNoise> noise;
-        try { var saved = LoadTestingTool.Execution.WebFlow.WebFlowDefinition.Parse(System.IO.File.ReadAllText(file)); suggestions = saved.Suggestions; noise = saved.Noise; }
+        LoadTestingTool.Execution.WebFlow.WebFlowDefinition saved;
+        try { saved = LoadTestingTool.Execution.WebFlow.WebFlowDefinition.Parse(System.IO.File.ReadAllText(file)); suggestions = saved.Suggestions; noise = saved.Noise; }
         catch (Exception ex) when (ex is System.IO.IOException or System.Text.Json.JsonException) { return null; }
+        var root = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_step.Editor!.WorkbookPath)) ?? ".";
+        var learn = LoadTestingTool.Execution.LocalAi.LocalAiSettings.Current.LearnNoise;
+        if (learn) noise = LoadTestingTool.Execution.LocalAi.NoiseLearning.Apply(saved, noise, LoadTestingTool.Execution.LocalAi.NoiseLearning.Load(root),
+            Val("HybridLeaveOut", string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         var formulas = Val("HybridFormulas", string.Empty);
         var have = formulas.Split('\n').Select(l => l.Split('=')[0].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var open = suggestions.Where(x => !have.Contains(x.Field)).ToList();
@@ -620,6 +625,9 @@ public sealed class StepTypeSection : UserControl
         panel.Children.Add(new TextBlock { Text = $"Suggestions from the last recording ({open.Count + noisy.Count})", FontWeight = FontWeight.SemiBold, FontSize = 13 });
         void LeaveOut(IEnumerable<string> paths)
         {
+            var chosen = paths.ToList();
+            LoadTestingTool.Execution.LocalAi.NoiseLearning.Remember(root, noisy.Where(n => chosen.Contains(n.Path, StringComparer.OrdinalIgnoreCase)), used: true);
+            paths = chosen;
             var now = Val("HybridLeaveOut", string.Empty).TrimEnd();
             Commit(leaveOutSpec!, (now.Length > 0 ? now + "\n" : string.Empty) + string.Join("\n", paths), new TextBlock());
             Dispatcher.UIThread.Post(Rebuild);
@@ -638,13 +646,17 @@ public sealed class StepTypeSection : UserControl
                 var use = new Button { Content = "Use", Tag = "hybrid-noise-use-" + n.Path, VerticalAlignment = VerticalAlignment.Center };
                 ToolTip.SetTip(use, $"Adds {n.Path} to Leave out these requests.");
                 use.Click += (_, _) => LeaveOut([n.Path]);
+                var keepIt = new Button { Content = "Keep", Tag = "hybrid-noise-keep-" + n.Path, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+                ToolTip.SetTip(keepIt, "Not noise: the load users keep sending it. The tool remembers this for the instance and stops suggesting it.");
+                keepIt.Click += (_, _) => { LoadTestingTool.Execution.LocalAi.NoiseLearning.Remember(root, [n], used: false); Dispatcher.UIThread.Post(Rebuild); };
+                var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { use, keepIt } };
                 var text = new StackPanel { Spacing = 1, Children =
                 {
                     new TextBlock { Text = $"{n.Path}  ×{n.Count}", FontFamily = new FontFamily("Consolas"), FontSize = 12 },
                     new TextBlock { Text = n.Why, FontSize = 11, Foreground = Muted, TextWrapping = TextWrapping.Wrap },
                 } };
                 var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-                line.Children.Add(text); Grid.SetColumn(use, 1); line.Children.Add(use);
+                line.Children.Add(text); Grid.SetColumn(buttons, 1); line.Children.Add(buttons);
                 panel.Children.Add(line);
             }
         }

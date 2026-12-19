@@ -719,10 +719,32 @@ public sealed partial class MainWindow
             body.Children.Add(Wrapped(DashboardStyle.Text("Rows: " + rows, 11, false, DashboardStyle.Muted)));
             if (group.Comparison is { } comparison && File.Exists(comparison))
                 body.Children.Add(DashboardStyle.Action("Open comparison", () => { try { SystemDefaultFileOpener.Open(comparison); } catch (Exception) { } }));
+            if (LoadTestingTool.Execution.LocalAi.LocalAiSettings.Current.Explanations) body.Children.Add(ExplainInWords(group));
             list.Children.Add(DashboardStyle.Card(body, new Thickness(12)));
         }
         if (groups.Count > 8) list.Children.Add(DashboardStyle.Text($"… and {groups.Count - 8} more cause(s)", 12, false, DashboardStyle.Muted));
         return list;
+    }
+
+    /// <summary>"Explain in words": asks the local language model about this group and shows its answer under the rules' finding.</summary>
+    internal static Control ExplainInWords(LoadTestingTool.Execution.LocalAi.FailureGroup group)
+    {
+        var answer = Wrapped(DashboardStyle.Text(string.Empty, 12));
+        answer.Tag = "explain-answer"; answer.IsVisible = false;
+        var button = DashboardStyle.Action("Explain in words", () => { });
+        button.Tag = "explain-in-words";
+        ToolTip.SetTip(button, "Asks the language model on this PC (Tools → Local AI) why these rows failed, from the error and the comparison of one row. Takes some seconds to a minute on a CPU; nothing leaves your network.");
+        button.Click += async (_, _) =>
+        {
+            button.IsEnabled = false;
+            answer.IsVisible = true; answer.Foreground = DashboardStyle.Muted; answer.Text = "Asking the local model…";
+            var result = await LoadTestingTool.Execution.LocalAi.LocalLanguageModel.ExplainAsync(group);
+            answer.Foreground = result.Ok ? DashboardStyle.Brush("#CFE3FF") : DashboardStyle.Brush("#FFB36B");
+            answer.Text = result.Ok ? "Local AI: " + result.Text : result.Text;
+            button.IsEnabled = true;
+            if (button.Content is string) button.Content = "Explain again";
+        };
+        return new StackPanel { Spacing = 4, Tag = "explain-panel", Children = { button, answer } };
     }
 
     private static TextBlock Wrapped(TextBlock text) { text.TextWrapping = TextWrapping.Wrap; return text; }

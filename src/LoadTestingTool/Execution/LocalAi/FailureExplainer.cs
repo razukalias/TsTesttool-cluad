@@ -16,6 +16,8 @@ public sealed class FailureGroup
     public string Suggestion { get; set; } = string.Empty;
     public List<string> Rows { get; set; } = [];
     public string? Comparison { get; set; }
+    /// <summary>The error text of the first row, as the run wrote it (what Explain in words starts from).</summary>
+    public string Example { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -35,7 +37,7 @@ public static class FailureExplainer
             var (where, cause, whose, suggestion, comparison) = Judge(step, error ?? string.Empty);
             var key = step + "\u001F" + where + "\u001F" + cause;
             if (!groups.TryGetValue(key, out var group))
-                groups[key] = group = new FailureGroup { Step = step, Where = where, Cause = cause, Whose = whose, Suggestion = suggestion, Comparison = comparison };
+                groups[key] = group = new FailureGroup { Step = step, Where = where, Cause = cause, Whose = whose, Suggestion = suggestion, Comparison = comparison, Example = error ?? string.Empty };
             group.Count++;
             if (group.Rows.Count < 10) group.Rows.Add(row);
         }
@@ -102,6 +104,22 @@ public static class FailureExplainer
                 "Let the browser user finish its first round (a longer time-out), or run once with one row first.", null);
         return ($"step {step}", first.Length > 160 ? first[..160] + "…" : first, "not sure", "Open the step details of one of these rows.", null);
     }
+
+    /// <summary>The lines of a comparison file as (browser, users) text, the differing ones first; empty when there is none.</summary>
+    public static List<(string Browser, string Users, bool Differs)> ComparisonLines(string? comparison)
+    {
+        if (comparison is null || !File.Exists(comparison)) return [];
+        try
+        {
+            var html = File.ReadAllText(comparison);
+            return Regex.Matches(html, @"<tr(?<d> class=d)?><td>(?<a>.*?)</td><td>(?<b>.*?)</td></tr>", RegexOptions.Singleline)
+                .Select(c => (Plain(c.Groups["a"].Value), Plain(c.Groups["b"].Value), c.Groups["d"].Success))
+                .OrderByDescending(l => l.Item3).ToList();
+        }
+        catch (IOException) { return []; }
+    }
+
+    private static string Plain(string html) => Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(WebUtility.HtmlDecode(html), "<[^>]+>", " ")), @"\s+", " ").Trim();
 
     /// <summary>The replayed side of a comparison file, as text (empty when there is none).</summary>
     private static string ReplayedText(string? comparison)

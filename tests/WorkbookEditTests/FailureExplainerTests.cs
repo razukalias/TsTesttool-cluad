@@ -23,8 +23,8 @@ public class FailureExplainerTests
             Assert.Equal(170, groups[0].Count);
             Assert.Equal("request 81 POST /FileUploadApplication/Upload", groups[0].Where);
             Assert.Contains("upload", groups[0].Cause);
-            Assert.Equal("your test", groups[0].Whose);
-            Assert.Contains("Browser users", groups[0].Suggestion);
+            Assert.Equal("not sure", groups[0].Whose);   // since uploads are replayed as real multipart bodies, an old recording or the server's own rule
+            Assert.Contains("UploadFile", groups[0].Suggestion);
             var lost = groups.Single(g => g.Where.StartsWith("request 52"));
             Assert.Equal(10, lost.Count);
             Assert.Contains("sign-in page", lost.Cause);   // read from the comparison: the users got "Logga in"
