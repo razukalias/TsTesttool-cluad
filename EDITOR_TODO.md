@@ -1803,4 +1803,4 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Test on the real PC / site: an ASP form in frames (within inside a frame), Windows display scaling 125 %, another PC's fonts; how slow it is on a big page without `within`.
 - Pictures… window: parts added / removed by hand, value checks removed, learn again, take again.
 - Frames: values in every frame are left out and checked in their frame; `frame: "main"` for `within` in a frame.
-- Not built yet: the same check for the Desktop step (UI Automation boxes as masks).
+- Desktop: ExpectImageAnywhere (UI Automation controls say what to leave out and check). Only tested with a made-up program: try it on a real Windows program (display scaling, a control's Capture vs the window's picture).
