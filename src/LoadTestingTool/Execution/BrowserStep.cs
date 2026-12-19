@@ -704,7 +704,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 }
                 if (options.SettleSeconds > 0) { try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = options.SettleSeconds * 1000 }); } catch (Exception ex) when (ex is TimeoutException or PlaywrightException) { } }
                 var pageText = string.Empty;
-                try { pageText = (await page.InnerTextAsync("body")) ?? string.Empty; } catch (PlaywrightException) { }
+                pageText = await PageTextAsync(page);
                 if (pageText.Length > 20000) pageText = pageText[..20000];
                 result.Outputs["text"] = pageText;
                 // an assertion on the response checks what the script returned, else what the page shows
@@ -822,6 +822,29 @@ public sealed class BrowserStepExecutor : IStepExecutor
         catch (Exception ex) { result.ErrorMessage = BrowserInstaller.Explain(ex.Message); }
         result.DurationMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         return result;
+    }
+
+    /// <summary>
+    /// The text the page shows, for the step's response: the body's text, and on a frameset page (which has no body) the text of its frames. Never waits for an
+    /// element and never fails the step: a page that is gone, busy or slow gives what could be read within a few seconds.
+    /// </summary>
+    internal static async Task<string> PageTextAsync(IPage page)
+    {
+        const string read = "() => document.body && document.body.tagName !== 'FRAMESET' ? document.body.innerText : ''";
+        var text = new System.Text.StringBuilder();
+        try
+        {
+            text.Append(await page.EvaluateAsync<string>(read).WaitAsync(TimeSpan.FromSeconds(5)));
+            if (text.Length == 0)
+                foreach (var frame in page.Frames.Where(f => f != page.MainFrame))
+                {
+                    try { var part = await frame.EvaluateAsync<string>(read).WaitAsync(TimeSpan.FromSeconds(3)); if (!string.IsNullOrWhiteSpace(part)) text.AppendLine(part); }
+                    catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }
+                    if (text.Length > 20000) break;
+                }
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }
+        return text.ToString();
     }
 
     private static async Task<string> TakeScreenshotAsync(IPage page, StepExecutionRequest request, string step)
