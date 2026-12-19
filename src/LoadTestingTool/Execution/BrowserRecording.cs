@@ -319,7 +319,7 @@ public static class BrowserCode
             "expecttext" => $"await Assertions.Expect({loc}).ToHaveTextAsync({ValueOf(a)});",
             "expectmatch" => $"await Assertions.Expect({loc}).ToHaveTextAsync(new Regex({ValueOf(a)}));",
             "expectarea" => $"await ExpectArea({pv}, {Literal(a.Value)}, {Literal(a.Extra)});",
-            "expectimage" => $"await ExpectImage({pv}, {Literal(a.Value)}, {Literal(a.Extra)});",
+            "expectimage" => a.Locator is null ? $"await ExpectImage({pv}, {Literal(a.Value)}, {Literal(a.Extra)});" : $"await ExpectImage({pv}, {Literal(a.Value)}, {Literal(a.Extra)}, {loc});",
             "expectcontains" => $"await Assertions.Expect({loc}).ToContainTextAsync({ValueOf(a)});",
             "expectattr" => $"await Assertions.Expect({loc}).ToHaveAttributeAsync({Literal(a.Extra)}, {ValueOf(a)});",
             "expectcount" => $"await Assertions.Expect({(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}).ToHaveCountAsync({(int.TryParse(a.Value, out var count) ? count : 0)});",
@@ -1666,14 +1666,28 @@ public sealed class BrowserRecorder : IAsyncDisposable
           };
           const hideBoxOnly = () => { if (ui) { ui.box.style.display = 'none'; ui.tag.style.display = 'none'; } };
           const endArea = () => { areaRect = null; if (areaBox) { areaBox.remove(); areaBox = null; } areaIgnore.splice(0).forEach(i => i.n.remove()); };
+          // the smallest element that holds the whole area (not the page itself), starting from the element in its middle
+          const holderOf = r => {
+            let el = document.elementFromPoint(r.x + r.w / 2, r.y + r.h / 2);
+            while (el && el !== document.body && el !== document.documentElement) {
+              const b = el.getBoundingClientRect();
+              if (!(ui && ui.root && ui.root.contains(el)) && b.left <= r.x + 1 && b.top <= r.y + 1 && b.right >= r.x + r.w - 1 && b.bottom >= r.y + r.h - 1) return el;
+              el = el.parentElement;
+            }
+            return null;
+          };
           const showArea = () => {
             const r = areaRect;
             showSpec({ title: 'Picture check of the area ' + r.x + ',' + r.y + ' ' + r.w + '×' + r.h + (areaIgnore.length ? ' (' + areaIgnore.length + ' part(s) left out)' : ' — Alt+drag inside it: a part to leave out'), rows: [{ t: 'opt', i: 0, label: 'Find it anywhere (any size; values that change are left out and checked as text). Name:', val: 'area', btn: 'Add check' }, { t: 'opt', i: 2, label: 'Same place, same pixels (strict). Name:', val: 'area', btn: 'Add check' }, { t: 'opt', i: 1, label: 'Cancel' }] },
               { left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h }, ans => {
                 if (ans.i === 0 || ans.i === 2) {
-                  const extra = r.x + ',' + r.y + ',' + r.w + ',' + r.h + (areaIgnore.length ? '|' + areaIgnore.map(i => i.x + ',' + i.y + ',' + i.w + ',' + i.h).join('; ') : '');
+                  const ignores = areaIgnore.length ? '|' + areaIgnore.map(i => i.x + ',' + i.y + ',' + i.w + ',' + i.h).join('; ') : '';
+                  // Find it anywhere: the smallest element round the area (a form, a panel) is where it is searched, and the area is kept relative to it (so it works in a frame too)
+                  const holder = ans.i === 0 ? holderOf(r) : null;
+                  const hb = holder ? holder.getBoundingClientRect() : null;
+                  const extra = (hb ? Math.round(r.x - hb.left) + ',' + Math.round(r.y - hb.top) : r.x + ',' + r.y) + ',' + r.w + ',' + r.h + ignores;
                   const uid = ++uidN; added.push({ uid, text: 'Area picture ' + String(ans.v || 'area').slice(0, 30) });
-                  send({ kind: ans.i === 0 ? 'expectimage' : 'expectarea', text: String(ans.v || 'area').trim() || 'area', extra, uid });
+                  send({ kind: ans.i === 0 ? 'expectimage' : 'expectarea', text: String(ans.v || 'area').trim() || 'area', extra, uid, ...(holder ? withAlts(holder) : {}) });
                 }
                 closePop(); endArea(); finish();
               });

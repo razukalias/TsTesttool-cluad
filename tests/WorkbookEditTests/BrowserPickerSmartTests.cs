@@ -112,6 +112,27 @@ public class BrowserPickerSmartTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Find_it_anywhere_writes_the_element_round_the_area_and_the_area_relative_to_it()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => { const d = document.createElement('div'); d.id = 'panel'; d.style.cssText = 'position:fixed;left:10px;top:290px;width:200px;height:100px;background:#eef;z-index:5'; d.innerHTML = '<b>Panel</b>'; document.body.append(d); }");
+        await Mode("assert");
+        await _page.Mouse.MoveAsync(20, 300); await _page.Mouse.DownAsync(); await _page.Mouse.MoveAsync(120, 360, new() { Steps = 5 }); await _page.Mouse.UpAsync();
+        await _page.WaitForFunctionAsync("() => window.__tstHook.ui().pop.style.display === 'block'");
+        var before = Count();
+        // [0] is the row round the first name box and its button (its text is the button's too), [1] the button of "Find it anywhere"
+        await _page.EvaluateAsync("() => [...window.__tstHook.ui().pop.querySelectorAll('div')].filter(d => d.textContent === 'Add check')[1].click()");
+        var image = await Next(before);
+        Assert.Equal("expectimage", image.Kind);
+        Assert.Equal("10,10,100,60", image.Extra);
+        Assert.NotNull(image.Locator);
+        var line = BrowserCode.Line(image);
+        Assert.StartsWith("await ExpectImage(page, \"area\", \"10,10,100,60\", ", line);
+        Assert.Contains("panel", line);
+        await _page.EvaluateAsync("() => document.getElementById('panel').remove()");
+    }
+
+    [Fact]
     public async Task Search_lights_up_the_matches_and_a_text_with_digits_offers_its_shape_and_a_number()
     {
         if (_page is null) return;

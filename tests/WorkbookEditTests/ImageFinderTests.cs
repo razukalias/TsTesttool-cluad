@@ -217,6 +217,18 @@ public class ExpectImageBrowserTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_area_with_a_locator_is_counted_from_the_element_and_found_after_it_moved()
+    {
+        if (_page is null) return;
+        await _page.GotoAsync(Form(40, "Anna Berg", "2026-12-19", "4711"));
+        await Globals("Anna Berg").ExpectImage(_page, "part", "10,10,200,90", _page.Locator("#f"), learn: 0);
+        var saved = LoadTestingTool.Execution.Desktop.PngImage.Decode(File.ReadAllBytes(Path.Combine(_folder, "part.png")));
+        Assert.Equal((200, 90), (saved.Width, saved.Height));
+        await _page.GotoAsync(Form(300, "Bo Ek", "2027-01-05", "98"));
+        await Globals("Bo Ek").ExpectImage(_page, "part", "10,10,200,90", _page.Locator("#f"), timeoutMs: 500);
+    }
+
+    [Fact]
     public void The_picker_writes_an_expect_image_line()
     {
         var action = new RecordedAction("expectimage", null, "form", Extra: "20,300,100,60|10,10,20,10");

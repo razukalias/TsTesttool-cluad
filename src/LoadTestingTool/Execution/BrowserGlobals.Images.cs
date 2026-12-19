@@ -41,9 +41,15 @@ public sealed partial class BrowserGlobals
     /// The next <paramref name="learn"/> run(s) also leave out what still changed. Later runs search the picture in <paramref name="within"/> (or the window) and fail below <paramref name="score"/>.
     /// </summary>
     /// <param name="frame">The frame <paramref name="within"/> is in (its name, or a part of its address); empty = the top page. Fields and texts in every frame are left out and checked anyway.</param>
-    public async Task ExpectImage(IPage tab, string name, string area = "", string within = "", double score = 0.9, string scale = "0.8-1.25", int learn = 1, int timeoutMs = 5000, string frame = "")
+    public Task ExpectImage(IPage tab, string name, string area = "", string within = "", double score = 0.9, string scale = "0.8-1.25", int learn = 1, int timeoutMs = 5000, string frame = "") =>
+        ExpectImageCoreAsync(tab, name, area, () => within.Trim().Length == 0 ? null : FrameNamed(tab, frame).Locator(within).First, within, score, scale, learn, timeoutMs);
+
+    /// <summary>The same with the element to search in given as a locator (the picker writes this one: the element round the dragged area, in its frame); the area is then relative to that element.</summary>
+    public Task ExpectImage(IPage tab, string name, string area, ILocator within, double score = 0.9, string scale = "0.8-1.25", int learn = 1, int timeoutMs = 5000) =>
+        ExpectImageCoreAsync(tab, name, area, () => within.First, within.ToString() ?? "the element", score, scale, learn, timeoutMs);
+
+    private async Task ExpectImageCoreAsync(IPage tab, string name, string area, Func<ILocator?> Within, string within, double score, string scale, int learn, int timeoutMs)
     {
-        ILocator? Within() => within.Trim().Length == 0 ? null : FrameNamed(tab, frame).Locator(within).First;
         var safe = string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
         var file = Path.Combine(BaselineFolder, safe + ".png");
         var infoFile = Path.ChangeExtension(file, ".json");
@@ -140,10 +146,17 @@ public sealed partial class BrowserGlobals
         float x, y, w, h; var ignored = new List<ImageBox>();
         if (area.Trim().Length > 0)
         {
+            // an area with an element: relative to the element's top left corner
+            float baseX = 0, baseY = 0;
+            if (within is not null)
+            {
+                await within.ScrollIntoViewIfNeededAsync();
+                if (await within.BoundingBoxAsync() is { } holder) (baseX, baseY) = (holder.X, holder.Y);
+            }
             var parts = area.Split('|', 2);
             var n = parts[0].Split(',').Select(v => float.Parse(v.Trim(), CultureInfo.InvariantCulture)).ToArray();
             if (n.Length != 4) throw new ArgumentException($"An area looks like 'x,y,width,height', not '{parts[0]}'.");
-            (x, y, w, h) = (n[0], n[1], n[2], n[3]);
+            (x, y, w, h) = (n[0] + baseX, n[1] + baseY, n[2], n[3]);
             if (parts.Length > 1)
                 foreach (var part in parts[1].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
