@@ -30,6 +30,43 @@ public sealed class ImageValueCheck
     public string Why { get; set; } = string.Empty;
 }
 
+/// <summary>The smart pictures of a Baselines folder: name.png with name.json (what is left out and checked) and name.preview.png (the picture with the left-out parts shaded).</summary>
+public static class ImageReferenceStore
+{
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+
+    /// <summary>The pictures of a folder that have their .json (the smart ones), by name.</summary>
+    public static IReadOnlyList<string> List(string folder) =>
+        Directory.Exists(folder)
+            ? Directory.GetFiles(folder, "*.json").Select(j => Path.ChangeExtension(j, ".png")).Where(File.Exists).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
+
+    public static (PngImage Picture, ImageReference Info) Load(string pngPath)
+    {
+        var picture = PngImage.Decode(File.ReadAllBytes(pngPath));
+        var json = Path.ChangeExtension(pngPath, ".json");
+        var info = File.Exists(json) ? JsonSerializer.Deserialize<ImageReference>(File.ReadAllText(json), Json) ?? new() : new ImageReference();
+        info.Width = picture.Width; info.Height = picture.Height;
+        return (picture, info);
+    }
+
+    public static void Save(string pngPath, PngImage picture, ImageReference info)
+    {
+        File.WriteAllText(Path.ChangeExtension(pngPath, ".json"), JsonSerializer.Serialize(info, Json));
+        File.WriteAllBytes(Path.ChangeExtension(pngPath, ".preview.png"), ImageFinder.Preview(picture, info.Masks).Encode());
+    }
+
+    /// <summary>Deletes the picture and everything saved with it: the next run takes it again.</summary>
+    public static void Forget(string pngPath)
+    {
+        foreach (var ext in new[] { ".png", ".json", ".preview.png", ".actual.png", ".diff.png" })
+        {
+            var file = Path.ChangeExtension(pngPath, ext);
+            if (File.Exists(file)) File.Delete(file);
+        }
+    }
+}
+
 public sealed partial class BrowserGlobals
 {
     private static readonly JsonSerializerOptions ImageJson = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
@@ -209,10 +246,10 @@ public sealed partial class BrowserGlobals
         Runtime.Log($"ExpectImage '{name}': picture saved ({shot.Width}×{shot.Height}, {info.Masks.Count} part(s) left out, {info.Checks.Count(c => c.Kind != "any")} value check(s)). See {Path.GetFileName(Path.ChangeExtension(file, ".preview.png"))}.");
     }
 
-    private static async Task SaveReferenceInfoAsync(string file, string infoFile, PngImage reference, ImageReference info)
+    private static Task SaveReferenceInfoAsync(string file, string infoFile, PngImage reference, ImageReference info)
     {
-        await File.WriteAllTextAsync(infoFile, JsonSerializer.Serialize(info, ImageJson));
-        await File.WriteAllBytesAsync(Path.ChangeExtension(file, ".preview.png"), ImageFinder.Preview(reference, info.Masks).Encode());
+        ImageReferenceStore.Save(file, reference, info);
+        return Task.CompletedTask;
     }
 
     /// <summary>The picture to search in: the element <paramref name="within"/>, or the window (the whole page when <paramref name="fullPage"/>), with where its top left corner is in the window.</summary>

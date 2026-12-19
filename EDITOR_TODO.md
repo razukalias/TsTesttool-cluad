@@ -1801,5 +1801,6 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 ## Smart picture check (ExpectImage) — built 2026-12-19 (manual: step-types › Smart picture check)
 - Built: found anywhere and at another size (0.8–1.25), fields / row values / texts with digits left out by themselves and checked as text, the next run learns what still changes, changed parts (colour, border, word) fail, failure pictures; picker area → "Find it anywhere".
 - Test on the real PC / site: an ASP form in frames (within inside a frame), Windows display scaling 125 %, another PC's fonts; how slow it is on a big page without `within`.
+- Pictures… window: parts added / removed by hand, value checks removed, learn again, take again.
 - Frames: values in every frame are left out and checked in their frame; `frame: "main"` for `within` in a frame.
-- Not built yet: the same check for the Desktop step (UI Automation boxes as masks); editing the left-out parts in a picture editor (today: name.json, or Alt+drag in the picker).
+- Not built yet: the same check for the Desktop step (UI Automation boxes as masks).
