@@ -112,6 +112,22 @@ public class BrowserPickerSmartTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_coloured_element_offers_its_background_and_text_colour_as_checks()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => { const d = document.createElement('span'); d.id = 'lamp'; d.textContent = 'Mail down'; d.style.cssText = 'position:fixed;left:420px;top:220px;padding:6px;background:#c62828;color:#ffeb3b;z-index:5'; document.body.append(d); }");
+        await Mode("assert");
+        var box = await _page.Locator("#lamp").BoundingBoxAsync();
+        await _page.Mouse.ClickAsync(box!.X + box.Width / 2, box.Y + box.Height / 2);
+        await _page.WaitForFunctionAsync("() => window.__tstHook.ui().pop.style.display === 'block'");
+        var text = await _page.EvaluateAsync<string>("() => window.__tstHook.ui().pop.innerText");
+        Assert.Contains("Background is red (any shade)", text);
+        Assert.Contains("Text colour is yellow (any shade)", text);
+        await _page.Keyboard.PressAsync("Escape");
+        await _page.EvaluateAsync("() => document.getElementById('lamp').remove()");
+    }
+
+    [Fact]
     public async Task Find_it_anywhere_writes_the_element_round_the_area_and_the_area_relative_to_it()
     {
         if (_page is null) return;

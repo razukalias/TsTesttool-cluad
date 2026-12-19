@@ -1804,3 +1804,4 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - Pictures… window: parts added / removed by hand, value checks removed, learn again, take again.
 - Frames: values in every frame are left out and checked in their frame; `frame: "main"` for `within` in a frame.
 - Desktop: ExpectImageAnywhere (UI Automation controls say what to leave out and check). Only tested with a made-up program: try it on a real Windows program (display scaling, a control's Capture vs the window's picture).
+- Colour check (ExpectColour / Colour; picker: Background is …, Text colour is …): family words or CSS colours, every match of the locator. Test on the real site's status colours.

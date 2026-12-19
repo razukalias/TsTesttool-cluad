@@ -48,13 +48,13 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
 
     /// <summary>The checks the toolbar in the recorded page adds (<c>expectvisible</c>, <c>expectvalue</c>, …): they take an element, and some a value.</summary>
-    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expectitems", "expectvalues", "expectselected", "expecturlis", "expecttitleis", "expectmatch", "expectarea", "expectimage"];
+    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expectitems", "expectvalues", "expectselected", "expecturlis", "expecttitleis", "expectmatch", "expectarea", "expectimage", "expectcolour"];
 
     /// <summary>Waits: until an element shows or goes away, until the address has changed, until the network is quiet (value: at most this many seconds) and a plain pause (value: milliseconds).</summary>
     public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause", "withinvisible", "withingone", "withinidle"];
 
     /// <summary>True for a check whose expected value can come from a request column.</summary>
-    public static bool TakesValue(string kind) => kind is "fill" or "upload" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual" or "expectmatch" or "expectarea" or "expectimage";
+    public static bool TakesValue(string kind) => kind is "fill" or "upload" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectcolour" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual" or "expectmatch" or "expectarea" or "expectimage";
 
     private string Named(string text) => Name.Trim().Length > 0 ? $"{Name.Trim()}  ·  {text}" : text;
 
@@ -83,7 +83,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
             "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
             "expectempty" => $"Check {target} is empty", "expectvalue" => $"Check {target} has the value {shown}", "expecttext" => $"Check {target} has the text {shown}", "expectcontains" => $"Check {target} contains {shown}",
-            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "expectitems" => $"Check the names of {ItemsIn(target)} are {shown}", "expectvalues" => $"Check the values of {ItemsIn(target)} are {shown}", "expectselected" => $"Check the selected of {ItemsIn(target)} is {shown}", "popup" => $"A new tab opened (tab {Value})",
+            "expectattr" => $"Check {target} has {Extra} = {shown}", "expectcolour" => $"Check {target} has a {shown} {(Extra == "color" ? "text colour" : Extra == "border-color" ? "border" : "background")}", "expectcount" => $"Check {(Extra.Length > 0 ? $"'{Extra}' in " : string.Empty)}{target} has {Value} matches", "expectitems" => $"Check the names of {ItemsIn(target)} are {shown}", "expectvalues" => $"Check the values of {ItemsIn(target)} are {shown}", "expectselected" => $"Check the selected of {ItemsIn(target)} is {shown}", "popup" => $"A new tab opened (tab {Value})",
             "waitvisible" => $"Wait until {target} is visible", "waithidden" => $"Wait until {target} is gone", "waiturl" => $"Wait until the address contains {shown}",
             "withinvisible" => $"Check {target}{InFrame} shows up within {Value} ms", "withingone" => $"Check {target}{InFrame} is gone within {Value} ms", "withinidle" => $"Check the network is quiet within {Value} ms",
             "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
@@ -216,7 +216,7 @@ public static class BrowserCode
     public static string? ColumnVerb(string kind) => kind switch
     {
         _ when IsBoolean(kind) => "eq",
-        "expectvalue" or "expecttext" or "expectattr" or "expectcount" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" => "eq",
+        "expectvalue" or "expecttext" or "expectattr" or "expectcolour" or "expectcount" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" => "eq",
         "expectcontains" or "seetext" or "seeurl" or "seetitle" => "contains",
         _ => null,
     };
@@ -244,6 +244,7 @@ public static class BrowserCode
             "expectvalue" => $"await {loc}.InputValueAsync()",
             "expecttext" or "expectcontains" => $"await {loc}.InnerTextAsync()",
             "expectattr" => $"await {loc}.GetAttributeAsync({Literal(a.Extra)})",
+            "expectcolour" => $"(await Colour({loc}, {Literal(a.Extra)})).Split(' ')[0]",
             "expectcount" => $"await {(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}.CountAsync()",
             "expectitems" or "expectvalues" or "expectselected" => $"await Items({loc}, {Literal(a.Extra)}, {Literal(ItemsWhat(a.Kind))})",
             "expecturlis" or "seeurl" => $"{pv}.Url",
@@ -322,6 +323,7 @@ public static class BrowserCode
             "expectimage" => a.Locator is null ? $"await ExpectImage({pv}, {Literal(a.Value)}, {Literal(a.Extra)});" : $"await ExpectImage({pv}, {Literal(a.Value)}, {Literal(a.Extra)}, {loc});",
             "expectcontains" => $"await Assertions.Expect({loc}).ToContainTextAsync({ValueOf(a)});",
             "expectattr" => $"await Assertions.Expect({loc}).ToHaveAttributeAsync({Literal(a.Extra)}, {ValueOf(a)});",
+            "expectcolour" => $"await ExpectColour({loc}, {ValueOf(a)}, {Literal(a.Extra)});",
             "expectcount" => $"await Assertions.Expect({(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}).ToHaveCountAsync({(int.TryParse(a.Value, out var count) ? count : 0)});",
             "expectitems" or "expectvalues" or "expectselected" => $"await ExpectItems({loc}, {Literal(a.Extra)}, {Literal(ItemsWhat(a.Kind))}, {ValueOf(a)});",
             "expecturlis" => $"await Assertions.Expect({pv}).ToHaveURLAsync({ValueOf(a)});",
@@ -1455,6 +1457,23 @@ public sealed class BrowserRecorder : IAsyncDisposable
               const group = listSelectorOf(el); if (group && tag !== 'ul' && tag !== 'ol') addList(out, el, group);
             }
             if (['input','textarea','select','button'].includes(tag) || role === 'button') add(el.disabled ? 'Is disabled' : 'Is enabled', el.disabled ? 'expectdisabled' : 'expectenabled');
+            // its colour, by the word a person uses (the check takes any shade of it): its own background, and a coloured text
+            {
+              const rgbOf = v => { const m = /rgba?\(([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?/.exec(v || ''); return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null; };
+              const family = c => {
+                const r = c.r / 255, g = c.g / 255, b = c.b / 255, max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+                const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+                if (l < 0.12) return 'black'; if (l > 0.96) return 'white'; if (s < 0.15 || d < 0.03) return 'grey';
+                let h = max === r ? 60 * (((g - b) / d) % 6) : max === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4); if (h < 0) h += 360;
+                if (h >= 10 && h < 45 && l < 0.42 && s < 0.75) return 'brown';
+                return h < 15 || h >= 345 ? 'red' : h < 45 ? 'orange' : h < 70 ? 'yellow' : h < 165 ? 'green' : h < 195 ? 'cyan' : h < 255 ? 'blue' : h < 300 ? 'purple' : 'pink';
+              };
+              const st = getComputedStyle(el);
+              const bg = rgbOf(st.backgroundColor);
+              if (bg && bg.a > 0.3) add('Background is ' + family(bg) + ' (any shade)', 'expectcolour', family(bg), 'background-color');
+              const fg = rgbOf(st.color);
+              if (fg && text && !['black', 'grey', 'white'].includes(family(fg))) add('Text colour is ' + family(fg) + ' (any shade)', 'expectcolour', family(fg), 'color');
+            }
             // what a container holds: how many links, buttons, images … are inside, and how many items sit directly in it
             if (!['input', 'textarea', 'select', 'option'].includes(tag)) {
               const kinds = [['links', 'a'], ['buttons', 'button, [role=button], input[type=button], input[type=submit]'], ['images', 'img'], ['fields', 'input:not([type=hidden]), select, textarea'], ['list items', 'li'], ['rows', 'tr'], ['headings', 'h1, h2, h3, h4, h5, h6']];
