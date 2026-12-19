@@ -54,7 +54,7 @@ One row per data ID. The first columns are the request values (what each step se
 
 Right-click a testcase › **View mode**, or the view box above the grid, switches how its rows are shown. All four edit the same workbook, and Undo works in all of them.
 
-The view is chosen with the joined buttons at the top left of the editor: **▦ Table · ⚙ Config · ☰ Records · { } JSON** (the chosen one is blue).
+The view is chosen with the **view droplist** at the top left of the editor: **▦ Table view · ⚙ Config edit mode · ☰ Record view · { } JSON view**. A testcase opens in Table view; change that with **Default view** in the settings menu (Table view, Config edit mode, Record view, JSON view, or Last used, which opens in the view you left). Switching with the droplist changes only what is shown, not the setting.
 
 | View | Best for |
 |---|---|

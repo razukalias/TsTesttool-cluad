@@ -198,24 +198,86 @@ public class ToolbarLayoutTests
         window.Close();
     }
 
+    private static void WithOwnSettings(TempDir dir, Action body)
+    {
+        var original = EditorSettings.FilePath;
+        EditorSettings.FilePath = System.IO.Path.Combine(dir.Combine("s"), "data-editor.json");
+        try { body(); }
+        finally { EditorSettings.FilePath = original; }
+    }
+
     [AvaloniaFact]
-    public void The_view_modes_are_a_row_of_joined_buttons_that_follows_the_mode()
+    public void The_three_view_buttons_are_one_visible_droplist_that_starts_on_Table()
     {
         using var dir = new TempDir();
-        var (window, shell) = Open(dir);
-        var editor = shell.Current!;
-        Button Mode(int i) => window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "view-mode-" + i));
-        Assert.True(Mode(0).Classes.Contains("primary"));
-        Mode(1).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.True(editor.ShowSteps);
-        Assert.True(Mode(1).Classes.Contains("primary"));
-        Assert.False(Mode(0).Classes.Contains("primary"));
-        Mode(2).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.True(editor.ShowRecord);
-        editor.OpenDataTabCommand.Execute(null);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.True(Mode(0).Classes.Contains("primary"));
-        Assert.False(window.GetVisualDescendants().OfType<ComboBox>().Single(c => Equals(c.Tag, "view-mode")).IsVisible);   // the droplist is replaced
-        window.Close();
+        WithOwnSettings(dir, () =>
+        {
+            var (window, _) = Open(dir);
+            Assert.Empty(window.GetVisualDescendants().OfType<Button>().Where(b => b.Tag is string t && t.StartsWith("view-mode-")));
+            var combo = window.GetVisualDescendants().OfType<ComboBox>().Single(c => Equals(c.Tag, "view-mode"));
+            Assert.True(combo.IsVisible);
+            Assert.Equal(0, combo.SelectedIndex);
+            Assert.Equal(4, combo.ItemCount);
+            window.Close();
+        });
+    }
+
+    [AvaloniaFact]
+    public void The_default_view_setting_decides_the_view_a_testcase_opens_in_and_the_droplist_does_not_change_it()
+    {
+        using var dir = new TempDir();
+        WithOwnSettings(dir, () =>
+        {
+            Assert.Equal(0, DefaultView.Chosen);
+            DefaultView.Choose(2);   // Record view
+            var (window, shell) = Open(dir);
+            Assert.True(shell.Current!.ShowRecord);
+            shell.Current.ViewModeIndex = 0;   // switching by hand
+            Assert.Equal(2, DefaultView.Chosen);
+            window.Close();
+            DefaultView.Choose(1);   // Config edit mode
+            var (second, secondShell) = Open(dir);
+            Assert.True(secondShell.Current!.ShowSteps);
+            second.Close();
+        });
+    }
+
+    [AvaloniaFact]
+    public void Last_used_opens_in_the_view_you_left_and_a_bad_saved_number_means_Table()
+    {
+        using var dir = new TempDir();
+        WithOwnSettings(dir, () =>
+        {
+            DefaultView.Choose(4);   // Last used
+            var (window, shell) = Open(dir);
+            Assert.Equal(0, shell.Current!.ViewModeIndex);
+            shell.Current.ViewModeIndex = 3;   // JSON view
+            window.Close();
+            var (second, secondShell) = Open(dir);
+            Assert.Equal(3, secondShell.Current!.ViewModeIndex);
+            second.Close();
+            var settings = EditorSettings.Load();
+            settings.DefaultView = 99;
+            settings.Save();
+            Assert.Equal(0, DefaultView.Chosen);
+            Assert.Equal(0, DefaultView.Start());
+        });
+    }
+
+    [AvaloniaFact]
+    public void The_settings_flyout_has_a_Default_view_droplist_that_saves_the_choice()
+    {
+        using var dir = new TempDir();
+        WithOwnSettings(dir, () =>
+        {
+            var (window, _) = Open(dir);
+            var box = window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "DefaultViewBox")
+                      ?? window.FindControl<ComboBox>("DefaultViewBox");
+            Assert.NotNull(box);
+            Assert.Equal(0, box!.SelectedIndex);
+            box.SelectedIndex = 3;
+            Assert.Equal(3, DefaultView.Chosen);
+            window.Close();
+        });
     }
 }

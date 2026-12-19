@@ -112,6 +112,7 @@ public sealed partial class InstanceNode : ObservableObject
     internal void Attach(DataEditorViewModel editor)
     {
         Editor = editor;
+        DefaultView.Apply(editor);
         editor.PropertyChanged += OnEditorChanged;
         editor.TickedChanged += (_, _) => OnPropertyChanged(nameof(ChosenState));
         editor.WorkbookSaved += path => WorkbookSaved?.Invoke(path);
@@ -136,6 +137,7 @@ public sealed partial class InstanceNode : ObservableObject
 
     private void OnEditorChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(DataEditorViewModel.ViewModeIndex) && sender is DataEditorViewModel mode) DefaultView.Remember(mode.ViewModeIndex);
         if (e.PropertyName == nameof(DataEditorViewModel.SelectedTestcase)) SelectedTestcaseChanged?.Invoke(this, EventArgs.Empty);
         if (e.PropertyName == nameof(DataEditorViewModel.IsDirty)) IsDirty = Editor!.IsDirty;
         else if (e.PropertyName == nameof(DataEditorViewModel.RunSummaryText)) OnPropertyChanged(nameof(RunSummary));
@@ -179,7 +181,7 @@ public sealed partial class EditorShellViewModel : ObservableObject
             start = start.Editor is not null ? start : Instances.FirstOrDefault(n => n.Editor is not null) ?? start;
         }
         SelectedNode = start.Editor?.SelectedTestcase is { } testcase ? testcase : start;
-        if (Current is { } opened) opened.ShowSteps = false; // the editor opens on the data, not the step list
+        if (Current is { } opened) opened.ViewModeIndex = DefaultView.Start(); // the editor opens on the data (Table view) unless the Default view setting says otherwise
     }
 
     public ObservableCollection<InstanceNode> Instances { get; } = [];

@@ -37,6 +37,7 @@ public partial class DataEditorWindow : Window
         InitTreeMenu();
         InitStepCards();
         WireThemeBox();
+        WireDefaultViewBox();
         InitInstanceButtons();
         Opened += async (_, _) =>
         {
@@ -75,6 +76,15 @@ public partial class DataEditorWindow : Window
         _notice?.Close();
         _notice = new NoticeWindow("The run did not start", reason);
         _notice.Show(this);
+    }
+
+    private void WireDefaultViewBox()
+    {
+        if (this.FindControl<ComboBox>("DefaultViewBox") is not { Tag: null } box) return;
+        box.Tag = "wired";
+        box.ItemsSource = DefaultView.Choices;
+        box.SelectedIndex = DefaultView.Chosen;
+        box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0) DefaultView.Choose(box.SelectedIndex); };
     }
 
     private void WireThemeBox()

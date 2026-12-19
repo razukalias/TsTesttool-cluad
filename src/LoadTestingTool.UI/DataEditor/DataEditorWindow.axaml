@@ -308,6 +308,10 @@
                 <Button x:Name="RefreshResultsButton" Content="Refresh results" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12"
                         ToolTip.Tip="Read the results of the shown run again. The table also does this by itself every few seconds while a run writes; use this for very large runs, which are not re-read by themselves." />
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+                  <TextBlock Text="Default view" FontSize="12" VerticalAlignment="Center" />
+                  <ComboBox x:Name="DefaultViewBox" MinWidth="170" FontSize="12" ToolTip.Tip="The view a testcase opens in: Table (the default), Config edit mode, Record view, JSON view, or the view you used last. Switching the view with the droplist above changes only what is shown, not this setting." />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
                   <TextBlock Text="Theme" FontSize="12" VerticalAlignment="Center" />
                   <ComboBox x:Name="ThemeBox" MinWidth="120" FontSize="12" ToolTip.Tip="Dark, Light (white, black text) or Light grey. Applies to every window at once and is remembered." />
                 </StackPanel>
@@ -640,8 +644,7 @@
 
       <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" Margin="0,0,6,0" ClipToBounds="True">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
-          <vm:ViewModeBar VerticalAlignment="Center" />
-          <ComboBox x:Name="ViewModeBox" Tag="view-mode" IsVisible="False" ItemsSource="{Binding ViewModes}" SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}" MinWidth="210" MinHeight="36" ToolTip.Tip="View mode. Table view: the rows of the request and response sheets, one row per data row. Config edit mode: the steps of the testcase as forms. Record view: one data row as a list, each value built from parts." />
+          <ComboBox x:Name="ViewModeBox" Tag="view-mode" ItemsSource="{Binding ViewModes}" SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}" MinWidth="210" MinHeight="36" ToolTip.Tip="View mode. Table view: the rows of the request and response sheets, one row per data row. Config edit mode: the steps of the testcase as forms. Record view: one data row as a list, each value built from parts." />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowData}" VerticalAlignment="Center"><TextBlock Text="{Binding RowCountText}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" /><TextBlock Text="{Binding SelectionText}" Foreground="{local:Pal #8CC1FF}" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
         </Grid>
         <StackPanel Grid.Row="1" Spacing="10" Margin="0,0,0,10">
