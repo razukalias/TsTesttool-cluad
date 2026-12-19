@@ -24,6 +24,8 @@ public sealed class LocalAiWindow : Window
     private readonly Button _installFolder = new() { Content = "Install from a folder…", Tag = "local-ai-install-folder" };
     private readonly Button _cancel = new() { Content = "Cancel", IsVisible = false, Tag = "local-ai-cancel" };
     private readonly Button _uninstall = new() { Content = "Uninstall", Tag = "local-ai-uninstall" };
+    private readonly Button _openFolder = new() { Content = "Open folder", Tag = "local-ai-open-folder" };
+    private readonly TextBlock _fallback = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Tag = "local-ai-fallback", Foreground = Palette.Brush("#F5C26B") };
     private CancellationTokenSource? _installing;
     private bool _confirmUninstall;
     private readonly TextBox _address = new() { Tag = "local-ai-address", MinWidth = 360 };
@@ -74,9 +76,14 @@ public sealed class LocalAiWindow : Window
         };
         _cancel.Click += (_, _) => _installing?.Cancel();
         _uninstall.Click += (_, _) => Uninstall();
+        ToolTip.SetTip(_openFolder, "Opens the model's folder.");
+        _openFolder.Click += (_, _) => { try { SystemDefaultFileOpener.Open(BuiltInModel.Folder); } catch (Exception) { } };
         _builtInPanel.Children.Add(_modelState);
         _builtInPanel.Children.Add(_progress);
-        _builtInPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _install, _installFolder, _cancel, _uninstall } });
+        _builtInPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _install, _installFolder, _cancel, _openFolder, _uninstall } });
+        _builtInPanel.Children.Add(_fallback);
+        // an install from an earlier version in the user folder: moved beside Instances by itself, no second download
+        if (BuiltInModel.HasOldInstall) Opened += async (_, _) => await MoveOldInstall();
         Closed += (_, _) => _installing?.Cancel();   // a stopped download goes on where it stopped next time
         var train = new Button { Content = "Train on my runs", Classes = { "primary" }, Tag = "local-ai-train" };
         ToolTip.SetTip(train, "Teaches the classifier of every instance below from its own examples; takes seconds. The model is a small file in the instance's LocalAI folder.");
@@ -156,7 +163,10 @@ public sealed class LocalAiWindow : Window
         if (!busy)
             _modelState.Text = installed ? $"Installed ({BuiltInModel.Size(onDisk)}) in {BuiltInModel.Folder}."
                 : onDisk > 0 ? $"Not installed: {BuiltInModel.Size(onDisk)} of {BuiltInModel.Size(BuiltInModel.TotalBytes)} downloaded. Install goes on from there."
-                : $"Not installed. Install downloads it once: {BuiltInModel.Size(BuiltInModel.TotalBytes)}, needs about 5 GB of free memory while it answers.";
+                : $"Not installed. Install downloads it once: {BuiltInModel.Size(BuiltInModel.TotalBytes)}, into {Path.GetDirectoryName(BuiltInModel.Folder)}. It needs about 5 GB of free memory while it answers.";
+        _fallback.IsVisible = BuiltInModel.FellBack;
+        _fallback.Text = BuiltInModel.FellBack ? "The app's folder can't be written to, so the model goes to your user folder instead." : string.Empty;
+        _openFolder.IsVisible = !busy && onDisk > 0;
         _install.IsVisible = !installed && !busy;
         _install.Content = onDisk > 0 && !installed ? "Continue install" : "Install";
         _installFolder.IsVisible = !installed && !busy;
@@ -164,6 +174,12 @@ public sealed class LocalAiWindow : Window
         _uninstall.IsVisible = !busy && onDisk > 0;
         _uninstall.Content = _confirmUninstall ? $"Click again to delete {BuiltInModel.Size(onDisk)}" : installed ? "Uninstall" : "Delete the partial download";
         _progress.IsVisible = busy;
+    }
+
+    internal async Task MoveOldInstall()
+    {
+        await RunInstall(p => BuiltInModel.MoveOldInstallAsync(p, _installing!.Token));
+        if (BuiltInModel.IsInstalled) _message.Text = $"Moved the model from your user folder to {BuiltInModel.Folder}.";
     }
 
     internal Task InstallFromFolder(string folder) => RunInstall(p => BuiltInModel.InstallFromFolderAsync(folder, p, _installing!.Token));

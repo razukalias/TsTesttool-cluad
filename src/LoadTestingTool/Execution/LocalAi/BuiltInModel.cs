@@ -15,7 +15,7 @@ public sealed record InstallProgress(long Done, long Total, string File, string 
 /// The language model built into the app: Microsoft Phi-4-mini-instruct (MIT license) as ONNX, int4 for the CPU, run with ONNX Runtime GenAI inside
 /// the program, so no separate program is needed. Install downloads it once (about 4.9 GB) from Hugging Face, pinned to one published version and
 /// checked file by file (size and SHA-256); a stopped download goes on where it stopped. Install from a folder copies it from a folder for PCs
-/// without internet. Uninstall deletes it. It lives in the local (not roaming) application data, so a roaming profile does not carry 5 GB around.
+/// without internet. Uninstall deletes it. It lives in Models\ in the app's folder, beside Instances (see <see cref="Folder"/>).
 /// Only the model is downloaded; the pages of a run are never sent anywhere.
 /// </summary>
 public static class BuiltInModel
@@ -27,8 +27,79 @@ public static class BuiltInModel
 
     public static string BaseUrl { get; set; } = $"https://huggingface.co/microsoft/Phi-4-mini-instruct-onnx/resolve/{Revision}/cpu_and_mobile/cpu-int4-rtn-block-32-acc-level-4";
 
-    public static string Folder { get; set; } = Path.Combine(
+    /// <summary>The user folder: where it goes when the app's folder cannot be written to, and where versions before 2026-12-19 put it.</summary>
+    public static string UserFolder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TSLoadTestingTool", "Models", "phi-4-mini");
+
+    private static string? _folder;
+
+    /// <summary>
+    /// Where the model is: <c>Models\phi-4-mini</c> in the app's folder (beside Instances and appsettings.json, kept by publish.ps1 like Instances),
+    /// or the user folder when the app's folder cannot be written to.
+    /// </summary>
+    public static string Folder
+    {
+        get => _folder ??= Choose(AppRoot());
+        set { _folder = value; FellBack = false; }
+    }
+
+    /// <summary>True when the app's folder could not be written to and the user folder is used instead.</summary>
+    public static bool FellBack { get; private set; }
+
+    /// <summary>Uses <c>Models\phi-4-mini</c> under this app folder (the UI passes the folder of the central appsettings.json).</summary>
+    public static void UseAppRoot(string? root) => _folder = Choose(root);
+
+    private static string Choose(string? root)
+    {
+        FellBack = false;
+        if (root is null) return UserFolder;
+        var models = Path.Combine(root, "Models");
+        if (CanWrite(Directory.Exists(models) ? models : root)) return Path.Combine(models, "phi-4-mini");   // Models\ itself is made only on Install
+        FellBack = true;
+        return UserFolder;
+    }
+
+    /// <summary>The app's folder: the first of the program's folder and its parents that holds appsettings.json and an Instances folder (the publish layout).</summary>
+    internal static string? AppRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 4 && dir is not null; i++, dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "appsettings.json")) && Directory.Exists(Path.Combine(dir.FullName, "Instances"))) return dir.FullName;
+        return null;
+    }
+
+    private static bool CanWrite(string folder)
+    {
+        try
+        {
+            var probe = Path.Combine(folder, ".write-test-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(probe, string.Empty);
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return false; }
+    }
+
+    /// <summary>An install in the user folder from before, while the app's folder has none: Move it there (no second download).</summary>
+    public static bool HasOldInstall =>
+        !Path.GetFullPath(UserFolder).Equals(Path.GetFullPath(Folder), StringComparison.OrdinalIgnoreCase) && !IsInstalled && IsInstalledIn(UserFolder);
+
+    /// <summary>Moves the install from the user folder to <see cref="Folder"/>: a rename on the same disk, else a checked copy; then the old one is deleted.</summary>
+    public static async Task MoveOldInstallAsync(IProgress<InstallProgress>? progress = null, CancellationToken cancel = default)
+    {
+        if (!HasOldInstall) return;
+        var target = Folder;
+        if (Path.GetPathRoot(Path.GetFullPath(UserFolder))!.Equals(Path.GetPathRoot(Path.GetFullPath(target)), StringComparison.OrdinalIgnoreCase))
+        {
+            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);   // a half-done download there: the moved one replaces it
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            Directory.Move(UserFolder, target);
+            progress?.Report(new(TotalBytes, TotalBytes, string.Empty, "Installed"));
+            return;
+        }
+        await InstallFromFolderAsync(UserFolder, progress, cancel).ConfigureAwait(false);
+        Directory.Delete(UserFolder, recursive: true);
+    }
 
     public static IReadOnlyList<ModelFile> Files { get; set; } =
     [
@@ -49,7 +120,10 @@ public static class BuiltInModel
     private static string Marker => Path.Combine(Folder, "installed.json");
 
     /// <summary>Installed: every file there with its size, and the marker the install writes when all files were checked.</summary>
-    public static bool IsInstalled => File.Exists(Marker) && Files.All(f => new FileInfo(Path.Combine(Folder, f.Name)) is { Exists: true } info && info.Length == f.Size);
+    public static bool IsInstalled => IsInstalledIn(Folder);
+
+    private static bool IsInstalledIn(string folder) =>
+        File.Exists(Path.Combine(folder, "installed.json")) && Files.All(f => new FileInfo(Path.Combine(folder, f.Name)) is { Exists: true } info && info.Length == f.Size);
 
     /// <summary>What the model's folder takes on disk now (also a half-done download).</summary>
     public static long SizeOnDisk()
@@ -58,7 +132,8 @@ public static class BuiltInModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
     }
 
-    public static string Size(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0} MB" : $"{bytes / 1024.0:0} KB";
+    /// <summary>In decimal units, as the download is announced (4,939 MB = 4.9 GB).</summary>
+    public static string Size(long bytes) => bytes >= 1_000_000_000 ? $"{bytes / 1e9:0.0} GB" : bytes >= 1_000_000 ? $"{bytes / 1e6:0} MB" : $"{bytes / 1e3:0} KB";
 
     /// <summary>Downloads the model (or what is missing of it), checks each file and marks it installed. Throws with a message for the person when it cannot.</summary>
     public static async Task InstallAsync(IProgress<InstallProgress>? progress = null, CancellationToken cancel = default, HttpMessageHandler? handler = null)

@@ -1386,6 +1386,8 @@ public sealed partial class MainWindow : Window
                 }
             }
             catch (Exception ex) { Console.Error.WriteLine($"Could not load central runner settings: {ex.Message}"); }
+            // the built-in language model lives beside Instances, in the folder of the central settings
+            LoadTestingTool.Execution.LocalAi.BuiltInModel.UseAppRoot(Path.GetDirectoryName(config.SettingsFile));
         }
         return config;
     }

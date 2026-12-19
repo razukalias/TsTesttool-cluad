@@ -7,11 +7,12 @@
     UI\               the editor (LoadTestingTool.UI.exe)
     Runner\           the test runner (LoadTestingTool.exe)
     Instances\        your instance folders, one per instance (created if missing)
+    Models\           the built-in language model, when installed in Tools > Local AI (kept)
     appsettings.json  the central settings shared by UI and runner (kept if it already exists)
     Start.cmd         starts the UI
 
-  Run it again after every change: UI\ and Runner\ are replaced, while Instances\ and
-  appsettings.json are left alone so your data and settings survive.
+  Run it again after every change: UI\ and Runner\ are replaced, while Instances\, Models\ and
+  appsettings.json are left alone so your data, model and settings survive.
 
 .EXAMPLE
   .\publish.ps1

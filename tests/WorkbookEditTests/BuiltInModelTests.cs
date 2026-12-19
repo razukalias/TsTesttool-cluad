@@ -66,7 +66,7 @@ public class BuiltInModelTests
 
     private sealed class Setup : IDisposable
     {
-        private readonly string _folder = BuiltInModel.Folder, _url = BuiltInModel.BaseUrl;
+        private readonly string _folder = BuiltInModel.Folder, _url = BuiltInModel.BaseUrl, _user = BuiltInModel.UserFolder;
         private readonly IReadOnlyList<ModelFile> _files = BuiltInModel.Files;
         public TempDir Dir { get; } = new();
         public string Source { get; }
@@ -93,7 +93,7 @@ public class BuiltInModelTests
         public void Dispose()
         {
             Server.Dispose();
-            BuiltInModel.Folder = _folder; BuiltInModel.BaseUrl = _url; BuiltInModel.Files = _files;
+            BuiltInModel.Folder = _folder; BuiltInModel.BaseUrl = _url; BuiltInModel.Files = _files; BuiltInModel.UserFolder = _user;
             BuiltInEngine.Override = null;
             Dir.Dispose();
         }
@@ -177,6 +177,50 @@ public class BuiltInModelTests
         var broken = await LocalLanguageModel.ExplainAsync(group, builtIn);
         Assert.False(broken.Ok);
         Assert.Contains("could not run: model file broken", broken.Text);
+    }
+
+    [Fact]
+    public void The_model_goes_beside_Instances_in_the_app_folder_or_the_user_folder_when_that_cannot_be_written()
+    {
+        using var setup = new Setup();
+        var app = setup.Dir.Combine("TestTool"); Directory.CreateDirectory(Path.Combine(app, "Instances"));
+        BuiltInModel.UserFolder = setup.Dir.Combine("user-models");
+        BuiltInModel.UseAppRoot(app);
+        Assert.Equal(Path.Combine(app, "Models", "phi-4-mini"), BuiltInModel.Folder);
+        Assert.False(BuiltInModel.FellBack);
+        Assert.False(Directory.Exists(Path.Combine(app, "Models")));   // made only on Install
+        var file = setup.Dir.Combine("not-a-folder.txt"); File.WriteAllText(file, "x");
+        BuiltInModel.UseAppRoot(file);   // cannot be written to
+        Assert.Equal(BuiltInModel.UserFolder, BuiltInModel.Folder);
+        Assert.True(BuiltInModel.FellBack);
+        BuiltInModel.UseAppRoot(null);
+        Assert.Equal(BuiltInModel.UserFolder, BuiltInModel.Folder);
+    }
+
+    [Fact]
+    public async Task An_install_in_the_user_folder_is_moved_beside_Instances_without_a_new_download()
+    {
+        using var setup = new Setup();
+        BuiltInModel.UserFolder = setup.Dir.Combine("user-models");
+        BuiltInModel.Folder = BuiltInModel.UserFolder;
+        await BuiltInModel.InstallAsync();
+        var sent = setup.Server.Sent;
+        var app = setup.Dir.Combine("TestTool"); Directory.CreateDirectory(app);
+        BuiltInModel.UseAppRoot(app);
+        Assert.False(BuiltInModel.IsInstalled);
+        Assert.True(BuiltInModel.HasOldInstall);
+        await BuiltInModel.MoveOldInstallAsync();
+        Assert.True(BuiltInModel.IsInstalled);
+        Assert.False(BuiltInModel.HasOldInstall);
+        Assert.False(Directory.Exists(BuiltInModel.UserFolder));
+        Assert.Equal(sent, setup.Server.Sent);
+    }
+
+    [Fact]
+    public void Sizes_are_shown_in_the_same_units_as_the_download()
+    {
+        Assert.Matches("^4[.,]9 GB$", BuiltInModel.Size(4_939_000_000));
+        Assert.Matches("^52 MB$", BuiltInModel.Size(52_118_230));
     }
 
     [Fact]
