@@ -703,9 +703,19 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Explain: the failed rows grouped by the same cause, each with whose problem it probably is, a suggestion and the comparison of one of them.</summary>
-    internal static Control? WhyRowsFailed(IEnumerable<DashboardRequest> failed)
+    internal static Control? WhyRowsFailed(IEnumerable<DashboardRequest> failed, IEnumerable<AssertionInfo>? assertions = null)
     {
-        var groups = LoadTestingTool.Execution.LocalAi.FailureExplainer.Explain(failed.Select(r => ($"{r.Testcase} / {r.DataId}", r.StepName, r.Error ?? string.Empty)));
+        var failedChecks = (assertions ?? []).Where(a => a.Result == "FAIL").ToList();
+        // a step that failed on its checks has no error text: each failed check is a cause of its own (expected and found come with it)
+        IEnumerable<(string Row, string Step, string Error)> Causes(DashboardRequest r)
+        {
+            var row = $"{r.Testcase} / {r.DataId}";
+            if (!string.IsNullOrWhiteSpace(r.Error)) { yield return (row, r.StepName, r.Error); yield break; }
+            var mine = failedChecks.Where(a => a.Testcase == r.Testcase && a.DataId == r.DataId && a.StepName == r.StepName && (a.Environment.Length == 0 || r.Environment.Length == 0 || a.Environment == r.Environment)).ToList();
+            if (mine.Count == 0) { yield return (row, r.StepName, string.Empty); yield break; }
+            foreach (var a in mine) yield return (row, r.StepName, LoadTestingTool.Execution.LocalAi.FailureExplainer.CheckText(a.ResponsePath, a.ExpectedValue, a.FailureMessage.Length > 0 && a.ActualValue.Length == 0 ? a.FailureMessage : a.ActualValue));
+        }
+        var groups = LoadTestingTool.Execution.LocalAi.FailureExplainer.Explain(failed.SelectMany(Causes));
         if (groups.Count == 0) return null;
         var list = new StackPanel { Spacing = 8, Tag = "why-rows-failed" };
         foreach (var group in groups.Take(8))
@@ -717,6 +727,8 @@ public sealed partial class MainWindow
             var body = new StackPanel { Spacing = 4, Children = { head, Wrapped(DashboardStyle.Text(group.Cause, 12)), Wrapped(DashboardStyle.Text("→ " + group.Suggestion, 12, false, DashboardStyle.Muted)) } };
             var rows = string.Join(", ", group.Rows) + (group.Count > group.Rows.Count ? $" … and {group.Count - group.Rows.Count} more" : string.Empty);
             body.Children.Add(Wrapped(DashboardStyle.Text("Rows: " + rows, 11, false, DashboardStyle.Muted)));
+            foreach (var (expected, found) in group.Checks.Take(3))
+                body.Children.Add(Wrapped(DashboardStyle.Text($"expected \"{Short(expected)}\"  ·  found \"{Short(found)}\"", 11, false, DashboardStyle.Muted)));
             if (group.Comparison is { } comparison && File.Exists(comparison))
                 body.Children.Add(DashboardStyle.Action("Open comparison", () => { try { SystemDefaultFileOpener.Open(comparison); } catch (Exception) { } }));
             if (LoadTestingTool.Execution.LocalAi.LocalAiSettings.Current.Explanations) body.Children.Add(ExplainInWords(group));
@@ -748,6 +760,7 @@ public sealed partial class MainWindow
     }
 
     private static TextBlock Wrapped(TextBlock text) { text.TextWrapping = TextWrapping.Wrap; return text; }
+    private static string Short(string text) => text.Length <= 120 ? text : text[..120] + "…";
     private static Control Field(string label, Control control) => new StackPanel { Spacing = 6, Children = { DashboardStyle.Text(label, 12, false, DashboardStyle.Muted), control } };
 
     private void RefreshRunSummary(InstanceInfo? item)
@@ -849,7 +862,7 @@ public sealed partial class MainWindow
         var passedColumn = ResultColumn("Passed results", passedRequests, DashboardStyle.Green, "No passed environments, testcases, or steps yet.");
         failedColumn.Margin = new Thickness(0, 0, 8, 0); passedColumn.Margin = new Thickness(0);
         resultColumns.Children.Add(failedColumn); Grid.SetColumn(passedColumn, 1); resultColumns.Children.Add(passedColumn);
-        if (WhyRowsFailed(failedRequests.Concat(unexpectedRequests)) is { } why) { _runSummaryPanel.Children.Add(DashboardStyle.Section("Why rows failed", "failed rows grouped by cause (rules; no data leaves this PC)")); _runSummaryPanel.Children.Add(why); }
+        if (WhyRowsFailed(failedRequests.Concat(unexpectedRequests), item.Assertions) is { } why) { _runSummaryPanel.Children.Add(DashboardStyle.Section("Why rows failed", "failed rows grouped by cause (rules; no data leaves this PC)")); _runSummaryPanel.Children.Add(why); }
         _runSummaryPanel.Children.Add(DashboardStyle.Section("Details"));
         _runSummaryPanel.Children.Add(resultColumns);
 

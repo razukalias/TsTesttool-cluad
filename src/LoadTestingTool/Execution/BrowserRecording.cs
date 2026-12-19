@@ -745,7 +745,39 @@ public sealed class BrowserRecorder : IAsyncDisposable
             Emit(new RecordedAction("goto", null, url.Trim()));
             _ownNavigation = true;
             try { await page.GotoAsync(url.Trim()); } finally { _ownNavigation = false; }
+            FirstPage = await ReadPageAsync();
         }
+    }
+
+    /// <summary>The page as recording began (its menus and headers are left out of the suggested checks).</summary>
+    public LocalAi.RecordedPage? FirstPage { get; private set; }
+
+    /// <summary>
+    /// The address, title and visible text of the tab used last, with the text of every frame (an old frameset page keeps its content in frames).
+    /// Null when the browser is gone. Used for the checks suggested after a recording.
+    /// </summary>
+    public async Task<LocalAi.RecordedPage?> ReadPageAsync(int maxChars = 20000)
+    {
+        IPage? page;
+        lock (_tabs) page = _tabs.LastOrDefault(p => !p.IsClosed);
+        page ??= _replayPage is { IsClosed: false } replayed ? replayed : null;
+        if (page is null) return null;
+        try
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (var frame in page.Frames)
+            {
+                try
+                {
+                    var part = await frame.EvaluateAsync<string>("() => document.body ? document.body.innerText : ''").WaitAsync(TimeSpan.FromSeconds(3));
+                    if (!string.IsNullOrWhiteSpace(part)) text.AppendLine(part);
+                }
+                catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }   // a frame that is loading or gone
+                if (text.Length > maxChars) break;
+            }
+            return new LocalAi.RecordedPage(page.Url, await page.TitleAsync().WaitAsync(TimeSpan.FromSeconds(3)), text.Length > maxChars ? text.ToString(0, maxChars) : text.ToString());
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { return null; }
     }
 
     /// <summary>Between the actions of a replay (ms): a page needs a moment, as it does when a person clicks.</summary>
@@ -771,6 +803,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 Emit(new RecordedAction("goto", null, url.Trim()));
                 _ownNavigation = true;
                 try { await page.GotoAsync(url.Trim()); } finally { _ownNavigation = false; }
+                FirstPage = await ReadPageAsync();
             }
             return new ReplayOutcome(true, 0, null, false);
         }

@@ -160,6 +160,7 @@ public sealed class BrowserRecorderWindow : Window
         _retry.Click += async (_, _) => await ContinueReplayAsync(_stoppedAt ?? 0);
         _skip.Click += async (_, _) => await ContinueReplayAsync((_stoppedAt ?? 0) + 1);
         panel.Children.Add(_status);
+        panel.Children.Add(_advice);
         ToolTip.SetTip(_pickChoice, "Other ways to find the picked element: choose one to copy its code");
         _pickChoice.SelectionChanged += async (_, _) =>
         {
@@ -515,9 +516,83 @@ public sealed class BrowserRecorderWindow : Window
     private async Task StopAsync()
     {
         var recorder = _recorder; _recorder = null;
-        if (recorder is not null) await recorder.DisposeAsync();
+        LoadTestingTool.Execution.LocalAi.RecordedPage? last = null, first = null;
+        if (recorder is not null)
+        {
+            // the last page, read before the browser closes: the checks suggested below come from it
+            try { last = await recorder.ReadPageAsync().WaitAsync(TimeSpan.FromSeconds(8)); } catch (TimeoutException) { }
+            first = recorder.FirstPage;
+            await recorder.DisposeAsync();
+            if (_actions.Count > 0) _ = ShowAdviceAsync(last, first);
+        }
         _start.IsEnabled = true; _stop.IsEnabled = false; _stopReplay.IsVisible = false; _retry.IsVisible = false; _skip.IsVisible = false; _next.IsVisible = false; _paused = false; _stoppedAt = null;
         if (recorder is not null && _status.Text?.StartsWith("Recording") == true) _status.Text = "Stopped. Edit the actions if needed, then press Use this script.";
+    }
+
+    private readonly StackPanel _advice = new() { Spacing = 4, Tag = "rec-advice", IsVisible = false };
+    private int _adviceRound;
+
+    /// <summary>
+    /// After a recording: checks the last page suggests (a confirmation or status line, its title and address; with the language model on it chooses the lines)
+    /// and sturdier locators for elements found by their place or a made-up id. Each has Use; nothing changes without it.
+    /// </summary>
+    internal async Task ShowAdviceAsync(LoadTestingTool.Execution.LocalAi.RecordedPage? last, LoadTestingTool.Execution.LocalAi.RecordedPage? first)
+    {
+        var round = ++_adviceRound;
+        var locators = LoadTestingTool.Execution.LocalAi.RecordingAdvisor.ReviewLocators(_actions);
+        var checks = last is null ? [] : LoadTestingTool.Execution.LocalAi.RecordingAdvisor.SuggestChecks(last, first, _actions);
+        var settings = LoadTestingTool.Execution.LocalAi.LocalAiSettings.Current;
+        var asking = last is not null && settings.Explanations && (settings.Source == LoadTestingTool.Execution.LocalAi.ModelSource.Server || LoadTestingTool.Execution.LocalAi.BuiltInModel.IsInstalled);
+        DrawAdvice(checks, locators, asking);
+        if (!asking) return;
+        var chosen = await LoadTestingTool.Execution.LocalAi.RecordingAdvisor.SuggestChecksAsync(last!, first, _actions.ToList(), settings);
+        if (round != _adviceRound) return;   // a newer recording replaced these
+        DrawAdvice(chosen, LoadTestingTool.Execution.LocalAi.RecordingAdvisor.ReviewLocators(_actions), false);
+    }
+
+    private void DrawAdvice(List<LoadTestingTool.Execution.LocalAi.CheckSuggestion> checks, List<LoadTestingTool.Execution.LocalAi.LocatorSuggestion> locators, bool asking)
+    {
+        _advice.Children.Clear();
+        _advice.IsVisible = checks.Count + locators.Count > 0 || asking;
+        if (!_advice.IsVisible) return;
+        Control Row(string text, string why, string tag, Action use)
+        {
+            var button = new Button { Content = "Use", MinHeight = 28, Tag = tag, VerticalAlignment = VerticalAlignment.Center };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            grid.Children.Add(new StackPanel { Spacing = 1, Children =
+            {
+                new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#E3EDF9") },
+                new TextBlock { Text = why, FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#8EA4BC") },
+            } });
+            Grid.SetColumn(button, 1); grid.Children.Add(button);
+            button.Click += (_, _) => { use(); grid.IsVisible = false; if (!_advice.Children.OfType<Grid>().Any(g => g.IsVisible)) _advice.IsVisible = false; };
+            return grid;
+        }
+        if (checks.Count > 0 || asking)
+        {
+            var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            head.Children.Add(new TextBlock { Text = asking ? "Suggested checks  ·  asking the local AI which lines matter…" : $"Suggested checks ({checks.Count})" + (checks.Any(c => c.ByModel) ? "  ·  chosen by the local AI" : string.Empty), FontWeight = FontWeight.SemiBold, FontSize = 13, Foreground = Palette.Brush("#E3EDF9"), Tag = "rec-advice-checks-head" });
+            if (checks.Count > 1)
+            {
+                var all = new Button { Content = "Use all", MinHeight = 28, Tag = "rec-advice-use-all-checks" };
+                all.Click += (_, _) => { foreach (var c in checks) AddAction(c.Action); DrawAdvice([], LoadTestingTool.Execution.LocalAi.RecordingAdvisor.ReviewLocators(_actions), false); };
+                Grid.SetColumn(all, 1); head.Children.Add(all);
+            }
+            _advice.Children.Add(head);
+            foreach (var c in checks) _advice.Children.Add(Row(c.Text, c.Why, "rec-advice-check-" + c.Action.Kind + "-" + c.Action.Value, () => AddAction(c.Action)));
+        }
+        if (locators.Count > 0)
+        {
+            _advice.Children.Add(new TextBlock { Text = $"Sturdier locators ({locators.Count})", FontWeight = FontWeight.SemiBold, FontSize = 13, Margin = new Thickness(0, 6, 0, 0), Foreground = Palette.Brush("#E3EDF9") });
+            foreach (var l in locators)
+            {
+                var action = _actions[l.Index];
+                _advice.Children.Add(Row($"Action {l.Index + 1}: {action.Describe()}  →  {l.Better.Label}", $"Now {l.Weak}. The new one matches only this element.", "rec-advice-locator-" + l.Index, () =>
+                {
+                    if (l.Index < _actions.Count && ReferenceEquals(_actions[l.Index], action)) { _actions[l.Index] = action.WithChoice(l.Better); Render(); }
+                }));
+            }
+        }
     }
 
     private async Task InstallAsync(Button button)

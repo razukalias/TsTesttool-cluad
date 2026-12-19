@@ -28,8 +28,8 @@ public static class LocalLanguageModel
     public static TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(180);
 
     internal const string Instructions =
-        "You help a tester understand why rows of a load test failed. The tool gives you its own finding, the error, and the text the users' page showed " +
-        "where the browser's page differed (often Swedish). Reply in exactly this form and nothing more:\n" +
+        "You help a tester understand why rows of a test failed. The tool gives you its own finding, the error, and either the text the users' page showed " +
+        "where the browser's page differed, or what a check expected and what the page had (often Swedish). Reply in exactly this form and nothing more:\n" +
         "Why: one or two sentences on the cause, based on that text (translate it in your head if it is Swedish) and the finding\n" +
         "Try: one to three short, concrete steps in the test or on the server\n" +
         "Only use facts from the input. Do not repeat yourself.";
@@ -72,6 +72,13 @@ public static class LocalLanguageModel
         text.AppendLine($"Where: {group.Where}");
         text.AppendLine($"Finding of the rules: {group.Cause} (whose problem: {group.Whose})");
         text.AppendLine("Error text: " + Cut(group.Example, 500));
+        if (group.Checks.Count > 0)
+        {
+            text.AppendLine("The check expected → what the page had, for the first rows:");
+            foreach (var (expected, found) in group.Checks.Take(3)) text.AppendLine($"- expected \"{Cut(expected, 200)}\" → found \"{Cut(found, 200)}\"");
+            group.UsersText = group.Checks[0].Found;
+            return text.ToString();
+        }
         var differing = FailureExplainer.ComparisonLines(group.Comparison).Where(l => l.Differs && (l.Browser.Length > 0 || l.Users.Length > 0)).ToList();
         var users = new List<string>();
         var browser = new List<string>();
@@ -111,25 +118,28 @@ public static class LocalLanguageModel
     public static async Task<ModelAnswer> ExplainAsync(FailureGroup group, LocalAiSettings? settings = null, HttpMessageHandler? handler = null, CancellationToken cancel = default)
     {
         settings ??= LocalAiSettings.Current;
-        var answer = await AskAsync(group, settings, handler, cancel).ConfigureAwait(false);
+        var answer = await AskAsync(Instructions, Question(group), 350, settings, cancel, handler).ConfigureAwait(false);
         // the page's own words, as they are: a small model translating them can get them wrong
-        return answer.Ok && group.UsersText is { Length: > 0 } said ? answer with { Text = $"The users' page said: \"{Cut(said, 300)}\"\n{answer.Text}" } : answer;
+        var shown = group.Checks.Count > 0 ? "The page had" : "The users' page said";
+        return answer.Ok && group.UsersText is { Length: > 0 } said ? answer with { Text = $"{shown}: \"{Cut(said, 300)}\"\n{answer.Text}" } : answer;
     }
 
-    private static async Task<ModelAnswer> AskAsync(FailureGroup group, LocalAiSettings settings, HttpMessageHandler? handler, CancellationToken cancel)
+    /// <summary>Asks the model one question (built in or the server, as chosen in Tools → Local AI). Never throws: Ok false with what to do.</summary>
+    public static async Task<ModelAnswer> AskAsync(string system, string question, int maxTokens, LocalAiSettings? settings = null, CancellationToken cancel = default, HttpMessageHandler? handler = null)
     {
-        if (settings.Source == ModelSource.BuiltIn) return await BuiltInAsync(Question(group), cancel).ConfigureAwait(false);
+        settings ??= LocalAiSettings.Current;
+        if (settings.Source == ModelSource.BuiltIn) return await BuiltInAsync(system, question, maxTokens, cancel).ConfigureAwait(false);
         if (!IsLocal(settings.ModelAddress, out var why)) return new(false, $"Not asked: {why}. Change the address in Tools → Local AI.");
         var body = new JsonObject
         {
             ["model"] = settings.ModelName,
             ["temperature"] = 0.2,
-            ["max_tokens"] = 350,
+            ["max_tokens"] = maxTokens,
             ["stream"] = false,
             ["messages"] = new JsonArray
             {
-                new JsonObject { ["role"] = "system", ["content"] = Instructions },
-                new JsonObject { ["role"] = "user", ["content"] = Question(group) },
+                new JsonObject { ["role"] = "system", ["content"] = system },
+                new JsonObject { ["role"] = "user", ["content"] = question },
             },
         };
         using var client = Client(handler);
@@ -161,14 +171,14 @@ public static class LocalLanguageModel
         }
     }
 
-    private static async Task<ModelAnswer> BuiltInAsync(string question, CancellationToken cancel)
+    private static async Task<ModelAnswer> BuiltInAsync(string system, string question, int maxTokens, CancellationToken cancel)
     {
         if (!BuiltInModel.IsInstalled) return new(false, $"The built-in model is not installed: Tools → Local AI → Install ({BuiltInModel.Size(BuiltInModel.TotalBytes)}, once). Or choose a model server there.");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(Timeout);
         try
         {
-            var answer = await BuiltInEngine.AnswerAsync(Instructions, question, 350, limit.Token).ConfigureAwait(false);
+            var answer = await BuiltInEngine.AnswerAsync(system, question, maxTokens, limit.Token).ConfigureAwait(false);
             return answer.Length == 0 ? new(false, "The model gave an empty answer.") : new(true, answer);
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)

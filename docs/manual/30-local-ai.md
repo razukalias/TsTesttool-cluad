@@ -47,6 +47,8 @@ After a run with failed rows, the **Run Summary** has a section **Why rows faile
 > **10 rows · Cases · request 52 GET /ASP/StandardMandatoryCaseForm.asp** · *the server*
 > the server answered with its sign-in page: the user's session was lost (often a sign-in that times out under load)
 
+**Failed checks** are grouped too: a page check of a Browser step or an expected value of a response column that failed is a cause of its own, *check Status*, grouped by how it failed (the element was not there; the value differs only in its numbers, so the expected value needs a column per row; another colour; a picture that changed; another value). The card shows what the check expected and what the page had for the first rows.
+
 ### Explain in words (Smart linking + explanations)
 
 With **Smart linking + explanations** on, each group has an **Explain in words** button. It asks a small language model (Microsoft **Phi-4-mini**, MIT license) why these rows failed. The tool finds the text the users' page showed where the browser's page differed and shows it word for word (*The users' page said: "Felaktigt kontrollnummer för överordnat ärende"*); the model gets that text, the rules' finding and the error, and answers **Why:** and **Try:**. The rules' finding stays above it; the model never changes a result.
@@ -67,6 +69,15 @@ The model is kept in **`Models\phi-4-mini`** in the tool's folder, beside `Insta
 Choose **A model server on this PC or in your own network** to use Ollama (`ollama pull phi4-mini`, address `http://localhost:11434/v1`), Foundry Local or LM Studio, for example one model server for the team. Paste its address (ending in `/v1`) and the model's name; **Test** asks the server which models it has. Only this PC and private network addresses are allowed (`localhost`, `10.…`, `172.16–31.…`, `192.168.…`, a machine name without dots or ending in `.local`/`.lan`/`.internal`). A public address is refused before anything is sent, and the request never goes through a proxy.
 
 The causes it knows: a sign-in page instead of the page (session lost), 401/407 (sign-in), 403 (not allowed), 5xx (server error), an upload refused, a value not in the answer, a save the server did not take, another page than the browser's, no answer in time, another 4xx, the browser waiting in vain for an element, and load users without requests. Anything else is shown with its own text. An explanation in free words is **Explain in words** below.
+
+## Suggestions after a recording (Browser step)
+
+When you press **Stop** in *Record a Browser step*, the recorder reads the last page (with the text of every frame) and shows, under the status line:
+
+- **Suggested checks**: lines the last page shows that the first page did not (menus, help texts, error texts and what you typed are left out; numbers and dates are cut away so the check holds for every row), a confirmation or status first, plus the last page's title and address. With **Smart linking + explanations** on, the language model chooses the one or two lines that show that what you did worked; it is given the page's lines numbered and answers with numbers, so it can only pick text that is really on the page. Example: on *Underärendet är sparat / Status: Öppen / Handläggare: anna / Hjälp om formuläret* it picks the first two. It takes some seconds (the rules' suggestions show at once and are replaced when it answers).
+- **Sturdier locators**: an element found by its place in the page (*td:nth-of-type(3) > input*, number 3 of several alike) or by an id that looks made up (*#ctl00_main_txt_4711*) gets the sturdiest way the recorder found that matches only that element (a label, a role and name, a placeholder, a name). These are rules: they are instant while you record.
+
+**Use** adds the check or changes the locator; **Use all** adds every suggested check. Nothing changes without it, and the script that runs needs no AI.
 
 ## Suggestions after a hybrid recording
 

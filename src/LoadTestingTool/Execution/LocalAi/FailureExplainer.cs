@@ -18,6 +18,8 @@ public sealed class FailureGroup
     public string? Comparison { get; set; }
     /// <summary>The error text of the first row, as the run wrote it (what Explain in words starts from).</summary>
     public string Example { get; set; } = string.Empty;
+    /// <summary>For a failed check: what it expected and what it found, for the first rows (the found value often differs per row).</summary>
+    public List<(string Expected, string Found)> Checks { get; set; } = [];
     /// <summary>What the users' page showed where the browser's differed (set when the question is made).</summary>
     public string? UsersText { get; set; }
 }
@@ -31,6 +33,11 @@ public static class FailureExplainer
     private static readonly Regex RequestError = new(@"^Request (?<n>\d+) \((?<method>[A-Z]+) (?<path>[^)]*)\): (?<problem>.*?)(?:\s*\(comparison: (?<comparison>[^)]+)\))?\s*$", RegexOptions.Singleline);
     private static readonly Regex SignIn = new(@"logga in|log[ -]?in|sign[ -]?in|inloggning|session (has )?expired|sessionen", RegexOptions.IgnoreCase);
 
+    /// <summary>A failed check of a row as the Run Summary passes it: <c>Check failed: name | expected: … | found: …</c>.</summary>
+    public static string CheckText(string name, string expected, string found) => $"Check failed: {name} | expected: {expected} | found: {found}";
+
+    private static readonly Regex CheckFailure = new(@"^Check failed: (?<path>.*?) \| expected: (?<e>.*?) \| found: (?<a>.*)$", RegexOptions.Singleline);
+
     public static List<FailureGroup> Explain(IEnumerable<(string Row, string Step, string Error)> failures)
     {
         var groups = new Dictionary<string, FailureGroup>(StringComparer.Ordinal);
@@ -42,12 +49,14 @@ public static class FailureExplainer
                 groups[key] = group = new FailureGroup { Step = step, Where = where, Cause = cause, Whose = whose, Suggestion = suggestion, Comparison = comparison, Example = error ?? string.Empty };
             group.Count++;
             if (group.Rows.Count < 10) group.Rows.Add(row);
+            if (CheckFailure.Match(error ?? string.Empty) is { Success: true } c && group.Checks.Count < 5) group.Checks.Add((c.Groups["e"].Value.Trim(), c.Groups["a"].Value.Trim()));
         }
         return groups.Values.OrderByDescending(g => g.Count).ThenBy(g => g.Step, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     internal static (string Where, string Cause, string Whose, string Suggestion, string? Comparison) Judge(string step, string error)
     {
+        if (CheckFailure.Match(error.Trim()) is { Success: true } check) return Check(check.Groups["path"].Value.Trim(), check.Groups["e"].Value.Trim(), check.Groups["a"].Value.Trim());
         var m = RequestError.Match(error.Trim());
         if (!m.Success) return Other(step, error);
         // without the query: each user has its own numbers there (case.asp?id=4712, 4713), and the same request is one group
@@ -93,6 +102,27 @@ public static class FailureExplainer
             return (where, $"the server refused what was sent ({status})", "your test",
                 "A value the users send is wrong for them: look at the request in the comparison file (a number the browser had, a field the page makes by script → Formulas).", comparison);
         return (where, problem.Length > 160 ? problem[..160] + "…" : problem, "not sure", "Open the comparison file of one of these rows.", comparison);
+    }
+
+    /// <summary>A failed check (a page check of a Browser step, an expected value of a response column): grouped by the check and by how it failed, not by the value found (it differs per row).</summary>
+    private static (string, string, string, string, string?) Check(string name, string expected, string found)
+    {
+        var where = $"check {name}";
+        static string Bare(string v) => Regex.Replace(v.ToLowerInvariant(), @"[\d\s]+", string.Empty);
+        if (Regex.IsMatch(found, @"not on the page|not found|no element|Timeout \d+ms|waiting for", RegexOptions.IgnoreCase) || found.Length == 0)
+            return (where, "the element the check looks at was not there (or not in time)", "not sure",
+                "The page changed (a locator to update: Pick locator) or it came late under load; look at the step's picture of the moment it failed.", null);
+        if (Regex.IsMatch(found + " " + expected, @"picture|bild", RegexOptions.IgnoreCase) || name.Contains("ExpectImage", StringComparison.OrdinalIgnoreCase))
+            return (where, "the picture check found a part that changed", "not sure",
+                "Open the failure picture: a real change is a finding; a part that changes by itself can be left out in Pictures… (or Learn again).", null);
+        if (expected.Length > 0 && Bare(expected) == Bare(found))
+            return (where, "the value differs only in its numbers or spaces", "your test",
+                "The expected value holds a number that changes per row or run (a case number, a date): put it in a column per row, or check without it ({contains}, {regex}).", null);
+        if (Regex.IsMatch(name + " " + expected, @"colou?r|background|färg", RegexOptions.IgnoreCase))
+            return (where, "the element has another colour than the check expects", "not sure",
+                "The colour usually shows a state (a status light): the application is in another state for these rows, or the colours were changed.", null);
+        return (where, "the page showed another value than the check expects", "not sure",
+            "Compare expected and found below: if the application is right, update the expected value (a column per row if it differs); if not, it is a finding (tag it as a bug).", null);
     }
 
     private static (string, string, string, string, string?) Other(string step, string error)
