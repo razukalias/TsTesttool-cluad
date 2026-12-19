@@ -48,13 +48,13 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
 
     /// <summary>The checks the toolbar in the recorded page adds (<c>expectvisible</c>, <c>expectvalue</c>, …): they take an element, and some a value.</summary>
-    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expectitems", "expectvalues", "expectselected", "expecturlis", "expecttitleis", "expectmatch", "expectarea"];
+    public static readonly string[] ExpectKinds = ["expectvisible", "expecthidden", "expectenabled", "expectdisabled", "expecteditable", "expectreadonly", "expectchecked", "expectunchecked", "expectempty", "expectvalue", "expecttext", "expectcontains", "expectattr", "expectcount", "expectitems", "expectvalues", "expectselected", "expecturlis", "expecttitleis", "expectmatch", "expectarea", "expectimage"];
 
     /// <summary>Waits: until an element shows or goes away, until the address has changed, until the network is quiet (value: at most this many seconds) and a plain pause (value: milliseconds).</summary>
     public static readonly string[] WaitKinds = ["waitvisible", "waithidden", "waiturl", "waitidle", "pause", "withinvisible", "withingone", "withinidle"];
 
     /// <summary>True for a check whose expected value can come from a request column.</summary>
-    public static bool TakesValue(string kind) => kind is "fill" or "upload" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual" or "expectmatch" or "expectarea";
+    public static bool TakesValue(string kind) => kind is "fill" or "upload" or "select" or "goto" or "seetext" or "seeurl" or "seetitle" or "expectvalue" or "expecttext" or "expectcontains" or "expectattr" or "expectitems" or "expectvalues" or "expectselected" or "expecturlis" or "expecttitleis" or "waiturl" or "pause" or "note" or "manual" or "expectmatch" or "expectarea" or "expectimage";
 
     private string Named(string text) => Name.Trim().Length > 0 ? $"{Name.Trim()}  ·  {text}" : text;
 
@@ -88,7 +88,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "withinvisible" => $"Check {target}{InFrame} shows up within {Value} ms", "withingone" => $"Check {target}{InFrame} is gone within {Value} ms", "withinidle" => $"Check the network is quiet within {Value} ms",
             "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
             "note" => $"Note on {target}: {shown}", "manual" => $"Manual check on {target}: {shown}",
-            "expectmatch" => $"Check the text of {target} matches /{Value}/", "expectarea" => $"Check the area {Extra.Split('|')[0]} of the page looks like the saved picture '{Value}'",
+            "expectmatch" => $"Check the text of {target} matches /{Value}/", "expectarea" => $"Check the area {Extra.Split('|')[0]} of the page looks like the saved picture '{Value}'", "expectimage" => $"Check the page shows the picture '{Value}' (anywhere, any size, changing values left out)",
             "code" => Value.Replace("\r", " ").Replace("\n", " ") is var flat && System.Text.RegularExpressions.Regex.Replace(flat, @"\s+", " ").Trim() is var one ? (one.Length > 150 ? one[..150] + "…" : one) : Value,
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
@@ -319,6 +319,7 @@ public static class BrowserCode
             "expecttext" => $"await Assertions.Expect({loc}).ToHaveTextAsync({ValueOf(a)});",
             "expectmatch" => $"await Assertions.Expect({loc}).ToHaveTextAsync(new Regex({ValueOf(a)}));",
             "expectarea" => $"await ExpectArea({pv}, {Literal(a.Value)}, {Literal(a.Extra)});",
+            "expectimage" => $"await ExpectImage({pv}, {Literal(a.Value)}, {Literal(a.Extra)});",
             "expectcontains" => $"await Assertions.Expect({loc}).ToContainTextAsync({ValueOf(a)});",
             "expectattr" => $"await Assertions.Expect({loc}).ToHaveAttributeAsync({Literal(a.Extra)}, {ValueOf(a)});",
             "expectcount" => $"await Assertions.Expect({(a.Extra.Length > 0 ? $"{loc}.Locator({Literal(a.Extra)})" : loc)}).ToHaveCountAsync({(int.TryParse(a.Value, out var count) ? count : 0)});",
@@ -1667,12 +1668,12 @@ public sealed class BrowserRecorder : IAsyncDisposable
           const endArea = () => { areaRect = null; if (areaBox) { areaBox.remove(); areaBox = null; } areaIgnore.splice(0).forEach(i => i.n.remove()); };
           const showArea = () => {
             const r = areaRect;
-            showSpec({ title: 'Picture check of the area ' + r.x + ',' + r.y + ' ' + r.w + '×' + r.h + (areaIgnore.length ? ' (' + areaIgnore.length + ' part(s) left out)' : ' — Alt+drag inside it: a part to leave out'), rows: [{ t: 'opt', i: 0, label: 'Name of the saved picture', val: 'area', btn: 'Add check' }, { t: 'opt', i: 1, label: 'Cancel' }] },
+            showSpec({ title: 'Picture check of the area ' + r.x + ',' + r.y + ' ' + r.w + '×' + r.h + (areaIgnore.length ? ' (' + areaIgnore.length + ' part(s) left out)' : ' — Alt+drag inside it: a part to leave out'), rows: [{ t: 'opt', i: 0, label: 'Find it anywhere (any size; values that change are left out and checked as text). Name:', val: 'area', btn: 'Add check' }, { t: 'opt', i: 2, label: 'Same place, same pixels (strict). Name:', val: 'area', btn: 'Add check' }, { t: 'opt', i: 1, label: 'Cancel' }] },
               { left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h }, ans => {
-                if (ans.i === 0) {
+                if (ans.i === 0 || ans.i === 2) {
                   const extra = r.x + ',' + r.y + ',' + r.w + ',' + r.h + (areaIgnore.length ? '|' + areaIgnore.map(i => i.x + ',' + i.y + ',' + i.w + ',' + i.h).join('; ') : '');
                   const uid = ++uidN; added.push({ uid, text: 'Area picture ' + String(ans.v || 'area').slice(0, 30) });
-                  send({ kind: 'expectarea', text: String(ans.v || 'area').trim() || 'area', extra, uid });
+                  send({ kind: ans.i === 0 ? 'expectimage' : 'expectarea', text: String(ans.v || 'area').trim() || 'area', extra, uid });
                 }
                 closePop(); endArea(); finish();
               });

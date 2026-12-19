@@ -635,6 +635,8 @@ public sealed class ScriptRuntime
         return value;
     }
     public void Set(string name, object? value) => _context.Set(name, value, VariableScope.Iteration);
+    /// <summary>Every variable of the run as it is now (the data row's columns among them).</summary>
+    public IReadOnlyDictionary<string, object?> Values() => _context.Snapshot();
     /// <summary>The variable as text (empty when it does not exist), ready for <c>FillAsync(Runtime.Text("customer"))</c>.</summary>
     public string Text(string name) => Get(name)?.ToString() ?? string.Empty;
     public void Assert(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

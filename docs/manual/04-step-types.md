@@ -486,7 +486,7 @@ The bar and the popups of the recorder are drawn by the top page, over every fra
 - **Keyboard**: ↑ the element around it, ↓ the first one inside, ← → the one before / after. **Enter** or **P** takes the framed element without clicking, so a menu that opens on hover stays open.
 - **Labels**: over a label the field it belongs to is meant. Hold **Ctrl** to take the label itself.
 - **Several at once** (check mode): **Shift+click** elements (cyan frames), then **Enter**: one popup lists them all, untick what you don't want, and each gets a check of how it is now (a field its value, other elements their text).
-- **An area** (check mode): drag a rectangle. The step then compares that part of the page with a saved picture (`ExpectArea`); the first run saves it in the workspace's **Baselines** folder, later runs fail when it differs (an `.actual` and a `.diff` picture are saved next to it). **Alt+drag** inside the rectangle marks parts that change by themselves (a clock) and are left out.
+- **An area** (check mode): drag a rectangle and choose **Find it anywhere** (the smart picture check, `ExpectImage`, see *Smart picture check* below) or **Same place, same pixels**. The strict one compares that part of the page with a saved picture (`ExpectArea`); the first run saves it in the workspace's **Baselines** folder, later runs fail when it differs (an `.actual` and a `.diff` picture are saved next to it). **Alt+drag** inside the rectangle marks parts that change by themselves (a clock) and are left out.
 - **Search**: press **/**, type a word: the elements whose text, value, id, name, label or placeholder hold it light up; **Enter** opens the checks of the first one.
 - **Patterns**: for a text with digits (an order number, an amount) the checks include **Looks like it (any digits)**: `Order ORD-12345` becomes `^Order ORD-\d{5}$`, so the next order number passes too; you can change the pattern before Add. A text that is only a number also gets **Is a number**.
 
@@ -611,6 +611,7 @@ Besides Playwright itself (`page`, `context`, `browser`), a Browser script has t
 | `await Timed("name", 2000, async () => …)` | A load-time check: waits and measures; PASS with the time within the limit, FAIL with the time when late |
 | `await Items(list, "li", "names")` / `await ExpectItems(list, "li", "names", "a\|b\|c")` | Read the items of a list (`names`: what they show, `values`, `selected`: the chosen ones) as `a\|b\|c`; the check waits until the list reads as expected |
 | `await ExpectArea(page, "name", "x,y,w,h\|ignore")` | Picture check of a part of the page (the picker's dragged area), against *name.png* in **Baselines** |
+| `await ExpectImage(page, "name", area, within, score, scale, learn, frame: "main")` | Smart picture check: finds the saved picture anywhere, at any size, with the values that change left out and checked as text (see *Smart picture check*) |
 | `await Pick(chosen, other1, other2)` | The chosen locator, or a saved other way when it finds nothing for `FallbackWaitMs` (default 2500 ms) |
 | `Found(locator)` | The locator as it is (lets a line start with a locator) |
 | `await Note(element, "text")`, `await Manual(element, "text")` | A note shown next to the element while stepping through; a pass/fail question to a person |
@@ -620,6 +621,23 @@ Besides Playwright itself (`page`, `context`, `browser`), a Browser script has t
 | `Totp(secret)`, `await CodeFromMail(…)`, `await CodeFromTestMail(…)`, `FindCode(text, pattern)` | One-time codes for signing in (`Started`: when the step began) |
 | `Healed` | The locators that found nothing and the ways that worked (self-healing) |
 | `Visual`, `Cancel`, `Captured`, `Checks`, `BaselineFolder` | Is the window visible; the run's stop signal; the values and checks so far; where the saved pictures are |
+
+### Smart picture check (ExpectImage)
+
+Checks that a part of a page **looks right**, wherever it is now and at another size, while the values in it may change from row to row. Drag a rectangle in check mode and choose **Find it anywhere**, or write it:
+
+```
+await ExpectImage(page, "customer-form", within: "#customerForm");
+```
+
+* **The first run** takes the picture (the dragged area, else the element `within`, else the window) and saves it in **Baselines** as *name.png*, with *name.json* (what is left out and checked) and *name.preview.png* (the picture with the left-out parts shaded: blue from the page, orange learned).
+* **Left out by itself**, because the page says what they are: what is typed in fields, texts that are a value of the data row, and texts with digits (dates, times, order numbers, amounts). They are **checked as text** instead: a value of the row must be the current row's value of that column (`Name` is `_customer_`), a text with digits must look the same with other digits (`Order 4711` → `Order 98` passes, `Invoice 98` does not). In a script, `ShapeOf("Order 4711")` gives that pattern (`Order\s+\d+`).
+* **Learning** (`learn`, default 1): the next run after the picture is taken also leaves out what still changed by itself (a greeting, a banner), grown to the whole text that is there, and checks it as text when it has digits or is a row value. From then on it only checks. When too much changed (over 30 %) it does not learn and fails. `learn: 0` turns it off.
+* **Where it searches**: in `within` (a locator text such as `#customerForm`; faster and no look-alikes elsewhere), else the window, then the whole page. **At which sizes**: `scale` (default `"0.8-1.25"`; `"1"` = only the same size); this covers zoom and Windows display scaling.
+* **When it passes**: the best place is at least `score` alike (default 0.9: the shapes and the colours), nothing in it looks different (a button of another colour, a border, a changed word; small anti-aliasing and the few pixels a line moves at another size do not count), and the left-out values check out.
+* **When it fails** it says the best place, size and score, the parts that look different, or the values that are wrong; *name.actual.png* shows the searched picture with the best place framed and *name.diff.png* what differs (red). Delete *name.png* and *name.json* to take the picture again.
+* **Frames**: fields and texts in every frame (a frameset, iframes) are left out and checked in their own frame. For `within` in a frame, name the frame: `frame: "main"` (its name, or a part of its address).
+* Only in a real browser (Real browser, stepping through, row 1 of Hybrid load); a run without a browser draws no page.
 
 ### Smarter Browser steps: trace, page errors, healing, API calls, speed, accessibility, codes, screens
 
