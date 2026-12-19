@@ -89,7 +89,7 @@ public class LocalLanguageModelTests
     [Fact]
     public async Task A_public_address_is_refused_before_anything_is_sent()
     {
-        var answer = await LocalLanguageModel.ExplainAsync(Group(), new LocalAiSettings { ModelAddress = "https://api.example.com/v1" });
+        var answer = await LocalLanguageModel.ExplainAsync(Group(), new LocalAiSettings { Source = ModelSource.Server, ModelAddress = "https://api.example.com/v1" });
         Assert.False(answer.Ok);
         Assert.StartsWith("Not asked:", answer.Text);
     }
@@ -102,26 +102,35 @@ public class LocalLanguageModelTests
         File.WriteAllText(comparison, "<table><tr><td>&lt;title&gt;Case&lt;/title&gt;</td><td>&lt;title&gt;Case&lt;/title&gt;</td></tr>"
             + "<tr class=d><td>Parent: 4711</td><td>Parent: 4711 &lt;b&gt;Fel kontrollnummer&lt;/b&gt;</td></tr></table>");
         using var server = new FakeModelServer("<think>hmm</think>Why: the check number is wrong.\nTry: a formula.");
-        var answer = await LocalLanguageModel.ExplainAsync(Group(comparison), new LocalAiSettings { ModelAddress = server.Address, ModelName = "phi4-mini" });
+        var answer = await LocalLanguageModel.ExplainAsync(Group(comparison), new LocalAiSettings { Source = ModelSource.Server, ModelAddress = server.Address, ModelName = "phi4-mini" });
         Assert.True(answer.Ok, answer.Text);
-        Assert.Equal("Why: the check number is wrong.\nTry: a formula.", answer.Text);
+        Assert.Equal("The users' page said: \"Fel kontrollnummer\"\nWhy: the check number is wrong.\nTry: a formula.", answer.Text);
         Assert.Equal("phi4-mini", server.LastModel);
         var q = server.LastQuestion!;
         Assert.Contains("Failed rows: 12", q);
         Assert.Contains("Finding of the rules: a save the server did not take", q);
         Assert.Contains("Error text: Request 52", q);
-        Assert.Contains("* Parent: 4711 | Parent: 4711 Fel kontrollnummer", q);
-        Assert.True(q.IndexOf("* Parent", StringComparison.Ordinal) < q.IndexOf("Case | Case", StringComparison.Ordinal));
+        Assert.Contains("The users' page showed (the browser's did not): Fel kontrollnummer", q);
+        Assert.DoesNotContain("title", q);   // lines that are the same are left out
     }
+
+    [Theory]
+    [InlineData("Parent: 4711", "Parent: 4711 Fel kontrollnummer", "Fel kontrollnummer")]
+    [InlineData("Saved", "Felaktigt kontrollnummer", "Felaktigt kontrollnummer")]
+    [InlineData("Ärende 12 sparat av anna", "Ärende 12 låst av bertil", "låst bertil")]
+    [InlineData("", "Logga in", "Logga in")]
+    [InlineData("Logga in", "", "")]
+    public void Extra_is_what_the_second_line_has_that_the_first_does_not(string before, string after, string extra)
+        => Assert.Equal(extra, LocalLanguageModel.Extra(before, after));
 
     [Fact]
     public async Task A_missing_server_or_model_gives_a_message_that_says_what_to_do()
     {
-        var none = await LocalLanguageModel.ExplainAsync(Group(), new LocalAiSettings { ModelAddress = "http://127.0.0.1:1/v1" });
+        var none = await LocalLanguageModel.ExplainAsync(Group(), new LocalAiSettings { Source = ModelSource.Server, ModelAddress = "http://127.0.0.1:1/v1" });
         Assert.False(none.Ok);
         Assert.Contains("ollama pull phi4-mini", none.Text);
         using var server = new FakeModelServer("", status: 404);
-        var missing = await LocalLanguageModel.ExplainAsync(Group(), new LocalAiSettings { ModelAddress = server.Address, ModelName = "x" });
+        var missing = await LocalLanguageModel.ExplainAsync(Group(), new LocalAiSettings { Source = ModelSource.Server, ModelAddress = server.Address, ModelName = "x" });
         Assert.False(missing.Ok);
         Assert.Contains("no model \"x\"", missing.Text);
     }
@@ -130,8 +139,8 @@ public class LocalLanguageModelTests
     public async Task Test_finds_the_model_or_lists_what_the_server_has()
     {
         using var server = new FakeModelServer("", ["phi4-mini:latest", "qwen2.5:1.5b"]);
-        Assert.True((await LocalLanguageModel.CheckAsync(new LocalAiSettings { ModelAddress = server.Address, ModelName = "phi4-mini" })).Ok);
-        var other = await LocalLanguageModel.CheckAsync(new LocalAiSettings { ModelAddress = server.Address, ModelName = "llama3" });
+        Assert.True((await LocalLanguageModel.CheckAsync(new LocalAiSettings { Source = ModelSource.Server, ModelAddress = server.Address, ModelName = "phi4-mini" })).Ok);
+        var other = await LocalLanguageModel.CheckAsync(new LocalAiSettings { Source = ModelSource.Server, ModelAddress = server.Address, ModelName = "llama3" });
         Assert.False(other.Ok);
         Assert.Contains("qwen2.5:1.5b", other.Text);
     }
@@ -142,7 +151,7 @@ public class LocalLanguageModelTests
         using var dir = new TempDir();
         var comparison = dir.Combine("big.html");
         File.WriteAllText(comparison, "<table>" + string.Concat(Enumerable.Range(0, 2000).Select(i => $"<tr class=d><td>line {i} {new string('a', 80)}</td><td>line {i} {new string('b', 80)}</td></tr>")) + "</table>");
-        Assert.True(LocalLanguageModel.Question(Group(comparison)).Length < LocalLanguageModel.PageBudget * 2 + 1500);
+        Assert.True(LocalLanguageModel.Question(Group(comparison)).Length < LocalLanguageModel.PageBudget + 1500);
     }
 
     [Fact]

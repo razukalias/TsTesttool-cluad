@@ -55,7 +55,7 @@ public class WhyRowsFailedTests
         {
             static DashboardRequest Failed(string row) => new("Cases", "Browser", "Case", row, "staging", "FAIL", 1200, "", "Request 12 (GET /asp/list.asp): GET /asp/list.asp answered 500.");
             Assert.Empty(MainWindow.WhyRowsFailed([Failed("D1")])!.GetLogicalDescendants().OfType<Button>().Where(b => Equals(b.Tag, "explain-in-words")));   // off: no button
-            new LoadTestingTool.Execution.LocalAi.LocalAiSettings { Mode = LoadTestingTool.Execution.LocalAi.LocalAiMode.LinkingAndExplanations, ModelAddress = $"http://127.0.0.1:{port}/v1" }.Save();
+            new LoadTestingTool.Execution.LocalAi.LocalAiSettings { Mode = LoadTestingTool.Execution.LocalAi.LocalAiMode.LinkingAndExplanations, Source = LoadTestingTool.Execution.LocalAi.ModelSource.Server, ModelAddress = $"http://127.0.0.1:{port}/v1" }.Save();
             var panel = MainWindow.WhyRowsFailed([Failed("D1"), Failed("D2")])!;
             var window = new Window { Content = new ScrollViewer { Content = panel }, Width = 900, Height = 420 };
             window.Show();

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using LoadTestingTool.Execution.LocalAi;
 using LoadTestingTool.UI.DataEditor;
 
@@ -15,6 +16,16 @@ public sealed class LocalAiWindow : Window
 {
     private readonly IEnvironmentSettings? _settings;
     private readonly StackPanel _instances = new() { Spacing = 6, Tag = "local-ai-instances" };
+    private readonly StackPanel _builtInPanel = new() { Spacing = 6, Margin = new Thickness(24, 0, 0, 4), Tag = "local-ai-builtin" };
+    private readonly StackPanel _serverPanel = new() { Spacing = 6, Margin = new Thickness(24, 0, 0, 4), Tag = "local-ai-server" };
+    private readonly TextBlock _modelState = new() { TextWrapping = TextWrapping.Wrap, Tag = "local-ai-model-state" };
+    private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1000, Height = 8, IsVisible = false, Tag = "local-ai-progress" };
+    private readonly Button _install = new() { Content = "Install", Classes = { "primary" }, Tag = "local-ai-install" };
+    private readonly Button _installFolder = new() { Content = "Install from a folder…", Tag = "local-ai-install-folder" };
+    private readonly Button _cancel = new() { Content = "Cancel", IsVisible = false, Tag = "local-ai-cancel" };
+    private readonly Button _uninstall = new() { Content = "Uninstall", Tag = "local-ai-uninstall" };
+    private CancellationTokenSource? _installing;
+    private bool _confirmUninstall;
     private readonly TextBox _address = new() { Tag = "local-ai-address", MinWidth = 360 };
     private readonly TextBox _model = new() { Tag = "local-ai-model", MinWidth = 360 };
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, Opacity = .85, Tag = "local-ai-message" };
@@ -40,14 +51,33 @@ public sealed class LocalAiWindow : Window
         _address.LostFocus += (_, _) => SaveModel();
         _model.LostFocus += (_, _) => SaveModel();
         var test = new Button { Content = "Test", Tag = "local-ai-test" };
-        ToolTip.SetTip(test, "Asks the server at the address which models it has.");
+        ToolTip.SetTip(test, "Built in: loads the model and asks it a short question (shows how long it takes). Server: asks the server which models it has.");
         test.Click += async (_, _) =>
         {
             SaveModel();
             test.IsEnabled = false; _message.Text = "Asking the model server…";
+            if (LocalAiSettings.Current.Source == ModelSource.BuiltIn && BuiltInModel.IsInstalled) _message.Text = "Loading the model and asking it a short question…";
             var result = await LocalLanguageModel.CheckAsync(LocalAiSettings.Current);
             _message.Text = result.Text; test.IsEnabled = true;
         };
+        _serverPanel.Children.Add(new TextBlock { Text = "Easiest: install Ollama, run  ollama pull phi4-mini , keep the address below. Only this PC and private network addresses are allowed.", TextWrapping = TextWrapping.Wrap, Opacity = .8, FontSize = 12 });
+        _serverPanel.Children.Add(Labelled("Address", _address));
+        _serverPanel.Children.Add(Labelled("Model", _model));
+        ToolTip.SetTip(_install, $"Downloads {BuiltInModel.DisplayName} once ({BuiltInModel.Size(BuiltInModel.TotalBytes)}) from Hugging Face, checks every file and keeps it on this PC. A stopped download goes on where it stopped. Only the model is downloaded; nothing of your runs is sent.");
+        ToolTip.SetTip(_installFolder, "For a PC without internet: choose a folder with the model's files (copied from a PC that has it installed, or downloaded elsewhere).");
+        ToolTip.SetTip(_uninstall, "Deletes the model from this PC and frees its disk space. Explain in words is then off until you install it again.");
+        _install.Click += async (_, _) => await RunInstall(p => BuiltInModel.InstallAsync(p, _installing!.Token));
+        _installFolder.Click += async (_, _) =>
+        {
+            var picked = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Folder with the model's files", AllowMultiple = false });
+            if (picked.FirstOrDefault()?.TryGetLocalPath() is { } folder) await InstallFromFolder(folder);
+        };
+        _cancel.Click += (_, _) => _installing?.Cancel();
+        _uninstall.Click += (_, _) => Uninstall();
+        _builtInPanel.Children.Add(_modelState);
+        _builtInPanel.Children.Add(_progress);
+        _builtInPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _install, _installFolder, _cancel, _uninstall } });
+        Closed += (_, _) => _installing?.Cancel();   // a stopped download goes on where it stopped next time
         var train = new Button { Content = "Train on my runs", Classes = { "primary" }, Tag = "local-ai-train" };
         ToolTip.SetTip(train, "Teaches the classifier of every instance below from its own examples; takes seconds. The model is a small file in the instance's LocalAI folder.");
         train.Click += (_, _) => Train();
@@ -76,9 +106,10 @@ public sealed class LocalAiWindow : Window
                     new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 6, Children =
                     {
                         new TextBlock { Text = "Language model for Explain in words", Classes = { "section" } },
-                        new TextBlock { Text = "A model server on this PC or in your own network (Ollama, Foundry Local or LM Studio). Easiest: install Ollama, run  ollama pull phi4-mini , keep the address below. Public addresses are refused, and the model is asked only when you press Explain in words.", TextWrapping = TextWrapping.Wrap, Opacity = .8, FontSize = 12 },
-                        Labelled("Address", _address),
-                        Labelled("Model", _model),
+                        Source("Built into the app: " + BuiltInModel.DisplayName, "Runs inside this program; install it once below. Nothing else to install or start.", ModelSource.BuiltIn),
+                        _builtInPanel,
+                        Source("A model server on this PC or in your own network (Ollama, Foundry Local, LM Studio)", "For a PC that already runs a model server, or one model server for the team in your own network.", ModelSource.Server),
+                        _serverPanel,
                         new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { test } },
                     } } },
                     new Border { Classes = { "card" }, Child = new StackPanel { Spacing = 8, Children =
@@ -93,6 +124,7 @@ public sealed class LocalAiWindow : Window
             },
         };
         ShowInstances();
+        ShowModel();
     }
 
     private void Save(Action<LocalAiSettings> change)
@@ -102,6 +134,73 @@ public sealed class LocalAiWindow : Window
         change(copy);
         try { copy.Save(); _message.Text = copy.Mode == LocalAiMode.Off ? "Off: the tool works as without it." : copy.Explanations ? "On for the next runs on this PC; Explain in words is in the Run Summary's Why rows failed." : "On for the next runs on this PC."; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _message.Text = "Could not save: " + ex.Message; }
+    }
+
+    private RadioButton Source(string text, string tip, ModelSource source)
+    {
+        var radio = new RadioButton { Content = text, GroupName = "local-ai-source", IsChecked = LocalAiSettings.Current.Source == source, Tag = "local-ai-source-" + source };
+        ToolTip.SetTip(radio, tip);
+        radio.IsCheckedChanged += (_, _) => { if (radio.IsChecked == true) { Save(s => s.Source = source); ShowModel(); } };
+        return radio;
+    }
+
+    /// <summary>The built-in model's state and which buttons apply; which panel (built in or server) is shown.</summary>
+    internal void ShowModel()
+    {
+        var builtIn = LocalAiSettings.Current.Source == ModelSource.BuiltIn;
+        _builtInPanel.IsVisible = builtIn;
+        _serverPanel.IsVisible = !builtIn;
+        var busy = _installing is not null;
+        var installed = BuiltInModel.IsInstalled;
+        var onDisk = BuiltInModel.SizeOnDisk();
+        if (!busy)
+            _modelState.Text = installed ? $"Installed ({BuiltInModel.Size(onDisk)}) in {BuiltInModel.Folder}."
+                : onDisk > 0 ? $"Not installed: {BuiltInModel.Size(onDisk)} of {BuiltInModel.Size(BuiltInModel.TotalBytes)} downloaded. Install goes on from there."
+                : $"Not installed. Install downloads it once: {BuiltInModel.Size(BuiltInModel.TotalBytes)}, needs about 5 GB of free memory while it answers.";
+        _install.IsVisible = !installed && !busy;
+        _install.Content = onDisk > 0 && !installed ? "Continue install" : "Install";
+        _installFolder.IsVisible = !installed && !busy;
+        _cancel.IsVisible = busy;
+        _uninstall.IsVisible = !busy && onDisk > 0;
+        _uninstall.Content = _confirmUninstall ? $"Click again to delete {BuiltInModel.Size(onDisk)}" : installed ? "Uninstall" : "Delete the partial download";
+        _progress.IsVisible = busy;
+    }
+
+    internal Task InstallFromFolder(string folder) => RunInstall(p => BuiltInModel.InstallFromFolderAsync(folder, p, _installing!.Token));
+
+    private async Task RunInstall(Func<IProgress<InstallProgress>, Task> work)
+    {
+        if (_installing is not null) return;
+        _installing = new CancellationTokenSource();
+        _confirmUninstall = false;
+        ShowModel();
+        var progress = new Progress<InstallProgress>(p =>
+        {
+            _progress.Value = p.Total > 0 ? p.Done * 1000.0 / p.Total : 0;
+            _modelState.Text = $"{p.Stage} {p.File}: {BuiltInModel.Size(p.Done)} of {BuiltInModel.Size(p.Total)}";
+        });
+        try
+        {
+            await work(progress);
+            _message.Text = $"Installed {BuiltInModel.DisplayName}. Explain in words uses it" + (LocalAiSettings.Current.Explanations ? "." : " when you choose Smart linking + explanations above.");
+        }
+        catch (OperationCanceledException) { _message.Text = "Stopped. Install goes on where it stopped."; }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException) { _message.Text = "Not installed: " + ex.Message; }
+        finally
+        {
+            _installing.Dispose();
+            _installing = null;
+            ShowModel();
+        }
+    }
+
+    private void Uninstall()
+    {
+        if (!_confirmUninstall) { _confirmUninstall = true; ShowModel(); return; }
+        _confirmUninstall = false;
+        try { _message.Text = $"Uninstalled: {BuiltInModel.Size(BuiltInModel.Uninstall())} freed."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _message.Text = "Could not delete everything (is the model in use?): " + ex.Message; }
+        ShowModel();
     }
 
     private void SaveModel()

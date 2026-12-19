@@ -28,11 +28,11 @@ public static class LocalLanguageModel
     public static TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(180);
 
     internal const string Instructions =
-        "You help a tester understand why rows of a load test failed. The tool replays a browser's recorded requests for many users " +
-        "(a hybrid load). You get the tool's own finding (made by rules), the error text, and lines of the page the browser got compared with the page the users got. " +
-        "Answer in plain English, at most 120 words, in two parts: 'Why:' one to three sentences on the most likely cause, naming the field, value or page text that shows it; " +
-        "'Try:' one to three concrete steps in the tool (record again, a formula such as {{$guid}}, a column per row such as WindowsUser, Leave out these requests, a check that is too strict) " +
-        "or on the server. If the lines do not show the cause, say so and say what to look at. Do not invent values that are not in the text.";
+        "You help a tester understand why rows of a load test failed. The tool gives you its own finding, the error, and the text the users' page showed " +
+        "where the browser's page differed (often Swedish). Reply in exactly this form and nothing more:\n" +
+        "Why: one or two sentences on the cause, based on that text (translate it in your head if it is Swedish) and the finding\n" +
+        "Try: one to three short, concrete steps in the test or on the server\n" +
+        "Only use facts from the input. Do not repeat yourself.";
 
     /// <summary>Whether the address is this PC or a private network (10.x, 172.16–31.x, 192.168.x, 169.254.x, fc00::/7, a single-word name); everything else is refused.</summary>
     public static bool IsLocal(string address, out string reason)
@@ -60,32 +60,46 @@ public static class LocalLanguageModel
         return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
     }
 
-    /// <summary>The question for one group: the rules' finding, the error, and the differing page lines first, cut to <see cref="PageBudget"/>.</summary>
+    /// <summary>
+    /// The question for one group: the rules' finding, the error, and what the users' page showed where the browser's differed (the tool finds that
+    /// text itself, so the small model only has to translate and explain it). Short on purpose: a CPU reads a long question slowly.
+    /// </summary>
     public static string Question(FailureGroup group)
     {
         var text = new StringBuilder();
-        text.AppendLine($"Failed rows: {group.Count} (for example {string.Join(", ", group.Rows.Take(3))})");
+        text.AppendLine($"Failed rows: {group.Count}");
         text.AppendLine($"Step: {group.Step}");
         text.AppendLine($"Where: {group.Where}");
         text.AppendLine($"Finding of the rules: {group.Cause} (whose problem: {group.Whose})");
-        text.AppendLine($"Suggestion of the rules: {group.Suggestion}");
-        text.AppendLine("Error text: " + Cut(group.Example, 600));
-        var lines = FailureExplainer.ComparisonLines(group.Comparison);
-        if (lines.Count > 0)
+        text.AppendLine("Error text: " + Cut(group.Example, 500));
+        var differing = FailureExplainer.ComparisonLines(group.Comparison).Where(l => l.Differs && (l.Browser.Length > 0 || l.Users.Length > 0)).ToList();
+        var users = new List<string>();
+        var browser = new List<string>();
+        var used = 0;
+        foreach (var (b, u, _) in differing)
         {
-            text.AppendLine();
-            text.AppendLine("Page lines, browser | users (lines that differ come first, marked *):");
-            var used = 0;
-            foreach (var (browser, users, differs) in lines)
-            {
-                if (browser.Length == 0 && users.Length == 0) continue;
-                var line = $"{(differs ? "* " : "  ")}{Cut(browser, 200)} | {Cut(users, 200)}";
-                if (used + line.Length > PageBudget * 2) break;
-                text.AppendLine(line);
-                used += line.Length;
-            }
+            var extra = Extra(b, u);
+            var gone = Extra(u, b);
+            if (used + extra.Length + gone.Length > PageBudget) break;
+            if (extra.Length > 0) users.Add(Cut(extra, 300));
+            if (gone.Length > 0) browser.Add(Cut(gone, 300));
+            used += extra.Length + gone.Length;
         }
+        text.AppendLine("The users' page showed (the browser's did not): " + (users.Count > 0 ? string.Join(" / ", users.Distinct()) : "(no comparison)"));
+        group.UsersText = users.Count > 0 ? string.Join(" / ", users.Distinct()) : null;
+        if (browser.Count > 0) text.AppendLine("Browser's page instead: " + string.Join(" / ", browser.Distinct()));
         return text.ToString();
+    }
+
+    /// <summary>What <paramref name="after"/> has that <paramref name="before"/> does not: the text added at its end or start, else its words not in <paramref name="before"/>.</summary>
+    internal static string Extra(string before, string after)
+    {
+        if (after.Length == 0) return string.Empty;
+        if (before.Length == 0) return after;
+        if (after.StartsWith(before, StringComparison.Ordinal)) return after[before.Length..].Trim();
+        if (after.EndsWith(before, StringComparison.Ordinal)) return after[..^before.Length].Trim();
+        var known = before.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        return string.Join(' ', after.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !known.Contains(w)));
     }
 
     private static string Cut(string text, int max) => text.Length <= max ? text : text[..max] + "…";
@@ -97,6 +111,14 @@ public static class LocalLanguageModel
     public static async Task<ModelAnswer> ExplainAsync(FailureGroup group, LocalAiSettings? settings = null, HttpMessageHandler? handler = null, CancellationToken cancel = default)
     {
         settings ??= LocalAiSettings.Current;
+        var answer = await AskAsync(group, settings, handler, cancel).ConfigureAwait(false);
+        // the page's own words, as they are: a small model translating them can get them wrong
+        return answer.Ok && group.UsersText is { Length: > 0 } said ? answer with { Text = $"The users' page said: \"{Cut(said, 300)}\"\n{answer.Text}" } : answer;
+    }
+
+    private static async Task<ModelAnswer> AskAsync(FailureGroup group, LocalAiSettings settings, HttpMessageHandler? handler, CancellationToken cancel)
+    {
+        if (settings.Source == ModelSource.BuiltIn) return await BuiltInAsync(Question(group), cancel).ConfigureAwait(false);
         if (!IsLocal(settings.ModelAddress, out var why)) return new(false, $"Not asked: {why}. Change the address in Tools → Local AI.");
         var body = new JsonObject
         {
@@ -139,9 +161,41 @@ public static class LocalLanguageModel
         }
     }
 
-    /// <summary>Test in Tools → Local AI: whether a server answers at the address and whether it has the model.</summary>
+    private static async Task<ModelAnswer> BuiltInAsync(string question, CancellationToken cancel)
+    {
+        if (!BuiltInModel.IsInstalled) return new(false, $"The built-in model is not installed: Tools → Local AI → Install ({BuiltInModel.Size(BuiltInModel.TotalBytes)}, once). Or choose a model server there.");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(Timeout);
+        try
+        {
+            var answer = await BuiltInEngine.AnswerAsync(Instructions, question, 350, limit.Token).ConfigureAwait(false);
+            return answer.Length == 0 ? new(false, "The model gave an empty answer.") : new(true, answer);
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            return new(false, $"The model took longer than {Timeout.TotalSeconds:0} s. The rules' finding above still holds.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // a broken or half-copied model, too little memory, or a PC the runtime does not support: say so, never crash the window
+            return new(false, "The built-in model could not run: " + ex.Message + (ex is OutOfMemoryException ? " (it needs about 5 GB of free memory)" : " — Uninstall and Install it again in Tools → Local AI if this stays."));
+        }
+    }
+
+    /// <summary>Test in Tools → Local AI: whether the model answers (built in: a short question, timed; server: whether it has the model).</summary>
     public static async Task<ModelAnswer> CheckAsync(LocalAiSettings settings, HttpMessageHandler? handler = null, CancellationToken cancel = default)
     {
+        if (settings.Source == ModelSource.BuiltIn)
+        {
+            if (!BuiltInModel.IsInstalled) return new(false, "The built-in model is not installed yet: press Install.");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var reply = await BuiltInEngine.AnswerAsync("Answer with one word.", "Say OK.", 8, cancel).ConfigureAwait(false);
+                return new(true, $"The built-in model answers (\"{Cut(reply, 40)}\") in {watch.Elapsed.TotalSeconds:0.0} s, loading included.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return new(false, "The built-in model could not run: " + ex.Message); }
+        }
         if (!IsLocal(settings.ModelAddress, out var why)) return new(false, $"Refused: {why}.");
         using var client = Client(handler, TimeSpan.FromSeconds(10));
         try

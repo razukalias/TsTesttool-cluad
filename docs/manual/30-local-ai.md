@@ -28,7 +28,7 @@ It takes the candidate it is most sure of (above 0.5). The request's line then s
 | **Smart linking + explanations** | Also **Explain in words** in the Run Summary's *Why rows failed* (see below). |
 | **Keep the choices … as examples** | A run that went right keeps its choices among several candidates in the instance's `LocalAI/link-examples.jsonl`. |
 | **Learn from Use / Keep on the noise suggestions** | On by default. See *Noise: learning from your choices*. |
-| **Address / Model** | The language model server for Explain in words (default `http://localhost:11434/v1`, `phi4-mini`). **Test** asks the server which models it has. |
+| **Language model** | Built into the app (Install / Install from a folder / Uninstall, default) or a model server (Address, Model). **Test** checks it. |
 
 The setting is kept in `local-ai.json` in the program's settings folder (`%AppData%\TSLoadTestingTool`).
 
@@ -49,15 +49,22 @@ After a run with failed rows, the **Run Summary** has a section **Why rows faile
 
 ### Explain in words (Smart linking + explanations)
 
-With **Smart linking + explanations** on, each group has an **Explain in words** button. It asks a small language model (Microsoft **Phi-4-mini** by default) why these rows failed. The model gets the rules' finding, the error text and the lines of one row's comparison file (the differing lines first, about 5,000 characters at most), and answers in a few sentences: **Why:** and **Try:**. It takes some seconds to a minute on a CPU. The rules' finding stays above it; the model never changes a result.
+With **Smart linking + explanations** on, each group has an **Explain in words** button. It asks a small language model (Microsoft **Phi-4-mini**, MIT license) why these rows failed. The tool finds the text the users' page showed where the browser's page differed and shows it word for word (*The users' page said: "Felaktigt kontrollnummer för överordnat ärende"*); the model gets that text, the rules' finding and the error, and answers **Why:** and **Try:**. The rules' finding stays above it; the model never changes a result.
 
-The model runs in a model server on this PC, or on a machine in your own network:
+### The built-in model (default)
 
-1. Install **Ollama** (ollama.com) and run `ollama pull phi4-mini` once (about 2.5 GB). It then listens on `http://localhost:11434/v1`, the default address.
-2. Or start **Foundry Local** (`foundry model run phi-4-mini`) or **LM Studio**, and paste its address (ending in `/v1`) and the model's name in Tools → Local AI.
-3. Press **Test**: it says whether the server has the model.
+The model runs inside the program; there is nothing else to install or start. In **Tools → Local AI**, under *Language model for Explain in words*:
 
-Only this PC and private network addresses are allowed (`localhost`, `10.…`, `172.16–31.…`, `192.168.…`, a machine name without dots or ending in `.local`/`.lan`/`.internal`). A public address is refused before anything is sent, and the request never goes through a proxy, so the pages of a run do not leave your network. The model is asked only when you press the button. If no server answers, the message says what to start.
+- **Install** downloads it once: about **4.9 GB** from Hugging Face (Microsoft's published ONNX files for the CPU, one pinned version). Every file is checked against its published size and SHA-256 before it is used. A stopped download (Cancel, closing the window, a dropped connection) goes on where it stopped: the button then says **Continue install**. It needs a little more free disk space than that.
+- **Install from a folder…** is for a PC without internet: copy the model's folder from a PC that has it, or the files downloaded elsewhere, and choose it. The files are checked the same way.
+- **Uninstall** deletes the model and frees its space (click it twice: the first click asks). **Delete the partial download** does the same for a download that was not finished.
+- **Test** loads the model and asks it a short question, so you see how long it takes on this PC.
+
+The model is kept in `%LocalAppData%\TSLoadTestingTool\Models\phi-4-mini` (the local, not the roaming, profile). While it answers it needs about **5 GB of free memory**; it is loaded on the first question (some seconds) and stays loaded until the program ends or you uninstall it. On a two-core test machine it took about a minute per answer; a normal PC is faster. Only the model is downloaded: the pages of your runs never leave the PC.
+
+### A model server instead
+
+Choose **A model server on this PC or in your own network** to use Ollama (`ollama pull phi4-mini`, address `http://localhost:11434/v1`), Foundry Local or LM Studio, for example one model server for the team. Paste its address (ending in `/v1`) and the model's name; **Test** asks the server which models it has. Only this PC and private network addresses are allowed (`localhost`, `10.…`, `172.16–31.…`, `192.168.…`, a machine name without dots or ending in `.local`/`.lan`/`.internal`). A public address is refused before anything is sent, and the request never goes through a proxy.
 
 The causes it knows: a sign-in page instead of the page (session lost), 401/407 (sign-in), 403 (not allowed), 5xx (server error), an upload refused, a value not in the answer, a save the server did not take, another page than the browser's, no answer in time, another 4xx, the browser waiting in vain for an element, and load users without requests. Anything else is shown with its own text. An explanation in free words is **Explain in words** below.
 

@@ -33,6 +33,11 @@ public class LocalAiWindowTests
             Find<RadioButton>("local-ai-Off").IsChecked = true;
             Assert.Equal(LocalAiMode.Off, LocalAiSettings.Current.Mode);
             // the model's address: a public one is refused and the old one stays
+            Assert.True(Find<StackPanel>("local-ai-builtin").IsVisible);   // built into the app is the default
+            Assert.False(Find<StackPanel>("local-ai-server").IsVisible);
+            Find<RadioButton>("local-ai-source-Server").IsChecked = true;
+            Assert.Equal(ModelSource.Server, LocalAiSettings.Current.Source);
+            Assert.True(Find<StackPanel>("local-ai-server").IsVisible);
             Assert.Equal("http://localhost:11434/v1", Find<TextBox>("local-ai-address").Text);
             Find<TextBox>("local-ai-address").Text = "https://api.openai.com/v1";
             Find<TextBox>("local-ai-address").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
@@ -50,6 +55,45 @@ public class LocalAiWindowTests
             window.Close();
         }
         finally { LocalAiSettings.FilePath = old; }
+    }
+
+    [AvaloniaFact]
+    public async Task The_built_in_model_installs_from_a_folder_and_uninstalls_after_a_second_click()
+    {
+        using var dir = new TempDir();
+        var (oldSettings, oldFolder, oldFiles) = (LocalAiSettings.FilePath, BuiltInModel.Folder, BuiltInModel.Files);
+        LocalAiSettings.FilePath = Path.Combine(dir.Path, "local-ai.json");
+        BuiltInModel.Folder = Path.Combine(dir.Path, "model");
+        var source = Path.Combine(dir.Path, "copy"); Directory.CreateDirectory(source);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(new string('x', 3000));
+        File.WriteAllBytes(Path.Combine(source, "genai_config.json"), bytes);
+        BuiltInModel.Files = [new ModelFile("genai_config.json", bytes.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)))];
+        try
+        {
+            var window = new LoadTestingTool.UI.LocalAiWindow(null);
+            window.Show();
+            T Find<T>(string tag) where T : Control => window.GetVisualDescendants().OfType<T>().First(c => Equals(c.Tag, tag));
+            Assert.StartsWith("Not installed. Install downloads it once", Find<TextBlock>("local-ai-model-state").Text);
+            Assert.True(Find<Button>("local-ai-install").IsVisible);
+            Assert.False(Find<Button>("local-ai-uninstall").IsVisible);
+            await window.InstallFromFolder(source);
+            Assert.True(BuiltInModel.IsInstalled);
+            Assert.StartsWith("Installed (", Find<TextBlock>("local-ai-model-state").Text);
+            Assert.StartsWith("Installed Phi-4-mini", Find<TextBlock>("local-ai-message").Text);
+            Assert.False(Find<Button>("local-ai-install").IsVisible);
+            var uninstall = Find<Button>("local-ai-uninstall");
+            Assert.Equal("Uninstall", uninstall.Content);
+            uninstall.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.True(BuiltInModel.IsInstalled);   // the first click only asks
+            Assert.StartsWith("Click again to delete", (string)uninstall.Content!);
+            uninstall.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.False(BuiltInModel.IsInstalled);
+            Assert.False(Directory.Exists(BuiltInModel.Folder));
+            Assert.StartsWith("Uninstalled:", Find<TextBlock>("local-ai-message").Text);
+            Assert.True(Find<Button>("local-ai-install").IsVisible);
+            window.Close();
+        }
+        finally { LocalAiSettings.FilePath = oldSettings; BuiltInModel.Folder = oldFolder; BuiltInModel.Files = oldFiles; }
     }
 
     private sealed class InstancesOnly(string root) : LoadTestingTool.UI.DataEditor.IEnvironmentSettings

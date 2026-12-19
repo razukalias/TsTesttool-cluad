@@ -18,6 +18,8 @@ public sealed class FailureGroup
     public string? Comparison { get; set; }
     /// <summary>The error text of the first row, as the run wrote it (what Explain in words starts from).</summary>
     public string Example { get; set; } = string.Empty;
+    /// <summary>What the users' page showed where the browser's differed (set when the question is made).</summary>
+    public string? UsersText { get; set; }
 }
 
 /// <summary>
