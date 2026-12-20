@@ -626,6 +626,14 @@ public sealed class BrowserStepExecutor : IStepExecutor
             context.Page += (_, opened) => opened.FileChooser += (_, _) => { };   // a recorded click that opens the file box must not open it (the file is set by its own action)
             if (!borrowed) context.Page += (_, opened) => { lock (tabs) tabs.Add(opened); };   // every tab gets its number when it opens
             page = shared?.Page ?? await context.NewPageAsync();
+            // Stop: a Playwright action does not see the run's token and would go on until it ends or times out (and Slow motion adds its pause to each one).
+            // Closing the browser makes the action that is running fail at once, so the step and the run end within a second or two.
+            var stopContext = context; var stopBrowser = browser; var stopOwnProcess = !lite && !borrowed;
+            using var closeOnStop = request.CancellationToken.Register(() => _ = Task.Run(async () =>
+            {
+                try { await stopContext.CloseAsync().WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception) { }
+                if (stopOwnProcess) try { await stopBrowser.CloseAsync().WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception) { }
+            }));
             if (stepping is not null) stepping.Page = page;
             if (stepping is not null) stepping.WaitSeconds = stepWait;
             var network = new NetworkLog();
@@ -752,7 +760,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
                 if (pageErrors?.Check(options.PageErrors) is { } pageCheck) { result.Checks.Add(pageCheck); result.Outputs["pageErrors"] = pageErrors.Found.ToList(); }
                 string? traceFile = null;
-                if (tracing)
+                if (tracing && !request.CancellationToken.IsCancellationRequested)
                 {
                     tracing = false;
                     try { traceFile = await BrowserTrace.StopAsync(context, options.Trace, true, !borrowed, request.WorkspaceRoot, result.StepName); } catch (Exception) { }
@@ -764,7 +772,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 try { var tab = ActionTrace.LastActionTab(traced, globals.Marks); if (tab > 0) { var other = globals.Tab(tab); if (!other.IsClosed) failedPage = other; } } catch (Exception) { }
                 if (diagnostics is not null && (stepping is null || stepping.Passive) && !request.CancellationToken.IsCancellationRequested)
                     try { snapshotFolder = await diagnostics.CaptureAsync(context, failedPage, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
-                if (!options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase))
+                var stoppedByUser = request.CancellationToken.IsCancellationRequested;
+                if (!stoppedByUser && !options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase))
                 {
                     // a red border round the element the failed action worked on (when the action names one and it is on the page)
                     var failedAction = result.Actions.FirstOrDefault(a => a.Status == "failed") ?? traced.FirstOrDefault(a => a.Number - 1 == globals.Marks.Snapshot().LastOrDefault().Index);
@@ -784,21 +793,25 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 else if (stepping is { Items.Count: > 0 }) result.Actions = stepping.ToActions();
                 var actionLabel = globals.CurrentAction.Length > 0 && ex is not CompilationErrorException ? $"Action \"{globals.CurrentAction}\": " : ex is CompilationErrorException ? string.Empty : ActionTrace.FailedLabel(result.Actions);
                 result.ErrorMessage = actionLabel + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot{(result.Outputs.ContainsKey("screenshotMainPage") ? " of the window that failed" : string.Empty)}: {path})" : string.Empty) + (result.Outputs.TryGetValue("screenshotMainPage", out var mainShot) && mainShot is string mainPath && mainPath.Length > 0 ? $" (main page: {mainPath})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty) + (traceFile is not null ? $" (trace: {traceFile})" : string.Empty);
+                if (stoppedByUser) result.ErrorMessage = "Stopped by the user" + (globals.CurrentAction.Length > 0 ? $" during action \"{globals.CurrentAction}\"." : ".");
             }
             }
             finally
             {
                 // the marks of this step's checks stay on the page until the step ends; a browser that goes on to the next step gets a clean page
-                if ((borrowed || keepOpen) && page is not null) await PageNotes.ClearAsync(page);
+                var stopping = request.CancellationToken.IsCancellationRequested;
+                if ((borrowed || keepOpen) && page is not null && !stopping) await PageNotes.ClearAsync(page);
                 // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it
                 if (!borrowed && !keepOpen)
                 {
-                    try { if (context is not null) await context.DisposeAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
+                    // when the run is stopped nobody waits for a polite goodbye: each close gets a few seconds at most
+                    var limit = stopping ? TimeSpan.FromSeconds(3) : Timeout.InfiniteTimeSpan;
+                    try { if (context is not null) await context.DisposeAsync().AsTask().WaitAsync(limit); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException or TimeoutException) { }
                     if (lite) { if (browser is not null) LiteBrowsers.Release(browser); }   // the process stays for the other rows
                     else
                     {
-                        try { await browser.CloseAsync(); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException) { }
-                        playwright.Dispose();
+                        try { if (browser is not null) await browser.CloseAsync().WaitAsync(limit); } catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException or TimeoutException) { }
+                        playwright?.Dispose();
                     }
                     if (harPath is not null && File.Exists(harPath))
                     {

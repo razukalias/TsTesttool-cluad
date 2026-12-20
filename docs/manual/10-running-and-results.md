@@ -7,7 +7,7 @@
 * **Run ticked** runs the data rows you ticked; **Run shown** runs the rows the filters show.
 * Rows can run **sequentially** or in **parallel**; environments can run in parallel too (the tree's Environments tab).
 * **Reuse last values** takes the values a step saw in the last run instead of calling it again, so you can test a later step alone.
-* ⏹ stops a run. Running asynchronous steps are cancelled too.
+* ⏹ stops a run. Running asynchronous steps are cancelled too. No new step or loop round starts after Stop (whatever **Stop on failure** says). A Browser step closes its browser at once, so the action it was waiting on ends right away instead of running until its time limit (Slow motion included); it shows **Stopped by the user during action "…"**, without a screenshot. The runner then still writes the results and history of what ran, which can take a moment for a large run.
 * A run reads the **saved** workbook. With unsaved changes it refuses and says so.
 
 ## Run safety

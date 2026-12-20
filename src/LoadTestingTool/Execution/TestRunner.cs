@@ -169,6 +169,7 @@ public sealed class TestRunner
                 async Task<bool> RunStepAsync(RequestStep request)   // false = stop this data row
                 {
                     MergeFinished();
+                    if (token.IsCancellationRequested) { _logger.Info($"STEP SKIPPED | reason=the run was stopped | step={request.StepName}"); return false; }   // Stop: no further step starts, whatever Stop on failure says
                     if (Volatile.Read(ref asyncStop) != 0) { _logger.Info($"STEP SKIPPED | reason=an asynchronous step failed and stops the row | step={request.StepName}"); return false; }
                     Position.Value = (data.ExcelRowNumber, stepOrder + 1);
                     _logger.Info($"---- STEP {stepOrder + 1}: {request.StepName} | type={request.StepType.WireName()} | dataid={data.DataId} | iteration={iteration} ----");
@@ -410,6 +411,7 @@ public sealed class TestRunner
                     async Task<int> RoundAsync(int number)
                     {
                         RelativeScope.Current = new RelativeScope { PreviousStep = RelativeScope.Current?.PreviousStep, LastRound = endOfLastRound };
+                        if (token.IsCancellationRequested) return 2;   // Stop: the loop ends now, even with On failure = continue
                         if (totalMs > 0 && watch.ElapsedMilliseconds > totalMs) return 3;
                         var scope = GeneratedTokens.Scope.Value;
                         var outer = scope?.Round ?? string.Empty;
