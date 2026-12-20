@@ -748,6 +748,11 @@ public sealed partial class MainWindow : Window
             if (!string.IsNullOrWhiteSpace(item.SelectionReadError)) throw new InvalidDataException(item.SelectionReadError);
             var draft = new RunSelectionDraft(item.TestcaseOptions, item.EnvironmentOptions, selection, item.StepSelectionJson, environments, item.EnvironmentSelectionJson);
             if (!draft.TryBuild(out _, out var validationError)) throw new InvalidDataException(validationError);
+            // the run check: rows this PC can take, browser windows, Desktop and Step through queues (asks only when the run needs a choice and Run safety is Ask)
+            var owner = (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Windows.FirstOrDefault(w => w.IsActive && w.IsVisible) ?? this;   // the window the run was started from (the editor or this one)
+            var safety = await RunCheck.BeforeLaunchAsync(owner, item, overrides ?? [], _config.Environments);
+            if (safety is null) { SetStatusForInstance($"{item.Name}: run cancelled at the run check."); return; }
+            overrides = [.. safety, .. overrides ?? []];   // the runner takes the first value of a choice, so the run check's choices come first
             var uiLaunchId = $"ui-{Guid.NewGuid():N}";
             var uiLaunchAt = DateTimeOffset.Now;
             SaveCentralRunId(item);

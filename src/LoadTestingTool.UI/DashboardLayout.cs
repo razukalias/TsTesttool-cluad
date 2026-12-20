@@ -542,6 +542,10 @@ public sealed partial class MainWindow
         var order = new ComboBox { ItemsSource = new[] { "Sequential environments", "Parallel environments" }, SelectedIndex = item.RunEnvironmentsParallel ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         order.SelectionChanged += (_, _) => item.RunEnvironmentsParallel = order.SelectedIndex == 1;
         _configurationPanel.Children.Add(Field("Testcase order", order));
+        var safety = new ComboBox { ItemsSource = RunCheck.SettingChoices, SelectedIndex = RunCheck.ModeIndex, HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "run-safety" };
+        safety.SelectionChanged += (_, _) => { if (safety.SelectedIndex >= 0) RunCheck.ModeIndex = safety.SelectedIndex; };
+        _configurationPanel.Children.Add(Field("Run safety", safety));
+        _configurationPanel.Children.Add(DashboardStyle.Text("Before a run, the rows at a time are checked against this PC's cores and memory, and browser windows are kept to a few at a time. Desktop and Step through steps always run one row at a time. Applies to all instances on this PC.", 11, false, DashboardStyle.Muted));
         _configurationPanel.Children.Add(DashboardStyle.Text("Global execution settings for this instance (stored in central appsettings.json; not in the workbook config sheet).", 12, false, DashboardStyle.Muted));
         var maxParallelRows = new TextBox { Text = item.MaxParallelRows.ToString(), Watermark = "MaxParallelRows", Width = 150 };
         var iterations = new TextBox { Text = item.Iterations.ToString(), Watermark = "Iterations", Width = 150 };

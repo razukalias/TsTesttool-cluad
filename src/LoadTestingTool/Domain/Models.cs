@@ -37,6 +37,10 @@ public sealed class AppConfig
     public int ParallelRowStartIntervalMs { get; set; }
     public int IterationIntervalMs { get; set; }
     public int MaxParallelRows { get; set; } = 100;
+    /// <summary>Run safety: auto (default; the safe number of rows at a time for this PC is used and logged, and the run guard holds new rows back while the PC is nearly full), ask (the app asks before such a run; the runner alone works as auto) or off.</summary>
+    public string RunSafety { get; set; } = "auto";
+    /// <summary>Run safety: visible browser windows working at the same time (0 = no limit); the other rows wait their turn.</summary>
+    public int BrowserWindowLimit { get; set; } = LoadTestingTool.Execution.RunSafety.DefaultWindowLimit;
     /// <summary>Load profile: the parallel rows start spread over this many seconds (worker 2 a bit after worker 1 …) instead of all at once; 0: off.</summary>
     public int RampUpSeconds { get; set; }
     /// <summary>Load profile: one iteration of a row takes at least this many seconds (the rest is waited), so a user does a fixed number of rounds per hour; 0: off.</summary>

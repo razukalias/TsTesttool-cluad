@@ -66,6 +66,10 @@ Without `--instance` the folders of the settings file itself are used and `--exc
 | `--environments-json` | The environments as a JSON list, `["qa","staging"]`; `""` in the list is the default environment (what the app sends when you choose environments) |
 | `--max-parallel-rows N` | Max parallel rows for this run only (1–100) |
 | `--rows-execution-mode`, `--execution-mode` | `parallel` (default) or `sequential` |
+| `--safety ask\|auto\|off` | Run safety for this run (the runner cannot ask, so `ask` works as `auto`); see [Running and results](running-and-results.md#run-safety) |
+| `--safe-rows N` | Rows at a time for the whole run, as chosen in the app's run check (`0` = no limit; the guard still watches) |
+| `--window-limit N` | Visible browser windows working at the same time (`0` = no limit) |
+| `--browser-window headless` | Every Browser step runs headless in this run, whatever its Window setting says |
 | `--rows-by-environment` | `{"qa":["D2","D5"]}`: rows only in those environments (used by "re-run failed rows") |
 | `--rerun`, `--rerun-steps`, `--rerun-of` | Reuse the generated values and responses of the last (or a given) run, see [Running and results](running-and-results.md) |
 | `--retry N` | Run failed rows again, up to N more times (maximum 5) |

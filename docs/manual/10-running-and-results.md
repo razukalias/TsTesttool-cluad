@@ -10,6 +10,34 @@
 * ⏹ stops a run. Running asynchronous steps are cancelled too.
 * A run reads the **saved** workbook. With unsaved changes it refuses and says so.
 
+## Run safety
+
+Before a run starts, the **run check** looks at what the run will start and at this PC (cores, memory, how much is free):
+
+| Steps | What they ask of the PC | How they run |
+|---|---|---|
+| Desktop on this PC | the mouse and keyboard | **one row at a time**: the other rows wait their turn, their other steps run in parallel |
+| Browser with **Step through** (yes, asserts only) | you, pressing Next | **one row at a time**, the same way |
+| Browser, Window = visible | a window each | **4 windows at a time** (`BrowserWindowLimit`); the next row's window opens when one finishes |
+| Browser headless (lite browser) | about 250 (80) MB and half a core a row | as many rows as the PC can take |
+| HTTP, SQL, File, Call, Poll, Mail, manual | very little | never held back |
+
+A waiting step's time is not part of its result time or its time limit.
+
+**Safe rows.** The run check works out how many rows of the heaviest step fit: the free memory minus a quarter of all memory, divided by the memory a row needs, and no more rows than the cores can carry. After each run with browsers, the runner measures what a row really used on this PC and the next check uses that (kept in `%LOCALAPPDATA%\TSLoadTestingTool\pc-profile.json`).
+
+**The setting** (dashboard Config tab › **Run safety**, for this PC):
+
+| Setting | Before a run |
+|---|---|
+| **Ask before a heavy run** (default) | When the run wants more rows than are safe, or more than 4 browser windows, a question opens: **Use N rows at a time** (recommended) or **Keep all anyway**; for windows **Up to 4 at a time** (recommended), **Run headless** (this run only), **Run the rows one by one** or **Open all**. **Cancel** starts nothing. Tick **From now on pick the recommended choice** and it is Automatic from then on. |
+| **Automatic** | The safe choice is made without asking. The Overview's Run issues say so (`Run safety: 12 row(s) at a time instead of 40 …`). |
+| **Off** | No row limit, no guard and no window limit. Desktop and Step through still take turns (they cannot share the screen). |
+
+The runner alone (command line, scheduled runs, `RunSafety` in the settings file) has no one to ask, so Ask works as Automatic there; see `--safety`, `--safe-rows`, `--window-limit` and `--browser-window` in [Runner and CLI](runner-and-cli.md).
+
+**The run guard.** While a run goes on, the PC is measured every second. When free memory drops below 10 %, or the processors are busy above 95 % for 5 seconds, no new row starts until there is room again; the rows already running go on, and one row can always run. The first pause shows as a warning in Run issues, because response times measured then may show this PC's load and not the server's.
+
 ## Seeing results
 
 ```mock

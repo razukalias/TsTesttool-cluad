@@ -11,6 +11,9 @@ public sealed class EditorSettings
     /// <summary>The view a testcase opens in: 0 Table, 1 Config edit mode, 2 Record, 3 JSON, 4 the view you last used.</summary>
     public int DefaultView { get; set; }
 
+    /// <summary>Run safety before a run: ask (default), auto or off (see <see cref="LoadTestingTool.UI.RunCheck"/>).</summary>
+    public string RunSafety { get; set; } = "ask";
+
     /// <summary>The view mode last switched to, used when <see cref="DefaultView"/> is "Last used".</summary>
     public int LastView { get; set; }
 

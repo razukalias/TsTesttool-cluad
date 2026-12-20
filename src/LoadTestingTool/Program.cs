@@ -84,6 +84,11 @@ internal static class Program
             if (bool.TryParse(GetCommandLineValue(args, "--internal-log"), out var internalLogging)) config.InternalLoggingEnabled = internalLogging;
             var parallelValue = GetCommandLineValue(args, "--environments-parallel") ?? GetCommandLineValue(args, "--scenarios-parallel");
             if (bool.TryParse(parallelValue, out var environmentsParallel)) config.RunEnvironmentsParallel = environmentsParallel;
+            // run safety: --safety ask|auto|off, --safe-rows N (chosen in the app's run check; 0 = no limit), --window-limit N, --browser-window headless (this run only)
+            var safetyMode = GetCommandLineValue(args, "--safety") ?? config.RunSafety;
+            int? safeRowsChosen = int.TryParse(GetCommandLineValue(args, "--safe-rows"), out var chosenRows) ? Math.Max(0, chosenRows) : null;
+            if (int.TryParse(GetCommandLineValue(args, "--window-limit"), out var windowLimit)) config.BrowserWindowLimit = Math.Max(0, windowLimit);
+            if (GetCommandLineValue(args, "--browser-window") is { Length: > 0 } forcedWindow) StepConfig.ForceBrowserWindow = forcedWindow.Trim().ToLowerInvariant();
             config.InstanceId = GetCommandLineValue(args, "--instance-id") ?? config.InstanceId;
             config.RunId = GetCommandLineValue(args, "--run-id") ?? config.RunId;
             var uiLaunchId = GetCommandLineValue(args, "--ui-launch-id") ?? "not-provided";
@@ -202,6 +207,17 @@ internal static class Program
                 => rowsByEnvironment.TryGetValue(environment ?? string.Empty, out var ids)
                     ? new Dictionary<int, IReadOnlySet<string>>(filters) { [testcaseIndex] = ids }
                     : filters;
+            var sequentialRows = config.RowsExecutionMode.Equals("loop", StringComparison.OrdinalIgnoreCase) || config.RowsExecutionMode.Equals("sequential", StringComparison.OrdinalIgnoreCase);
+            var planned = work.Select(x =>
+            {
+                var ids = FiltersOf(x.Environment, x.Testcase.TestcaseIndex).TryGetValue(x.Testcase.TestcaseIndex, out var chosen) ? chosen : null;
+                var rows = workbook.RequestData.Values.Count(r => r.TestcaseIndex == x.Testcase.TestcaseIndex && (ids is null || ids.Contains(r.DataId)));
+                return new PlannedWork(x.Testcase.Testcase, x.Environment ?? string.Empty, x.Testcase.Steps, rows, config.Iterations, config.MaxParallelRows, sequentialRows);
+            }).ToList();
+            void SafetyIssue(string severity, string text) { runEvents.WriteIssue(severity, "Run safety", text, config.EnvironmentSelection); Console.WriteLine(text); }
+            SafetyAdvice? safety = null;
+            try { safety = RunSafetyRun.Begin(safetyMode, safeRowsChosen, config.BrowserWindowLimit, planned, config.RunEnvironmentsParallel, SafetyIssue, Console.WriteLine); }
+            catch (Exception ex) { Console.Error.WriteLine($"[Warning] The run check could not measure this PC, the run goes on without it: {ex.Message}"); }
             try
             {
                 if (config.RunEnvironmentsParallel) await Task.WhenAll(work.Select(x => RunTestcaseAsync(x.Testcase, x.Environment, workbook, overall, http, config, runId, selection, FiltersOf(x.Environment, x.Testcase.TestcaseIndex), uiLaunchId, uiLaunchAt, cancellation.Token)));
@@ -243,6 +259,8 @@ internal static class Program
             }
             finally
             {
+                try { RunSafetyRun.End(safety, SafetyIssue, Console.WriteLine); } catch (Exception ex) { Console.Error.WriteLine($"[Warning] Run safety summary failed: {ex.Message}"); }
+                StepConfig.ForceBrowserWindow = null;
                 var runState = RunValueMemory.Active?.Export();
                 RunValueMemory.Active = null;
                 overall.Cancelled |= cancellation.IsCancellationRequested;

@@ -56,6 +56,8 @@ The popup is a small settings page: its title and a summary line (environments, 
 | Row start interval (ms) | `ParallelRowStartIntervalMs` | 0 | Parallel only: the second row starts this long after the first, the third twice as long … so a load test ramps up instead of hitting the server all at once. |
 | Iteration interval (ms) | `IterationIntervalMs` | 0 | Sequential only: a pause between the iterations of a row. |
 | Testcase order (dashboard Config tab) | `RunEnvironmentsParallel` | false | With several environments: run them one after another (default) or at the same time. |
+| Run safety (dashboard Config tab, this PC) | `RunSafety` (runner) | ask (app), auto (runner) | How the run is kept within what this PC can take; see [Running and results](running-and-results.md#run-safety). |
+| – | `BrowserWindowLimit` | 4 | Visible browser windows working at the same time (0 = no limit). |
 
 **Load profile (✎ › Load tab).** How a load test runs over time:
 

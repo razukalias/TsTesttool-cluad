@@ -111,6 +111,7 @@ public sealed class TestRunner
                     if (delayMs > 0) await Task.Delay(TimeSpan.FromMilliseconds(delayMs), token);
                     unitStarted = DateTimeOffset.Now;
                 }
+                using var rowPlace = await RunGuard.EnterRowAsync(token);   // the run's safe number of rows at a time, and the live guard while the PC is nearly full
                 _logger.Section($"DATA ROW {data.DataId} | thread={threadId} | iteration={iteration}");
                 var testcaseResult = new TestcaseResult { RunId = run.RunId, TestcaseIndex = testcase.TestcaseIndex, ExcelRowNumber = data.ExcelRowNumber, TestcaseRowNumber = data.TestcaseRowNumber, Testcase = testcase.Testcase, DataId = data.DataId, Thread = threadId, Iteration = iteration, Environment = environment, StartedAt = DateTimeOffset.Now };
                 var rowState = new RowState(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), new Dictionary<string, CorrelationRecord>(StringComparer.OrdinalIgnoreCase), data.Variables.ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase), new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)); var stepOrder = 0;
@@ -889,11 +890,14 @@ public sealed class TestRunner
 
     private async Task<RequestResult> ExecuteNonHttpAsync(RunResult run, TestcaseDefinition testcase, string dataId, RequestStep step, Dictionary<string, string> variables, IReadOnlySet<string> redactedVariables, IReadOnlyList<AssertionDefinition> definitions, IReadOnlyDictionary<string, string> requestReferences, int sequence, int thread, int iteration, Dictionary<string, string> correlation, Dictionary<string, CorrelationRecord> correlationSources, LoadTestingTool.Domain.ExecutionContext context, CancellationToken cancellationToken, string environment)
     {
+        // Desktop and Step through: one row at a time; visible windows: a few at a time. The wait comes first, so it is neither the step's time nor part of its time limit.
+        var turn = await StepQueue.WaitTurnAsync(step, line => _logger.Info(line), cancellationToken);
         var started = DateTimeOffset.Now; var requestId = $"STEP-{Interlocked.Increment(ref _sequence):D8}";
         var templatePath = string.IsNullOrWhiteSpace(step.TemplateSource) ? string.Empty : Path.Combine(_templatesFolder, step.TemplateSource);
         var result = new RequestResult { RunId = run.RunId, RequestId = requestId, TestcaseIndex = step.TestcaseIndex, Testcase = testcase.Testcase, DataId = dataId, StepName = step.StepName, StepType = step.StepType.WireName(), Thread = thread, Iteration = iteration, SequenceOrder = sequence, StartedAt = started, WaitMs = step.WaitMs, WaitExpression = step.WaitExpression, Verb = step.StepType.WireName(), TargetUrl = GeneratedTokens.ToDisplay(step.TargetUrl), TemplateSource = step.TemplateSource, StepConfig = StepConfig.Mask(GeneratedTokens.Resolve(step.StepConfig)), ContentType = step.ContentType, Variables = new Dictionary<string, string>(variables, StringComparer.OrdinalIgnoreCase), RedactedVariables = redactedVariables, Environment = environment };
         try
         {
+            using var ownTurn = turn;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (!IsSteppedBrowserStep(step)) timeout.CancelAfter(StepTimeout(step));   // somebody who steps through takes the time he needs; the step's own limits apply to each action
             var templateText = string.Empty;

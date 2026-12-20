@@ -528,6 +528,21 @@ public static class StepConfig
         return SecretPairs.Replace(config, m => Keep(m, m.Groups["key"].Value + "***"));
     }
 
+    /// <summary>For one run (--browser-window headless, chosen in the run check): every Browser step uses this Window, whatever its settings say. Null: the settings decide.</summary>
+    public static string? ForceBrowserWindow { get; set; }
+
+    private static string WithWindow(string raw, string window)
+    {
+        try
+        {
+            if (JsonNode.Parse(raw) is not JsonObject node) return raw;
+            foreach (var key in node.Select(p => p.Key).Where(k => k.Equals("Window", StringComparison.OrdinalIgnoreCase)).ToList()) node.Remove(key);
+            node["Window"] = window;
+            return node.ToJsonString();
+        }
+        catch (JsonException) { return raw; }
+    }
+
     public static JsonDocument Parse(RequestStep step)
     {
         var configText = Fill(LoadTestingTool.Execution.GeneratedTokens.Resolve(step.StepConfig), CurrentVariables.Value);   // random numbers, GUIDs and dates are made now; _column_ values are filled
@@ -543,6 +558,7 @@ public static class StepConfig
             }
             raw = JsonSerializer.Serialize(values);
         }
+        if (step.StepType == StepType.Browser && ForceBrowserWindow is { Length: > 0 } window) raw = WithWindow(raw, window);
         try { return JsonDocument.Parse(raw); }
         catch (JsonException ex) { throw new InvalidDataException($"Invalid StepConfig for '{step.StepName}': {ex.Message}", ex); }
     }
