@@ -75,10 +75,10 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     private string DescribeCore()
     {
         var target = Words(Locator);
-        var shown = Column.Length > 0 ? $"_{Column}_" : $"'{Value}'";
+        var shown = Column.Length > 0 ? $"_{Column}_" : Kind == "upload" && BrowserCode.FilesIn(Value).Count > 1 ? string.Join(", ", BrowserCode.FilesIn(Value).Select(f => $"'{f[(f.LastIndexOfAny(['/', '\\']) + 1)..]}'")) : $"'{Value}'";
         return Kind switch
         {
-            "dialog" => $"{(Extra == "dismiss" ? "Cancel" : "OK")} the pop-up \"{Value}\"", "drag" => $"Drag {target} to {(To is null ? "…" : Words(To))}", "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "upload" => $"Upload the file {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
+            "dialog" => $"{(Extra == "dismiss" ? "Cancel" : "OK")} the pop-up \"{Value}\"", "drag" => $"Drag {target} to {(To is null ? "…" : Words(To))}", "goto" => $"Open {Value}", "click" => $"Click {target}", "fill" => $"Type {shown} in {target}", "upload" => Column.Length == 0 && BrowserCode.FilesIn(Value).Count > 1 ? $"Upload the files {shown} in {target}" : $"Upload the file {shown} in {target}", "check" => $"Tick {target}", "uncheck" => $"Untick {target}",
             "select" => $"Choose {shown} in {target}", "press" => $"Press {Value} in {target}",
             "expectvisible" => $"Check {target} is visible", "expecthidden" => $"Check {target} is not visible", "expectenabled" => $"Check {target} is enabled", "expectdisabled" => $"Check {target} is disabled",
             "expecteditable" => $"Check {target} is editable", "expectreadonly" => $"Check {target} is read-only", "expectchecked" => $"Check {target} is ticked", "expectunchecked" => $"Check {target} is not ticked",
@@ -209,6 +209,17 @@ public static class BrowserCode
         return text.Append('"').ToString();
     }
 
+    /// <summary>The paths of an upload: several files are kept in one value, separated by |.</summary>
+    public static IReadOnlyList<string> FilesIn(string value) => value.Split(['|', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>What SetInputFilesAsync gets: one path, a list of paths, or (from a data column) Files(…), which splits the cell at | so a cell can hold several files.</summary>
+    private static string FilesCode(RecordedAction a)
+    {
+        if (a.Column.Trim().Length > 0) return $"Files({ValueOf(a)})";
+        var files = FilesIn(a.Value);
+        return files.Count > 1 ? "new[] { " + string.Join(", ", files.Select(Literal)) + " }" : Literal(a.Value.Trim());
+    }
+
     private static string ValueOf(RecordedAction a) => a.Column.Trim().Length > 0 ? $"Runtime.Text({Literal(a.Column.Trim())})" : Literal(a.Value);
 
     /// <summary>True for the recorded checks (expect…, see…): the lines that can report a pass or fail row instead of stopping the script.</summary>
@@ -292,7 +303,7 @@ public static class BrowserCode
             "click" => $"await {loc}.ClickAsync();",
             "drag" => $"await Drag({loc}, {a.To?.Code ?? loc}, {DragSpots(a.Value)});",
             "fill" => $"await {loc}.FillAsync({ValueOf(a)});",
-            "upload" => $"await {loc}.SetInputFilesAsync({ValueOf(a)});",
+            "upload" => $"await {loc}.SetInputFilesAsync({FilesCode(a)});",
             "check" => $"await {loc}.CheckAsync();",
             "uncheck" => $"await {loc}.UncheckAsync();",
             "select" => $"await {loc}.SelectOptionAsync({ValueOf(a)});",
@@ -553,9 +564,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
     private IBrowser? _browser;
     private IBrowserContext? _context;
     private string? _lastFill;
-    private string? _pendingFile;
+    private string? _pendingFile;   // the chosen files, separated by |
     /// <summary>Asks the person which file to upload (the recorder window shows its own file box in place of the browser's, which would not tell the path). Null: cancelled.</summary>
-    public Func<Task<string?>>? AskFile { get; set; }
+    public Func<bool, Task<IReadOnlyList<string>?>>? AskFile { get; set; }
     private readonly List<IPage> _tabs = [];
 
     private int TabOf(IPage page) { lock (_tabs) { var i = _tabs.IndexOf(page); return i < 0 ? 0 : i; } }
@@ -712,10 +723,12 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 if (_replaying || AskFile is null) return;   // a replay sets the files itself; the browser's box stays closed while this handler exists
                 try
                 {
-                    var path = await AskFile();
-                    if (string.IsNullOrWhiteSpace(path)) return;
-                    _pendingFile = path;
-                    await chooser.SetFilesAsync(path);
+                    // the field says whether it takes several files (<input type=file multiple>); then the box lets the person choose several
+                    var paths = (await AskFile(chooser.IsMultiple))?.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+                    if (paths is null || paths.Count == 0) return;
+                    if (!chooser.IsMultiple && paths.Count > 1) paths = [paths[0]];
+                    _pendingFile = string.Join("|", paths);
+                    await chooser.SetFilesAsync(paths);
                 }
                 catch (Exception ex) when (ex is PlaywrightException or ObjectDisposedException or IOException) { _pendingFile = null; }
             };

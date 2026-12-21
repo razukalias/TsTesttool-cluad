@@ -204,6 +204,16 @@ public sealed partial class BrowserGlobals
     /// <summary>Where the saved pictures are (Baselines in the workbook folder); the step sets it.</summary>
     public string BaselineFolder { get; set; } = "Baselines";
 
+    /// <summary>The files of an upload from a data-row cell: paths separated by | (or one per line), for <c>SetInputFilesAsync(Files(Runtime.Text("files")))</c>.
+    /// A path that is not full is looked for in the workspace (the folder of Baselines) first.</summary>
+    public string[] Files(string? paths)
+    {
+        var root = Path.GetDirectoryName(Path.GetFullPath(BaselineFolder)) ?? string.Empty;
+        return BrowserCode.FilesIn(paths ?? string.Empty)
+            .Select(p => !Path.IsPathRooted(p) && root.Length > 0 && File.Exists(Path.Combine(root, p)) ? Path.Combine(root, p) : p)
+            .ToArray();
+    }
+
     /// <summary>
     /// Checks that an area of the page ("x,y,width,height" in CSS pixels of the window, then optionally "|x,y,w,h; …" parts of the area to ignore) looks like the saved picture
     /// <paramref name="name"/> (Baselines/name.png). The first time it is saved; a different picture fails with the share of pixels that differ, and the seen and difference pictures are saved next to it.
