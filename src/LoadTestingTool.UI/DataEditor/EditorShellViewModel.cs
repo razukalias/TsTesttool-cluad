@@ -116,7 +116,7 @@ public sealed partial class InstanceNode : ObservableObject
         editor.PropertyChanged += OnEditorChanged;
         editor.TickedChanged += (_, _) => OnPropertyChanged(nameof(ChosenState));
         editor.WorkbookSaved += path => WorkbookSaved?.Invoke(path);
-        IsDirty = editor.IsDirty;
+        IsDirty = editor.HasUnsavedChanges;
         NotifyLoadedChanged();
     }
 
@@ -139,7 +139,7 @@ public sealed partial class InstanceNode : ObservableObject
     {
         if (e.PropertyName == nameof(DataEditorViewModel.ViewModeIndex) && sender is DataEditorViewModel mode) DefaultView.Remember(mode.ViewModeIndex);
         if (e.PropertyName == nameof(DataEditorViewModel.SelectedTestcase)) SelectedTestcaseChanged?.Invoke(this, EventArgs.Empty);
-        if (e.PropertyName == nameof(DataEditorViewModel.IsDirty)) IsDirty = Editor!.IsDirty;
+        if (e.PropertyName is nameof(DataEditorViewModel.IsDirty) or nameof(DataEditorViewModel.HasUnsavedChanges)) IsDirty = Editor!.HasUnsavedChanges;   // edited cells or templates
         else if (e.PropertyName == nameof(DataEditorViewModel.RunSummaryText)) OnPropertyChanged(nameof(RunSummary));
     }
 }
@@ -646,7 +646,7 @@ public sealed partial class EditorShellViewModel : ObservableObject
     /// <summary>Called when the user tries to close the window; true when nothing is left unsaved.</summary>
     public bool RequestClose()
     {
-        var dirty = Instances.FirstOrDefault(n => n.Editor is { IsDirty: true });
+        var dirty = Instances.FirstOrDefault(n => n.Editor is { HasUnsavedChanges: true });
         if (dirty?.Editor is null) return true;
         Show(dirty);
         return dirty.Editor.RequestClose();
@@ -654,7 +654,7 @@ public sealed partial class EditorShellViewModel : ObservableObject
 
     private void OnEditorClosed()
     {
-        var next = Instances.FirstOrDefault(n => n.Editor is { IsDirty: true });
+        var next = Instances.FirstOrDefault(n => n.Editor is { HasUnsavedChanges: true });
         if (next?.Editor is { } editor)
         {
             Show(next);

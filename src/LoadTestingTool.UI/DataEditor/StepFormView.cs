@@ -153,8 +153,8 @@ public sealed class StepFormView : UserControl
     private readonly TextBlock _title = Text("TEMPLATE", 11, Muted, bold: true);
     private readonly TextBlock _status = Text("", 11, Muted);
     private readonly ComboBox _format = new() { ItemsSource = Formats, MinWidth = 90 };
-    private string _loaded = string.Empty;
-    private bool _isNew, _loading;
+    private TemplateDraft? _draft;   // the template file shown (shared with other forms and the Template editor window), null while the step names none
+    private bool _loading;
 
     public StepFormView(StepRowViewModel step)
     {
@@ -203,13 +203,28 @@ public sealed class StepFormView : UserControl
         _cleanup.Add(() => _step.Cells.CollectionChanged -= follow);
         if (editor is not null)
         {
-            // saving the workbook also writes a template that was named or edited here but not saved yet
-            Action withWorkbook = () =>
-            {
-                if (_templatePanel is not null && UsesTemplate(_step.TypeText) && Source.Length > 0 && (_isNew || (_editor.Text ?? string.Empty) != _loaded)) Save();
-            };
+            // Save takes a template name still being typed in the Template field (the editor's Save writes the template files itself)
+            Action withWorkbook = () => { if (_templatePanel is not null && UsesTemplate(_step.TypeText)) CommitTypedName(); };
             editor.SavingWorkbook += withWorkbook;
             _cleanup.Add(() => editor.SavingWorkbook -= withWorkbook);
+            // the same template edited in another form or in the Template editor window, saved, discarded or changed on disk
+            Action<TemplateDraft, object?> draftChanged = (draft, by) =>
+            {
+                if (by == this || _draft is null || _templatePanel is null || !string.Equals(draft.Path, _draft.Path, StringComparison.OrdinalIgnoreCase)) return;
+                if (editor.Templates.Find(_draft.Relative) != _draft) { LoadTemplate(); return; }   // discarded: read again
+                if ((_editor.Text ?? string.Empty) != draft.Text)
+                {
+                    _loading = true;
+                    try { var caret = _editor.CaretOffset; _editor.Text = draft.Text; _editor.CaretOffset = Math.Min(caret, draft.Text.Length); }
+                    finally { _loading = false; }
+                    UpdateSearch();
+                }
+                UpdateDirty();
+            };
+            Action stateChanged = () => { if (_templatePanel is not null) UpdateDirty(); };
+            editor.Templates.Changed += draftChanged;
+            editor.Templates.StateChanged += stateChanged;
+            _cleanup.Add(() => { editor.Templates.Changed -= draftChanged; editor.Templates.StateChanged -= stateChanged; });
         }
         DetachedFromVisualTree += (_, _) => { foreach (var undo in _cleanup.Concat(_fieldCleanup)) undo(); _cleanup.Clear(); _fieldCleanup.Clear(); };
     }
@@ -810,7 +825,7 @@ public sealed class StepFormView : UserControl
         _editor.TextArea.SelectionBrush = Palette.Brush("#C98A1B");
         _editor.TextArea.SelectionForeground = Brushes.Black;
         _editor.TextArea.TextView.LineTransformers.Add(_highlighter);
-        _editor.TextChanged += (_, _) => { if (!_loading) { UpdateDirty(); UpdateSearch(); } };
+        _editor.TextChanged += (_, _) => { if (!_loading) { KeepEdit(); UpdateDirty(); UpdateSearch(); } };
         _editor.KeyDown += (_, e) =>
         {
             if (e.Key == Key.S && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { Save(); e.Handled = true; }
@@ -828,9 +843,6 @@ public sealed class StepFormView : UserControl
 
         var validate = new Button { Content = "Validate" };
         validate.Click += (_, _) => Validate();
-        var save = new Button { Content = "Save template", Classes = { "accent" } };
-        ToolTip.SetTip(save, "Writes the template file now (Ctrl+S). The workbook is saved separately.");
-        save.Click += (_, _) => Save();
 
         var searchRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
         searchRow.Children.Add(_search);
@@ -841,7 +853,6 @@ public sealed class StepFormView : UserControl
         footer.Children.Add(_format);
         _status.Margin = new Thickness(8, 0); Grid.SetColumn(_status, 1); _status.VerticalAlignment = VerticalAlignment.Center; _status.TextWrapping = TextWrapping.Wrap; footer.Children.Add(_status);
         Grid.SetColumn(validate, 2); footer.Children.Add(validate);
-        save.Margin = new Thickness(8, 0, 0, 0); Grid.SetColumn(save, 3); footer.Children.Add(save);
 
         var panel = new DockPanel { LastChildFill = true };
         var head = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 8) };
@@ -868,88 +879,95 @@ public sealed class StepFormView : UserControl
             var source = Source;
             _title.Text = source.Length == 0 ? "TEMPLATE" : $"TEMPLATE · {source}";
             _format.SelectedIndex = TemplateEditorWindow.FormatIndex(source, _step.TypeText);
-            _isNew = false;
-            if (source.Length == 0)
+            _editor.IsReadOnly = false;
+            var previous = _draft;
+            if (source.Length == 0 || _step.Editor is not { } editor)
             {
-                _loaded = string.Empty;
+                _draft = null;
                 _editor.Text = string.Empty;
-                _editor.IsReadOnly = false;
-                SetStatus($"No template yet. Write one here and Save to create Templates/{NewTemplatePath()}.", false);
                 return;
             }
-            _editor.IsReadOnly = false;
             try
             {
-                var path = TemplateEditorWindow.ResolveInside(_step.Editor!.TemplatesFolder, source);
-                if (File.Exists(path)) { _loaded = File.ReadAllText(path); _editor.Text = _loaded; SetStatus("", false); }
-                else
+                var drafts = editor.Templates;
+                var known = drafts.Find(source);
+                var draft = drafts.Open(source, TemplateEditorWindow.DefaultContent(FormatName));
+                // the Template field was pointed at a file that does not exist yet while this one had edits: the text goes with the new name (as "save as")
+                if (known is null && !draft.Exists && previous is not null && previous != draft && previous.Unsaved && previous.Text.Trim().Length > 0)
                 {
-                    _loaded = string.Empty;
-                    _isNew = true;
-                    _editor.Text = TemplateEditorWindow.DefaultContent(_format.SelectedItem?.ToString() ?? "Plain text");
-                    SetStatus("New file: not created yet. Click Save template (or save the workbook) to create it.", false, "#F6C76B");
+                    drafts.Edit(draft, previous.Text, this);
+                    if (!previous.Exists) drafts.Forget(previous); else drafts.Edit(previous, previous.Loaded, this);
                 }
+                draft.Format = FormatName;
+                _draft = draft;
+                _editor.Text = draft.Text;
             }
-            catch (Exception ex) { _editor.Text = string.Empty; SetStatus(ex.Message, true); }
+            catch (Exception ex) { _draft = null; _editor.Text = string.Empty; SetStatus(ex.Message, true); return; }
         }
-        finally { _loading = false; }
+        finally { _loading = false; UpdateDirty(); }
         UpdateSearch();
+    }
+
+    private string FormatName => _format.SelectedItem?.ToString() ?? "Plain text";
+
+    /// <summary>Keeps what was typed in the shared draft; text written for a step with no template starts a new file named after the step, created by Save.</summary>
+    private void KeepEdit()
+    {
+        if (_step.Editor is not { } editor) return;
+        var text = _editor.Text ?? string.Empty;
+        if (_draft is null)
+        {
+            if (Source.Length > 0 || text.Trim().Length == 0) return;
+            var step = _step;
+            _draft = editor.Templates.Open(NewTemplatePath());
+            _draft.OnCreated = relative => { if (step.Value("templetsource").Trim().Length == 0) step.Write("templetsource", relative); };
+        }
+        _draft.Format = FormatName;
+        editor.Templates.Edit(_draft, text, this);
     }
 
     private void UpdateDirty()
     {
-        var changed = (_editor.Text ?? string.Empty) != _loaded;
-        if (changed) SetStatus("● Unsaved template changes", false, "#F6C76B");
-        else if (Source.Length == 0) SetStatus($"No template yet. Write one here and Save to create Templates/{NewTemplatePath()}.", false);
-        else if (_isNew) SetStatus("New file: not created yet. Click Save template (or save the workbook) to create it.", false);
+        if (_draft is null)
+        {
+            if (Source.Length == 0) SetStatus($"No template yet. Write one here; Save (Ctrl+S) creates Templates/{NewTemplatePath()}.", false);
+            return;
+        }
+        if (_draft.Theirs is not null) SetStatus("This file changed on disk while you had edits here: choose Reload theirs or Keep mine in the bar at the top.", true);
+        else if (!_draft.Exists) SetStatus("New file: not created yet. Save (Ctrl+S) creates it together with the workbook.", false, "#F6C76B");
+        else if (_draft.Unsaved) SetStatus("● Unsaved template changes: Save (Ctrl+S) writes them together with the workbook.", false, "#F6C76B");
         else SetStatus("", false);
     }
 
     private void Validate()
     {
-        try { TemplateEditorWindow.ValidateContent(_editor.Text ?? string.Empty, _format.SelectedItem?.ToString() ?? "Plain text"); SetStatus("Template is valid.", false, "#39D39B"); }
+        try { TemplateEditorWindow.ValidateContent(_editor.Text ?? string.Empty, FormatName); SetStatus("Template is valid.", false, "#39D39B"); }
         catch (Exception ex) { SetStatus(ex.Message, true); }
     }
 
-    /// <summary>Validates and writes the file. The workbook is not touched; a new file only needs its path in the Template field.</summary>
     /// <summary>The file a template with no path gets: the step's name plus an extension for the chosen format.</summary>
     private string NewTemplatePath()
     {
-        var extension = (_format.SelectedItem?.ToString() ?? "Plain text") switch { "JSON" => "json", "XML" => "xml", "SQL" => "sql", "GraphQL" => "graphql", "C# script" => "cs", _ => "txt" };
+        var extension = FormatName switch { "JSON" => "json", "XML" => "xml", "SQL" => "sql", "GraphQL" => "graphql", "C# script" => "cs", _ => "txt" };
         var name = string.Concat(_step.CurrentName.Select(c => Path.GetInvalidFileNameChars().Contains(c) || char.IsWhiteSpace(c) ? '_' : c));
         return $"{(name.Length == 0 ? "template" : name)}.{extension}";
     }
 
+    /// <summary>A name typed into the Template field counts even if the field has not lost focus yet.</summary>
+    private void CommitTypedName()
+    {
+        if (_templateBox is { } typed && (typed.Text ?? string.Empty).Trim() is { Length: > 0 } pending && pending != _step.Value("templetsource").Trim())
+            _step.Write("templetsource", pending);   // the form follows the new name, and the text goes with it when the file is new
+    }
+
+    /// <summary>The editor's one Save: the workbook and every edited template.</summary>
     public bool SaveTemplate() => Save();
 
     internal bool Save()
     {
         if (_step.Editor is not { } editor) return false;
-        try
-        {
-            // a name typed into the Template field counts even if the field has not lost focus yet
-            if (_templateBox is { } typed && (typed.Text ?? string.Empty).Trim() is { } pending && pending != _step.Value("templetsource").Trim())
-            {
-                var text0 = _editor.Text ?? string.Empty;
-                _step.Write("templetsource", pending);
-                if (_editor.Text != text0 && text0.Trim().Length > 0) _editor.Text = text0;
-            }
-            var text = _editor.Text ?? string.Empty;
-            if (text.Trim().Length > 0) TemplateEditorWindow.ValidateContent(text, _format.SelectedItem?.ToString() ?? "Plain text"); // an empty file may be created and filled in later
-            var source = Source;
-            var created = source.Length == 0;
-            if (created) source = NewTemplatePath();
-            var path = TemplateEditorWindow.ResolveInside(editor.TemplatesFolder, source);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, text);
-            _loaded = text;
-            _isNew = false;
-            if (created) _step.Write("templetsource", source); // the cell change reloads this panel from the file just written
-            SetStatus(created ? $"Created Templates/{source} and set it as this step's template." : $"Saved {source}", false, "#39D39B");
-            editor.RefreshPreview();
-            return true;
-        }
-        catch (Exception ex) { SetStatus(ex.Message, true); return false; }
+        CommitTypedName();
+        return editor.SaveAll();
     }
 
     public string TemplateText { get => _editor.Text ?? string.Empty; set => _editor.Text = value; }

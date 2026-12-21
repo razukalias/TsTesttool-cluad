@@ -192,6 +192,7 @@ public partial class DataEditorWindow : Window
             _subscribed.ImportRequested -= OnImportRequested;
             _subscribed.ExportRequested -= OnExportRequested;
             _subscribed.EditTemplateRequested -= OnEditTemplateRequested;
+            _subscribed.ShowTemplateRequested -= OnShowTemplateRequested;
             _subscribed.NewTestcaseRequested -= OnNewTestcaseRequested;
             _subscribed.CommitPendingEdits = null;
             _subscribed.RunStarted -= OnRunStarted;
@@ -216,6 +217,7 @@ public partial class DataEditorWindow : Window
         _subscribed.ImportRequested += OnImportRequested;
         _subscribed.ExportRequested += OnExportRequested;
         _subscribed.EditTemplateRequested += OnEditTemplateRequested;
+        _subscribed.ShowTemplateRequested += OnShowTemplateRequested;
         _subscribed.NewTestcaseRequested += OnNewTestcaseRequested;
         _subscribed.CommitPendingEdits = CommitPendingEdit;
         _subscribed.RunStarted += OnRunStarted;
@@ -300,8 +302,16 @@ public partial class DataEditorWindow : Window
     private void OnEditTemplateRequested(object? sender, TemplateEditRequest request)
     {
         var editor = sender as DataEditorViewModel;
-        new TemplateEditorWindow(request.TemplatesFolder, request.Source, request.StepType, request.Saved, editor?.InstanceName, request.Testcase, request.Step, request.Variables).Show(this);
+        // with the editor's drafts: edits show in the step form too, and Save (Ctrl+S) is the editor's one Save of the workbook and every template
+        new TemplateEditorWindow(request.TemplatesFolder, request.Source, request.StepType, request.Saved, editor?.InstanceName, request.Testcase, request.Step, request.Variables,
+            editor?.Templates, editor is null ? null : editor.SaveAll).Show(this);
     }
+
+    /// <summary>"Go to it" of a template that does not pass its check: the step's form on its Template tab.</summary>
+    private void OnShowTemplateRequested(StepRowViewModel step) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        foreach (var form in this.GetVisualDescendants().OfType<StepFormView>()) form.ShowTab(true);
+    }, Avalonia.Threading.DispatcherPriority.Background);
 
     private async void OnImportRequested(object? sender, EventArgs e)
     {

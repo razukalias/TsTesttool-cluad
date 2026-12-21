@@ -37,7 +37,7 @@ public sealed partial class EditorShellViewModel
     public InstanceNode? DuplicateInstance(InstanceNode source, string newName)
     {
         if (_environmentSettings is not { } settings) return null;
-        if (source.Editor?.IsDirty == true) { source.Editor.Notify($"{source.Name} has unsaved changes. Save it first so the copy includes them.", true); return null; }
+        if (source.Editor?.HasUnsavedChanges == true) { source.Editor.Notify($"{source.Name} has unsaved changes. Save it first so the copy includes them.", true); return null; }
         var root = settings.InstancesRoot;
         newName = newName.Trim();
         if (InstanceOperations.CheckName(root, newName) is { } problem) { Current?.Notify(problem, true); return null; }
@@ -56,7 +56,7 @@ public sealed partial class EditorShellViewModel
         if (_environmentSettings is not { } settings) return null;
         newName = newName.Trim();
         if (node.IsBusy) { Current?.Notify($"{node.Name} is running. Rename it when the run is done.", true); return null; }
-        if (node.Editor?.IsDirty == true) { node.Editor.Notify($"{node.Name} has unsaved changes. Save it first, then rename it.", true); return null; }
+        if (node.Editor?.HasUnsavedChanges == true) { node.Editor.Notify($"{node.Name} has unsaved changes. Save it first, then rename it.", true); return null; }
         if (InstanceOperations.CheckName(settings.InstancesRoot, newName) is { } problem) { Current?.Notify(problem, true); return null; }
         var oldFolder = System.IO.Path.GetDirectoryName(node.Path)!;
         var newFolder = System.IO.Path.Combine(settings.InstancesRoot, newName);
@@ -126,7 +126,7 @@ public sealed partial class EditorShellViewModel
         foreach (var node in Instances.ToList())
         {
             if (File.Exists(node.Path)) { InstanceOperations.EnsureFolders(System.IO.Path.GetDirectoryName(node.Path)!); continue; }
-            if (node.Editor?.IsDirty == true) { kept.Add(node.Name); continue; }
+            if (node.Editor?.HasUnsavedChanges == true) { kept.Add(node.Name); continue; }
             Instances.Remove(node); removed.Add(node.Name);
         }
         if (SelectedNode is null || (SelectedNode is InstanceNode sel && !Instances.Contains(sel))) SelectedNode = Instances.FirstOrDefault();

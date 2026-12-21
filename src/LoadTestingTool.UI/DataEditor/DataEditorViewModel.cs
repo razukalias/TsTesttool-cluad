@@ -92,8 +92,8 @@ public sealed partial class DataEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNoProblems), nameof(ProblemSummary))]
     private int _warningCount;
 
-    public string SaveStatusText => IsDirty ? "Unsaved changes" : "All changes saved";
-    public string SaveStatusColor => IsDirty ? "#F6C76B" : "#39D39B";
+    public string SaveStatusText => HasUnsavedChanges ? (HasUnsavedTemplates ? UnsavedSummary : "Unsaved changes") : "All changes saved";
+    public string SaveStatusColor => HasUnsavedChanges ? "#F6C76B" : "#39D39B";
     public bool HasNoProblems => ErrorCount == 0 && WarningCount == 0;
     public string ProblemSummary => HasNoProblems ? "No problems" : $"{ErrorCount} {(ErrorCount == 1 ? "error" : "errors")}, {WarningCount} {(WarningCount == 1 ? "warning" : "warnings")}";
     public string RowCountText => FilterText.Length == 0 && RowNumberFilter.Trim().Length == 0 && ColumnFilters.Count == 0 && !ShowFailedOnly && !ShowPassedOnly && !ShowDifferingOnly ? $"{VisibleRows.Count} {(VisibleRows.Count == 1 ? "row" : "rows")}" : $"{VisibleRows.Count} of {_allRows.Count} rows";
@@ -608,7 +608,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
     [RelayCommand]
     private void OverwriteAndSave() => SaveCore(new WorkbookSaveOptions { OverwriteExternalChanges = true });
 
-    private bool SaveCore(WorkbookSaveOptions options)
+    private bool SaveCore(WorkbookSaveOptions options, bool allowInvalidTemplates = false)
     {
         try
         {
@@ -616,7 +616,16 @@ public sealed partial class DataEditorViewModel : ObservableObject
             if (IsDirty && !options.OverwriteExternalChanges && CheckFileChanged()) return false;   // the file has another modified time: ask first
             options = new LoadTestingTool.Editing.WorkbookSaveOptions { CreateBackup = options.CreateBackup, BackupFolder = options.BackupFolder, OverwriteExternalChanges = options.OverwriteExternalChanges, FixRenamedReferences = _fixReferencesChoice ?? true };
             var keepRow = SelectedRow?.Cells[0];
-            SavingWorkbook?.Invoke(); // open step forms write their template files too
+            SavingWorkbook?.Invoke(); // open step forms take a template name still being typed
+            // the templates first: a template written for a step that had none gives the step its name, which the workbook then saves
+            if (SaveTemplates(allowInvalidTemplates) is not { } templates) return false;
+            TemplateProblemVisible = false;
+            if (!IsDirty && templates.Count > 0)
+            {
+                ShowStatus($"Saved {TemplateList(templates)}.", isError: false);
+                RefreshPreview();
+                return true;
+            }
             RemoveLegacyColumns();
             options.BackupFolder ??= DataEngineBackup.ConfiguredFolder(WorkbookPath);
             var result = _document.Save(options);
@@ -635,9 +644,11 @@ public sealed partial class DataEditorViewModel : ObservableObject
             var references = $"{result.ReferencesRenumbered} {(result.ReferencesRenumbered == 1 ? "reference" : "references")}";
             var moved = parts.Count > 0 ? $" {string.Join(" and ", parts)} and renumbered {references}."
                 : result.ReferencesRenumbered > 0 ? $" Updated {references}." : string.Empty;
+            var andTemplates = templates.Count > 0 ? $" and {TemplateList(templates)}" : string.Empty;
             ShowStatus(result.Saved
-                ? $"Saved {FileName}.{moved}{(result.BackupPath is null ? string.Empty : $" Backup copy: {result.BackupPath}")}"
+                ? $"Saved {FileName}{andTemplates}.{moved}{(result.BackupPath is null ? string.Empty : $" Backup copy: {result.BackupPath}")}"
                 : "Nothing to save.", isError: false);
+            if (templates.Count > 0) RefreshPreview();
             return true;
         }
         catch (WorkbookChangedException)
@@ -656,6 +667,8 @@ public sealed partial class DataEditorViewModel : ObservableObject
         }
         return false;
     }
+
+    private static string TemplateList(IReadOnlyList<string> files) => files.Count == 1 ? $"the template {files[0]}" : $"{files.Count} templates ({string.Join(", ", files)})";
 
     /// <summary>The workbook file was changed by another part of the app (for example an assertion fix): reloads it, unless there are unsaved edits that a reload would discard.</summary>
     public void ReloadAfterExternalChange(string reason = "by an assertion fix")
@@ -688,6 +701,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
         ConflictVisible = false;
         ClosePromptVisible = false;
         IsDirty = false;
+        _templates?.DiscardAll();   // Reload takes the templates from disk too
         ClearRowFilters();
         LoadTestcases(keep);
         InitSheets();
@@ -697,7 +711,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
     /// <summary>Called by the window when the user tries to close it; returns true when it may close now.</summary>
     public bool RequestClose()
     {
-        if (!IsDirty) return true;
+        if (!HasUnsavedChanges) { _templates?.Dispose(); return true; }
         ClosePromptVisible = true;
         return false;
     }
@@ -713,6 +727,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
     private void DiscardAndClose()
     {
         IsDirty = false;
+        _templates?.DiscardAll(); _templates?.Dispose();
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 

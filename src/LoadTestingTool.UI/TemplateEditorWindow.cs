@@ -31,9 +31,17 @@ internal sealed class TemplateEditorWindow : Window
     private readonly Func<IReadOnlyList<string>>? _variables;
     private CompletionWindow? _completion;
 
-    public TemplateEditorWindow(string templatesFolder, string sourcePath, string stepType, Action<string> saved, string? instanceName = null, string? testcaseName = null, string? stepName = null, Func<IReadOnlyList<string>>? variables = null)
+    private readonly LoadTestingTool.UI.DataEditor.TemplateDrafts? _drafts;
+    private readonly Func<bool>? _saveAll;
+    private LoadTestingTool.UI.DataEditor.TemplateDraft? _draft;
+    private bool _loading;
+
+    /// <param name="drafts">The data editor's open templates: edits are shared with the step forms and Save is the editor's one Save (<paramref name="saveAll"/>) of the workbook and every template. Null: this window writes the file itself.</param>
+    public TemplateEditorWindow(string templatesFolder, string sourcePath, string stepType, Action<string> saved, string? instanceName = null, string? testcaseName = null, string? stepName = null, Func<IReadOnlyList<string>>? variables = null,
+        LoadTestingTool.UI.DataEditor.TemplateDrafts? drafts = null, Func<bool>? saveAll = null)
     {
         _variables = variables;
+        _drafts = drafts; _saveAll = saveAll;
         _templatesFolder = Path.GetFullPath(templatesFolder);
         Directory.CreateDirectory(_templatesFolder);
         _saved = saved;
@@ -50,7 +58,23 @@ internal sealed class TemplateEditorWindow : Window
         _search.TextChanged += (_, _) => UpdateMatchCount();
         LoadFile();
         var validate = DashboardStyle.Action("Validate", Validate, "primary");
-        var save = DashboardStyle.Action("Save template", Save, "primary");
+        var save = DashboardStyle.Action(_drafts is null ? "Save template" : "Save (Ctrl+S)", Save, "primary");
+        if (_drafts is not null)
+        {
+            ToolTip.SetTip(save, "Saves the workbook and every edited template, like Save in the data editor.");
+            _content.TextChanged += (_, _) => { if (!_loading && _draft is not null) { _draft.Format = _format.SelectedItem?.ToString() ?? "Plain text"; _drafts.Edit(_draft, _content.Text ?? string.Empty, this); ShowDraftState(); } };
+            Action<LoadTestingTool.UI.DataEditor.TemplateDraft, object?> changed = (draft, by) =>
+            {
+                if (by == this || _draft is null || !string.Equals(draft.Path, _draft.Path, StringComparison.OrdinalIgnoreCase)) return;
+                if (_drafts.Find(_draft.Relative) != _draft) { LoadFile(); return; }
+                if ((_content.Text ?? string.Empty) != draft.Text) { _loading = true; try { _content.Text = draft.Text; } finally { _loading = false; } }
+                ShowDraftState();
+            };
+            Action state = ShowDraftState;
+            _drafts.Changed += changed; _drafts.StateChanged += state;
+            Closed += (_, _) => { _drafts.Changed -= changed; _drafts.StateChanged -= state; };
+        }
+        KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.S && e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)) { Save(); e.Handled = true; } };
         var close = DashboardStyle.Action("Close", Close);
         var meta = new Grid { ColumnDefinitions = new ColumnDefinitions("90,*,Auto") };
         meta.Children.Add(DashboardStyle.Text("File", 12, false, DashboardStyle.Muted)); Grid.SetColumn(_path, 1); meta.Children.Add(_path); Grid.SetColumn(_format, 2); meta.Children.Add(_format);
@@ -102,10 +126,46 @@ internal sealed class TemplateEditorWindow : Window
         try
         {
             var path = ResolvePath(_path.Text ?? "");
+            if (_drafts is not null)
+            {
+                _draft = _drafts.Open(Path.GetRelativePath(_templatesFolder, path).Replace(Path.DirectorySeparatorChar, '/'), DefaultContent(_format.SelectedItem?.ToString() ?? "Plain text"));
+                _loading = true;
+                try { _content.Text = _draft.Text; } finally { _loading = false; }
+                ShowDraftState();
+                return;
+            }
             if (File.Exists(path)) _content.Text = File.ReadAllText(path);
             else _content.Text = DefaultContent(_format.SelectedItem?.ToString() ?? "Plain text");
         }
         catch (Exception ex) { _status.Text = ex.Message; _status.Foreground = DashboardStyle.Red; }
+    }
+
+    private void ShowDraftState()
+    {
+        if (_draft is null) return;
+        (_status.Text, _status.Foreground) = _draft.Theirs is not null ? ("This file changed on disk while you had edits: choose Reload theirs or Keep mine in the data editor.", DashboardStyle.Red)
+            : !_draft.Exists ? ("New file: Save (Ctrl+S) creates it together with the workbook.", DashboardStyle.Brush("#F6C76B"))
+            : _draft.Unsaved ? ("● Unsaved: Save (Ctrl+S) writes it together with the workbook; closing this window keeps the edits in the data editor.", DashboardStyle.Brush("#F6C76B"))
+            : ("All changes saved.", DashboardStyle.Green);
+    }
+
+    /// <summary>With the editor's drafts: a new name in the File box moves the text to that file (and points the step at it), then the editor's one Save runs.</summary>
+    private void SaveWithEditor(LoadTestingTool.UI.DataEditor.TemplateDrafts drafts, Func<bool> saveAll)
+    {
+        var path = ResolvePath(_path.Text ?? "");
+        var relative = Path.GetRelativePath(_templatesFolder, path).Replace(Path.DirectorySeparatorChar, '/');
+        if (_draft is null || !string.Equals(_draft.Path, path, StringComparison.OrdinalIgnoreCase))
+        {
+            var text = _content.Text ?? string.Empty;
+            var old = _draft;
+            _draft = drafts.Open(relative);
+            _draft.Format = _format.SelectedItem?.ToString() ?? "Plain text";
+            drafts.Edit(_draft, text, this);
+            if (old is not null && old.Unsaved) { if (!old.Exists) drafts.Forget(old); else drafts.Edit(old, old.Loaded, this); }
+            _saved(relative);   // the step's Template field gets the new name
+        }
+        if (saveAll()) { _status.Text = $"Saved {relative} with the workbook."; _status.Foreground = DashboardStyle.Green; }
+        else { _status.Text = "Not saved: see the bar at the top of the data editor."; _status.Foreground = DashboardStyle.Red; }
     }
 
     private void Validate()
@@ -118,6 +178,7 @@ internal sealed class TemplateEditorWindow : Window
     {
         try
         {
+            if (_drafts is not null && _saveAll is not null) { SaveWithEditor(_drafts, _saveAll); return; }
             ValidateContent(_content.Text ?? "", _format.SelectedItem?.ToString() ?? "Plain text");
             var path = ResolvePath(_path.Text ?? "");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

@@ -45,7 +45,7 @@ public sealed partial class DataEditorWindow
     internal void OpenSelectedInSeparateWindow()
     {
         if (_shell.Current is not { } editor) return;
-        if (editor.IsDirty) { editor.Notify("Save your changes first: the separate window starts from the saved workbook.", true); return; }
+        if (editor.HasUnsavedChanges) { editor.Notify("Save your changes first: the separate window starts from the saved workbook.", true); return; }
         try
         {
             var other = TableEditorLock.OtherProcessHas(editor.WorkbookPath);

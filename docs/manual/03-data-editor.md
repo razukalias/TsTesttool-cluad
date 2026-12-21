@@ -127,7 +127,15 @@ tabs: Config | Template | *Notes
 ## Undo, redo, save
 
 * **↶ Undo** and **↷ Redo** go through your changes; the tooltip names the change.
-* **Save** writes the workbook (a backup is kept; **Backups…** lists them).
+* **Save** (Ctrl+S) writes everything you changed in one go: the workbook (a backup is kept; **Backups…** lists them) **and every template you edited**, in the step form or in the Template editor window. The status says what was written, for example *Saved DataEngine.xlsx and the template login.json*.
+* **Template edits are unsaved changes** like edited cells: the status shows *Unsaved: table, template login.json*, a step whose template has unsaved edits shows **● template** in the step list, and closing the editor asks to save or discard them.
+* An edited template is kept while you move to other steps and back. Two steps that use the same file, and the Template editor window, show the same text; it is written once.
+* Text written for a step with no template becomes a new file named after the step (`Login.json`), created by Save, and the step's **Template** field gets its name. A name typed in the Template field for a file that does not exist yet takes the text with it.
+* A template that does not pass its check (for example JSON with a missing bracket) stops the Save and the bar says which: **Go to it** opens that step's Template tab, **Save anyway** writes it as it is. An empty template is allowed.
+* **Run** with unsaved changes (cells or templates) shows **Save and run**: a run reads the saved workbook and template files.
+* **Reload** takes the workbook and the templates from disk again (your edits are lost).
+* **Templates changed on disk** (re-recorded, edited in another program or another editor window) are noticed by themselves: a template with no unsaved edits here is reloaded at once (the status says so); one you have edited shows a bar with **Reload theirs** (take the file, lose your edits) or **Keep mine** (the next Save writes yours over it). Until you choose, Save leaves that file alone.
+* After a crash, unsaved template edits come back beside their file in the Templates folder as *login (recovered 20261221-1830).json*; the template itself is not changed.
 * If the workbook changed on disk while you edit, you can **Reload** (lose your edits) or **Overwrite with my edits**.
 
 ## Results in the grid

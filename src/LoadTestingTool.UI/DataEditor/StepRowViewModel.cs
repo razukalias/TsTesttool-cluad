@@ -52,6 +52,10 @@ public sealed partial class StepRowViewModel : ObservableObject, IFormattedRow, 
     /// <summary>The editor that owns this step; lets the step's form reach template files and the data grid.</summary>
     public DataEditorViewModel? Editor { get; internal set; }
 
+    /// <summary>"● template" while the step's template has unsaved edits (the editor's Save writes it), else empty.</summary>
+    public string TemplateMark => Editor?.TemplateUnsaved(Row.Get("templetsource")) == true ? "● template" : string.Empty;
+    public void RefreshTemplateMark() => OnPropertyChanged(nameof(TemplateMark));
+
     /// <summary>Open in the testcase's step list.</summary>
     [ObservableProperty] private bool _isExpanded;
 

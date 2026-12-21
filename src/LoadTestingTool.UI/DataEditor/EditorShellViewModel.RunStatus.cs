@@ -83,7 +83,7 @@ public sealed partial class EditorShellViewModel
     {
         var node = Instances.FirstOrDefault(i => i.Name == instanceName);
         if (node?.Editor is { IsRunning: true }) return "it is running";
-        if (node?.Editor is { IsDirty: true }) return "it is open in the editor with unsaved edits — save or reload it first";
+        if (node?.Editor is { HasUnsavedChanges: true }) return "it is open in the editor with unsaved edits — save or reload it first";
         return null;
     }
 

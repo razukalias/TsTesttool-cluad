@@ -17,7 +17,7 @@ public class TemplateAutocompleteTests
     {
         var folder = Path.Combine(Path.GetTempPath(), "tpl_" + Guid.NewGuid().ToString("N"));
         var window = (Avalonia.Controls.Window)Activator.CreateInstance(EditorType, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.CreateInstance, null,
-            [folder, "t.json", "HTTP", (Action<string>)(_ => { }), "inst", "tc", "step", variables], null)!;
+            [folder, "t.json", "HTTP", (Action<string>)(_ => { }), "inst", "tc", "step", variables, null, null], null)!;
         var content = (TextEditor)EditorType.GetField("_content", Flags)!.GetValue(window)!;
         content.Text = text;
         window.Show();

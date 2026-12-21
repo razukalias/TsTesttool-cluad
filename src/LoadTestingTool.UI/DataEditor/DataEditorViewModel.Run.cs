@@ -329,7 +329,13 @@ public sealed partial class DataEditorViewModel
         if (RunHandler is not { } handler) { Refuse("Running is only available when the editor is opened from the dashboard."); return; }
         CommitPendingEdits?.Invoke();
         if (IsRunning) { Refuse(ActiveRunLabel.Length > 0 ? $"{char.ToUpperInvariant(ActiveRunLabel[0])}{ActiveRunLabel[1..]} is running. Wait for it to finish or stop it first, then run this." : "This instance is already running. Wait for it to finish or stop it first."); return; }
-        if (IsDirty) { Refuse("Save your changes first — a run reads the saved workbook."); return; }
+        if (HasUnsavedChanges)
+        {
+            _pendingRun = () => StartRunAsync(request, label, applyReuseChoices);
+            SaveAndRunVisible = true;   // Save and run, or Cancel
+            Refuse($"Save your changes first — a run reads the saved workbook and templates ({UnsavedSummary}). Press Save and run.");
+            return;
+        }
         IsStartingRun = true;
         try
         {

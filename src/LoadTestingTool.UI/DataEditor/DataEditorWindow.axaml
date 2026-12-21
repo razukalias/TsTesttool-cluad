@@ -487,7 +487,7 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0">
           <Ellipse Width="9" Height="9" Fill="{Binding SaveStatusColor}" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding SaveStatusText}" Foreground="{Binding SaveStatusColor}" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding SaveStatusText}" Foreground="{Binding SaveStatusColor}" FontWeight="SemiBold" VerticalAlignment="Center" Tag="save-status" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <Button Content="↶  Undo" Classes="tool" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{Binding UndoTip}" />
@@ -604,6 +604,43 @@
           </StackPanel>
         </Grid>
       </Border>
+      <Border IsVisible="{Binding TemplateProblemVisible}" Background="{local:Pal #3A2E14}" BorderBrush="{local:Pal #8A6A1F}" BorderThickness="0,0,0,1" Padding="20,12" Tag="template-problem">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Text="A template does not pass its check" FontWeight="Bold" Foreground="{local:Pal #F6C76B}" />
+            <TextBlock Text="{Binding TemplateProblemText}" TextWrapping="Wrap" Foreground="{local:Pal #F3D9A4}" FontSize="12.5" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+            <Button Content="Cancel" Command="{Binding CancelTemplateProblemCommand}" Tag="template-problem-cancel" />
+            <Button Content="Go to it" Command="{Binding GoToTemplateProblemCommand}" Tag="template-problem-go" />
+            <Button Content="Save anyway" Classes="primary" Command="{Binding SaveAnywayCommand}" Tag="template-problem-save" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Border IsVisible="{Binding TemplateConflictVisible}" Background="{local:Pal #3A2E14}" BorderBrush="{local:Pal #8A6A1F}" BorderThickness="0,0,0,1" Padding="20,12" Tag="template-conflict">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Text="A template changed on disk" FontWeight="Bold" Foreground="{local:Pal #F6C76B}" />
+            <TextBlock Text="{Binding TemplateConflictText}" TextWrapping="Wrap" Foreground="{local:Pal #F3D9A4}" FontSize="12.5" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+            <Button Content="Reload theirs" Command="{Binding ReloadTheirTemplatesCommand}" Tag="template-conflict-theirs" />
+            <Button Content="Keep mine" Classes="primary" Command="{Binding KeepMyTemplatesCommand}" Tag="template-conflict-mine" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Border IsVisible="{Binding SaveAndRunVisible}" Background="{local:Pal #12315A}" BorderBrush="{local:Pal #2F6FD0}" BorderThickness="0,0,0,1" Padding="20,12" Tag="save-and-run">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Save before the run?" FontWeight="Bold" Foreground="{local:Pal #9CCBFF}" />
+            <TextBlock Text="{Binding UnsavedSummary, StringFormat='{}{0}. A run reads the saved workbook and template files.'}" TextWrapping="Wrap" Foreground="{local:Pal #C6DEFA}" FontSize="12.5" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+            <Button Content="Cancel" Command="{Binding CancelSaveAndRunCommand}" Tag="save-and-run-cancel" />
+            <Button Content="Save and run" Classes="primary" Command="{Binding SaveAndRunCommand}" Tag="save-and-run-go" />
+          </StackPanel>
+        </Grid>
+      </Border>
       <Border IsVisible="{Binding RenameFixVisible}" Background="{local:Pal #12315A}" BorderBrush="{local:Pal #2F6FD0}" BorderThickness="0,0,0,1" Padding="20,12" Tag="rename-fix">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="4">
@@ -622,7 +659,7 @@
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2">
             <TextBlock Text="You have unsaved changes" FontWeight="Bold" Foreground="{local:Pal #9CCBFF}" />
-            <TextBlock Text="Save them to the workbook before closing, or discard them." Foreground="{local:Pal #C6DEFA}" FontSize="12.5" />
+            <TextBlock Text="{Binding UnsavedSummary, StringFormat='{}{0}. Save them before closing, or discard them.'}" Foreground="{local:Pal #C6DEFA}" FontSize="12.5" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
             <Button Content="Keep editing" Command="{Binding KeepEditingCommand}" />
@@ -874,7 +911,10 @@
                               <Viewbox Width="16" Height="16" Margin="0,0,0,0" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="{local:Pal #8EA4BC}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
                               <TextBlock Grid.Column="1" Text="{Binding IsExpanded, Converter={x:Static vm:StepConverters.Chevron}}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" Margin="4,0,0,0" ToolTip.Tip="Open or close this step" />
                               <TextBlock Grid.Column="2" Text="{Binding NumberText}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="3" Text="{Binding CurrentName}" FontWeight="SemiBold" Foreground="{local:Pal #E3EDF9}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding CurrentName}" FontWeight="SemiBold" Foreground="{local:Pal #E3EDF9}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding TemplateMark}" Foreground="{local:Pal #F6C76B}" FontSize="11" VerticalAlignment="Center" Tag="step-template-unsaved" ToolTip.Tip="The template has unsaved edits: Save (Ctrl+S) writes it with the workbook" />
+                              </StackPanel>
                               <TextBlock Grid.Column="4" Text="{Binding TypeText}" Foreground="{local:Pal #6FB7FF}" VerticalAlignment="Center" Margin="0,0,12,0" />
                               <TextBlock Grid.Column="5" Text="{Binding SummaryText}" Foreground="{local:Pal #8EA4BC}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                               <TextBlock Grid.Column="6" Text="{Binding EnabledText}" Foreground="{Binding EnabledColor, Converter={x:Static vm:StepConverters.Brush}}" VerticalAlignment="Center" Margin="12,0,0,0" />

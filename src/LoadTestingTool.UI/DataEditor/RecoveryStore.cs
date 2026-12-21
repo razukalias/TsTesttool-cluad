@@ -42,4 +42,52 @@ public static class RecoveryStore
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
     }
+
+    /// <summary>Where the unsaved template texts of a workbook's editor are kept (path inside Templates → text).</summary>
+    public static string TemplatesPathFor(string workbookPath) => Path.ChangeExtension(PathFor(workbookPath), ".templates.json");
+
+    public static void SaveTemplates(string workbookPath, IReadOnlyDictionary<string, string> texts)
+    {
+        var path = TemplatesPathFor(workbookPath);
+        try
+        {
+            if (texts.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(texts));
+        }
+        catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    public static void DeleteTemplates(string workbookPath)
+    {
+        try { var path = TemplatesPathFor(workbookPath); if (File.Exists(path)) File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Unsaved templates of a session that ended badly: each one is written beside its file as "name (recovered yyyyMMdd-HHmm).ext" in the Templates folder
+    /// (the template itself is not changed). Returns the files written, inside Templates.</summary>
+    public static IReadOnlyList<string> RecoverTemplates(string workbookPath, string templatesFolder)
+    {
+        var written = new List<string>();
+        try
+        {
+            var path = TemplatesPathFor(workbookPath);
+            if (!File.Exists(path)) return written;
+            var stamp = File.GetLastWriteTime(path).ToString("yyyyMMdd-HHmm");
+            var texts = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) ?? [];
+            var root = Path.GetFullPath(templatesFolder);
+            foreach (var (relative, text) in texts)
+            {
+                var file = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+                if (!file.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+                if (File.Exists(file) && File.ReadAllText(file) == text) continue;   // saved after all
+                var target = Path.Combine(Path.GetDirectoryName(file)!, $"{Path.GetFileNameWithoutExtension(file)} (recovered {stamp}){Path.GetExtension(file)}");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllText(target, text);
+                written.Add(Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/'));
+            }
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        return written;
+    }
 }
