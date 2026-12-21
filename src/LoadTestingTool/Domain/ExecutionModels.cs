@@ -300,6 +300,9 @@ public sealed class BrowserStepOptions
     public string Viewport { get; set; } = "auto";
     public int ViewportWidth { get; set; } = 1280;
     public int ViewportHeight { get; set; } = 720;
+    /// <summary>Visible browser whose page follows the window: "enlarge" (default) makes a popup window that opens small at least as big as the window that opened it,
+    /// and the page's own resizeTo does nothing, so buttons outside a small popup can be clicked; "as opened" keeps the size the site asks for.</summary>
+    public string PopupWindows { get; set; } = "enlarge";
     /// <summary>"yes": the browser stays open when this step has run, for later Browser steps of the same testcase row that choose this step in UseBrowserOf.</summary>
     public string ShareBrowser { get; set; } = "no";
     /// <summary>The name of an earlier Browser step that shares its browser: this step works in that open browser (same page, same window) and starts none of its own.</summary>

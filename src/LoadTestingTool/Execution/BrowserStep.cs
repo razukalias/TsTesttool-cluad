@@ -588,6 +588,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var recording = stepThrough || passive || lite ? null : ActionPictures.Open(request.RowLabel, request.Step.StepName);   // debug: a picture before every action of a hidden run
             if (!(stepThrough || passive)) { var shownScript = scriptCode; (scriptCode, traced) = ActionTrace.Prepare(shownScript, ApplyFallbacks(shownScript), recording is not null); if (traced.Count == 0) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(shownScript)); }   // a stepped (or shown) run does it per action, when the action runs
             var headless = !visible;
+            string? popupNote = null;
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             if (shared is null)
             {
@@ -615,6 +616,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (!string.IsNullOrWhiteSpace(options.Device)) { contextOptions = BrowserMatrix.DeviceOptions(playwright, options.Device); contextOptions.StorageState = startState; result.Outputs["device"] = options.Device.Trim(); }
                 if (!string.IsNullOrWhiteSpace(options.SaveAsWebFlow) || options.Capture is not null) { harPath = Path.Combine(Path.GetTempPath(), $"tst-{Guid.NewGuid():N}.har"); contextOptions.RecordHarPath = harPath; contextOptions.RecordHarContent = HarContentPolicy.Embed; }
                 context = await browser.NewContextAsync(contextOptions);
+                // a small popup (window.open with a size, resizeTo) would hide its buttons in a window the page follows: make it as big as its opener
+                if (visible && !fixedSize && BrowserPopups.Enlarge(options.PopupWindows)) await BrowserPopups.WatchAsync(context, note => popupNote = note);
                 if (lite && !Yes(options.LiteResources))
                     await context.RouteAsync(_ => true, async route => { if (LiteBrowsers.Skipped(route.Request.ResourceType)) await route.AbortAsync(); else await route.FallbackAsync(); });
             }
@@ -809,6 +812,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             finally
             {
                 // the marks of this step's checks stay on the page until the step ends; a browser that goes on to the next step gets a clean page
+                if (popupNote is { } popup) result.Outputs["popupWindow"] = popup;
                 var stopping = request.CancellationToken.IsCancellationRequested;
                 if ((borrowed || keepOpen) && page is not null && !stopping) await PageNotes.ClearAsync(page);
                 // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it

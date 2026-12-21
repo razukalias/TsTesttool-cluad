@@ -885,6 +885,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
         _playwright = await Playwright.CreateAsync();
         _browser = await BrowserLaunch.TypeFor(_playwright, browserName).LaunchAsync(BrowserLaunch.Options(browserName, false, channel, true));
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = ViewportSize.NoViewport });
+        await BrowserPopups.WatchAsync(_context);   // a small popup opens big enough to use, as it will when the step runs
         await AttachAsync(_context);
         _diagnostics = BrowserDiagnostics.Attach(_context);
         _browser.Disconnected += (_, _) => { if (!_stopping) Closed?.Invoke(); };
