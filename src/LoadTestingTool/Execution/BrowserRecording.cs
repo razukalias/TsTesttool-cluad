@@ -41,8 +41,9 @@ public sealed record LocatorChoice(RecordedLocator Locator, string Label, int Co
 }
 
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0, string Name = "", RecordedLocator? To = null)
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0, string Name = "", RecordedLocator? To = null, int? Wait = null, int? Retry = null)
 {
+    // Wait: the wait after this action instead of the step's Pause between actions (null = the step's; 0 = none). Retry: how many more tries when it fails before acting, instead of the step's Retry a failed action (null = the step's).
     // To: where a drag ends (Locator is where it starts; Value holds the spots inside both as fractions "x,y,x,y"); Name: what the person called the action (shown in the list, saved as a comment, named in an error); PauseMs: wait this long after the action (0 = none; the step setting "Pause between actions" comes on top); Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
     /// <summary>This action with another way of finding the element (the frames and tab it was recorded in are kept).</summary>
     public RecordedAction WithChoice(LocatorChoice choice) => Locator is null ? this : this with { Locator = choice.Locator with { Frames = Locator.Frames, Tab = Locator.Tab } };
@@ -360,8 +361,9 @@ public static class BrowserCode
         foreach (var item in items)
         {
             var (withoutChoices, choices) = SplitChoices(item.Code);
-            var (statement, name) = SplitName(withoutChoices);
-            actions.Add(new RecordedAction("code", null, statement, Choices: choices, Name: name));
+            var (withoutName, name) = SplitName(withoutChoices);
+            var (statement, wait, retry) = ActionSettings.Split(withoutName);
+            actions.Add(new RecordedAction("code", null, statement, Choices: choices, Name: name, Wait: wait, Retry: retry));
         }
         return actions;
     }
@@ -409,6 +411,7 @@ public static class BrowserCode
         var lines = new List<string>();
         if (name.Length > 0) lines.Add(NameMarker + " " + name);
         if (ChoicesComment(a) is { } choices) lines.Add(choices);
+        if (ActionSettings.Line(a.Wait, a.Retry) is { } own) lines.Add(own);   // the action's own wait and retry
         return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
     }
 
@@ -549,7 +552,7 @@ public static class BrowserCode
 }
 
 /// <summary>One statement of the replay and the action of the list it belongs to.</summary>
-public sealed record ReplayStep(string Code, int Action);
+public sealed record ReplayStep(string Code, int Action, int? Wait = null);
 
 /// <summary>How a replay ended: it finished, or it stopped before <see cref="At"/> (the action's number, from 0) because that action failed (<see cref="Error"/>) or the person pressed Stop.</summary>
 public sealed record ReplayOutcome(bool Finished, int At, string? Error, bool ByPerson, bool Paused = false);
@@ -873,7 +876,9 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 _replayState = await run;
             }
             catch (Exception ex) { return new ReplayOutcome(false, steps[at].Action, string.Join(" ", ex.Message.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l != "Call log:").Take(2)), false); }
-            if (ReplayPauseMs > 0 && at < steps.Count - 1) await Task.WhenAny(Task.Delay(ReplayPauseMs), _replayStop.Task);   // an action's own pause is a line of its own (Task.Delay) and runs with the rest
+            var lastOfAction = at == steps.Count - 1 || steps[at + 1].Action != steps[at].Action;
+            var pause = lastOfAction && steps[at].Wait is { } own ? own : ReplayPauseMs;   // the action's own wait replaces the step's pause
+            if (pause > 0 && at < steps.Count - 1) await Task.WhenAny(Task.Delay(pause), _replayStop.Task);   // an action's own pause is a line of its own (Task.Delay) and runs with the rest
         }
         _context.SetDefaultTimeout(30000);
         _replayState = null; _replaying = false;

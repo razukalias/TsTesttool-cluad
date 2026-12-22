@@ -161,20 +161,27 @@ public class BrowserRecorderWindowTests
     }
 
     [AvaloniaFact]
-    public void An_action_can_get_its_own_pause_that_is_saved_in_the_script()
+    public void An_action_can_get_its_own_wait_and_retry_that_replace_the_steps_and_are_saved_in_the_script()
     {
-        var window = new BrowserRecorderWindow();
+        var window = new BrowserRecorderWindow { ReplayPauseMs = 3000, RetryActions = 1 };
         window.Show();
         window.OnRecorded(new RecordedAction("click", new RecordedLocator("role", "Go", "button")));
         window.OnRecorded(new RecordedAction("goto", null, "https://example.test/"));
-        var boxes = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-pause").ToList();
-        Assert.Equal(2, boxes.Count);
-        Assert.DoesNotContain("Task.Delay", window.Code);   // no pause unless one is typed
-        boxes[0].Text = "500";
-        boxes[0].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
-        Assert.Equal(500, window.Actions[0].PauseMs);
-        Assert.Equal(0, window.Actions[1].PauseMs);
-        Assert.Contains("await Task.Delay(500);", window.Code);
+        var waits = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-wait").ToList();
+        var retries = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-retry").ToList();
+        Assert.Equal(2, waits.Count); Assert.Equal(2, retries.Count);
+        Assert.Equal("3000", waits[0].Watermark);   // empty shows the step's value it uses
+        Assert.Equal("↻1", retries[0].Watermark);
+        Assert.DoesNotContain("tst-action", window.Code);   // nothing of its own unless typed
+        waits[0].Text = "200";
+        waits[0].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        retries = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-retry").ToList();
+        retries[0].Text = "0";
+        retries[0].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        Assert.Equal(200, window.Actions[0].Wait); Assert.Equal(0, window.Actions[0].Retry);
+        Assert.Null(window.Actions[1].Wait);
+        Assert.Contains("// tst-action: wait=200 retry=0", window.Code);
+        Assert.DoesNotContain("Task.Delay", window.Code);   // the runner does the waiting
         window.Close();
     }
 

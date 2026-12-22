@@ -38,6 +38,8 @@ public sealed class InstanceInfo
     public bool RecordActionPictures { get => ActionPicturesSetting.Get(Name); set => ActionPicturesSetting.Set(Name, value); }
     /// <summary>Where the pictures of a run go: Logs/ActionPictures/&lt;run id&gt;.</summary>
     public string ActionPicturesFolder(string runId) => Path.Combine(LogsFolder, "ActionPictures", runId);
+    /// <summary>The run's picture switch (on/off while it runs: Show actions now, Pause and Stop pictures).</summary>
+    public string ActionPicturesSwitch(string runId) => Path.Combine(LogsFolder, "ActionPictures", runId + ".switch");
     public bool GenerateAggregateHistory { get; set; }
     public bool GenerateRowHistory { get; set; } = true;
     public Reporting.HistoryStorage HistoryStorage { get; set; } = Reporting.HistoryStorage.Files;
@@ -767,13 +769,17 @@ public sealed partial class MainWindow : Window
             };
             if (runnerIsDll) start.ArgumentList.Add(runner);
             string? picturesFolder = null;
+            // every run gets a picture switch, so Show actions now can start pictures while it runs even when the option was off
+            var pictureSwitch = item.ActionPicturesSwitch(item.CurrentRunId);
+            try { LoadTestingTool.Execution.PictureSwitch.Write(pictureSwitch, item.RecordActionPictures, item.ActionPicturesFolder(item.CurrentRunId)); start.Environment[LoadTestingTool.Execution.ActionPictures.SwitchVariable] = pictureSwitch; }
+            catch (Exception ex) { UiLog($"The picture switch could not be made ({ex.Message}); Show actions now will not work for this run."); }
             if (item.RecordActionPictures)
             {
                 // the window opens first, the run starts after it: the runner saves the pictures there and the window reads them while the run goes on
                 picturesFolder = item.ActionPicturesFolder(item.CurrentRunId);
                 Directory.CreateDirectory(picturesFolder);
                 start.Environment[LoadTestingTool.Execution.ActionPictures.EnvironmentVariable] = picturesFolder;
-                new ActionPicturesWindow(picturesFolder, $"Action pictures · {item.Name}").Show();
+                new ActionPicturesWindow(picturesFolder, $"Action pictures · {item.Name}", pictureSwitch).Show();
             }
             void Arg(string name, string value) { start.ArgumentList.Add(name); start.ArgumentList.Add(value); }
             Arg("--config", _config.SettingsFile); Arg("--instance", item.Name);

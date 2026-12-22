@@ -427,7 +427,9 @@ public sealed class StepTypeSection : UserControl
                 new Spec("Browser", "Browser", Kind.Combo, ["default", "msedge", "chrome", "chromium", "firefox", "webkit"], Hint: "default: Edge if it is installed, else Chrome, else the browser Playwright installs (TST_DEFAULT_BROWSER puts another one first). msedge and chrome use the browser installed on this computer (no separate channel setting is needed)"),
                 new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
                 new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number, Hint: "Default 60. The longest the whole script may take"),
-                new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. A first aid when the page is not ready when the script is; better: insert Wait steps where it matters"),
+                new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. The wait after every action; an action's own Wait (in the recorder) replaces it for that action."),
+                new Spec("RetryActions", "Retry a failed action (times)", Kind.Number, Hint: "0 = never. An action that fails before it did anything (not there, covered, not ready) is tried again this many times. An action's own Retry (in the recorder) replaces it."),
+                new Spec("RetryActionWaitMs", "Wait before retrying (ms)", Kind.Number, Hint: "Default 1000.", Visible: c => int.TryParse(c["RetryActions"]?.ToString(), out var n) && n > 0),
                 new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
                 new Spec("MeasureSpeed", "Measure page speed at the end", Kind.Combo, ["no", "yes"], Hint: "yes: when the script has run, how fast the page in view loaded: speed.ttfbMs (first byte), speed.fcpMs (first paint), speed.loadMs, speed.lcpMs (main content shown) and speed.cls (how much the page jumped), as outputs a response column can judge. In the script: await PageSpeed(\"home\", maxLoadMs: 3000)"),
                 new Spec("Accessibility", "Check accessibility at the end", Kind.Combo, ["no", "critical", "serious", "moderate", "minor"], Hint: "When the script has run, the page is checked with axe-core by the WCAG 2.1 A and AA rules (labels, alternative texts, contrast, headings …). Every problem of this level or worse is a FAIL row. In the script: await CheckAccessibility(\"checkout\")")));
@@ -1164,7 +1166,8 @@ public sealed class StepTypeSection : UserControl
             var currentPath = current.Length > 0 ? System.IO.Path.Combine(folder, current) : string.Empty;
             string? old = existing && currentPath.Length > 0 && System.IO.File.Exists(currentPath) ? System.IO.File.ReadAllText(currentPath) : null;
             var window = new BrowserRecorderWindow(null, _config["Browser"]?.ToString() ?? "default", null, old);
-            if (int.TryParse(_config["SlowMoMs"]?.ToString(), out var pause) && pause > 0) window.ReplayPauseMs = pause;
+            window.ReplayPauseMs = int.TryParse(_config["SlowMoMs"]?.ToString(), out var pause) && pause >= 0 ? pause : 0;   // the global wait the actions' own waits replace
+            if (int.TryParse(_config["RetryActions"]?.ToString(), out var retries) && retries > 0) window.RetryActions = retries;
             var stepName = _step.CurrentName;
             // asserts can be judged by a column of the response sheet: this is how the recorder reaches the sheet and the cell wizard
             window.Workbook = new RecorderWorkbook

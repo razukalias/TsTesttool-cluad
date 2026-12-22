@@ -57,4 +57,28 @@ public class ActionPicturesWindowTests
         Assert.Empty(Directory.GetDirectories(dir.Path));
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void With_the_runs_switch_the_panel_pauses_resumes_and_stops_the_pictures()
+    {
+        using var dir = new TempDir(); Directory.CreateDirectory(dir.Path);
+        var file = Path.Combine(dir.Path, "run.switch");
+        LoadTestingTool.Execution.PictureSwitch.Write(file, true, dir.Path);
+        var window = new ActionPicturesWindow(dir.Path, "t", file); window.Show(); Dispatcher.UIThread.RunJobs();
+        var pause = Find<Button>(window, "pictures-pause");
+        Assert.Equal("Pause pictures", pause.Content);
+        pause.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.StartsWith("off|", File.ReadAllText(file));
+        Assert.Equal("Resume pictures", pause.Content);
+        pause.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.StartsWith("on|", File.ReadAllText(file));
+        Find<Button>(window, "pictures-stop").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.StartsWith("off|", File.ReadAllText(file));
+        Assert.False(pause.IsVisible);
+        Assert.Contains("stopped", Find<TextBlock>(window, "pictures-switch-state").Text);
+        window.Close();
+        var plain = new ActionPicturesWindow(dir.Path, "t"); plain.Show(); Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain(plain.GetVisualDescendants().OfType<Button>(), b => Equals(b.Tag, "pictures-pause"));   // an old run has no switch
+        plain.Close();
+    }
 }

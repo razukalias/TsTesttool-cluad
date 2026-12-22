@@ -22,7 +22,11 @@ public static class ActionTrace
     /// The script with a <c>Mark(n);</c> line (and the action's name, <c>At("name");</c>, when it has one) before each action, and the actions as the person knows them.
     /// <paramref name="shown"/> is the script before any rewriting (fallbacks), so the list shows the code as it was recorded. Returns the script unchanged when it cannot be cut.
     /// </summary>
-    public static (string Script, List<StepAction> Actions) Prepare(string shown, string toRun, bool pictures = false)
+    public static (string Script, List<StepAction> Actions) Prepare(string shown, string toRun, bool pictures = false) => Prepare(shown, toRun, pictures, timing: false, retries: 0);
+
+    /// <param name="timing">Also the waits and retries of a Browser step: after each action (but the last) <c>await After(n, own);</c>, the action's own wait or the step's Pause between actions;
+    /// an action with retries (its own, or <paramref name="retries"/> of the step) is wrapped in <c>Try(n, …)</c>.</param>
+    public static (string Script, List<StepAction> Actions) Prepare(string shown, string toRun, bool pictures, bool timing, int retries)
     {
         List<StepThroughItem> display, running;
         try { display = BrowserStepThrough.Split(shown).Items; running = BrowserStepThrough.Split(toRun).Items; }
@@ -41,7 +45,15 @@ public static class ActionTrace
             if (pictures) text.Append($"await Picture({i});{Environment.NewLine}");
             var name = BrowserCode.SplitName(running[i].Code).Name;
             if (name.Length > 0) text.Append($"At({BrowserCode.Literal(name)});{Environment.NewLine}");
-            text.Append(running[i].Code);
+            var code = running[i].Code;
+            if (timing)
+            {
+                var (ownWait, ownRetry) = ActionSettings.Of(code);
+                if ((ownRetry ?? retries) > 0 && ActionSettings.WithRetry(code, i, ownRetry ?? -1) is { } wrapped) code = wrapped;
+                text.Append(code);
+                if (i < running.Count - 1) text.Append($"{Environment.NewLine}await After({i}, {ownWait ?? -1});");
+            }
+            else text.Append(code);
             cursor = at + running[i].Code.Length;
         }
         text.Append(toRun, cursor, toRun.Length - cursor);

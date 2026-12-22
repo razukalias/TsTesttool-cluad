@@ -55,6 +55,9 @@ public sealed class BrowserRecorderWindow : Window
     private readonly Button _skip = new() { Content = "Skip it", MinHeight = 30, IsVisible = false, Tag = "rec-skip" };
     /// <summary>The pause between the actions when the recorded ones are replayed (the step's "Pause between actions" when it has one).</summary>
     public int ReplayPauseMs { get; set; } = 300;
+
+    /// <summary>The step's "Retry a failed action", shown in the Retry boxes of actions that have none of their own.</summary>
+    public int RetryActions { get; set; }
     private int _replayCount;
     private int? _stoppedAt;
     private string _stoppedWhy = string.Empty;
@@ -470,7 +473,7 @@ public sealed class BrowserRecorderWindow : Window
         }
     }
 
-    private IReadOnlyList<ReplayStep> ReplaySteps() => BrowserCode.GenerateMapped(_actions.Take(_replayCount), true).Select(l => new ReplayStep(l.Code, l.Action)).ToList();
+    private IReadOnlyList<ReplayStep> ReplaySteps() => BrowserCode.GenerateMapped(_actions.Take(_replayCount), true).Select(l => new ReplayStep(l.Code, l.Action, l.Action >= 0 && l.Action < _actions.Count ? _actions[l.Action].Wait : null)).ToList();
 
     private void _replayBusy(bool busy) { _stopReplay.IsVisible = busy; _retry.IsVisible = false; _skip.IsVisible = false; _start.IsEnabled = false; if (busy) _stop.IsEnabled = true; }
 
@@ -696,12 +699,17 @@ public sealed class BrowserRecorderWindow : Window
                 nameBox.LostFocus += (_, _) => { var name = (nameBox.Text ?? string.Empty).Trim(); if (name != action.Name) { _actions[index] = action with { Name = name }; Render(); } };
                 Grid.SetColumn(nameBox, 11); row.Children.Add(nameBox);
             }
-            if (action.Kind is not ("code" or "pause" or "popup"))
+            if (action.Kind is not ("pause" or "popup"))
             {
-                var pause = new TextBox { Text = action.PauseMs > 0 ? action.PauseMs.ToString() : string.Empty, Watermark = "pause ms", Width = 78, MinHeight = 26, Tag = "rec-pause", Margin = new Thickness(4, 0, 0, 0) };
-                ToolTip.SetTip(pause, "Wait this many milliseconds after this action (empty = no pause; the step setting \"Pause between actions\" comes on top)");
-                pause.LostFocus += (_, _) => { var ms = int.TryParse((pause.Text ?? string.Empty).Trim(), out var n) && n > 0 ? n : 0; if (ms != action.PauseMs) { _actions[index] = action with { PauseMs = ms }; Render(); } };
-                Grid.SetColumn(pause, 10); row.Children.Add(pause);
+                // the action's own wait and retry: empty = the step's Pause between actions / Retry a failed action, a number replaces it for this action (0 = none)
+                var wait = new TextBox { Text = action.Wait?.ToString() ?? string.Empty, Watermark = $"{ReplayPauseMs}", Width = 64, MinHeight = 26, Tag = "rec-wait", Margin = new Thickness(4, 0, 0, 0) };
+                ToolTip.SetTip(wait, $"Wait after this action (ms). Empty: the step's Pause between actions ({ReplayPauseMs} ms). A number replaces it for this action only; 0 = no wait.");
+                wait.LostFocus += (_, _) => { int? ms = int.TryParse((wait.Text ?? string.Empty).Trim(), out var n) && n >= 0 ? n : null; if (ms != action.Wait) { _actions[index] = _actions[index] with { Wait = ms }; Render(); } };
+                var retry = new TextBox { Text = action.Retry?.ToString() ?? string.Empty, Watermark = $"↻{RetryActions}", Width = 44, MinHeight = 26, Tag = "rec-retry", Margin = new Thickness(4, 0, 0, 0) };
+                ToolTip.SetTip(retry, $"Try again this many times when the action fails before it did anything (not there, covered, not ready). Empty: the step's Retry a failed action ({RetryActions}). 0 = never for this action.");
+                retry.LostFocus += (_, _) => { int? times = int.TryParse((retry.Text ?? string.Empty).Trim(), out var n) && n >= 0 ? Math.Min(n, 20) : null; if (times != action.Retry) { _actions[index] = _actions[index] with { Retry = times }; Render(); } };
+                var own = new StackPanel { Orientation = Orientation.Horizontal, Children = { wait, retry } };
+                Grid.SetColumn(own, 10); row.Children.Add(own);
             }
             Button Tool(string content, string tag, Action act) { var b = new Button { Content = content, MinHeight = 26, MinWidth = 28, Padding = new Thickness(6, 0), Margin = new Thickness(4, 0, 0, 0), Tag = tag }; b.Click += (_, _) => act(); return b; }
             var up = Tool("↑", "rec-up", () => { if (index > 0) { _selected.Clear(); (_actions[index - 1], _actions[index]) = (_actions[index], _actions[index - 1]); Render(); } });

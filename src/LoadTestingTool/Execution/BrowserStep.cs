@@ -585,22 +585,25 @@ public sealed class BrowserStepExecutor : IStepExecutor
             // a visible run that is not stepped through still shows a panel with the progress: it runs the actions one by one, without waiting for a button
             var passive = visible && !stepThrough;
             var traced = new List<StepAction>();
-            var recording = stepThrough || passive || lite ? null : ActionPictures.Open(request.RowLabel, request.Step.StepName);   // debug: a picture before every action of a hidden run
-            if (!(stepThrough || passive)) { var shownScript = scriptCode; (scriptCode, traced) = ActionTrace.Prepare(shownScript, ApplyFallbacks(shownScript), recording is not null); if (traced.Count == 0) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(shownScript)); }   // a stepped (or shown) run does it per action, when the action runs
+            var recording = stepThrough || passive ? null : ActionPictures.Open(request.RowLabel, request.Step.StepName);   // debug: a picture before every action of a hidden run
+            if (!(stepThrough || passive)) { var shownScript = scriptCode; (scriptCode, traced) = ActionTrace.Prepare(shownScript, ApplyFallbacks(shownScript), recording is not null, timing: true, retries: options.RetryActions); if (traced.Count == 0) scriptCode = BrowserCode.WithActionNames(ApplyFallbacks(shownScript)); }   // a stepped (or shown) run does it per action, when the action runs
             var headless = !visible;
             string? popupNote = null;
+            BrowserGlobals? globalsForNotes = null;   // its retry notes go into the result, also when the step fails
+            // Pause between actions: the tool waits after each action itself (an action's own wait replaces it); only a script it cannot cut into actions still gets the browser's slow motion
+            var slowMo = stepThrough || passive || traced.Count > 0 ? 0 : options.SlowMoMs;
             var fixedSize = BrowserLaunch.FixedViewport(options.Viewport, headless, options.ViewportWidth, options.ViewportHeight);
             if (shared is null)
             {
                 async Task<IBrowser> Launch(IPlaywright with)
                 {
-                    var launch = BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, options.SlowMoMs, maximized: !fixedSize);
+                    var launch = BrowserLaunch.Options(options.Browser, headless, options.Channel, options.NaturalBrowser, slowMo, maximized: !fixedSize);
                     BrowserLaunch.AddWindowsSignIn(launch, options.Browser, options.WindowsSignInSites);   // the step's own list wins over the program's
                     return await BrowserLaunch.TypeFor(with, options.Browser).LaunchAsync(launch);
                 }
                 if (lite)
                 {
-                    var key = string.Join("\u001F", options.Browser, options.Channel, options.NaturalBrowser, options.SlowMoMs, options.WindowsSignInSites, fixedSize);
+                    var key = string.Join("\u001F", options.Browser, options.Channel, options.NaturalBrowser, slowMo, options.WindowsSignInSites, fixedSize);
                     (playwright, browser) = await LiteBrowsers.AcquireAsync(key, options.LiteUsersPerChrome, Launch, request.CancellationToken);
                     result.Outputs["liteBrowser"] = $"shared headless browser ({LiteBrowsers.Processes} process(es) open)";
                 }
@@ -652,6 +655,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             var network = new NetworkLog();
             network.Attach(context);
             var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), Network = network };
+            globalsForNotes = globals;
             if (options.Capture is { } hybridCapture)
             {
                 context.Request += (_, sent) => { var action = HybridLoad.ActionAt(traced, globals.Marks.Snapshot()); lock (hybridCapture.Sent) hybridCapture.Sent.Add((sent.Method, sent.Url, action)); };
@@ -689,10 +693,11 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     await route.FallbackAsync();
                 });
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
-            if (stepping is null || stepping.Passive) timeout.CancelAfter(TimeSpan.FromSeconds(seconds));   // a step-through run takes as long as the person needs
+            if (stepping is null || stepping.Passive) timeout.CancelAfter(ActionSettings.StepLimit(scriptCode, seconds, options.SlowMoMs, options.RetryActions, options.RetryActionWaitMs));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
                 .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
                 .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+            globals.ActionPauseMs = Math.Max(0, options.SlowMoMs); globals.RetryActions = Math.Max(0, options.RetryActions); globals.RetryActionWaitMs = Math.Max(0, options.RetryActionWaitMs);
             if (recording is not null) { recording.StepStarted(); globals.PictureHook = i => recording.BeforeAsync(i, traced, globals, scriptOptions, page); }
             try
             {
@@ -813,6 +818,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             {
                 // the marks of this step's checks stay on the page until the step ends; a browser that goes on to the next step gets a clean page
                 if (popupNote is { } popup) result.Outputs["popupWindow"] = popup;
+                if (globalsForNotes?.RetryNotes is { Count: > 0 } retried) lock (retried) result.Outputs["actionRetries"] = string.Join(" ", retried);
                 var stopping = request.CancellationToken.IsCancellationRequested;
                 if ((borrowed || keepOpen) && page is not null && !stopping) await PageNotes.ClearAsync(page);
                 // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it

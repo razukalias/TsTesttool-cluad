@@ -314,13 +314,29 @@ public sealed class BrowserStepThrough
             var capturedBefore = globals.Captured.ToDictionary(c => c.Key, c => c.Value);
             try
             {
-                var running = _state!.ContinueWithAsync(BrowserCode.WithFallbacks(item.Code), null, cancellationToken);
-                if (await Task.WhenAny(running, Task.Delay(Timeout.Infinite, _stopCts.Token)) != running)   // Stop while the action is under way: do not wait for it
+                var (ownWait, ownRetry) = ActionSettings.Of(item.Code);
+                var tries = Math.Max(0, ownRetry ?? globals.RetryActions);
+                for (var attempt = 1; ; attempt++)
                 {
-                    _ = running.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-                    throw new OperationCanceledException("The step-through run was stopped.", _stopCts.Token);
+                    try
+                    {
+                        var running = _state!.ContinueWithAsync(BrowserCode.WithFallbacks(item.Code), null, cancellationToken);
+                        if (await Task.WhenAny(running, Task.Delay(Timeout.Infinite, _stopCts.Token)) != running)   // Stop while the action is under way: do not wait for it
+                        {
+                            _ = running.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                            throw new OperationCanceledException("The step-through run was stopped.", _stopCts.Token);
+                        }
+                        _state = await running;
+                        if (attempt > 1) { item.Log.Add($"Passed on try {attempt} of {tries + 1}."); lock (globals.RetryNotes) globals.RetryNotes.Add($"Action {item.Number} passed on try {attempt} of {tries + 1}."); }
+                        break;
+                    }
+                    catch (Exception ex) when (attempt <= tries && ActionRetry.BeforeActing(ex) && !cancellationToken.IsCancellationRequested && !_stopCts.IsCancellationRequested)
+                    {
+                        // it failed before it did anything (not there, covered, not ready): try again, as the step's Retry a failed action says
+                        item.Log.Add($"Failed on try {attempt}: {FirstLines(ex.Message, 1)} Trying again…");
+                        if (globals.RetryActionWaitMs > 0) await Task.Delay(globals.RetryActionWaitMs, cancellationToken);
+                    }
                 }
-                _state = await running;
                 item.Status = "done";
                 item.Ms = (long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds;
                 item.Error = string.Empty;
@@ -332,6 +348,8 @@ public sealed class BrowserStepThrough
                 item.Log.Add($"Done in {(long)System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds} ms.");
                 if (checkItem) await WaitAfterCheckAsync(item, globals, checksBefore, capturedBefore, cancellationToken);
                 index++;
+                // the wait after the action when nobody presses Next (a visible run, Run to the end, asserts only): its own, or the step's Pause between actions
+                if ((Passive || _runToEnd || quick) && index < items.Count && (ownWait ?? globals.ActionPauseMs) is var pause and > 0) await Task.Delay(pause, cancellationToken);
                 if (item.Code.TrimStart().StartsWith("return ", StringComparison.Ordinal)) break;
             }
             catch (OperationCanceledException) when (_stopCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

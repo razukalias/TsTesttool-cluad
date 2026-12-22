@@ -563,7 +563,11 @@ public sealed partial class MainWindow
         }});
         var recordPictures = new CheckBox { Content = ActionPicturesSetting.Text, IsChecked = item.RecordActionPictures, Tag = "record-action-pictures" };
         recordPictures.IsCheckedChanged += (_, _) => item.RecordActionPictures = recordPictures.IsChecked == true;
-        _configurationPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { recordPictures, DashboardStyle.Action("Action pictures…", () => OpenActionPictures(item)) } });
+        var showNow = DashboardStyle.Action("📷 Show actions now", () => ShowActionsNow(item)); showNow.Tag = "show-actions-now";
+        ToolTip.SetTip(showNow, "While the instance runs: start taking a picture of every Browser and Desktop action from now on and open the panel (even if the option was off when the run started).");
+        showNow.IsVisible = IsRunningNow(item);
+        _showActionsNow = showNow;
+        _configurationPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { recordPictures, DashboardStyle.Action("Action pictures…", () => OpenActionPictures(item)), showNow } });
         var generateResults = new CheckBox { Content = "Generate technical Results artifacts", IsChecked = item.GenerateResults };
         _configurationPanel.Children.Add(generateResults);
         _configurationPanel.Children.Add(DashboardStyle.Text("When disabled, the Excel History files and live UI events remain available, but persistent Results run folders and metrics.json are not generated.", 11, false, DashboardStyle.Muted));
@@ -1179,6 +1183,7 @@ public sealed partial class MainWindow
 
     private void RefreshDashboardDetails(bool force = false)
     {
+        if (_showActionsNow is not null) _showActionsNow.IsVisible = _selectedInstance is { } selected && IsRunningNow(selected);
         var item = _selectedInstance;
         var signature = item is null ? "empty" : $"{ActiveScope(item)}|{item.Name}|{item.Status}|{item.Requests.Count}|{item.Assertions.Count}|{item.Issues.Count}|{item.LastEvent}|{item.P95Ms}|{item.StartedAt}|{item.CompletedAt}|{item.TestcaseSelection}|{item.EnvironmentSelection}|{item.RowsExecutionMode}|{item.RunEnvironmentsParallel}|{item.StepSelectionJson}";
         if (!force && signature == _detailSignature) return;
@@ -1381,6 +1386,22 @@ public sealed partial class MainWindow
         return list;
     }
 
+    private Button? _showActionsNow;   // shown only while the selected instance runs (kept up to date by the dashboard refresh)
+
+    private static bool IsRunningNow(InstanceInfo item) { try { return item.Process is { HasExited: false } && item.CurrentRunId.Length > 0; } catch (InvalidOperationException) { return false; } }
+
+    /// <summary>Show actions now: the running run starts taking pictures at its next action, and the panel opens (Pause / Stop pictures in it).</summary>
+    internal void ShowActionsNow(InstanceInfo item)
+    {
+        if (!IsRunningNow(item)) { UiLog("No run is going on: tick the option to take pictures in the next run."); _details.Text = "No run is going on now. Tick \"record a picture of every Browser action\" to take pictures in the next run."; return; }
+        var folder = item.ActionPicturesFolder(item.CurrentRunId);
+        var pictureSwitch = item.ActionPicturesSwitch(item.CurrentRunId);
+        try { Directory.CreateDirectory(folder); LoadTestingTool.Execution.PictureSwitch.Write(pictureSwitch, true, folder); }
+        catch (Exception ex) { UiLog($"Could not start the pictures: {ex.Message}"); return; }
+        UiLog($"Action pictures started for the running run. instance={item.Name}; folder={folder}");
+        new ActionPicturesWindow(folder, $"Action pictures · {item.Name}", pictureSwitch).Show();
+    }
+
     /// <summary>Opens the picture window for the run that is recording now, or else the newest recorded run of the instance.</summary>
     private void OpenActionPictures(InstanceInfo item)
     {
@@ -1388,7 +1409,8 @@ public sealed partial class MainWindow
         var folder = item.CurrentRunId.Length > 0 && Directory.Exists(item.ActionPicturesFolder(item.CurrentRunId)) ? item.ActionPicturesFolder(item.CurrentRunId)
             : Directory.Exists(root) ? Directory.GetDirectories(root).OrderByDescending(d => Directory.GetCreationTimeUtc(d)).FirstOrDefault() : null;
         if (folder is null) { UiLog("No action pictures yet: tick the debug option and run the instance."); _details.Text = "No action pictures yet: tick \"record a picture of every Browser action\" and run the instance."; return; }
-        new ActionPicturesWindow(folder, $"Action pictures · {item.Name}").Show();
+        var running = item.CurrentRunId.Length > 0 && folder == item.ActionPicturesFolder(item.CurrentRunId) && IsRunningNow(item);
+        new ActionPicturesWindow(folder, $"Action pictures · {item.Name}", running ? item.ActionPicturesSwitch(item.CurrentRunId) : null).Show();
     }
 
     private void OpenNamedFile(string path)

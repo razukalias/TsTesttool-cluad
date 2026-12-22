@@ -97,9 +97,16 @@ public sealed class ActionPicturesWindow : Window
     private int _index;
     private string _shownFile = string.Empty;
 
-    public ActionPicturesWindow(string runFolder, string title)
+    private readonly string? _switch;
+    private readonly Button _pause = new() { Content = "Pause pictures", Tag = "pictures-pause" };
+    private readonly Button _stopPictures = new() { Content = "Stop pictures", Tag = "pictures-stop" };
+    private readonly TextBlock _switchState = new() { FontSize = 12, Opacity = .75, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Tag = "pictures-switch-state" };
+
+    /// <param name="switchFile">The run's picture switch: with it the panel has Pause / Resume and Stop pictures, which take effect at the next action of every row.</param>
+    public ActionPicturesWindow(string runFolder, string title, string? switchFile = null)
     {
         _folder = runFolder;
+        _switch = switchFile;
         Title = title; Width = 1100; Height = 800;
         _previous.Click += (_, _) => { _follow.IsChecked = false; _index = Math.Max(0, _index - 1); Show(); };
         _next.Click += (_, _) => { _follow.IsChecked = false; _index++; Show(); };
@@ -108,6 +115,13 @@ public sealed class ActionPicturesWindow : Window
         var deleteAll = new Button { Content = "Delete all pictures", Tag = "pictures-delete-all" }; deleteAll.Click += (_, _) => DeleteAll();
         var openFolder = new Button { Content = "Open folder", Tag = "pictures-open-folder" }; openFolder.Click += (_, _) => { try { Directory.CreateDirectory(_folder); SystemDefaultFileOpener.Open(_folder); } catch (Exception ex) { _message.Text = ex.Message; } };
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6), Children = { _previous, _counter, _next, _follow, deleteRow, deleteAll, openFolder } };
+        if (_switch is not null)
+        {
+            _pause.Click += (_, _) => SetSwitch(!IsOn(), stopped: false);
+            _stopPictures.Click += (_, _) => SetSwitch(false, stopped: true);
+            nav.Children.Insert(0, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 12, 0), Children = { _pause, _stopPictures, _switchState } });
+            ShowSwitch();
+        }
         var top = new StackPanel { Margin = new Thickness(12, 10, 12, 0), Spacing = 6, Children = { new TextBlock { Text = "Rows (a colour: running, passed, failed)", Opacity = .7, FontSize = 12 }, _rowButtons, _caption, _detail } };
         var bottom = new StackPanel { Margin = new Thickness(12, 0, 12, 10), Children = { nav, _message } };
         var layout = new DockPanel();
@@ -119,6 +133,29 @@ public sealed class ActionPicturesWindow : Window
         Opened += (_, _) => { Refresh(); _timer.Start(); };
         Closed += (_, _) => _timer.Stop();
         _message.Text = "Waiting for the first action…";
+    }
+
+    private bool IsOn() => _switch is not null && File.Exists(_switch) && LoadTestingTool.Execution.PictureSwitch.Parse(File.ReadAllText(_switch)) is { On: true };
+
+    /// <summary>Pause / Resume and Stop: the runner takes no pictures from the next action on (Resume starts again); the pictures taken stay.</summary>
+    internal void SetSwitch(bool on, bool stopped)
+    {
+        if (_switch is null) return;
+        try { LoadTestingTool.Execution.PictureSwitch.Write(_switch, on, _folder); }
+        catch (Exception ex) { _switchState.Text = "Could not change the pictures: " + ex.Message; return; }
+        _stopped = stopped;
+        ShowSwitch();
+    }
+
+    private bool _stopped;
+
+    private void ShowSwitch()
+    {
+        var on = IsOn();
+        _pause.Content = on ? "Pause pictures" : "Resume pictures";
+        _pause.IsVisible = !_stopped;
+        _stopPictures.IsVisible = !_stopped;
+        _switchState.Text = _stopped ? "Pictures stopped for this run; the ones taken stay here." : on ? "Taking a picture before every action." : "Paused: no pictures until you resume.";
     }
 
     /// <summary>Reads the folder and redraws: new rows get a button, a followed row jumps to its newest picture.</summary>
