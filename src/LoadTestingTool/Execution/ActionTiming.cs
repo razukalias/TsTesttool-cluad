@@ -63,8 +63,9 @@ public static partial class ActionSettings
     /// The time limit of a whole step whose actions may wait and be tried again: each action may take the step's Timeout once per try, plus the waits after the actions and before retries.
     /// Without retries or waits it is just the Timeout, as before.
     /// </summary>
-    public static TimeSpan StepLimit(string script, int timeoutSeconds, int pauseMs, int retries, int retryWaitMs)
+    public static TimeSpan StepLimit(string script, int timeoutSeconds, int pauseMs, int retries, int retryWaitMs, int settleMs = 0)
     {
+        pauseMs = Math.Max(0, pauseMs) + Math.Max(0, settleMs);   // the settling may take up to its limit after each action
         var own = Regex.Matches(script, @"tst-action:[^\n]*").Select(m => Of(m.Value)).ToList();
         var mostTries = 1 + Math.Max(Math.Max(0, retries), own.Select(o => o.Retry ?? 0).DefaultIfEmpty(0).Max());
         int count;
@@ -109,10 +110,12 @@ public sealed partial class BrowserGlobals
     public List<string> RetryNotes { get; } = [];
 
     /// <summary>The wait after action <paramref name="index"/>: its own (<paramref name="own"/> ≥ 0) or the step's Pause between actions.</summary>
+    /// <summary>The wait after action <paramref name="index"/>: its own (<paramref name="own"/> ≥ 0) replaces everything; otherwise the page is let settle (when the step says so) and then the step's Pause between actions.</summary>
     public async Task After(int index, int own = -1)
     {
-        var ms = own >= 0 ? own : ActionPauseMs;
-        if (ms > 0) await Task.Delay(ms, Cancel);
+        if (own >= 0) { if (own > 0) await Task.Delay(own, Cancel); return; }
+        await SettleAfter(index);
+        if (ActionPauseMs > 0) await Task.Delay(ActionPauseMs, Cancel);
     }
 
     public Task Try(int index, int retries, Func<Task> action) => Try<object?>(index, retries, async () => { await action(); return null; });

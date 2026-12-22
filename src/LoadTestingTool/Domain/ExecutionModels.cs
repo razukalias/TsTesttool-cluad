@@ -292,6 +292,10 @@ public sealed class BrowserStepOptions
     public int TimeoutSeconds { get; set; } = 60;
     /// <summary>Pause this many milliseconds between the browser's actions (0 = none): a first aid for pages that are not ready when the script is.</summary>
     public int SlowMoMs { get; set; }
+    /// <summary>"on": after each action wait until the page is quiet (no open requests of its own, no changes, frames loaded), only as long as it is busy, at most <see cref="SettleMaxMs"/>; an action's own Wait replaces it. "off" (default for steps made before): no such wait.</summary>
+    public string SettleAfterActions { get; set; } = "off";
+    /// <summary>The most the page is waited for after an action (ms).</summary>
+    public int SettleMaxMs { get; set; } = 3000;
     /// <summary>How many more times an action is tried when it fails before it did anything (element not there, covered, not ready; a check that does not hold yet). 0 = never. An action's own Retry (in the recorder) wins.</summary>
     public int RetryActions { get; set; }
     /// <summary>The wait before an action is tried again (ms).</summary>

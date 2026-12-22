@@ -349,7 +349,7 @@ public sealed class BrowserStepThrough
                 if (checkItem) await WaitAfterCheckAsync(item, globals, checksBefore, capturedBefore, cancellationToken);
                 index++;
                 // the wait after the action when nobody presses Next (a visible run, Run to the end, asserts only): its own, or the step's Pause between actions
-                if ((Passive || _runToEnd || quick) && index < items.Count && (ownWait ?? globals.ActionPauseMs) is var pause and > 0) await Task.Delay(pause, cancellationToken);
+                if ((Passive || _runToEnd || quick) && index < items.Count) await globals.After(item.Number - 1, ownWait ?? -1);   // its own wait, or the page let settle and the step's pause
                 if (item.Code.TrimStart().StartsWith("return ", StringComparison.Ordinal)) break;
             }
             catch (OperationCanceledException) when (_stopCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

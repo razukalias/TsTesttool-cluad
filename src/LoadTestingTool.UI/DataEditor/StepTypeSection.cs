@@ -428,6 +428,8 @@ public sealed class StepTypeSection : UserControl
                 new Spec("Window", "Window", Kind.Combo, ["headless", "visible"], Hint: "headless runs without a window; visible shows the browser while the step runs"),
                 new Spec("TimeoutSeconds", "Timeout (seconds)", Kind.Number, Hint: "Default 60. The longest the whole script may take"),
                 new Spec("SlowMoMs", "Pause between actions (ms)", Kind.Number, Hint: "0 = none. The wait after every action; an action's own Wait (in the recorder) replaces it for that action."),
+                new Spec("SettleAfterActions", "Wait for the page to settle after each action", Kind.Combo, ["off", "on"], Hint: "on: after each action wait until the page is quiet (no requests of its own open, no changes, frames loaded), only as long as it is busy. An action's own Wait replaces it. New recordings start with on."),
+                new Spec("SettleMaxMs", "Settle at most (ms)", Kind.Number, Hint: "Default 3000. A page that never goes quiet waits this long, then the step goes on (the result's notSettled says where).", Visible: c => (c["SettleAfterActions"]?.ToString() ?? "").Trim().Equals("on", StringComparison.OrdinalIgnoreCase)),
                 new Spec("RetryActions", "Retry a failed action (times)", Kind.Number, Hint: "0 = never. An action that fails before it did anything (not there, covered, not ready) is tried again this many times. An action's own Retry (in the recorder) replaces it."),
                 new Spec("RetryActionWaitMs", "Wait before retrying (ms)", Kind.Number, Hint: "Default 1000.", Visible: c => int.TryParse(c["RetryActions"]?.ToString(), out var n) && n > 0),
                 new Spec("SettleSeconds", "Settle before reading the page (s)", Kind.Number, Hint: "0 = off. Waits up to this long for the network to go quiet before the page text is read for the result"),
@@ -1189,6 +1191,7 @@ public sealed class StepTypeSection : UserControl
                             Close: (_config["CloseSharedBrowser"]?.ToString() ?? "").Trim().Equals("yes", StringComparison.OrdinalIgnoreCase),
                             Borrows: (_config["UseBrowserOf"]?.ToString() ?? "").Trim().Length > 0);
             if (parts.Count > 1) { _config["ShareBrowser"] = "yes"; _config.Remove("CloseSharedBrowser"); }   // the parts after this one go on in this browser
+            if (old is null && !_config.ContainsKey("SettleAfterActions")) _config["SettleAfterActions"] = "on";   // a new recording lets the page settle after each action (steps made before keep off)
             Save();
             System.IO.Directory.CreateDirectory(folder);
             // an edited recording goes back to its own file; a new one gets a file named after the step

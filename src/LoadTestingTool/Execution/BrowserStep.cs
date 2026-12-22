@@ -693,10 +693,12 @@ public sealed class BrowserStepExecutor : IStepExecutor
                     await route.FallbackAsync();
                 });
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken);
-            if (stepping is null || stepping.Passive) timeout.CancelAfter(ActionSettings.StepLimit(scriptCode, seconds, options.SlowMoMs, options.RetryActions, options.RetryActionWaitMs));   // a step-through run takes as long as the person needs
+            if (stepping is null || stepping.Passive) timeout.CancelAfter(ActionSettings.StepLimit(scriptCode, seconds, options.SlowMoMs, options.RetryActions, options.RetryActionWaitMs,
+                options.SettleAfterActions.Trim().Equals("on", StringComparison.OrdinalIgnoreCase) ? options.SettleMaxMs : 0));   // a step-through run takes as long as the person needs
             var scriptOptions = ScriptMetadataReferences.CreateOptions(typeof(ScriptRuntime).Assembly)
                 .AddReferences(ScriptMetadataReferences.Create(typeof(IPage).Assembly))
                 .AddImports("System", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "System.Text.RegularExpressions", "LoadTestingTool.Domain", "Microsoft.Playwright");
+            if (options.SettleAfterActions.Trim().Equals("on", StringComparison.OrdinalIgnoreCase) && options.SettleMaxMs > 0) { globals.Settle = await PageSettle.AttachAsync(context); globals.SettleMaxMs = options.SettleMaxMs; }
             globals.ActionPauseMs = Math.Max(0, options.SlowMoMs); globals.RetryActions = Math.Max(0, options.RetryActions); globals.RetryActionWaitMs = Math.Max(0, options.RetryActionWaitMs);
             if (recording is not null) { recording.StepStarted(); globals.PictureHook = i => recording.BeforeAsync(i, traced, globals, scriptOptions, page); }
             try
@@ -819,6 +821,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 // the marks of this step's checks stay on the page until the step ends; a browser that goes on to the next step gets a clean page
                 if (popupNote is { } popup) result.Outputs["popupWindow"] = popup;
                 if (globalsForNotes?.RetryNotes is { Count: > 0 } retried) lock (retried) result.Outputs["actionRetries"] = string.Join(" ", retried);
+                if (globalsForNotes?.SettleNotes is { Count: > 0 } unsettled) lock (unsettled) result.Outputs["notSettled"] = string.Join(" ", unsettled.Take(20));
                 var stopping = request.CancellationToken.IsCancellationRequested;
                 if ((borrowed || keepOpen) && page is not null && !stopping) await PageNotes.ClearAsync(page);
                 // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it
