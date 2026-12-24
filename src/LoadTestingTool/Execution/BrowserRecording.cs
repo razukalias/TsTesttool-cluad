@@ -1483,7 +1483,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if ((tag === 'input' && !['checkbox','radio','button','submit','reset','image','file'].includes(type)) || tag === 'textarea') {
               add('Value equals', 'expectvalue', el.value);
               if (el.value === '') add('Is empty', 'expectempty');
-              add(el.readOnly ? 'Is read-only' : 'Is editable', el.readOnly ? 'expectreadonly' : 'expecteditable');
+              { const locked = el.readOnly || el.matches(':disabled'); add(locked ? 'Is read-only' : 'Is editable', locked ? 'expectreadonly' : 'expecteditable'); }   // a disabled field cannot be typed into either
               if (el.placeholder) add('Placeholder equals', 'expectattr', el.placeholder, 'placeholder');
             } else if (tag === 'select') {
               add('Selected value equals', 'expectvalue', el.value);
@@ -1508,7 +1508,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (tag === 'table') { add('Number of rows', 'expectcount', String(el.rows.length), 'tr'); addTable(out, el); }
               const group = listSelectorOf(el); if (group && tag !== 'ul' && tag !== 'ol') addList(out, el, group);
             }
-            if (['input','textarea','select','button'].includes(tag) || role === 'button') add(el.disabled ? 'Is disabled' : 'Is enabled', el.disabled ? 'expectdisabled' : 'expectenabled');
+            if (['input','textarea','select','button'].includes(tag) || role === 'button') add(el.matches(':disabled') ? 'Is disabled' : 'Is enabled', el.matches(':disabled') ? 'expectdisabled' : 'expectenabled');
             // its colour, by the word a person uses (the check takes any shade of it): its own background, and a coloured text
             {
               const rgbOf = v => { const m = /rgba?\(([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?/.exec(v || ''); return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null; };
@@ -1656,6 +1656,15 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (mode === 'record' || mode === 'pause' || fromUi(e)) return;
             if (t === 'pointerdown') areaDown(e); else if (t === 'pointerup') areaUp(e);   // a dragged area (this listener stops the page from seeing the press)
             e.preventDefault(); e.stopImmediatePropagation();
+            // a disabled field (or one in a disabled fieldset) gets no mousedown, mouseup or click from the browser, only the pointer events: its pick is taken on pointerup
+            if (t === 'pointerup' && e.button === 0 && !areaSuppress && !areaRect) {
+              const raw = e.composedPath()[0];
+              if (raw instanceof Element && raw.matches(':disabled')) {
+                const el = target(raw, e.ctrlKey);
+                if (e.shiftKey && mode === 'assert') toggleMulti(el); else act(el);
+                return;
+              }
+            }
             if (t !== 'click') return;
             if (areaSuppress || areaRect) { areaSuppress = false; return; }   // the end of a dragged area (or a click while its popup is open), not a click on an element
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;

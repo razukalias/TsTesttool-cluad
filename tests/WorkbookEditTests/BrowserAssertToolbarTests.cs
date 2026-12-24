@@ -133,6 +133,22 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     private RecordedAction Last() { lock (_seen) return _seen.Count > 0 ? _seen[^1] : throw new Xunit.Sdk.XunitException("nothing was reported; page errors: " + string.Join(" | ", _errors)); }
 
     [Fact]
+    public async Task A_disabled_field_can_be_picked_for_a_check_although_the_browser_sends_it_no_click()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => document.body.insertAdjacentHTML('beforeend', '<p><label for=dis>Case number</label><input id=dis disabled value=\"Case 123\"></p><fieldset disabled><label for=fs>Owner</label><input id=fs value=\"Anna\"></fieldset>')");
+        await Choose("#dis", "Is disabled");
+        Assert.Equal("expectdisabled", Last().Kind);
+        await Choose("#dis", "Value equals");
+        Assert.Equal("expectvalue", Last().Kind);
+        Assert.Equal("Case 123", Last().Value);
+        await Choose("#fs", "Is disabled");   // disabled by its fieldset
+        Assert.Equal("expectdisabled", Last().Kind);
+        await Choose("#dis", "Is read-only");   // not "Is editable": a disabled field cannot be typed into
+        Assert.Equal("expectreadonly", Last().Kind);
+    }
+
+    [Fact]
     public async Task A_container_offers_the_number_of_links_and_other_things_inside_and_a_typed_selector()
     {
         if (_page is null) return;
