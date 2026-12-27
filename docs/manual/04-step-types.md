@@ -1,6 +1,6 @@
 # Step types
 
-Every row of the config sheet is a step with a **step type**. The step form shows the fields of its type; the ⓘ next to the type gives a short guide and a working example of the **Step config** (a small JSON text in the `stepconfig` column) with a **Use this example** button. The Complex instance template ([Instances](instances.md)) has a working step of every type.
+Every row of the config sheet is a step with a **step type**. The step form shows the fields of its type; the ⓘ next to the type gives a short guide and a working example of the **Step config** (a small JSON text in the `stepconfig` column) with a **Use this example** button. **Tools ▾ › Example instances…** ([Example instances](instances.md#example-instances)) adds a small working example of any type.
 
 Settings every step has: **Enabled**, **Stop on failure** (ticked by default), **Run asynchronously** ([Async steps](async-steps.md)), **Timeout**, **Wait (ms)**, **Authentication** ([Authentication](authentication.md)).
 
@@ -448,7 +448,7 @@ Pauses the row until a person presses **Pass** or **Fail** in the Action Manual 
 
 > **Example:** the step's Message is `_message_` and the request column `AskPerson.message` holds `Open the order screen and check that order O1 shows CREATED, then press Pass.` in one row and another text in the next.
 
-> **Warning:** A person has to answer, so unattended runs stall on this step. The Complex template keeps its ActionManual step disabled for that reason.
+> **Warning:** A person has to answer, so unattended runs stall on this step. The *Tour* example keeps its ActionManual step disabled for that reason.
 
 ### Use cases
 

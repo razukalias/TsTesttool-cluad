@@ -84,7 +84,9 @@ public sealed class App : Application
             var args = desktop.Args ?? Array.Empty<string>();
             var tableIndex = Array.FindIndex(args, x => x.Equals("--table-editor", StringComparison.OrdinalIgnoreCase));
             var editorIndex = Array.FindIndex(args, x => x.Equals("--dataset-editor", StringComparison.OrdinalIgnoreCase));
-            if (tableIndex >= 0 && tableIndex + 1 < args.Length)
+            if (args.Contains(PracticeWindow.Argument, StringComparer.OrdinalIgnoreCase))
+                desktop.MainWindow = new PracticeWindow();
+            else if (tableIndex >= 0 && tableIndex + 1 < args.Length)
                 desktop.MainWindow = DataEditor.DataEditorWindow.OpenEditOnly(args[tableIndex + 1]);
             else if (editorIndex >= 0 && editorIndex + 1 < args.Length)
                 desktop.MainWindow = new SpreadsheetPreviewWindow(args[editorIndex + 1]);

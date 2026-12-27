@@ -15,11 +15,14 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 | Say what a good answer looks like | Response sheet columns | [Expected values](expected-values.md) |
 | Run, stop, see results | Run buttons, the Result column, the dashboard | [Running and results](running-and-results.md) |
 | Fake a service | **Tools ▾ › Mock server…** | [Mock server](mock-server.md) |
+| See a working example of a step type | **Tools ▾ › Example instances…** | [Example instances](instances.md#example-instances) |
 | Repeat failed rows | **Tools ▾ › Re-run center…** | [Re-run](rerun.md) |
 | Change the colours | **Tools ▾ › Theme** | [Themes](#good-to-know) |
 | Look at old runs | **Tools ▾ › History & logs…**, **Tools ▾ › Compare runs…** | [Reports, history and storage](history-reports-and-storage.md) |
 
 ## Your first run in five minutes
+
+**Just want to see it work?** **Tools ▾ › Example instances…**, tick **HTTP / REST**, press **Add example**, then run the new instance (▶). It needs no internet. For your own system:
 
 1. Press **＋** above the instance tree. Type a name, for example `first` (it becomes `DataEngine_first`), and a testcase name, for example `Login`.
 2. Press the step type you need, for example **HTTP / REST**, and type its **URL**; or **Browser** with the **Start address** of your site and **record after** ticked. Press **Create**.

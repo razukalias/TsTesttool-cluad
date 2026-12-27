@@ -61,6 +61,7 @@ public sealed partial class EditorShellViewModel
         var oldFolder = System.IO.Path.GetDirectoryName(node.Path)!;
         var newFolder = System.IO.Path.Combine(settings.InstancesRoot, newName);
         var workbookName = System.IO.Path.GetFileName(node.Path);
+        InstanceMockServers.Stop(oldFolder);   // it reads files of the folder
         try { Directory.Move(oldFolder, newFolder); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Current?.Notify($"Could not rename {node.Name}: {ex.Message} (is a file of it open in another program?)", true); return null; }
         if (settings.RenameInstance(node.Name, newName) is { } failed) { Directory.Move(newFolder, oldFolder); Current?.Notify(failed, true); return null; }
@@ -81,6 +82,7 @@ public sealed partial class EditorShellViewModel
         var root = System.IO.Path.GetFullPath(settings.InstancesRoot).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         if (!System.IO.Path.GetFullPath(folder).StartsWith(root + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
         { Current?.Notify($"{node.Name} is not inside the instances folder, so it is not deleted from here.", true); return false; }
+        InstanceMockServers.Stop(folder);
         try { Directory.Delete(folder, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Current?.Notify($"Could not delete {node.Name}: {ex.Message}", true); return false; }
         var failed = settings.UnregisterInstance(node.Name);

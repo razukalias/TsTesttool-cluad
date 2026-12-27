@@ -11,6 +11,7 @@ public partial class DataEditorWindow
     private void InitInstanceButtons()
     {
         if (this.FindControl<Button>("NewInstanceButton") is { } create) create.Click += async (_, _) => await NewInstanceAsync();
+        if (this.FindControl<Button>("ExamplesButton") is { } examples) examples.Click += async (_, _) => await AddExampleAsync();
         if (this.FindControl<Button>("RefreshInstancesButton") is { } refresh) refresh.Click += (_, _) => RefreshInstancesNow();
         if (this.FindControl<Button>("DuplicateInstanceButton") is { } copy)
             copy.Click += async (_, _) => await DuplicateInstanceAsync(_shell.InstanceFor(_shell.SelectedNode));
@@ -21,6 +22,28 @@ public partial class DataEditorWindow
     {
         var message = _shell.RefreshInstances();
         (_shell.Current ?? _shell.Instances.FirstOrDefault(i => i.Editor is not null)?.Editor)?.Notify(message, false);
+    }
+
+    /// <summary>Tools › Example instances: adds an example as a normal instance, selects its first testcase and starts its mock server when asked.</summary>
+    internal async Task AddExampleAsync(string? type = null)
+    {
+        if (_shell.EnvironmentSettings is not { } settings) { _shell.Current?.Notify("Adding examples is not available here.", true); return; }
+        var window = new ExampleInstancesWindow(settings.InstancesRoot, settings.WorkbookName, type);
+        await window.ShowDialog(this);
+        if (window.CreatedFolder is { } folder) await ShowExampleAsync(folder, window.StartServer);
+    }
+
+    internal async Task ShowExampleAsync(string folder, bool startServer)
+    {
+        var node = _shell.AddCreatedInstance(folder);
+        if (node is null) return;
+        if (node.CanLoad) _shell.EnsureLoaded(node);
+        node.IsExpanded = true;
+        if (node.Testcases.FirstOrDefault() is { } first) { first.IsExpanded = true; _shell.SelectedNode = first; }
+        var hasServer = File.Exists(System.IO.Path.Combine(folder, LoadTestingTool.MockServer.SampleInstance.MockConfigFile));
+        var failed = startServer && hasServer ? await (_shell.RunDetails?.StartMockServerAsync(folder) ?? Task.FromResult<string?>("it can be started from Tools › Mock server.")) : null;
+        node.Editor?.Notify(failed is not null ? $"Added {node.Name}, but its mock server did not start: {failed}"
+            : $"Added {node.Name}. {(startServer && hasServer ? "Its mock server is running. " : "")}Select the instance and press ▶ to run it.", failed is not null);
     }
 
     /// <summary>The same builder the dashboard uses: name and template, then a ready folder and workbook.</summary>

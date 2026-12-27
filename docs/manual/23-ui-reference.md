@@ -6,7 +6,7 @@ A list of what the editor offers and where. Use the search box to find a word; e
 
 | Control | What it does |
 |---|---|
-| **＋** (New instance…) | Create an instance from the Simple or Complex template |
+| **＋** (New instance…) | Create an instance: its name, the first testcase and its steps |
 | **⟳** | Refresh instances: pick up folders added or removed outside the editor and create missing standard folders |
 | **⧉** | Duplicate the selected instance (workbook, templates and files; no results or logs) |
 | **Tools ▾** | One menu with the entries below |
@@ -19,6 +19,7 @@ A list of what the editor offers and where. Use the search box to find a word; e
 | **Environments** tab | Tick the environments to run; **Run environments in parallel**; **＋ Add**, **✕** remove |
 | **Rows** tab | Rows run in parallel or sequentially, how many at a time |
 | **Tools ▾ › Mock server…** | The [mock server](mock-server.md) window |
+| **Tools ▾ › Example instances…** | Add [working examples](instances.md#example-instances) to the tree: per step type, or complete ones |
 | **Tools ▾ › History & logs…** | What a run writes, see [Reports, history and storage](history-reports-and-storage.md) |
 | **Tools ▾ › Compare runs…** | Compare runs of the selected testcase |
 | **Tools ▾ › Storage & cleanup…** | Delete old backups, logs, history and results |
@@ -81,6 +82,7 @@ All the fields of [Config sheet columns](config-columns.md) plus the step type's
 | Dashboard | the dashboard | [Dashboard](dashboard.md) |
 | Create instance | ＋ | [Instances](instances.md) |
 | Mock server (Routes, Databases, Monitor) | Mock server… | [Mock server](mock-server.md) |
+| Example instances | Example instances… | [Instances](instances.md#example-instances) |
 | Template editor | Edit template… | [Template editor](template-editor.md) |
 | Authentication | Authentication… | [Authentication](authentication.md) |
 | Re-run from history | Re-run… | [Re-run](rerun.md) |

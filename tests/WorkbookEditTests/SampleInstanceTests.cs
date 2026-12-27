@@ -34,6 +34,7 @@ public class SampleInstanceTests : IDisposable
         var steps = model.Testcases.SelectMany(t => t.Steps).Select(r => r.StepType).Distinct().ToList();
         foreach (var type in new[] { StepType.Http, StepType.Wcf, StepType.GraphQL, StepType.Sql, StepType.File, StepType.Script, StepType.If, StepType.While, StepType.For, StepType.ForEach, StepType.ActionManual })
             Assert.Contains(type, steps);
+        Assert.All(model.Testcases, t => Assert.Contains(t.Steps, r => r.Enabled));   // the runner refuses a run with a testcase that has no enabled step
         using var book = new ClosedXML.Excel.XLWorkbook(workbook);
         var sheet = book.Worksheet("config");
         var noteColumn = sheet.Row(1).CellsUsed().Single(c => c.GetString() == "note").Address.ColumnNumber;

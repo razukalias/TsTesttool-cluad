@@ -28,7 +28,7 @@ Repeats with a counter. `from=1;to=5` runs 1 to 5, `step=-3` counts down, `var=i
 
 > **Tip:** in **Stop when** and **Skip a round when** write the loop's variable by its plain name (`i gte 3`, `item eq STOP`, `item.email empty`, `index gt 0`); `_i_` works too. In URLs, bodies and headers keep the underscores (`/orders/_i_`). The same works in the Condition of an If or While step inside the loop, for the innermost loop's variable (a While's counter is `round`). Put a word in quotes (`"i"`) when you mean the letter itself.
 
-> **Example:** `from=1;to=5;stopwhen=i eq 3` with a child call to `/echo/count-_i_` sends two calls: `count-1` and `count-2`.
+> **Example:** `from=1;to=5;stopwhen=i eq 3` with a child call to `/echo/count-_i_` sends three calls, `count-1` to `count-3`: **Stop when** is checked after each round.
 
 ### For: use cases
 

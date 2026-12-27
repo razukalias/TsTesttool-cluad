@@ -7,7 +7,7 @@ namespace UiTests;
 
 public class InstanceTests
 {
-    private sealed class Settings(string root) : IEnvironmentSettings
+    internal sealed class Settings(string root) : IEnvironmentSettings
     {
         public List<(string Name, string? From)> Registered { get; } = [];
         public IReadOnlyList<string> Environments => [];

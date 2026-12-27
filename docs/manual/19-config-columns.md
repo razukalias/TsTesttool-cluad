@@ -55,7 +55,7 @@ The name other cells use: `Login.token`, `<From_response_Login.token_r>`, reques
 
 `false` skips the step (it is reported as skipped). Use it to park a step without deleting it.
 
-**Use case:** The ActionManual step of the Complex template is disabled so unattended runs do not wait for a person; tick **Enabled** to try it.
+**Use case:** The ActionManual step of the *Tour* example is disabled so unattended runs do not wait for a person; tick **Enabled** to try it.
 
 ## parent
 

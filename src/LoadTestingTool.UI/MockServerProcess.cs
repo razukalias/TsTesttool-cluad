@@ -29,12 +29,12 @@ internal sealed class MockServerProcess
     }
 
     /// <summary>Starts the server for a saved config and waits until it answers. Returns an error in plain words, or null.</summary>
-    public async Task<string?> StartAsync(string configPath, int port)
+    public async Task<string?> StartAsync(string configPath, int port, string? workingFolder = null)
     {
         using (var probe = new MockServerClient(port))
             if (await probe.StatusAsync() is { } running) return $"A mock server ('{running.Name}') already answers on port {port}. Stop it first, or use another port.";
         if (!File.Exists(_runner)) return $"The runner was not found at {_runner}. Set the runner path in the dashboard settings.";
-        var start = StartInfo(_runner, configPath, Path.GetDirectoryName(Path.GetFullPath(configPath))!);
+        var start = StartInfo(_runner, configPath, workingFolder ?? Path.GetDirectoryName(Path.GetFullPath(configPath))!);
         try { _process = Process.Start(start); }
         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception) { return "The server process could not be started: " + exception.Message; }
         if (_process is null) return "The server process could not be started.";

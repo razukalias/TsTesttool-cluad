@@ -51,6 +51,8 @@ public sealed partial class MainWindow
 
         public void OpenRerunCenter() => window.OpenRerunCenter();
 
+        public Task<string?> StartMockServerAsync(string instanceFolder) => InstanceMockServers.StartAsync(Path.GetFullPath(window._config.RunnerDll), instanceFolder);
+
         public void OpenHistoryLogs(string instanceName) => window.ShowHistoryLogs(instanceName);
 
         public void Stop(string instanceName)

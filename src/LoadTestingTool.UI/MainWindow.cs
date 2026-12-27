@@ -752,6 +752,9 @@ public sealed partial class MainWindow : Window
             if (!draft.TryBuild(out _, out var validationError)) throw new InvalidDataException(validationError);
             // the run check: rows this PC can take, browser windows, Desktop and Step through queues (asks only when the run needs a choice and Run safety is Ask)
             var owner = (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Windows.FirstOrDefault(w => w.IsActive && w.IsVisible) ?? this;   // the window the run was started from (the editor or this one)
+            // an instance with its own mock server (the examples): offer to start it when the run calls it and it is not running
+            var testcases = overrides?.LastOrDefault(o => o.Name.Equals("--testcases", StringComparison.OrdinalIgnoreCase)).Value ?? selection;
+            if (!await InstanceMockServers.BeforeLaunchAsync(owner, item.Name, item.WorkbookPath, testcases, runner)) { SetStatusForInstance($"{item.Name}: run cancelled, its mock server is not running."); return; }
             var safety = await RunCheck.BeforeLaunchAsync(owner, item, overrides ?? [], _config.Environments);
             if (safety is null) { SetStatusForInstance($"{item.Name}: run cancelled at the run check."); return; }
             overrides = [.. safety, .. overrides ?? []];   // the runner takes the first value of a choice, so the run check's choices come first

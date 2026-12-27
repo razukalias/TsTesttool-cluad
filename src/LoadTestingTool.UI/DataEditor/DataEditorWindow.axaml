@@ -291,6 +291,8 @@
                 ToolTip.Tip="Open the run history of the selected test case to tick two or more runs and compare them; the comparison opens in the dataset editor." />
         <Button x:Name="MockServerButton" Content="Mock server…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Configure a local test server (any HTTP method, headers, status and body per route), run it as its own process and watch the requests it gets." />
+        <Button x:Name="ExamplesButton" Content="Example instances…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
+                ToolTip.Tip="Add a working example to the tree: one or more step types you tick, or a complete example. Runs on this PC without internet, with its own mock server." />
         <Button x:Name="StorageCleanupButton" Content="Storage &amp; cleanup…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Preview and permanently delete old workbook backups, logs, history and results." />
         <Button x:Name="AgentsButton" Content="Agents…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"

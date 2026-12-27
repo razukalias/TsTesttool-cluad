@@ -56,7 +56,8 @@ public static class WorkbookValidator
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a template (templetsource).");
             if (type is StepType.Browser or StepType.Desktop or StepType.WebFlow && Text(row, "templetsource").Length == 0 && Text(row, "stepconfig").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a script: write it as the template (or Inline in the step settings)." + (type == StepType.Browser ? " Record… in the step settings records one." : string.Empty));
-            else if (!type.IsHttpLike() && type is not StepType.ActionManual and not StepType.Browser and not StepType.Desktop && !type.IsControl() && Text(row, "stepconfig").Length == 0)
+            else if (!type.IsHttpLike() && type is not StepType.ActionManual and not StepType.Browser and not StepType.Desktop && !type.IsControl() && Text(row, "stepconfig").Length == 0
+                && !(type is StepType.Script or StepType.WebFlow && Text(row, "templetsource").Length > 0))   // the code of a script is its template
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a StepConfig.");
             if (type == StepType.Mail)
             {
@@ -68,7 +69,7 @@ public static class WorkbookValidator
                 }
                 else if (!mailConfig.TryGetValue("server", out var mailServer) || mailServer.Trim().Length == 0)
                     Add(problems, ProblemSeverity.Error, table, row, "A Mail step needs 'server' in its Step config: the web address of Mailpit or MailHog (http://mail.test:8025) or an IMAP host.");
-                else if (!mailServer.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) && !mailConfig.ContainsKey("user") && !mailServer.Contains('_') && !mailServer.Contains('<'))
+                else if (!mailServer.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) && LoadTestingTool.Execution.SmtpSink.Parse(mailServer) is null && !mailConfig.ContainsKey("user") && !mailServer.Contains('_') && !mailServer.Contains('<'))
                     Add(problems, ProblemSeverity.Warning, table, row, "A Mail step with an IMAP host needs a 'user' (and a password) in its Step config.");
             }
             if (type == StepType.Call)
@@ -123,8 +124,8 @@ public static class WorkbookValidator
         }
         if (type == StepType.For && !config.ContainsKey("to") && !config.ContainsKey("count"))
             Add(problems, ProblemSeverity.Error, table, row, "A For step needs 'to' or 'count' in its Step config, for example from=1;to=5.");
-        if (type == StepType.ForEach && !config.ContainsKey("items"))
-            Add(problems, ProblemSeverity.Error, table, row, "A ForEach step needs 'items' in its Step config: a <From_response_Step.list_r> reference, a JSON array or a comma list.");
+        if (type == StepType.ForEach && !config.ContainsKey("items") && !config.ContainsKey("file"))
+            Add(problems, ProblemSeverity.Error, table, row, "A ForEach step needs 'items' in its Step config: a <From_response_Step.list_r> reference, a JSON array or a comma list (or 'file': a CSV, Excel or JSON file).");
         if (type is StepType.While or StepType.Poll && !config.ContainsKey("max"))
             Add(problems, ProblemSeverity.Warning, table, row, (type == StepType.Poll ? "A Poll step without 'max' gives up after 30 tries and then fails; set max (and delayms) to say how long to wait." : "A While step without 'max' stops after 100 rounds and then fails; set max (and delayms) for a polling loop."));
         var onFailure = config.GetValueOrDefault("onfailure", "");
@@ -371,6 +372,15 @@ public static class WorkbookValidator
                 if (loops.Contains(parent)) return true;
             return false;
         }
+        // a While or Poll reads the answer of a step inside it: that is what it waits for (a Poll checks after its first round, a While starts when there is no answer yet)
+        bool InsideLoop(int testcase, string loop, string step)
+        {
+            if (byTestcase[testcase].FirstOrDefault(s => s.Name.Equals(loop, StringComparison.OrdinalIgnoreCase)).Type is not (StepType.While or StepType.Poll or StepType.For or StepType.ForEach)) return false;
+            var guard = 0;
+            for (var at = step.ToLowerInvariant(); guard++ < 50 && parents.TryGetValue((testcase, at), out var parent) && parent.Length > 0; at = parent.ToLowerInvariant())
+                if (parent.Equals(loop, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
         void Check(SheetTable table, TableRow row, string where, string text, int testcase, string ownStep)
         {
             if (!text.Contains("<From_response_", StringComparison.OrdinalIgnoreCase) || !byTestcase.TryGetValue(testcase, out var steps)) return;
@@ -381,7 +391,7 @@ public static class WorkbookValidator
                 var at = steps.FindIndex(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                 if (at < 0) { Add(problems, ProblemSeverity.Warning, table, row, $"{where}: <From_response_{name}…> refers to a step '{name}' that this testcase does not have."); continue; }
                 // inside a loop a step may read a step further down in the same loop: from the second round it holds the previous round's value
-                var sameLoop = ownAt >= 0 && at >= ownAt && SharedLoop(testcase, ownStep, name);
+                var sameLoop = ownAt >= 0 && at >= ownAt && (SharedLoop(testcase, ownStep, name) || (where == "condition" || where == "stepconfig") && InsideLoop(testcase, ownStep, name));
                 if (ownAt >= 0 && at >= ownAt && !sameLoop) Add(problems, ProblemSeverity.Warning, table, row, $"{where}: reads the response of {name}, which does not run before {ownStep}, so the value will be empty.");
                 var type = steps[at].Type;
                 if (path.Equals("output", StringComparison.OrdinalIgnoreCase) && type is not (StepType.File or StepType.Script) && !type.IsControl())

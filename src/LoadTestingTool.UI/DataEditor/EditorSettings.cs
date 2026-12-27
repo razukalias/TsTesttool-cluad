@@ -14,6 +14,9 @@ public sealed class EditorSettings
     /// <summary>Run safety before a run: ask (default), auto or off (see <see cref="LoadTestingTool.UI.RunCheck"/>).</summary>
     public string RunSafety { get; set; } = "ask";
 
+    /// <summary>Start an instance's own mock server before a run that calls it, without asking.</summary>
+    public bool StartMockServers { get; set; }
+
     /// <summary>The view mode last switched to, used when <see cref="DefaultView"/> is "Last used".</summary>
     public int LastView { get; set; }
 

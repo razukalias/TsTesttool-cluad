@@ -100,6 +100,7 @@ public sealed class RunSafetyTests : IDisposable
         var profile = new PcProfile();
         Assert.Null(profile.Learn(StepLoad.Light, 500, 10));   // light steps are not learned
         Assert.Null(profile.Learn(StepLoad.BrowserHeadless, 500, 1));   // one row says too little
+        Assert.Null(profile.Learn(StepLoad.BrowserHeadless, 2000, 2));   // a small run (an example) is mostly start-up memory
         Assert.Equal(150, profile.Learn(StepLoad.BrowserHeadless, 1500, 10));
         Assert.Equal(575, profile.Learn(StepLoad.BrowserHeadless, 100_000, 10));   // capped at 4 × 250, then half way: (150 + 1000) / 2
         profile.Save();

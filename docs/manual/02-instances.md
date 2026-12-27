@@ -25,11 +25,28 @@ Press **＋** above the tree.
 
 **More testcases and steps:** the **＋** beside an instance opens **New testcase** (a name and its steps, the same way), the **＋** beside a testcase opens **Add step** (one step type, its name and quick field). Right-click on a step still offers *Add step ▸ type* after it or inside a control step.
 
-### The example instances
+## Example instances
 
-The ready-made examples (Simple, Complex, Shared browser, Hybrid smart scenarios) are no longer in the New instance dialog; they will come back as examples of the mock server. What they contain is kept here for reference.
+```mock
+title: Example instances
+tabs: *By step type | Complete examples
+[x] Poll   [x] Mail   [ ] SQL   [ ] Browser   [ ] Transaction …
+~ Contains: 2 testcases, 5 steps, 4 data rows
+~ Needs: a mock server (included)
+(Instance name: examples)
+[x] Start its mock server
+[Close] [Add example]
+```
 
-#### What the Complex example contains
+**Tools ▾ › Example instances…** adds working examples to the tree. An example is a normal instance: run it, change it, copy from it or delete it. It runs on this PC without internet.
+
+* **By step type:** tick one or more step types (**Tick all** takes all 18). They come together in **one** instance: a testcase per type (three for Call testcase) with a few steps and two data rows, and a note on every step that says what it shows.
+* **Complete examples:** *Tour* (step types working together, see below), *Shared browser* (a web page, a REST call, the same page again) and *Hybrid smart scenarios* (seven load cases; some rows **fail on purpose**, see [Local AI](local-ai.md)).
+* **Browser** and the last two complete examples need Chrome. **Desktop app** needs Windows: it drives a small practice window of this program (`LoadTestingTool.UI --practice-window`; you can also open it yourself to practise recording). **Manual check** waits until you press Pass or Fail, so it runs last.
+
+**The mock server of an example.** Examples that call a server bring their own (`MockServer.json` in the instance folder), each on a free port, so several can run at the same time. **Start its mock server** starts it right away; it runs until you close the program. When you run the instance later and the server is not running, the program asks: **Start it and run**, **Run without it** or **Cancel**. Tick **From now on start it without asking** to skip the question. This works for any instance with a `MockServer.json` that its steps call. A run from the command line does not start it; use `--serve` ([Runner and CLI](runner-and-cli.md)).
+
+### What the Tour contains
 
 | Testcase | Shows |
 |---|---|

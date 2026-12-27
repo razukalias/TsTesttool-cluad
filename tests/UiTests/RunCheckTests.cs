@@ -13,7 +13,7 @@ namespace UiTests;
 [Collection("RunCheck")]
 public sealed class RunCheckTests : IDisposable
 {
-    public RunCheckTests() { PcMeter.Override = () => new PcInfo(2, 8192, 4096, 10); RunCheck.Mode = "ask"; }
+    public RunCheckTests() { PcMeter.Override = () => new PcInfo(2, 8192, 4096, 10); RunCheck.Mode = "ask"; PcProfile.FilePath = Path.Combine(Path.GetTempPath(), "uitests-profile-" + Guid.NewGuid().ToString("N") + ".json"); }
     public void Dispose() { PcMeter.Override = null; RunCheck.AskOverride = null; RunCheck.Mode = "ask"; }
 
     private static readonly SafetyAdvice Both = new(40, 4, StepLoad.BrowserVisible, "Browser1", 350, 40, ["Browser1"], ["Desk1"], new PcInfo(2, 8192, 4096, 10));

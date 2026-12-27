@@ -34,6 +34,7 @@ public static class ManualHelp
         ["StorageCleanupWindow"] = "more-windows#storage-cleanup",
         ["BackupsWindow"] = "more-windows#backups",
         ["InstanceBuilderWindow"] = "instances",
+        ["ExampleInstancesWindow"] = "instances#example-instances",
         ["StepDetailsWindow"] = "running-and-results",
         ["TestcaseWizardWindow"] = "data-editor#the-tree",
         ["WsdlImportWindow"] = "more-windows#wsdl-import",

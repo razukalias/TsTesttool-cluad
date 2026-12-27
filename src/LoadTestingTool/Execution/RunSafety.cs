@@ -264,11 +264,14 @@ public sealed class PcProfile
         catch (Exception) { }
     }
 
+    /// <summary>A run with fewer rows at a time teaches nothing: the start-up memory of the browser and the runner, shared by a few rows, looks like a very heavy row.</summary>
+    public const int MinRowsToLearn = 5;
+
     /// <summary>Takes in one run's measurement: the memory the run added at its peak, shared by the rows that ran then. Only browser kinds are learned (light steps are too small to measure);
     /// the value stays between a third and four times the first guess, and each run moves it half way. Returns the new value, or null when nothing was learned.</summary>
     public double? Learn(StepLoad load, long addedMb, int rows)
     {
-        if (load is not (StepLoad.BrowserHeadless or StepLoad.BrowserLite or StepLoad.BrowserVisible) || rows < 2 || addedMb <= 0) return null;
+        if (load is not (StepLoad.BrowserHeadless or StepLoad.BrowserLite or StepLoad.BrowserVisible) || rows < MinRowsToLearn || addedMb <= 0) return null;
         var guess = RunSafety.DefaultCost(load).Mb;
         var measured = Math.Clamp((double)addedMb / rows, guess / 3, guess * 4);
         var key = load.ToString();

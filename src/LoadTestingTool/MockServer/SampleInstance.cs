@@ -28,7 +28,7 @@ public static class SampleInstance
         "expectedstatus", "stoponfailure", "enabled", "timeout", "stage", "parent", "condition", "stepconfig", "header_Accept", "header_Content-Type", "assertonlyresponse", "note"
     ];
 
-    private sealed record Step(int Index, string Case, string Name, string Type, string Template = "", string Url = "", string Verb = "GET", string Content = "json",
+    internal sealed record Step(int Index, string Case, string Name, string Type, string Template = "", string Url = "", string Verb = "GET", string Content = "json",
         string Expected = "", string Parent = "", string Condition = "", string Config = "", string Note = "", bool Enabled = true, bool StopOnFailure = true);
 
     /// <summary>Writes the instance into <paramref name="folder"/> (created if needed) and returns the workbook path. <paramref name="settingsFile"/>, when given, gets the SQLite connection profile.</summary>
@@ -309,7 +309,7 @@ public static class SampleInstance
         s.Add(new(8, "If", "ElsePath", "HTTP", "empty.json", o + "/echo/else", Parent: "Check:else", Note: "Skipped: this is the else branch."));
         // 9 loops
         s.Add(new(9, "Loops", "Fetch", "HTTP", "empty.json", o + "/items", Note: "An ordinary call first: the ForEach below loops over the array in its response."));
-        s.Add(new(9, "Loops", "Count", "For", Config: "from=1;to=5;stopwhen=_i_ eq 3", Note: "For: _i_ runs 1..5 and stops when _i_ is 3, so two child calls are sent."));
+        s.Add(new(9, "Loops", "Count", "For", Config: "from=1;to=5;stopwhen=_i_ eq 3", Note: "For: _i_ runs 1..5 and stops after the round where _i_ is 3, so three child calls are sent."));
         s.Add(new(9, "Loops", "EachCount", "HTTP", "empty.json", o + "/echo/count-_i_", Parent: "Count", Note: "Child of the For loop (parent = Count)."));
         s.Add(new(9, "Loops", "Each", "ForEach", Config: "items=<From_response_Fetch.items_r>;var=item", Note: "ForEach over the array of the Fetch response (a, b, c)."));
         s.Add(new(9, "Loops", "EachItem", "HTTP", "empty.json", o + "/echo/item-_item_", Parent: "Each", Note: "Child of the ForEach: one call per item."));
@@ -318,11 +318,12 @@ public static class SampleInstance
         s.Add(new(9, "Loops", "Wait", "While", Condition: "<From_response_Poll.state_r> ne DONE", Config: "max=5;delayms=50", Note: "While: repeats its children while the condition holds. The poll answers DONE on the first pass, so the loop ends after one round; max stops runaway loops."));
         s.Add(new(9, "Loops", "Poll", "HTTP", "empty.json", o + "/slow", Parent: "Wait", Note: "Child of the While loop."));
         // 10 manual
+        s.Add(new(10, "Manual", "OrderToCheck", "HTTP", "empty.json", o + "/orders/O1", Expected: "200", Note: "Fetches the order the person is asked about. (A testcase needs at least one enabled step to run.)"));
         s.Add(new(10, "Manual", "AskPerson", "ActionManual", Config: "{\"Message\":\"_message_\"}", Enabled: false, Note: "ActionManual waits for a person to confirm something; the Message above is what the person sees. Disabled so unattended runs do not stop; enable it to try. Untick Stop on failure to carry on after a Fail."));
         return s;
     }
 
-    private static void WriteConfig(XLWorkbook w, List<Step> steps, int threads = 1, int timeout = 30)
+    internal static void WriteConfig(XLWorkbook w, List<Step> steps, int threads = 1, int timeout = 30)
     {
         var sheet = w.Worksheets.Add("config");
         for (var c = 0; c < Headers.Length; c++) sheet.Cell(1, c + 1).Value = Headers[c];
@@ -421,7 +422,7 @@ public static class SampleInstance
         s.Column(1).Width = 20; s.Column(2).Width = 110;
     }
 
-    private static void Style(IXLWorksheet sheet, int columns)
+    internal static void Style(IXLWorksheet sheet, int columns)
     {
         var header = sheet.Range(1, 1, 1, columns);
         header.Style.Font.Bold = true;

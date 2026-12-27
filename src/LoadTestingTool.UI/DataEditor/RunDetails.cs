@@ -36,6 +36,9 @@ public interface IRunDetails
     void OpenMockServer() { }
     void OpenRerunCenter() { }
 
+    /// <summary>Starts the own mock server of an instance folder (MockServer.json); returns what went wrong, or null.</summary>
+    Task<string?> StartMockServerAsync(string instanceFolder) => Task.FromResult<string?>("Starting a mock server is not available here.");
+
     /// <summary>Opens the "History &amp; logs" form for an instance.</summary>
     void OpenHistoryLogs(string instanceName) { }
 }
