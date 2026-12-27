@@ -19,6 +19,9 @@ public static class SampleInstance
     public const string ProfileName = "AllStepsSqlite";
     public const int DefaultPort = 8099;
 
+    /// <summary>The columns of the config sheet, as a new workbook has them.</summary>
+    public static IReadOnlyList<string> ConfigHeaders => Headers;
+
     private static readonly string[] Headers =
     [
         "testcaseindex", "testcase", "stepname", "steptype", "templetsource", "targetUrl", "verb", "contenttype", "threads", "iterations", "wait",

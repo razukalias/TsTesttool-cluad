@@ -21,12 +21,12 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 
 ## Your first run in five minutes
 
-1. Press **＋** above the instance tree. Choose the template **Simple: one HTTP step against a mock server** and press **Create instance**.
-2. Press **Tools ▾ › Mock server…**, open `MockServer.json` from the new instance folder and press **Run**. The light turns green.
-3. In the tree open the instance, then the testcase **FirstTest**. You see the step **GetUser** and two data rows (U1, U2).
+1. Press **＋** above the instance tree. Type a name, for example `first` (it becomes `DataEngine_first`), and a testcase name, for example `Login`.
+2. Press the step type you need, for example **HTTP / REST**, and type its **URL**; or **Browser** with the **Start address** of your site and **record after** ticked. Press **Create**.
+3. The editor opens on the new step. For a Browser step the recorder opens: click through your site, add checks, press Stop.
 4. Select the instance and press the run button (▶). Results appear in the Result column as it runs; green is a pass, red a failure.
 
-> **Tip:** Want to see every step type working? Create an instance with the **Complex** template instead. Every testcase there shows one step type, and the `note` column of the config sheet explains each step.
+> **Tip:** Add more steps with the **＋** beside the testcase, and more testcases with the **＋** beside the instance. Data columns come when you need them: bind a recorded field to a column, or press **+ column** in the table.
 
 ## Good to know
 

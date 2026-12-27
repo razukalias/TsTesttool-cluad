@@ -225,15 +225,61 @@ public partial class DataEditorWindow
         await new AddColumnsWindow(editor, step.Name).ShowDialog(this);
     }
 
+    /// <summary>The + on an instance (New testcase) or a testcase (Add step): the dialog with the step types, then the testcase or step as picked.</summary>
     private async Task AddChildAsync(TreeView tree, object parent)
     {
-        object? created = parent switch
+        switch (parent)
         {
-            InstanceNode instance => await _shell.AddTestcaseAsync(instance),
-            TestcaseItem testcase => _shell.AddStep(testcase),
-            _ => null
+            case InstanceNode instance:
+            {
+                if (instance.CanLoad) _shell.EnsureLoaded(instance);
+                var taken = () => (IEnumerable<string>)(instance.Editor?.AllStepNames ?? []);
+                var dialog = new StepPlanWindow(newTestcase: true, taken, suggestedTestcase: "Test" + (instance.Testcases.Count + 1));
+                await dialog.ShowDialog(this);
+                if (dialog.Result is not { } result) return;
+                if (await _shell.AddPlannedTestcaseAsync(instance, result.Testcase, result.Steps) is { } node)
+                    RecordAfter(node, result.Steps);
+                break;
+            }
+            case TestcaseItem testcase:
+            {
+                var taken = () => (IEnumerable<string>)(_shell.EditorForTestcase(testcase)?.AllStepNames ?? []);
+                var dialog = new StepPlanWindow(newTestcase: false, taken);
+                await dialog.ShowDialog(this);
+                if (dialog.Result is not { } result || result.Steps.Count == 0) return;
+                if (_shell.AddPlannedStep(testcase, result.Steps[0]) is { } step && result.Steps[0].RecordAfter && LoadTestingTool.Editing.StepPlan.CanRecord(result.Steps[0].Type))
+                    StartRecording(step.Name);
+                break;
+            }
+        }
+    }
+
+    /// <summary>The first step of a new testcase that asked to be recorded after creating.</summary>
+    private void RecordAfter(TestcaseItem testcase, IReadOnlyList<LoadTestingTool.Editing.PlannedStep> plan)
+    {
+        var at = plan.ToList().FindIndex(p => p.RecordAfter && LoadTestingTool.Editing.StepPlan.CanRecord(p.Type));
+        if (at >= 0 && at < testcase.StepNodes.Count) StartRecording(testcase.StepNodes[at].Name);
+    }
+
+    /// <summary>Selects the step and presses its Record (or Edit recording, when the step already has a script with its start address) as soon as its form is shown.</summary>
+    internal void StartRecording(string stepName)
+    {
+        var node = _shell.Instances.SelectMany(i => i.Testcases).SelectMany(t => t.StepNodes).FirstOrDefault(n => n.Name.Equals(stepName, StringComparison.OrdinalIgnoreCase) && ReferenceEquals(n.Owner, _shell.Current?.SelectedTestcase))
+            ?? _shell.Instances.SelectMany(i => i.Testcases).SelectMany(t => t.StepNodes).FirstOrDefault(n => n.Name.Equals(stepName, StringComparison.OrdinalIgnoreCase));
+        if (node is null) return;
+        if (_shell.Current is { } editor) editor.ShowSteps = true;
+        _shell.SelectedNode = node;
+        var tries = 0;
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        timer.Tick += (_, _) =>
+        {
+            var buttons = this.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToList();
+            var button = buttons.FirstOrDefault(b => Equals(b.Tag, "browser-edit-recording") && HasScript()) ?? buttons.FirstOrDefault(b => Equals(b.Tag, "browser-record") || Equals(b.Tag, "desktop-record"));
+            if (button is not null) { timer.Stop(); button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); }
+            else if (++tries > 20) { timer.Stop(); _shell.Current?.Notify($"Open {stepName} and press Record to record it.", false); }
         };
-        if (created is not null) BeginTreeRename(tree, created);
+        timer.Start();
+        bool HasScript() => _shell.Current?.FocusedStep is { } step && step.Row.Get("templetsource").Trim().Length > 0;
     }
 
     /// <summary>Copy testcase to ▸ another instance.</summary>

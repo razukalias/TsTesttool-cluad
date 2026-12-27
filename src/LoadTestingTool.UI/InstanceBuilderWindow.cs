@@ -1,88 +1,93 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using ClosedXML.Excel;
-using System.Text.Json;
+using LoadTestingTool.Editing;
+using LoadTestingTool.UI.DataEditor;
 
 namespace LoadTestingTool.UI;
 
+/// <summary>
+/// New instance: a name (the DataEngine_ part is added), the first testcase and its steps picked from the step types. It makes the folders and a workbook with
+/// no example in it: the testcase, its steps with their quick fields, one data row R1 and only the Data ID column.
+/// </summary>
 public sealed class InstanceBuilderWindow : Window
 {
-    private readonly TextBox _name = new() { Text = "DataEngine_" };
+    public const string Prefix = "DataEngine_";
+    private readonly TextBox _name = new() { Tag = "instance-name", Watermark = "for example browser" };
+    private readonly TextBlock _creates = new() { FontSize = 11.5, Opacity = .65, Tag = "instance-creates" };
+    private readonly TextBox _testcase = new() { Text = "Test1", Tag = "plan-testcase" };
+    private readonly TextBlock _message = new() { Foreground = DashboardStyle.Red, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = "plan-message" };
     private readonly string _defaultRoot;
     private readonly string _workbookName;
-    private readonly ComboBox _template = new() { ItemsSource = new[] { LoadTestingTool.MockServer.SampleInstance.SimpleTemplateName, LoadTestingTool.MockServer.SampleInstance.TemplateName, LoadTestingTool.MockServer.SampleInstance.SharedBrowserTemplateName, LoadTestingTool.MockServer.SampleInstance.SmartTemplateName }, SelectedIndex = 0 };
-    private readonly TextBox _message = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    private readonly Button _create;
+    public StepPlanEditor Steps { get; } = new();
     public string? CreatedFolder { get; private set; }
+    /// <summary>The first step that asked to be recorded after creating (Browser or Desktop), or null.</summary>
+    public string? RecordStep { get; private set; }
 
-    /// <summary>The central settings file; the sample instance registers its SQLite connection profile there.</summary>
+    /// <summary>The central settings file (kept for callers; a new instance registers nothing there).</summary>
     public string? SettingsFile { get; set; }
 
     public InstanceBuilderWindow(string defaultRoot, string workbookName = "DataEngine.xlsx")
     {
         _defaultRoot = Path.GetFullPath(defaultRoot);
         _workbookName = Path.GetFileName(string.IsNullOrWhiteSpace(workbookName) ? "DataEngine.xlsx" : workbookName);
-        Title = "Create DataEngine instance";
-        Width = 900; Height = 680; MinWidth = 760; MinHeight = 560;
+        Title = "New instance";
+        Width = 900; Height = 760; MinWidth = 760; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var suffix = 1;
-        while (Directory.Exists(Path.Combine(defaultRoot, _name.Text))) _name.Text = $"DataEngine_{suffix++}";
-        _name.TextChanged += (_, _) =>
-        {
-            Validate();
-        };
-        _create = DashboardStyle.Action("Create instance", Create, "primary");
-        var form = new StackPanel { Spacing = 12 };
-        form.Children.Add(DashboardStyle.Text("Create DataEngine instance", 22, true));
-        form.Children.Add(DashboardStyle.Text("Generate a valid workbook, folders, examples, and a README sheet. You can edit the generated instance in the guided editor afterward.", 12, false, DashboardStyle.Muted));
-        form.Children.Add(Field("Instance name", _name));
-        form.Children.Add(Field("Template", _template));
-        var preview = new Border { Background = DashboardStyle.Panel, BorderBrush = DashboardStyle.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14), Child = new StackPanel { Spacing = 8, Children =
-        {
-            DashboardStyle.Text("Generated structure", 14, true),
-            DashboardStyle.Text(_workbookName, 12),
-            DashboardStyle.Text("  config — testcase and step definitions", 12, false, DashboardStyle.Muted),
-            DashboardStyle.Text("  request — data rows and step variables", 12, false, DashboardStyle.Muted),
-            DashboardStyle.Text("  response — assertion columns and extraction", 12, false, DashboardStyle.Muted),
-            DashboardStyle.Text("  README — examples, functions, verbs and rules", 12, false, DashboardStyle.Muted),
-            DashboardStyle.Text("Folders: Templates, Queries, Scripts, Inputs, Artifacts, History, Logs, Results", 12, false, DashboardStyle.Muted)
-        } } };
-        form.Children.Add(preview);
-        _message.Foreground = DashboardStyle.Red; form.Children.Add(_message);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { DashboardStyle.Action("Cancel", () => Close(null)), _create } };
+        _name.TextChanged += (_, _) => Validate(quiet: true);
+        _testcase.TextChanged += (_, _) => _message.Text = string.Empty;
+        Steps.Changed += () => _message.Text = string.Empty;
+        var create = DashboardStyle.Action("Create", Create, "primary");
+        create.Tag = "plan-create";
+        var form = new StackPanel { Spacing = 10 };
+        form.Children.Add(DashboardStyle.Text("New instance", 22, true));
+        form.Children.Add(new StackPanel { Spacing = 4, Children = { DashboardStyle.Text("Instance name", 12, false, DashboardStyle.Muted), _name, _creates } });
+        form.Children.Add(new StackPanel { Spacing = 4, Children = { DashboardStyle.Text("First testcase", 12, false, DashboardStyle.Muted), _testcase } });
+        form.Children.Add(Steps);
+        form.Children.Add(DashboardStyle.Text("Data: one row R1 with only its Data ID. REQUEST and EXPECTED columns come when you bind a field, add a check or press + column.", 11.5, false, DashboardStyle.Muted));
+        form.Children.Add(_message);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { DashboardStyle.Action("Cancel", () => Close(null)), create } };
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(24) };
         root.Children.Add(new ScrollViewer { Content = form }); Grid.SetRow(buttons, 1); root.Children.Add(buttons); Content = root;
-        Validate();
+        Validate(quiet: true);
     }
 
-    private static Control Field(string label, Control control) => new StackPanel { Spacing = 5, Children = { DashboardStyle.Text(label, 12, false, DashboardStyle.Muted), control } };
-    private void Validate()
+    /// <summary>The full instance name: what was typed with DataEngine_ in front (typed with the prefix, it is not doubled).</summary>
+    public string InstanceName
     {
-        var name = _name.Text?.Trim() ?? "";
-        var validName = name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
-        _message.Text = string.IsNullOrWhiteSpace(name) ? "Enter an instance name." : !validName ? "Instance name contains invalid filename characters." : "";
-        _create.IsEnabled = string.IsNullOrWhiteSpace(_message.Text);
+        get
+        {
+            var typed = (_name.Text ?? string.Empty).Trim();
+            return typed.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) ? typed : Prefix + typed;
+        }
     }
+
+    private string? Validate(bool quiet)
+    {
+        var typed = (_name.Text ?? string.Empty).Trim();
+        _creates.Text = typed.Length == 0 ? $"Creates Instances\\{Prefix}…" : $"Creates Instances\\{InstanceName}";
+        var problem = typed.Length == 0 ? "Enter a name for the instance." : InstanceOperations.CheckName(_defaultRoot, InstanceName);
+        _message.Text = quiet && typed.Length == 0 ? string.Empty : problem ?? string.Empty;
+        return problem;
+    }
+
     private void Create()
     {
+        if (Validate(quiet: false) is not null) return;
+        if (string.IsNullOrWhiteSpace(_testcase.Text)) { _message.Text = "Enter a name for the first testcase."; return; }
+        var plan = Steps.Plan;
+        if (plan.Count == 0) { _message.Text = "Pick at least one step type below."; return; }
+        if (StepPlan.Problem(plan) is { } missing) { _message.Text = missing; return; }
         try
         {
-            var name = _name.Text!.Trim();
-            var folder = Path.GetFullPath(Path.Combine(_defaultRoot, name));
-            if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any()) throw new InvalidOperationException("The target folder already exists and is not empty.");
-            DataEditor.InstanceOperations.EnsureFolders(folder);
-            if (_template.SelectedItem as string == LoadTestingTool.MockServer.SampleInstance.TemplateName)
-                LoadTestingTool.MockServer.SampleInstance.Build(folder, _workbookName, settingsFile: SettingsFile);
-            else if (_template.SelectedItem as string == LoadTestingTool.MockServer.SampleInstance.SmartTemplateName)
-                LoadTestingTool.MockServer.SampleInstance.BuildSmartScenarios(folder, _workbookName);
-            else if (_template.SelectedItem as string == LoadTestingTool.MockServer.SampleInstance.SharedBrowserTemplateName)
-                LoadTestingTool.MockServer.SampleInstance.BuildSharedBrowser(folder, _workbookName);
-            else
-                LoadTestingTool.MockServer.SampleInstance.BuildSimple(folder, _workbookName);
-            CreatedFolder = folder; Close();
-            return;
+            var folder = Path.GetFullPath(Path.Combine(_defaultRoot, InstanceName));
+            InstanceOperations.EnsureFolders(folder);
+            var (_, names) = StepPlan.CreateWorkbook(folder, _workbookName, _testcase.Text!.Trim(), plan);
+            var recordAt = plan.ToList().FindIndex(p => p.RecordAfter && StepPlan.CanRecord(p.Type));
+            if (recordAt >= 0 && recordAt < names.Count) RecordStep = names[recordAt];
+            CreatedFolder = folder;
+            Close();
         }
-        catch (Exception ex) { _message.Text = $"Could not create instance: {ex.Message}"; _create.IsEnabled = false; }
+        catch (Exception ex) { _message.Text = $"Could not create the instance: {ex.Message}"; }
     }
 }

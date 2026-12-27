@@ -31,7 +31,12 @@ public partial class DataEditorWindow
         await builder.ShowDialog(this);
         if (string.IsNullOrWhiteSpace(builder.CreatedFolder)) return;
         var node = _shell.AddCreatedInstance(builder.CreatedFolder);
-        node?.Editor?.Notify($"Created instance {node.Name}. Add testcases with the + beside it.", false);
+        if (node is null) return;
+        if (node.CanLoad) _shell.EnsureLoaded(node);
+        node.IsExpanded = true;
+        if (node.Testcases.FirstOrDefault() is { } first) { first.IsExpanded = true; _shell.SelectedNode = (object?)first.StepNodes.FirstOrDefault() ?? first; }
+        node.Editor?.Notify($"Created instance {node.Name} with testcase {node.Testcases.FirstOrDefault()?.Name}. Add more testcases with the + beside it.", false);
+        if (builder.RecordStep is { } record) StartRecording(record);
     }
 
     internal async Task DuplicateInstanceAsync(InstanceNode? source)

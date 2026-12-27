@@ -11,6 +11,28 @@ public sealed record TestcaseTransferResult(int NewIndex, string NewName, int St
 public sealed partial class WorkbookDocument
 {
     /// <summary>Adds a testcase with one HTTP step and one empty data row under the next free number; returns its number.</summary>
+    /// <summary>A new testcase with no steps yet and one data row (<paramref name="dataId"/>) in the request and response sheets: the steps are added after it (AddStep). Returns its number and its name (made unique).</summary>
+    public (int Index, string Name) AddEmptyTestcase(string? name = null, string dataId = "R1")
+    {
+        EnsureNumericIndexes();
+        var all = GetTestcases();
+        var index = all.Select(t => t.Index).DefaultIfEmpty(0).Max() + 1;
+        var taken = all.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        name = string.IsNullOrWhiteSpace(name) ? "NewTestcase" + index.ToString(CultureInfo.InvariantCulture) : name.Trim();
+        var unique = name;
+        for (var n = 2; taken.Contains(unique); n++) unique = name + n.ToString(CultureInfo.InvariantCulture);
+        var number = index.ToString(CultureInfo.InvariantCulture);
+        foreach (var table in new[] { Request, Response })
+        {
+            if (table.FindColumn("dataid") < 0) continue;
+            var row = table.AddRow();
+            row.Set("testcaseindex", number);
+            if (table.FindColumn("testcase") >= 0) row.Set("testcase", unique);
+            row.Set("dataid", dataId);
+        }
+        return (index, unique);
+    }
+
     public int AddBlankTestcase(string? name = null)
     {
         EnsureNumericIndexes();

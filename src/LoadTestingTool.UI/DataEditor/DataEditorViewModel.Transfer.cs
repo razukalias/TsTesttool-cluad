@@ -9,6 +9,51 @@ public sealed partial class DataEditorViewModel
     public WorkbookDocument Document => _document;
 
     /// <summary>The "+" on an instance: a new testcase with one step and one data row, shown straight away.</summary>
+    /// <summary>The step names the workbook has (new names avoid them).</summary>
+    public IReadOnlyList<string> AllStepNames => _document.Config.Rows.Where(r => !r.IsBlank).Select(r => r.Get("stepname").Trim()).Where(n => n.Length > 0).ToList();
+
+    /// <summary>New testcase from the dialog: its steps as picked, one data row R1. Returns its number and the names its steps got, or null.</summary>
+    public (int Index, IReadOnlyList<string> Steps)? AddPlannedTestcase(string name, IReadOnlyList<LoadTestingTool.Editing.PlannedStep> steps)
+    {
+        Record("add testcase");
+        try
+        {
+            var added = LoadTestingTool.Editing.StepPlan.AddTestcase(_document, name, steps, TemplatesFolder);
+            MarkChanged();
+            LoadTestcases(added.Index);
+            ShowStatus($"Added testcase {added.Name} with {added.Steps.Count} {(added.Steps.Count == 1 ? "step" : "steps")} and one data row R1.", isError: false);
+            return (added.Index, added.Steps);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            DiscardLastRecord();
+            ShowStatus(ex.Message, isError: true);
+            return null;
+        }
+    }
+
+    /// <summary>Add step from the dialog: at the end of the selected testcase, with its quick field. Returns the name it got, or null.</summary>
+    public string? AddPlannedStep(LoadTestingTool.Editing.PlannedStep step)
+    {
+        if (SelectedTestcase is not { } testcase) return null;
+        Record($"add {step.Type} step");
+        try
+        {
+            var name = LoadTestingTool.Editing.StepPlan.AddSteps(_document, testcase.Index, testcase.Name, [step], TemplatesFolder)[0];
+            StepsChanged();
+            BuildSteps();
+            if (StepRows.FirstOrDefault(r => string.Equals(r.CurrentName, name, StringComparison.OrdinalIgnoreCase)) is { } added) { added.IsExpanded = true; SelectedStep = added; }
+            ShowStatus($"Added {step.Type} step {name}.", isError: false);
+            return name;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            DiscardLastRecord();
+            ShowStatus(ex.Message, isError: true);
+            return null;
+        }
+    }
+
     public int? AddTestcaseQuick()
     {
         Record("add testcase");

@@ -15,6 +15,33 @@ public sealed partial class EditorShellViewModel
         return node;
     }
 
+    /// <summary>New testcase (the + on an instance, from the dialog): the testcase with its steps; selects its first step. Returns the new testcase, or null.</summary>
+    public async Task<TestcaseItem?> AddPlannedTestcaseAsync(InstanceNode instance, string name, IReadOnlyList<LoadTestingTool.Editing.PlannedStep> steps)
+    {
+        if (instance.CanLoad) await LoadAsync(instance);
+        if (instance.Editor is not { } editor) return null;
+        instance.IsExpanded = true;
+        if (editor.AddPlannedTestcase(name, steps) is not { } added) return null;
+        var node = instance.Testcases.FirstOrDefault(t => t.Index == added.Index);
+        if (node is null) return null;
+        node.IsExpanded = true;
+        SelectedNode = (object?)node.StepNodes.FirstOrDefault() ?? node;
+        return node;
+    }
+
+    /// <summary>Add step (the + on a testcase, from the dialog): the step at the end of the testcase, selected.</summary>
+    public StepNode? AddPlannedStep(TestcaseItem testcase, LoadTestingTool.Editing.PlannedStep step)
+    {
+        if (EditorOf(testcase) is not { } editor) return null;
+        Current = editor;
+        if (!ReferenceEquals(editor.SelectedTestcase, testcase)) editor.SelectedTestcase = testcase;
+        if (editor.AddPlannedStep(step) is not { } name) return null;
+        testcase.IsExpanded = true;
+        var node = testcase.StepNodes.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (node is not null) SelectedNode = node;
+        return node;
+    }
+
     /// <summary>Reads an instance's workbook now (for the copy menus, which need its testcases).</summary>
     public void EnsureLoaded(InstanceNode instance) { if (instance.CanLoad) Load(instance); }
 
@@ -103,6 +130,9 @@ public sealed partial class EditorShellViewModel
 
     /// <summary>Removes the step that was right-clicked (not the selected one) with its data columns, then selects a neighbour.</summary>
     /// <summary>Makes the step's instance and testcase current and returns its editor (null when it cannot be opened).</summary>
+    /// <summary>The editor of the workbook a testcase is in.</summary>
+    public DataEditorViewModel? EditorForTestcase(TestcaseItem testcase) => EditorOf(testcase);
+
     public DataEditorViewModel? EditorFor(StepNode step)
     {
         if (EditorOf(step) is not { } editor) return null;

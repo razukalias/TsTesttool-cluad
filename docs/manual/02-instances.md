@@ -5,27 +5,31 @@ An **instance** is one folder with one test setup: the workbook (`DataEngine.xls
 ## Creating an instance
 
 ```mock
-title: Create DataEngine instance
-(Instance name: Shop_Simple)
-(Template: Simple: one HTTP step against a mock server (runs offline))
-~ Other choice: Complex: every step type, with files and a mock server (runs offline)
-~ Generated: DataEngine.xlsx (config, request, response, README), MockServer.json, folders Templates, Files, Inputs, Artifacts, History, Logs, Results
-[Cancel] [Create instance]
+title: New instance
+(Instance name: browser)
+~ Creates Instances\DataEngine_browser
+(First testcase: Login)
+~ Steps: 1 Browser1 · Start address https://site/case · [x] record after   2 Request1 · GET · URL https://api/cases
+~ Step types: HTTP / REST, GraphQL, SOAP (WCF), Browser · SQL, File, Desktop app, Mail · If, While, For, For each, Poll, Call testcase, Transaction · Script, Manual check
+[Cancel] [Create]
 ```
 
-Press **＋** above the tree. Give the instance a name and choose a template:
+Press **＋** above the tree.
 
-| Template | What you get | Use it when |
-|---|---|---|
-| **Simple: one HTTP step against a mock server** | One testcase `FirstTest` with one HTTP step and two data rows. A `MockServer.json` with the route it calls. | You start a new test and want an empty, working frame |
-| **Complex: every step type, with files and a mock server** | Ten testcases, one per step type, each step explained in its `note` column; example files; a SQLite sample database and a `MockServer.json` with every route the steps call | You want to learn the tool, or copy a working example of a step type |
-| **Hybrid smart scenarios: local AI, Why rows failed, suggestions, noise, my changes** | Seven testcases of one Web step each (How it runs = Hybrid load, three rows), the smart scenarios site (`/smart`, database `smartcases`) in `MockServer.json`. AI_ChooseValue passes with Tools → Local AI = Smart linking; Fail_SignIn, Fail_ServerError and Fail_Slow fail on purpose (see Why rows failed); Suggestions, Noise and MyChange pass after you use what the tool suggests (each step's note says how). Needs Chrome. Also in the repository as `Instances/Hybrid_SmartScenarios`. | You want to see the hybrid load's smart parts work before trying your own site |
+* **Instance name:** type only the name, for example `browser`; the tool adds `DataEngine_` in front (the line under the box shows the folder it makes). A name that is taken is refused.
+* **First testcase:** its name, for example `Login`.
+* **Steps:** press a step type below the list to add a step of that type (hover a type for what it is for). Each step gets a suggested name you can change (`Browser1`, `Request1`, `Sql1`…), and ↑ ↓ ✕ to order or remove it. Some types have one quick field: the **URL** of an HTTP, SOAP, GraphQL or CaseQL step (needed: such a step cannot run without it; HTTP also gets its method), the **Start address** of a Browser step, the **Connection string** of a SQL step, the **Program to start** of a Desktop step. Everything else is set in the editor afterwards.
+* **record after** (Browser and Desktop steps): the recorder opens on that step right after the instance is made (with the start address already in the script).
 
-Both run **offline**: start the mock server first (**Tools ▾ › Mock server…** › open `MockServer.json` › **Run**), then run the instance.
+**Create** makes the folders (Templates, Queries, Scripts, Inputs, Artifacts, History, Logs, Results) and the workbook with this testcase and its steps, **one data row `R1`** and only the **Data ID** column: no example columns. REQUEST and EXPECTED columns come when you bind a recorded field to a column, add a check or press **+ column**. A Browser step with a start address gets the script `Templates/<step>.csx` that opens it; a Desktop step one that starts the program; an HTTP step the empty body `Templates/empty.json`.
 
-> **Example:** Create `Shop_Simple` with the Simple template. Run the mock server, run the instance: two rows, both green. Now add a second step in the editor and copy the URL pattern of **GetUser**.
+**More testcases and steps:** the **＋** beside an instance opens **New testcase** (a name and its steps, the same way), the **＋** beside a testcase opens **Add step** (one step type, its name and quick field). Right-click on a step still offers *Add step ▸ type* after it or inside a control step.
 
-### What the Complex template contains
+### The example instances
+
+The ready-made examples (Simple, Complex, Shared browser, Hybrid smart scenarios) are no longer in the New instance dialog; they will come back as examples of the mock server. What they contain is kept here for reference.
+
+#### What the Complex example contains
 
 | Testcase | Shows |
 |---|---|
