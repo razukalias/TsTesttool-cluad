@@ -311,6 +311,7 @@
                   <TextBlock Text="Default view" FontSize="12" VerticalAlignment="Center" />
                   <ComboBox x:Name="DefaultViewBox" MinWidth="170" FontSize="12" ToolTip.Tip="The view a testcase opens in: Table (the default), Config edit mode, Record view, JSON view, or the view you used last. Switching the view with the droplist above changes only what is shown, not this setting." />
                 </StackPanel>
+                <CheckBox x:Name="ShowSheetsBox" Content="Show the workbook's sheets" FontSize="12" Margin="0,8,0,0" ToolTip.Tip="Off (default): the table shows only the testcase's data rows. On: the config sheet, README and your own sheets are tabs above the table, with the sheet list (▾) and + to add a sheet." />
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
                   <TextBlock Text="Theme" FontSize="12" VerticalAlignment="Center" />
                   <ComboBox x:Name="ThemeBox" MinWidth="120" FontSize="12" ToolTip.Tip="Dark, Light (white, black text) or Light grey. Applies to every window at once and is remembered." />
@@ -559,13 +560,7 @@
                 <Button Tag="table-run-latest" Content="Show the latest run" Command="{Binding ShowLatestRunCommand}" IsVisible="{Binding ShowingEarlierRun}" MinHeight="36" />
                 <TextBlock Text="{Binding EarlierRunText}" IsVisible="{Binding ShowingEarlierRun}" Foreground="{local:Pal #F6A623}" VerticalAlignment="Center" />
               </StackPanel>
-              <Button Content="Find &amp; replace" Command="{Binding OpenFindCommand}" Margin="0,0,8,8" MinHeight="36" />
-              <Button Content="+ Column" Tag="add-column" Command="{Binding OpenAddColumnCommand}" Margin="0,0,8,8" MinHeight="36" ToolTip.Tip="Add a request (variable) or expected-value column for a step of this testcase, even a step that has no columns yet" />
-              <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,8,8">
-                <ComboBox Tag="csv-action" ItemsSource="{Binding CsvActions}" SelectedIndex="{Binding CsvActionIndex, Mode=TwoWay}" MinWidth="130" MinHeight="36" ToolTip.Tip="Choose Import CSV or Export CSV, then press the button beside it" />
-                <Button Tag="csv-run" Content="▶" Command="{Binding RunCsvActionCommand}" MinHeight="36" MinWidth="36" ToolTip.Tip="Run the selected CSV action" />
-              <Button x:Name="OpenSeparateToolButton" Content="↗" FontSize="20" Padding="8,0,8,2" MinHeight="36" MinWidth="40" ToolTip.Tip="Open this table in a separate window: only the table area with its filters, for editing only (no running, no results). Save here first" />
-              </StackPanel>
+              <Button x:Name="OpenSeparateToolButton" Content="↗" FontSize="20" Padding="8,0,8,2" MinHeight="36" MinWidth="40" Margin="0,0,8,8" ToolTip.Tip="Open this table in a separate window: only the table area with its filters, for editing only (no running, no results). Save here first" />
             </WrapPanel>
           </StackPanel>
           </ScrollViewer>
@@ -682,6 +677,13 @@
       <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" Margin="0,0,6,0" ClipToBounds="True">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
           <ComboBox x:Name="ViewModeBox" Tag="view-mode" ItemsSource="{Binding ViewModes}" SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}" MinWidth="210" MinHeight="36" ToolTip.Tip="View mode. Table view: the rows of the request and response sheets, one row per data row. Config edit mode: the steps of the testcase as forms. Record view: one data row as a list, each value built from parts." />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" Tag="table-actions" IsVisible="{Binding ShowDataGrid}">
+            <Button Content="+ Row" Tag="add-row" Command="{Binding AddOneRowCommand}" MinHeight="36" ToolTip.Tip="Add an empty data row at the end of this testcase (right-click the table for more: several rows, insert above or below, duplicate)" />
+            <Button Content="+ Column" Tag="add-column" Command="{Binding OpenAddColumnCommand}" MinHeight="36" ToolTip.Tip="Add a request (variable) or expected-value column for a step of this testcase, even a step that has no columns yet" />
+            <ComboBox Tag="csv-action" ItemsSource="{Binding CsvActions}" SelectedIndex="{Binding CsvActionIndex, Mode=TwoWay}" MinWidth="130" MinHeight="36" ToolTip.Tip="Choose Import or Export, then press the button beside it" />
+            <Button Tag="csv-run" Content="▶" Command="{Binding RunCsvActionCommand}" MinHeight="36" MinWidth="36" ToolTip.Tip="Run the selected import or export" />
+            <Button Content="Find &amp; replace" Command="{Binding OpenFindCommand}" MinHeight="36" />
+          </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowData}" VerticalAlignment="Center"><TextBlock Text="{Binding RowCountText}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" /><TextBlock Text="{Binding SelectionText}" Foreground="{local:Pal #8CC1FF}" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
         </Grid>
         <StackPanel Grid.Row="1" Spacing="10" Margin="0,0,0,10">
@@ -797,7 +799,7 @@
       </StackPanel>
         <Border Grid.Row="2" IsVisible="{Binding ShowData}" Classes="panel" ClipToBounds="True">
           <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Tag="sheet-tab-bar">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Tag="sheet-tab-bar" IsVisible="{Binding ShowSheetTabs}">
           <ListBox x:Name="SheetTabs" ItemsSource="{Binding OpenSheets}" SelectedItem="{Binding ActiveSheet, Mode=TwoWay}" IsVisible="{Binding OpenSheets.Count, Converter={x:Static vm:SheetTabsConverters.MoreThanOne}}" Background="Transparent">
             <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
           </ListBox>

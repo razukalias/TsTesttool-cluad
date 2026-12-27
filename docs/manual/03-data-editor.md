@@ -41,11 +41,12 @@ Instances › testcases › steps. Click a testcase to see its data rows in the 
 One row per data ID. The first columns are the request values (what each step sends), then the expected values (what each step should return).
 
 * Click a cell and type. Typing in one cell is one Undo step.
-* **＋ Rows…** adds rows, **＋ Columns…** adds columns; the row menu duplicates, removes or clears values.
+* The line above the grid holds what changes the table: **+ Row** (an empty row at the end), **+ Column** (a request or expected-value column for a step), **Import… / Export ▶** and **Find & replace**. The row menu (right-click) adds several rows, inserts above or below, duplicates, removes or clears values.
+* **Only the data is shown.** The workbook's other sheets (config, README and any of your own) are not tabs by default: the steps are edited in the tree and the step form. To see them, tick **Show the workbook's sheets** in the settings menu; the tabs, the sheet list **▾** and **＋** (add a sheet) appear above the grid. Hiding them changes only the view: the workbook keeps every sheet.
 * **Show every column** (a tick above the grid) shows all columns of all testcases instead of the ones of the selected testcase. It is on by default.
 * Filters above the grid: type in **Cell values** (`value1 & value2` finds rows holding either), add a column filter, or tick **Failed rows only**, **Failed cells only**, **Passed rows only**, **Missing columns only**.
 * The title bar holds **Row contains…** (rows with a cell holding the text) and **Filters ▾**: a popup with the column filters by **header** and by **cell value**, and **Only these rows** (`1,2,5-9`). The button counts the filters that are on, for example **Filters (2) ▾**. Undo, Redo, Reload, Backups and **Save** sit on the title line, next to the saved/unsaved mark.
-* **Find & replace** works on the whole sheet or only on the selection, optionally whole cell only and match case.
+* **Find & replace** (above the grid) works on the whole sheet or only on the selection, optionally whole cell only and match case.
 * A **Data ID** or **step name** is taken when you leave the cell, because it renames the row's or the step's columns.
 
 > **Tip:** Press Ctrl+Space in a cell to see suggestions (variables, functions, verbs).

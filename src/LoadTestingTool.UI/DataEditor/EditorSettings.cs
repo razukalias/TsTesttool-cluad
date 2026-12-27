@@ -17,6 +17,13 @@ public sealed class EditorSettings
     /// <summary>The view mode last switched to, used when <see cref="DefaultView"/> is "Last used".</summary>
     public int LastView { get; set; }
 
+    /// <summary>Show the workbook's sheets (config, README and any other) as tabs above the table, with the sheet list and + sheet.
+    /// Off (default): the table shows only the testcase's data rows (request and expected values).</summary>
+    public bool ShowWorkbookSheets { get; set; } = ShowSheetsWhenUnset;
+
+    /// <summary>The value of <see cref="ShowWorkbookSheets"/> when the settings file does not have it: false (only the data).</summary>
+    public static bool ShowSheetsWhenUnset { get; set; }
+
     /// <summary>Per workbook, the sheets whose tab is hidden in Table view (empty or missing = all sheets).</summary>
     public Dictionary<string, List<string>> HiddenSheets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

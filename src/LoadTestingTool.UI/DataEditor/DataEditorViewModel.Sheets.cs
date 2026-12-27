@@ -109,9 +109,24 @@ public sealed partial class DataEditorViewModel
     /// <summary>Text on the toolbar button: "All sheets" or how many are shown.</summary>
     public string SheetFilterText => SheetChoices.All(c => c.IsShown) ? "All sheets" : $"{SheetChoices.Count(c => c.IsShown)} of {SheetChoices.Count} sheets";
 
+    /// <summary>Whether the sheet tabs (config, README, other sheets, the sheet list and + sheet) are shown. Off by default:
+    /// only the data rows. Set from <see cref="EditorSettings.ShowWorkbookSheets"/> and changed for every open editor by the setting.</summary>
+    public bool ShowSheetTabs
+    {
+        get => _showSheetTabs ??= EditorSettings.Load().ShowWorkbookSheets;
+        set
+        {
+            if (_showSheetTabs == value) return;
+            _showSheetTabs = value;
+            OnPropertyChanged();
+            RefreshOpenSheets();
+        }
+    }
+    private bool? _showSheetTabs;
+
     private void RefreshOpenSheets()
     {
-        var shown = SheetChoices.Where(c => c.IsShown).Select(c => c.Name).ToList();
+        var shown = ShowSheetTabs ? SheetChoices.Where(c => c.IsShown).Select(c => c.Name).ToList() : [DataSheet];
         if (shown.Count == 0) shown.Add(DataSheet);   // there is always something to look at
         OpenSheets.Clear();
         foreach (var name in shown) OpenSheets.Add(name);

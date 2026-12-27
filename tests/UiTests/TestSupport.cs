@@ -22,7 +22,12 @@ internal static class TestEnvironment
     /// <summary>Keeps the tests away from the real per-user settings file.</summary>
     [System.Runtime.CompilerServices.ModuleInitializer]
     internal static void IsolateSettings()
-        => LoadTestingTool.UI.DataEditor.EditorSettings.FilePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "uitests-settings-" + Guid.NewGuid().ToString("N"), "data-editor.json");
+    {
+        LoadTestingTool.UI.DataEditor.EditorSettings.FilePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "uitests-settings-" + Guid.NewGuid().ToString("N"), "data-editor.json");
+        // most tests were written with the sheet tabs shown (also with the settings files some tests swap in);
+        // SheetsHiddenTests switches them off on its own editors
+        LoadTestingTool.UI.DataEditor.EditorSettings.ShowSheetsWhenUnset = true;
+    }
 }
 
 internal sealed class TempDir : IDisposable

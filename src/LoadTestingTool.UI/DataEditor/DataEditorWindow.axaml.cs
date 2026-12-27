@@ -38,6 +38,7 @@ public partial class DataEditorWindow : Window
         InitStepCards();
         WireThemeBox();
         WireDefaultViewBox();
+        WireShowSheetsBox();
         InitInstanceButtons();
         Opened += async (_, _) =>
         {
@@ -85,6 +86,24 @@ public partial class DataEditorWindow : Window
         box.ItemsSource = DefaultView.Choices;
         box.SelectedIndex = DefaultView.Chosen;
         box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0) DefaultView.Choose(box.SelectedIndex); };
+    }
+
+    private void WireShowSheetsBox()
+    {
+        if (this.FindControl<CheckBox>("ShowSheetsBox") is not { Tag: null } box) return;
+        box.Tag = "wired";
+        box.IsChecked = EditorSettings.Load().ShowWorkbookSheets;
+        box.IsCheckedChanged += (_, _) => SetShowSheets(box.IsChecked == true);
+    }
+
+    /// <summary>Saves the choice and applies it to every open workbook.</summary>
+    internal void SetShowSheets(bool on)
+    {
+        var settings = EditorSettings.Load();
+        if (settings.ShowWorkbookSheets != on) { settings.ShowWorkbookSheets = on; settings.Save(); }
+        if (DataContext is EditorShellViewModel shell)
+            foreach (var instance in shell.Instances)
+                if (instance.Editor is { } editor) editor.ShowSheetTabs = on;
     }
 
     private void WireThemeBox()

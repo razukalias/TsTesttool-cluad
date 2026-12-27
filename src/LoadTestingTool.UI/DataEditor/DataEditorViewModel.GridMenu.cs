@@ -9,6 +9,10 @@ public sealed partial class DataEditorViewModel
 {
     private static string Rows(int n) => n == 1 ? "row" : "rows";
 
+    /// <summary>The + Row button above the table: one empty row at the end of the testcase.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void AddOneRow() => AddRows(1);
+
     /// <summary>Appends empty rows at the end of the testcase.</summary>
     public void AddRows(int count)
     {
