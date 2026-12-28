@@ -52,6 +52,8 @@ public static class StepExamples
 
     public static IReadOnlyList<CompleteExample> Complete { get; } =
     [
+        new("practice", "Practice website for recording", "practice-site", "A whole website to try the recorder on: every kind of field, frames, popups, a sign-in, and a case card with a disabled field and a small window that uploads several files.",
+            "3 testcases: two finished recordings and one for your own", "Chrome", "", (folder, workbook, port) => BuildPractice(folder, workbook, port)),
         new("tour", "Tour", "tour", "How the step types work together: values passed from one step to the next, a database value used in an HTTP call, faults, files and loops.",
             "10 testcases", "", "", (folder, workbook, port) => SampleInstance.Build(folder, workbook, port)),
         new("shared", "Shared browser", "shared-browser", "Read an order from a web page, approve it with a REST call, then carry on in the same page.",
@@ -107,6 +109,13 @@ public static class StepExamples
         var chosen = Chosen(types);
         if (chosen.Count == 0) throw new ArgumentException("Choose at least one step type.", nameof(types));
         var parts = Collect(chosen.Select(e => e.Type), port, smtpPort ?? FreePort(25250), practice);
+        List<(string, string)> readme = [("Examples", "One small example per step type. The note of each step says what it shows.")];
+        readme.AddRange(chosen.Select(e => (e.Label, e.Learn + (e.Needs.Length > 0 ? $" Needs {e.Needs}." : ""))));
+        return Write(folder, parts, workbookName, readme);
+    }
+
+    private static string Write(string folder, Parts parts, string workbookName, List<(string Topic, string Text)> about)
+    {
         foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
         foreach (var (name, text) in parts.Files)
         {
@@ -115,20 +124,82 @@ public static class StepExamples
             File.WriteAllText(path, text);
         }
         if (parts.Database) SampleDatabase.Create(Path.Combine(folder, "Files", "sample.db"));
-        if (parts.Routes.Count > 0) new MockServerConfig { Name = Path.GetFileName(folder), Port = port, Routes = parts.Routes }.Save(Path.Combine(folder, SampleInstance.MockConfigFile));
+        if (parts.Routes.Count > 0) new MockServerConfig { Name = Path.GetFileName(folder), Port = new Uri(parts.Origin).Port, Routes = parts.Routes }.Save(Path.Combine(folder, SampleInstance.MockConfigFile));
 
         using var book = new XLWorkbook();
         SampleInstance.WriteConfig(book, parts.Cases.SelectMany((c, i) => c.Steps.Select(s => s with { Index = i + 1, Case = c.Name })).ToList(), timeout: 60);
         WriteData(book, "request", parts.Cases, row => row.Request);
         WriteData(book, "response", parts.Cases, row => row.Expected);
         var readme = book.Worksheets.Add("README");
-        readme.Cell(1, 1).Value = "Examples"; readme.Cell(1, 2).Value = "One small example per step type. The note of each step says what it shows.";
-        readme.Cell(2, 1).Value = "Mock server"; readme.Cell(2, 2).Value = parts.Routes.Count > 0 ? $"{SampleInstance.MockConfigFile} in this folder, {parts.Origin}. A run offers to start it." : "Not needed.";
-        for (var i = 0; i < chosen.Count; i++) { readme.Cell(i + 3, 1).Value = chosen[i].Label; readme.Cell(i + 3, 2).Value = chosen[i].Learn + (chosen[i].Needs.Length > 0 ? $" Needs {chosen[i].Needs}." : ""); }
+        about.Add(("Mock server", parts.Routes.Count > 0 ? $"{SampleInstance.MockConfigFile} in this folder, {parts.Origin}. A run offers to start it." : "Not needed."));
+        for (var i = 0; i < about.Count; i++) { readme.Cell(i + 1, 1).Value = about[i].Topic; readme.Cell(i + 1, 2).Value = about[i].Text; }
         readme.Column(1).Width = 20; readme.Column(2).Width = 110;
         var workbookPath = Path.Combine(folder, workbookName);
         book.SaveAs(workbookPath);
         return workbookPath;
+    }
+
+    /// <summary>The practice website for the recorder: the whole test site, two finished recordings (written the way the recorder writes them, so Edit recording shows them) and one testcase to record yourself.</summary>
+    public static string BuildPractice(string folder, string workbookName = "DataEngine.xlsx", int port = FirstPort)
+    {
+        folder = Path.GetFullPath(folder);
+        var p = new Parts { Origin = $"http://127.0.0.1:{port}", SmtpPort = 0, Practice = null };
+        p.Routes.AddRange(MockTestSite.Routes());
+        var site = p.Origin + MockTestSite.DefaultPath;
+        p.Files["Files/letter.txt"] = "A letter to upload.\n";
+        p.Files["Files/invoice.txt"] = "An invoice to upload.\n";
+        RecordedLocator Label(string text, int tab = 0) => new("label", text, Tab: tab);
+        RecordedLocator Button(string text, int tab = 0) => new("role", text, "button", Tab: tab);
+        RecordedLocator Css(string css, int tab = 0) => new("css", css, Tab: tab);
+        p.Files["Templates/practice-form.csx"] = BrowserCode.Generate(
+        [
+            new("goto", null, site + "/elements"),
+            new("fill", Label("Name"), Column: "visitor"),
+            new("select", Css("#country"), Column: "country"),
+            new("check", Label("I accept the terms")),
+            new("expectreadonly", Label("Read-only")),
+            new("click", Button("Save")),
+            new("expecttext", Css("#status"), Output: "status"),
+        ]);
+        p.Files["Templates/practice-attach.csx"] = BrowserCode.Generate(
+        [
+            new("goto", null, site + "/case"),
+            new("expectdisabled", Label("Case number"), Name: "The case number is locked"),
+            new("expectvalue", Label("Case number"), "4711"),
+            new("expectdisabled", Button("Save case")),
+            new("fill", Label("Subject"), Column: "subject"),
+            new("click", Button("Attach files")),
+            new("popup", null, "1"),
+            new("upload", Label("Files", 1), Column: "files", Tab: 1),
+            new("click", Button("Upload", 1), Tab: 1),
+            new("expectcontains", Css("#upload-status", 1), "files uploaded", Tab: 1, Name: "Wait until the upload is ready"),
+            new("click", Button("Done", 1), Tab: 1),
+            new("click", Button("Save case")),
+            new("expecttext", Css("#case-result"), Output: "result"),
+        ]);
+        p.Files["Templates/practice-own.csx"] = BrowserCode.Generate([new("goto", null, site)]);
+        const string config = "{\"Browser\":\"chrome\"}";
+        p.Cases.Add(new("FillInForm",
+        [new Step(0, "", "FillForm", "Browser", "practice-form.csx", Config: config, Note: "A finished recording: fill in, choose, tick, check that a field is read-only, save. The name and the country come from the data row; the text after Save is checked by the EXPECTED column FillForm.status. Press Edit recording to see its actions.")],
+        [
+            new("R1", [("visitor", "Anna"), ("country", "se")], [("{eq}FillForm.status", "Saved")]),
+            new("R2", [("visitor", "Bertil"), ("country", "no")], [("{eq}FillForm.status", "Saved")]),
+        ]));
+        p.Cases.Add(new("AttachFiles",
+        [new Step(0, "", "AttachToCase", "Browser", "practice-attach.csx", Config: config, Note: "A finished recording of the hard parts: a check on a disabled field, a small popup window without scroll bars, several files in one upload (the cell holds a|b), and back to the first window. In a visible run the popup is enlarged by itself.")],
+        [
+            new("R1", [("subject", "New roof"), ("files", "Files/letter.txt|Files/invoice.txt")], [("{eq}AttachToCase.result", "Case 4711 saved: New roof, 2 files")]),
+            new("R2", [("subject", "Water damage"), ("files", "Files/letter.txt")], [("{eq}AttachToCase.result", "Case 4711 saved: Water damage, 1 files")]),
+        ]));
+        p.Cases.Add(new("YourTurn",
+        [new Step(0, "", "YourRecording", "Browser", "practice-own.csx", Config: config, Note: "Yours: it only opens the start page of the practice website. Press Edit recording, choose a page there and record what you like. The page Case card has the disabled field and the upload window.")],
+        [new("R1", [], [])]));
+        return Write(folder, p, workbookName,
+        [
+            ("Practice website", "A website to practise recording on. Two finished recordings, and YourTurn to record yourself."),
+            ("Address", $"{site} (while its mock server runs)"),
+            ("Sign in", "User demo, password demo."),
+        ]);
     }
 
     /// <summary>A port for a new example that no mock server in the instances folder uses and nothing listens on now.</summary>

@@ -100,6 +100,7 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
             <div id=g><label><input type=radio name=r value=x> Small</label> <label><input type=radio name=r value=y checked> Large</label></div>
             <table id=t><thead><tr><th>Name</th><th>Qty</th></tr></thead><tbody><tr><td>Pen</td><td>3</td></tr><tr><td>Ink</td><td>7</td></tr></tbody></table>
             """));
+        await _page.WaitForFunctionAsync("() => window.__tstHook && window.__tstHook.ui() && window.__tstHook.ui().bar");   // the toolbar is drawn just after the page has loaded
     }
 
     public async Task DisposeAsync() { if (_browser is not null) await _browser.CloseAsync(); _pw?.Dispose(); }

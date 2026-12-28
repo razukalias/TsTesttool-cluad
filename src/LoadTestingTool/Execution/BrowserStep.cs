@@ -126,7 +126,10 @@ public sealed partial class BrowserGlobals
 
     /// <summary>Which action of the script starts now (the run puts <c>Mark(n);</c> before every action).</summary>
     public ActionMarks Marks { get; } = new();
-    public void Mark(int index) => Marks.Add(index);
+    public void Mark(int index) { if (Abandoned) throw new OperationCanceledException("The step's time limit is over."); Marks.Add(index); }
+
+    /// <summary>The step ended at its time limit: the script does no further action.</summary>
+    internal volatile bool Abandoned;
 
     /// <summary>Set when the run records action pictures: takes the picture before action <c>index</c> (the run puts <c>await Picture(n);</c> after each <c>Mark(n);</c>).</summary>
     public Func<int, Task>? PictureHook { get; set; }
@@ -645,7 +648,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             // Stop: a Playwright action does not see the run's token and would go on until it ends or times out (and Slow motion adds its pause to each one).
             // Closing the browser makes the action that is running fail at once, so the step and the run end within a second or two.
             var stopContext = context; var stopBrowser = browser; var stopOwnProcess = !lite && !borrowed;
-            using var closeOnStop = request.CancellationToken.Register(() => _ = Task.Run(async () =>
+            using var closeOnStop = (request.StopToken ?? request.CancellationToken).Register(() => _ = Task.Run(async () =>
             {
                 try { await stopContext.CloseAsync().WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception) { }
                 if (stopOwnProcess) try { await stopBrowser.CloseAsync().WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception) { }
@@ -703,7 +706,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             if (recording is not null) { recording.StepStarted(); globals.PictureHook = i => recording.BeforeAsync(i, traced, globals, scriptOptions, page); }
             try
             {
-                var value = stepping is not null ? await stepping.RunAsync(scriptCode, scriptOptions, globals, timeout.Token) : await CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token);
+                var value = stepping is not null ? await stepping.RunAsync(scriptCode, scriptOptions, globals, timeout.Token) : await WithinLimitAsync(CSharpScript.EvaluateAsync<object?>(scriptCode, scriptOptions, globals, typeof(BrowserGlobals), timeout.Token), globals, timeout.Token);
                 if (stepping is { Verdict: "failed" }) throw new InvalidOperationException("The step was marked as failed in the step-through panel (Close · failed).");
                 result.Outputs["result"] = value;
                 if (!string.IsNullOrWhiteSpace(options.SaveLogin))
@@ -780,7 +783,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 foreach (var captured in globals.Captured) result.Outputs[captured.Key] = captured.Value;
                 if (pageErrors?.Check(options.PageErrors) is { } pageCheck) { result.Checks.Add(pageCheck); result.Outputs["pageErrors"] = pageErrors.Found.ToList(); }
                 string? traceFile = null;
-                if (tracing && !request.CancellationToken.IsCancellationRequested)
+                if (tracing && !request.Stopped)
                 {
                     tracing = false;
                     try { traceFile = await BrowserTrace.StopAsync(context, options.Trace, true, !borrowed, request.WorkspaceRoot, result.StepName); } catch (Exception) { }
@@ -790,19 +793,19 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 // the window the failed action worked in (a site that opens another window): the screenshot is of that one, the main page's is kept as a second file
                 var failedPage = page;
                 try { var tab = ActionTrace.LastActionTab(traced, globals.Marks); if (tab > 0) { var other = globals.Tab(tab); if (!other.IsClosed) failedPage = other; } } catch (Exception) { }
-                if (diagnostics is not null && (stepping is null || stepping.Passive) && !request.CancellationToken.IsCancellationRequested)
+                if (diagnostics is not null && (stepping is null || stepping.Passive) && !request.Stopped)
                     try { snapshotFolder = await diagnostics.CaptureAsync(context, failedPage, request.WorkspaceRoot, result.StepName, "the step failed", null, null, null, ex.ToString()); result.Outputs["diagnostics"] = snapshotFolder; } catch (Exception) { }
-                var stoppedByUser = request.CancellationToken.IsCancellationRequested;
+                var stoppedByUser = request.Stopped;
                 if (!stoppedByUser && !options.Screenshot.Equals("never", StringComparison.OrdinalIgnoreCase))
                 {
                     // a red border round the element the failed action worked on (when the action names one and it is on the page)
                     var failedAction = result.Actions.FirstOrDefault(a => a.Status == "failed") ?? traced.FirstOrDefault(a => a.Number - 1 == globals.Marks.Snapshot().LastOrDefault().Index);
-                    var marked = failedAction is not null && !request.CancellationToken.IsCancellationRequested && await FailedElement.MarkAsync(failedAction.Code, globals, scriptOptions, CancellationToken.None);
+                    var marked = failedAction is not null && !request.Stopped && await FailedElement.MarkAsync(failedAction.Code, globals, scriptOptions, CancellationToken.None);
                     result.Outputs["screenshot"] = await TakeScreenshotAsync(failedPage, request, result.StepName);
                     if (marked) result.Outputs["elementMarked"] = true;
                     if (!ReferenceEquals(failedPage, page) && !page.IsClosed) result.Outputs["screenshotMainPage"] = await TakeScreenshotAsync(page, request, result.StepName + "-main");
                 }
-                if (recording is not null && !request.CancellationToken.IsCancellationRequested)
+                if (recording is not null && !request.Stopped)
                 {
                     var failedCode = traced.FirstOrDefault(a => a.Number - 1 == globals.Marks.Snapshot().LastOrDefault().Index);
                     await recording.EndAsync(failedPage, true, failedCode?.Code ?? string.Empty, globals, scriptOptions, failedCode?.Number ?? traced.Count + 1);
@@ -813,6 +816,8 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 else if (stepping is { Items.Count: > 0 }) result.Actions = stepping.ToActions();
                 var actionLabel = globals.CurrentAction.Length > 0 && ex is not CompilationErrorException ? $"Action \"{globals.CurrentAction}\": " : ex is CompilationErrorException ? string.Empty : ActionTrace.FailedLabel(result.Actions);
                 result.ErrorMessage = actionLabel + BrowserInstaller.Explain(ex is CompilationErrorException ? ex.Message : ex.Message) + (result.Outputs.TryGetValue("screenshot", out var shot) && shot is string path && path.Length > 0 ? $" (screenshot{(result.Outputs.ContainsKey("screenshotMainPage") ? " of the window that failed" : string.Empty)}: {path})" : string.Empty) + (result.Outputs.TryGetValue("screenshotMainPage", out var mainShot) && mainShot is string mainPath && mainPath.Length > 0 ? $" (main page: {mainPath})" : string.Empty) + (snapshotFolder is { Length: > 0 } ? $" (diagnostic snapshot: {snapshotFolder})" : string.Empty) + (traceFile is not null ? $" (trace: {traceFile})" : string.Empty);
+                if (!stoppedByUser && ex is OperationCanceledException && timeout.IsCancellationRequested)
+                    result.ErrorMessage = $"{actionLabel}The step took longer than its time limit (Timeout) and was ended." + (result.Outputs.TryGetValue("screenshot", out var late) && late is string { Length: > 0 } picture ? $" (screenshot: {picture})" : string.Empty);
                 if (stoppedByUser) result.ErrorMessage = "Stopped by the user" + (globals.CurrentAction.Length > 0 ? $" during action \"{globals.CurrentAction}\"." : ".");
             }
             }
@@ -822,7 +827,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (popupNote is { } popup) result.Outputs["popupWindow"] = popup;
                 if (globalsForNotes?.RetryNotes is { Count: > 0 } retried) lock (retried) result.Outputs["actionRetries"] = string.Join(" ", retried);
                 if (globalsForNotes?.SettleNotes is { Count: > 0 } unsettled) lock (unsettled) result.Outputs["notSettled"] = string.Join(" ", unsettled.Take(20));
-                var stopping = request.CancellationToken.IsCancellationRequested;
+                var stopping = request.Stopped;
                 if ((borrowed || keepOpen) && page is not null && !stopping) await PageNotes.ClearAsync(page);
                 // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it
                 if (!borrowed && !keepOpen)
@@ -881,6 +886,23 @@ public sealed class BrowserStepExecutor : IStepExecutor
         }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }
         return text.ToString();
+    }
+
+    /// <summary>How long the action that is running may go on after the step's time limit, so its own error (which names the element it waited for) is the one that is shown.</summary>
+    private static readonly TimeSpan LimitGrace = TimeSpan.FromSeconds(5);
+
+    /// <summary>Waits for the script, but not past the step's time limit: a Playwright action does not see that limit. The page is still open afterwards (for the screenshot) and the script does no further action.</summary>
+    private static async Task<object?> WithinLimitAsync(Task<object?> script, BrowserGlobals globals, CancellationToken limit)
+    {
+        using var end = new CancellationTokenSource();
+        using var watch = limit.Register(() => end.CancelAfter(LimitGrace));
+        try { return await script.WaitAsync(end.Token); }
+        catch (OperationCanceledException) when (!script.IsCompleted)
+        {
+            globals.Abandoned = true;
+            _ = script.ContinueWith(t => t.Exception, TaskScheduler.Default);   // it ends with an error when the browser closes: seen, so not reported again
+            throw;
+        }
     }
 
     private static async Task<string> TakeScreenshotAsync(IPage page, StepExecutionRequest request, string step)

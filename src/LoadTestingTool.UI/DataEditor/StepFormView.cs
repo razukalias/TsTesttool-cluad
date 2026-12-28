@@ -241,6 +241,7 @@ public sealed class StepFormView : UserControl
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*") };
         var settingsTitle = new StackPanel { Orientation = Orientation.Horizontal, Children = { Text("STEP SETTINGS", 11, Muted, bold: true, vertical: VerticalAlignment.Center) } };
         if (IsControl(type) && StepTypeGuide.Icon(type, () => _step.Value("stepconfig"), example => _step.Write("stepconfig", example)) is { } controlGuide) settingsTitle.Children.Add(controlGuide);
+        if (StepTypeGuide.ExampleLink(type) is { } exampleLink) settingsTitle.Children.Add(exampleLink);
         head.Children.Add(settingsTitle);
         _settings.Children.Add(head);
         _settings.Children.Add(NameField());

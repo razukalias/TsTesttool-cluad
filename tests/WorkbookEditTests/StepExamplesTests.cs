@@ -54,6 +54,44 @@ public class StepExamplesTests : IDisposable
     }
 
     [Fact]
+    public async Task The_practice_website_has_finished_recordings_that_pass_and_open_in_the_recorder()
+    {
+        if (!File.Exists("/opt/google/chrome/chrome")) return;
+        var workbook = StepExamples.BuildPractice(Path.Combine(_root, "Practice"), port: MockServerHost.FreePort());
+        Assert.Empty(WorkbookValidator.Validate(WorkbookDocument.Load(workbook)).Select(p => p.Message));
+        var results = await RunAsync(workbook);
+        Assert.True(Failures(results).Length == 0, Failures(results));
+        Assert.Equal(5, results.Count(r => r.Result == "PASS"));
+        // Edit recording reads the script back: one action per line, the popup joined to the click that opened it
+        var actions = BrowserCode.ParseScript(File.ReadAllText(Path.Combine(_root, "Practice", "Templates", "practice-attach.csx")));
+        Assert.Equal(12, actions.Count);
+        Assert.Contains(actions, a => a.Name == "The case number is locked");
+        Assert.Contains(actions, a => a.Value.Contains("RunAndWaitForPopupAsync"));
+    }
+
+    [Fact]
+    public async Task The_small_upload_window_also_works_in_a_visible_run()
+    {
+        if (!File.Exists("/opt/google/chrome/chrome") || Environment.GetEnvironmentVariable("DISPLAY") is null) return;
+        var workbook = StepExamples.BuildPractice(Path.Combine(_root, "Visible"), port: MockServerHost.FreePort());
+        var folder = Path.GetDirectoryName(workbook)!;
+        using (var book = new ClosedXML.Excel.XLWorkbook(workbook))
+        {
+            var config = book.Worksheet("config");
+            var column = config.Row(1).CellsUsed().First(c => c.GetString().Equals("stepconfig", StringComparison.OrdinalIgnoreCase)).Address.ColumnNumber;
+            foreach (var row in config.RowsUsed().Skip(1)) row.Cell(column).Value = "{\"Channel\":\"chrome\",\"Window\":\"visible\"}";
+            book.Save();
+        }
+        using var host = new MockServerHost(MockServerConfig.Load(Path.Combine(folder, SampleInstance.MockConfigFile)), folder); host.Start();
+        var model = new WorkbookReader().Read(workbook);
+        var runner = new TestRunner(new HttpClient(), new AssertionEngine(), Path.Combine(folder, "Templates"), 60, features: new FeatureConfig { WorkspaceRoot = folder });
+        var run = new RunResult { RunId = "v", StartedAt = DateTimeOffset.Now };
+        await runner.RunAsync(model.Testcases[1], model, run, CancellationToken.None, executionMode: "sequential");
+        var results = run.Testcases.SelectMany(t => t.Requests).ToList();
+        Assert.True(Failures(results).Length == 0, Failures(results));
+    }
+
+    [Fact]
     public void All_the_examples_fit_in_one_instance()
     {
         var all = StepExamples.All.Select(e => e.Type).ToList();   // that the list has every step type is checked in the app's tests

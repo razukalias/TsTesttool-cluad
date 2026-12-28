@@ -1,0 +1,26 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Case card</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:16px;max-width:900px}
+nav{margin-bottom:12px}
+label{display:block;margin:6px 0}
+input,select,textarea,button{margin:2px 6px 2px 0;padding:4px}
+fieldset{margin:10px 0}
+pre{background:#f3f3f3;padding:8px;min-height:1.5em}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:4px 10px;text-align:left}
+th{cursor:pointer;background:#eee}
+.box{border:1px solid #888;padding:8px;margin:8px 0}
+#submenu{position:absolute;background:#fff;border:1px solid #888;list-style:none;margin:0;padding:6px}
+#drag{display:inline-block;padding:8px;background:#cde;cursor:grab}
+#drop{display:inline-block;margin-left:20px;padding:20px;border:2px dashed #888}</style></head><body><nav><a id='home' href='/testsite'>Test site home</a></nav><h1>Case card</h1>
+<label>Case number <input id="case-number" value="4711" disabled></label>
+<label>Handled by <input id="handler" value="Anna Berg" readonly></label>
+<label>Subject <input id="subject"></label>
+<p><button id="attach">Attach files</button> Attached: <span id="attached">none</span></p>
+<p><button id="save-case" disabled>Save case</button></p>
+<p id="case-result" role="status"></p><script>function $(id) { return document.getElementById(id); }
+var files = [];
+$('attach').addEventListener('click', function () { window.open('/testsite/case/attach', 'attach', 'popup=yes,width=360,height=240,location=no,toolbar=no,menubar=no,status=no,scrollbars=no'); });
+window.addEventListener('message', function (e) {
+  if (e.origin !== location.origin || !e.data || !Array.isArray(e.data.files)) { return; }
+  files = e.data.files; $('attached').textContent = files.join(', ') || 'none'; $('save-case').disabled = files.length === 0;
+});
+$('save-case').addEventListener('click', function () { $('case-result').textContent = 'Case ' + $('case-number').value + ' saved: ' + $('subject').value + ', ' + files.length + ' files'; });</script></body></html>

@@ -19,6 +19,7 @@ public static class MockTestSite
         ("/frames", "Frames: iframes inside iframes, a frame from another origin, srcdoc and unnamed frames"),
         ("/shadow", "Shadow DOM: open, nested, slotted and closed"),
         ("/windows", "Windows: new tabs, popups without an address bar, self-closing and delayed popups"),
+        ("/case", "Case card: locked fields and a small popup window that uploads several files"),
         ("/table", "Table: filter, sort, pages and row buttons"),
         ("/login", "Sign in (user demo, password demo)"),
         ("/errors", "Errors, redirects and flaky answers"),
@@ -293,6 +294,45 @@ public static class MockTestSite
         Page("popup with a form", "/popup/form", Doc("Popup form", """
             <h2>Tell the main window</h2><label>Message <input id="popup-message"></label> <button id="popup-send">Send and close</button>
             """, "document.getElementById('popup-send').addEventListener('click', function () { if (window.opener) { window.opener.postMessage('Popup said: ' + document.getElementById('popup-message').value, '*'); } window.close(); });", nav: false));
+
+        // ---------------------------------------------------------------- a case card with locked fields and a small upload window, as many older sites have
+        Page("case card", "/case", Doc("Case card", """
+            <h1>Case card</h1>
+            <label>Case number <input id="case-number" value="4711" disabled></label>
+            <label>Handled by <input id="handler" value="Anna Berg" readonly></label>
+            <label>Subject <input id="subject"></label>
+            <p><button id="attach">Attach files</button> Attached: <span id="attached">none</span></p>
+            <p><button id="save-case" disabled>Save case</button></p>
+            <p id="case-result" role="status"></p>
+            """, """
+            function $(id) { return document.getElementById(id); }
+            var files = [];
+            $('attach').addEventListener('click', function () { window.open('{B}/case/attach', 'attach', 'popup=yes,width=360,height=240,location=no,toolbar=no,menubar=no,status=no,scrollbars=no'); });
+            window.addEventListener('message', function (e) {
+              if (e.origin !== location.origin || !e.data || !Array.isArray(e.data.files)) { return; }
+              files = e.data.files; $('attached').textContent = files.join(', ') || 'none'; $('save-case').disabled = files.length === 0;
+            });
+            $('save-case').addEventListener('click', function () { $('case-result').textContent = 'Case ' + $('case-number').value + ' saved: ' + $('subject').value + ', ' + files.length + ' files'; });
+            """));
+        Page("case card: upload window", "/case/attach", Doc("Attach files", """
+            <style>body{overflow:hidden;margin:10px}</style>
+            <h2>Attach files</h2>
+            <label>Files <input type="file" id="case-files" multiple></label>
+            <p>Choose one or more files, then press Upload. Nothing is sent: only the names are shown.</p>
+            <div style="height:120px"></div>
+            <button id="upload">Upload</button> <button id="done" disabled>Done</button>
+            <p id="upload-status" role="status"></p>
+            """, """
+            function $(id) { return document.getElementById(id); }
+            var names = [];
+            $('upload').addEventListener('click', function () {
+              names = Array.prototype.map.call($('case-files').files, function (f) { return f.name; });
+              if (names.length === 0) { $('upload-status').textContent = 'Choose a file first'; return; }
+              $('upload-status').textContent = 'Uploading…';
+              setTimeout(function () { $('upload-status').textContent = names.length + ' files uploaded'; $('done').disabled = false; }, 800);
+            });
+            $('done').addEventListener('click', function () { if (window.opener) { window.opener.postMessage({ files: names }, location.origin); } window.close(); });
+            """, nav: false));
 
         // ---------------------------------------------------------------- table
         Page("table", "/table", Doc("Table", """

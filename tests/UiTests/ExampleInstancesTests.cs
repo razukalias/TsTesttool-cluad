@@ -55,7 +55,7 @@ public class ExampleInstancesTests
         var window = new ExampleInstancesWindow(dir.Path);
         window.Show(); Dispatcher.UIThread.RunJobs();
         window.GetLogicalDescendants().OfType<TabControl>().First().SelectedIndex = 1; Dispatcher.UIThread.RunJobs();
-        Assert.Equal("example-tour", Find<TextBox>(window, "example-name").Text);
+        Assert.Equal("example-practice-site", Find<TextBox>(window, "example-name").Text);
         Find<TextBox>(window, "example-name").Text = "mine"; Dispatcher.UIThread.RunJobs();
         Find<RadioButton>(window, "example-complete-smart").IsChecked = true; Dispatcher.UIThread.RunJobs();
         Assert.Equal("mine", Find<TextBox>(window, "example-name").Text);
@@ -81,6 +81,43 @@ public class ExampleInstancesTests
         Assert.Same(shell.Instances[1].Testcases[0], shell.SelectedNode);
         Assert.Empty(shell.Instances[1].Editor!.Problems);
         Assert.StartsWith("Added DataEngine_example-poll.", shell.Instances[1].Editor!.StatusMessage);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_step_form_has_an_example_link_for_every_type_with_an_example_and_only_where_instances_can_be_added()
+    {
+        foreach (var type in StepOptions.StepTypes) Assert.NotNull(StepTypeGuide.ExampleLink(type));
+        Assert.NotNull(StepTypeGuide.ExampleLink("Browser"));   // how a workbook names the type Web
+        Assert.Null(StepTypeGuide.ExampleLink("WebFlow"));
+
+        using var dir = new TempDir();
+        foreach (var canAdd in new[] { true, false })
+        {
+            var shell = new EditorShellViewModel([("One", Samples.CreateLarge(dir, rows: 2))]) { EnvironmentSettings = canAdd ? new InstanceTests.Settings(dir.Path) : null };
+            var window = new DataEditorWindow(shell);
+            window.Width = 1300; window.Height = 800;
+            window.Show(); Dispatcher.UIThread.RunJobs();
+            shell.SelectedNode = shell.Instances[0];
+            shell.Current!.ShowSteps = true;
+            shell.SelectedNode = shell.Instances[0].Testcases[0];
+            Dispatcher.UIThread.RunJobs();
+            shell.Current!.StepRows[0].IsExpanded = true;
+            Dispatcher.UIThread.RunJobs();
+            var link = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Button>().First(b => Equals(b.Tag, "open-example"));
+            Assert.Equal(canAdd, link.IsVisible);
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_window_opens_with_the_type_of_the_step_ticked()
+    {
+        using var dir = new TempDir();
+        var window = new ExampleInstancesWindow(dir.Path, type: "Mail");
+        window.Show(); Dispatcher.UIThread.RunJobs();
+        Assert.True(Find<CheckBox>(window, "example-type-Mail").IsChecked);
+        Assert.Equal("example-mail", Find<TextBox>(window, "example-name").Text);
         window.Close();
     }
 

@@ -41,10 +41,19 @@ tabs: *By step type | Complete examples
 **Tools ▾ › Example instances…** adds working examples to the tree. An example is a normal instance: run it, change it, copy from it or delete it. It runs on this PC without internet.
 
 * **By step type:** tick one or more step types (**Tick all** takes all 18). They come together in **one** instance: a testcase per type (three for Call testcase) with a few steps and two data rows, and a note on every step that says what it shows.
-* **Complete examples:** *Tour* (step types working together, see below), *Shared browser* (a web page, a REST call, the same page again) and *Hybrid smart scenarios* (seven load cases; some rows **fail on purpose**, see [Local AI](local-ai.md)).
-* **Browser** and the last two complete examples need Chrome. **Desktop app** needs Windows: it drives a small practice window of this program (`LoadTestingTool.UI --practice-window`; you can also open it yourself to practise recording). **Manual check** waits until you press Pass or Fail, so it runs last.
+* **Complete examples:** *Practice website for recording* (see below), *Tour* (step types working together, see below), *Shared browser* (a web page, a REST call, the same page again) and *Hybrid smart scenarios* (seven load cases; some rows **fail on purpose**, see [Local AI](local-ai.md)).
+* **Browser** and the complete examples except Tour need Chrome. **Desktop app** needs Windows: it drives a small practice window of this program (`LoadTestingTool.UI --practice-window`; you can also open it yourself to practise recording). **Manual check** waits until you press Pass or Fail, so it runs last.
 
 **The mock server of an example.** Examples that call a server bring their own (`MockServer.json` in the instance folder), each on a free port, so several can run at the same time. **Start its mock server** starts it right away; it runs until you close the program. When you run the instance later and the server is not running, the program asks: **Start it and run**, **Run without it** or **Cancel**. Tick **From now on start it without asking** to skip the question. This works for any instance with a `MockServer.json` that its steps call. A run from the command line does not start it; use `--serve` ([Runner and CLI](runner-and-cli.md)).
+
+**From a step:** the link **Open example** beside STEP SETTINGS in the step form opens this window with the type of that step ticked.
+
+### The practice website
+
+**Complete examples › Practice website for recording** adds an instance with a whole website to try the recorder on (`/testsite` on its own mock server): form fields, frames, popups, a sign-in (demo / demo), late elements, a table and a **Case card** with a disabled case number and a small window that uploads several files.
+
+* **FillInForm** and **AttachFiles** are finished recordings that pass. Press **Edit recording** on their step to see the actions; AttachFiles shows a check on a disabled field, a popup and an upload of several files (`a.txt|b.txt` in one cell).
+* **YourTurn** only opens the start page. Press **Edit recording** and record what you like. Nothing you type or upload there leaves this PC.
 
 ### What the Tour contains
 

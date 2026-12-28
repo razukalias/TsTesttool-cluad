@@ -186,6 +186,25 @@ public static class StepTypeGuide
     public static Guide? For(string type) => Guides.TryGetValue((type ?? string.Empty).Trim(), out var guide) ? guide : null;
 
     /// <summary>
+    /// The "Open example" link of a step type: opens Example instances with this type ticked. Null when the type has no example; hidden where no instance can be added
+    /// (a table opened in its own window).
+    /// </summary>
+    public static Control? ExampleLink(string type)
+    {
+        var name = (type ?? string.Empty).Trim() is var t && t.Equals("Browser", StringComparison.OrdinalIgnoreCase) ? "Web" : t;
+        if (LoadTestingTool.MockServer.StepExamples.All.FirstOrDefault(e => e.Type.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } example) return null;
+        var link = new Button
+        {
+            Content = "Open example", Tag = "open-example", Padding = new Thickness(4, 0), Margin = new Thickness(8, 0, 0, 0), MinHeight = 0, MinWidth = 0, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            Foreground = Palette.Brush("#6FA8DC"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(link, $"Add a small working {example.Label} example to the tree: {example.Learn}");
+        link.AttachedToVisualTree += (_, _) => link.IsVisible = TopLevel.GetTopLevel(link) is LoadTestingTool.UI.DataEditor.DataEditorWindow { CanAddExamples: true };
+        link.Click += async (_, _) => { if (TopLevel.GetTopLevel(link) is LoadTestingTool.UI.DataEditor.DataEditorWindow window) await window.AddExampleAsync(example.Type); };
+        return link;
+    }
+
+    /// <summary>
     /// A small ⓘ button for a step type's settings header: a flyout with the steps to fill it in and, where the type has a Step config, a working example.
     /// "Use this example" fills the Step config, but only while it is empty (it never overwrites what is there).
     /// </summary>

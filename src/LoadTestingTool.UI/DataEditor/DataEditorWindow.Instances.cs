@@ -24,6 +24,9 @@ public partial class DataEditorWindow
         (_shell.Current ?? _shell.Instances.FirstOrDefault(i => i.Editor is not null)?.Editor)?.Notify(message, false);
     }
 
+    /// <summary>Whether instances can be added here (not in a table opened in its own window).</summary>
+    internal bool CanAddExamples => _shell.EnvironmentSettings is not null;
+
     /// <summary>Tools › Example instances: adds an example as a normal instance, selects its first testcase and starts its mock server when asked.</summary>
     internal async Task AddExampleAsync(string? type = null)
     {

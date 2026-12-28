@@ -1,0 +1,27 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Attach files</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:16px;max-width:900px}
+nav{margin-bottom:12px}
+label{display:block;margin:6px 0}
+input,select,textarea,button{margin:2px 6px 2px 0;padding:4px}
+fieldset{margin:10px 0}
+pre{background:#f3f3f3;padding:8px;min-height:1.5em}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:4px 10px;text-align:left}
+th{cursor:pointer;background:#eee}
+.box{border:1px solid #888;padding:8px;margin:8px 0}
+#submenu{position:absolute;background:#fff;border:1px solid #888;list-style:none;margin:0;padding:6px}
+#drag{display:inline-block;padding:8px;background:#cde;cursor:grab}
+#drop{display:inline-block;margin-left:20px;padding:20px;border:2px dashed #888}</style></head><body><style>body{overflow:hidden;margin:10px}</style>
+<h2>Attach files</h2>
+<label>Files <input type="file" id="case-files" multiple></label>
+<p>Choose one or more files, then press Upload. Nothing is sent: only the names are shown.</p>
+<div style="height:120px"></div>
+<button id="upload">Upload</button> <button id="done" disabled>Done</button>
+<p id="upload-status" role="status"></p><script>function $(id) { return document.getElementById(id); }
+var names = [];
+$('upload').addEventListener('click', function () {
+  names = Array.prototype.map.call($('case-files').files, function (f) { return f.name; });
+  if (names.length === 0) { $('upload-status').textContent = 'Choose a file first'; return; }
+  $('upload-status').textContent = 'Uploading…';
+  setTimeout(function () { $('upload-status').textContent = names.length + ' files uploaded'; $('done').disabled = false; }, 800);
+});
+$('done').addEventListener('click', function () { if (window.opener) { window.opener.postMessage({ files: names }, location.origin); } window.close(); });</script></body></html>

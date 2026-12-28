@@ -107,6 +107,10 @@ public sealed class StepExecutionRequest
     /// <summary>The run's Templates folder (empty when unknown); a step with no script looks there for a recording it could use.</summary>
     public string TemplatesFolder { get; init; } = string.Empty;
     public required CancellationToken CancellationToken { get; init; }
+    /// <summary>The run's own token: cancelled only by Stop. <see cref="CancellationToken"/> also ends when the step's time limit is over. Not set: they are the same.</summary>
+    public CancellationToken? StopToken { get; init; }
+    /// <summary>Somebody pressed Stop (not: the step took too long).</summary>
+    public bool Stopped => (StopToken ?? CancellationToken).IsCancellationRequested;
     /// <summary>Which testcase and data row the step runs for ("Login · row 3"); the Browser step's panel shows it. Empty when unknown.</summary>
     public string RowLabel { get; init; } = string.Empty;
     /// <summary>The environment the row runs in (empty: the default one).</summary>
