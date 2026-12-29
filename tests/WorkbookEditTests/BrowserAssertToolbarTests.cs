@@ -288,6 +288,73 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task One_click_takes_the_picture_of_an_element_and_the_marks_of_the_program_stay_out_of_it()
+    {
+        if (_page is null) return;
+        await Choose("#n", "Picture of this element");
+        var image = Last();
+        Assert.Equal(("expectimage", "n", ""), (image.Kind, image.Value, image.Extra));
+        Assert.Equal("Check #n looks like the picture 'n'", image.Describe());
+        Assert.Equal("await ExpectImage(page, \"n\", \"\", page.Locator(\"#n\"));", BrowserCode.Line(image));
+        Assert.Equal("expectimage", BrowserCode.ParseScript(BrowserCode.Generate([image], true)).Single().Kind);
+        await _page.EvaluateAsync("m => window.__tstHook.setMode(m)", "record");
+
+        var folder = Path.Combine(Path.GetTempPath(), "one-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            BrowserGlobals Run(bool visible) => new() { Runtime = new ScriptRuntime(new LoadTestingTool.Domain.ExecutionContext(), null), page = _page, context = _page.Context, browser = _browser!, BaselineFolder = folder, Visual = visible };
+            var table = _page.Locator("#t");
+            var hidden = Run(false); await hidden.ExpectImage(_page, "table", "", table);
+            var clean = await File.ReadAllBytesAsync(Path.Combine(folder, "table.png"));
+            // in a visible run marks lie over the element: the picture is the same
+            var seen = Run(true);
+            await seen.Check("earlier", async () => await Assertions.Expect(table).ToBeVisibleAsync(), table);
+            await seen.Check("picture", async () => await seen.ExpectImage(_page, "again", "", table), table);
+            Assert.True(seen.Checks.All(c => c.Passed), string.Join("; ", seen.Checks.Select(c => c.Message)));
+            Assert.Equal(clean, await File.ReadAllBytesAsync(Path.Combine(folder, "again.png")));
+            await _page.EvaluateAsync("() => document.getElementById('t').style.background = '#c00'");
+            var wrong = Run(true); await wrong.Check("picture", async () => await wrong.ExpectImage(_page, "again", "", table, timeoutMs: 300), table);
+            Assert.False(wrong.Checks.Single().Passed);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public async Task An_area_can_be_dragged_inside_a_frame()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("""
+            () => { document.body.innerHTML = '<div style="height:60px">Top</div>' + ['a', 'b'].map(n => `<iframe name=${n} width=900 height=280></iframe>`).join('<br>');
+              for (const f of document.querySelectorAll('iframe')) f.srcdoc = `<form><div id=box style="position:relative;width:600px;height:180px;margin:20px">` + ['Avdelning', 'Klass', 'Status', 'Typ'].map((t, i) => `<div style="height:36px"><a href="#x">${t}</a> <select style="position:absolute;left:240px;width:340px"><option>${t} ${i}</option></select></div>`).join('') + `</div></form>`; }
+            """);
+        foreach (var name in new[] { "a", "b" }) await Assertions.Expect(_page.FrameLocator($"[name={name}]").Locator("#box")).ToBeVisibleAsync();
+        await Task.Delay(500);
+        var problems = new List<string>();
+        foreach (var (name, from) in new[] { ("a", "#box"), ("b", "#box"), ("b", "a"), ("a", "select") })
+        {
+            await _page.EvaluateAsync("m => window.__tstHook.setMode(m)", "pick");
+            await _page.EvaluateAsync("m => window.__tstHook.setMode(m)", "assert"); await Task.Delay(200);
+            var frame = _page.FrameLocator($"[name={name}]");
+            var start = await frame.Locator(from).First.BoundingBoxAsync(); var box = await frame.Locator("#box").BoundingBoxAsync();
+            var (x, y) = from == "#box" ? (start!.X - 6, start.Y - 6) : (start!.X + 6, start.Y + 6);
+            await _page.Mouse.MoveAsync(x, y, new() { Steps = 3 }); await _page.Mouse.DownAsync();
+            await _page.Mouse.MoveAsync(box!.X + box.Width - 5, box.Y + box.Height - 5, new() { Steps = 8 });
+            await _page.Mouse.UpAsync(); await Task.Delay(500);
+            var text = await _page.EvaluateAsync<string>($"() => {Pop}.style.display === 'block' ? {Pop}.textContent : '(no popup)'");
+            if (!text.Contains("Picture check of the area")) problems.Add($"{name} from {from}: {text}");
+            if (Environment.GetEnvironmentVariable("AREA_PICTURE") is { } picture && problems.Count == 0) await _page.ScreenshotAsync(new() { Path = picture });
+        }
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+        // another mode puts the rectangle away, and a click in that frame works again
+        await _page.EvaluateAsync("m => window.__tstHook.setMode(m)", "assert"); await Task.Delay(500);
+        var empty = await _page.FrameLocator("[name=a]").Locator("#box").BoundingBoxAsync();
+        await _page.Mouse.ClickAsync(empty!.X + 100, empty.Y + empty.Height - 8); await Task.Delay(400);
+        Assert.Contains("Picture of this element", await _page.EvaluateAsync<string>($"() => {Pop}.textContent"));
+        if (Environment.GetEnvironmentVariable("AREA_PICTURE") is { } shot) await _page.ScreenshotAsync(new() { Path = shot });
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public async Task Only_one_element_is_framed_on_a_page_made_of_frames()
     {
         if (_page is null) return;

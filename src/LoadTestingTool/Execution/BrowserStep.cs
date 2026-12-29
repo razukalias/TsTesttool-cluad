@@ -239,7 +239,7 @@ public sealed partial class BrowserGlobals
         var n = parts[0].Split(',').Select(v => float.Parse(v.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         if (n.Length != 4) throw new ArgumentException($"An area looks like 'x,y,width,height', not '{parts[0]}'.");
         var ignore = parts.Length > 1 ? parts[1] : null;
-        async Task<LoadTestingTool.Execution.Desktop.PngImage> Shot() => LoadTestingTool.Execution.Desktop.PngImage.Decode(await tab.ScreenshotAsync(new PageScreenshotOptions { Clip = new Clip { X = n[0], Y = n[1], Width = n[2], Height = n[3] }, Animations = ScreenshotAnimations.Disabled }));
+        async Task<LoadTestingTool.Execution.Desktop.PngImage> Shot() => LoadTestingTool.Execution.Desktop.PngImage.Decode(await tab.ScreenshotAsync(new PageScreenshotOptions { Style = PageNotes.OutOfPictures, Clip = new Clip { X = n[0], Y = n[1], Width = n[2], Height = n[3] }, Animations = ScreenshotAnimations.Disabled }));
         var safe = string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
         var file = Path.Combine(BaselineFolder, safe + ".png");
         if (!File.Exists(file)) { Directory.CreateDirectory(BaselineFolder); await File.WriteAllBytesAsync(file, (await Shot()).Encode()); return; }
@@ -397,6 +397,9 @@ public sealed partial class BrowserGlobals
 /// <summary>Draws notes, marks and the manual-check form in the page, next to an element.</summary>
 internal static class PageNotes
 {
+    /// <summary>The style that keeps the notes, marks and panel of this program out of a picture that is compared (it reaches into every frame).</summary>
+    public const string OutOfPictures = "[data-tst-note], [data-tst-panel] { display: none !important; }";
+
     private const string Script = """
         (el, a) => new Promise(resolve => {
           if (a.kind !== 'mark') el.scrollIntoView({ block: 'center', inline: 'center' });

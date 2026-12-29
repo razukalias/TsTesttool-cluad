@@ -485,6 +485,13 @@ public sealed class BrowserRecorderWindow : Window
         }
         if (action.Kind != "pick")
         {
+            // two pictures of one recording never share a file
+            if (action.Kind is "expectimage" or "expectarea")
+            {
+                var taken = _actions.Where(a => a.Kind is "expectimage" or "expectarea").Select(a => a.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var name = action.Value; for (var n = 2; taken.Contains(name); n++) name = $"{action.Value}-{n}";
+                action = action with { Value = name };
+            }
             // ✦ in the page: the person chose the response column, its rule and the expected value
             if (action.Output.Length > 0) action = ToChosenColumn(action);
             // a field added with "Assert all fields of this form": a response column of its own, as long as the form is not bigger than the limit

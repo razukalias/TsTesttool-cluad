@@ -213,7 +213,7 @@ public sealed partial class BrowserGlobals
             var size = tab.ViewportSize;
             (x, y, w, h) = (0, 0, size?.Width ?? 1280, size?.Height ?? 720);
         }
-        var shot = PngImage.Decode(await tab.ScreenshotAsync(new PageScreenshotOptions { Clip = new Clip { X = x, Y = y, Width = w, Height = h }, Animations = ScreenshotAnimations.Disabled, Scale = ScreenshotScale.Css, Caret = ScreenshotCaret.Hide }));
+        var shot = PngImage.Decode(await tab.ScreenshotAsync(new PageScreenshotOptions { Clip = new Clip { X = x, Y = y, Width = w, Height = h }, Animations = ScreenshotAnimations.Disabled, Scale = ScreenshotScale.Css, Caret = ScreenshotCaret.Hide, Style = PageNotes.OutOfPictures }));
         var values = Runtime.Values()
             .Select(kv => (Name: kv.Key, Value: Convert.ToString(kv.Value, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty))
             .Where(v => v.Value.Length >= 3 && v.Value.Length < 200 && !v.Value.StartsWith('{') && !v.Value.StartsWith('['))
@@ -258,11 +258,11 @@ public sealed partial class BrowserGlobals
         if (within is not null)
         {
             var element = within;
-            var bytes = await element.ScreenshotAsync(new LocatorScreenshotOptions { Animations = ScreenshotAnimations.Disabled, Scale = ScreenshotScale.Css, Caret = ScreenshotCaret.Hide });
+            var bytes = await element.ScreenshotAsync(new LocatorScreenshotOptions { Animations = ScreenshotAnimations.Disabled, Scale = ScreenshotScale.Css, Caret = ScreenshotCaret.Hide, Style = PageNotes.OutOfPictures });
             var box = await element.BoundingBoxAsync();
             return (PngImage.Decode(bytes), (box?.X ?? 0, box?.Y ?? 0));
         }
-        var shot = await tab.ScreenshotAsync(new PageScreenshotOptions { FullPage = fullPage, Animations = ScreenshotAnimations.Disabled, Scale = ScreenshotScale.Css, Caret = ScreenshotCaret.Hide });
+        var shot = await tab.ScreenshotAsync(new PageScreenshotOptions { FullPage = fullPage, Animations = ScreenshotAnimations.Disabled, Scale = ScreenshotScale.Css, Caret = ScreenshotCaret.Hide, Style = PageNotes.OutOfPictures });
         return (PngImage.Decode(shot), (0, 0));
     }
 

@@ -93,7 +93,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
             "withinvisible" => $"Check {target}{InFrame} shows up within {Value} ms", "withingone" => $"Check {target}{InFrame} is gone within {Value} ms", "withinidle" => $"Check the network is quiet within {Value} ms",
             "waitidle" => $"Wait until the network is quiet (at most {(Value.Length == 0 ? "5" : Value)} s)", "pause" => $"Pause {(Column.Length > 0 ? $"for the value of column {Column}" : (Value.Length == 0 ? "1000" : Value) + " ms")}", "expecturlis" => $"Check the address is {shown}", "expecttitleis" => $"Check the title is {shown}",
             "note" => $"Note on {target}: {shown}", "manual" => $"Manual check on {target}: {shown}",
-            "expectmatch" => $"Check the text of {target} matches /{Value}/", "expectarea" => $"Check the area {Extra.Split('|')[0]} of the page looks like the saved picture '{Value}'", "expectimage" => $"Check the page shows the picture '{Value}' (anywhere, any size, changing values left out)",
+            "expectmatch" => $"Check the text of {target} matches /{Value}/", "expectarea" => $"Check the area {Extra.Split('|')[0]} of the page looks like the saved picture '{Value}'", "expectimage" when Locator is not null && Extra.Length == 0 => $"Check {target} looks like the picture '{Value}'", "expectimage" => $"Check the page shows the picture '{Value}' (anywhere, any size, changing values left out)",
             "code" => Value.Replace("\r", " ").Replace("\n", " ") is var flat && System.Text.RegularExpressions.Regex.Replace(flat, @"\s+", " ").Trim() is var one ? (one.Length > 150 ? one[..150] + "…" : one) : Value,
             "seetext" => $"Check the page shows '{Value}'", "seeurl" => $"Check the address contains '{Value}'", "seetitle" => $"Check the title contains '{Value}'",
             _ => Kind,
@@ -1222,7 +1222,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
           const closePop = () => { if (popOpen) tellHot(false); if (ui) ui.pop.style.display = 'none'; popOpen = false; if (remoteId) { remoteId = null; try { window.parent.postMessage({ __tst: 'popclose' }, '*'); } catch (e) {} } };
           const syncBar = () => { if (ui && ui.nameButton) { ui.nameButton.style.background = nameEach ? '#81c995' : 'transparent'; ui.nameButton.style.color = nameEach ? '#202124' : '#e8eaed'; } if (ui && ui.buttons) for (const [m, b] of Object.entries(ui.buttons)) { b.style.background = m === mode ? '#8ab4f8' : 'transparent'; b.style.color = m === mode ? '#202124' : '#e8eaed'; } };
           const setNaming = on => { nameEach = on; syncBar(); send({ kind: 'namemode', text: on ? 'on' : 'off' }); kids().forEach(w => { try { w.postMessage({ __tst: 'naming', on }, '*'); } catch (e) {} }); };
-          const setMode = m => { const was = mode; mode = m; if ((m === 'pause') !== (was === 'pause') && IS_TOP) send({ kind: 'pausemode', text: m === 'pause' ? 'on' : 'off' }); closePop(); hideBox(); otherPop = false; syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
+          const setMode = m => { const was = mode; mode = m; if ((m === 'pause') !== (was === 'pause') && IS_TOP) send({ kind: 'pausemode', text: m === 'pause' ? 'on' : 'off' }); closePop(); endArea(); hideBox(); otherPop = false; syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
           const finish = () => { if (IS_TOP) setMode('record'); else { try { window.top.postMessage({ __tst: 'done' }, '*'); } catch (e) {} } };
           window.addEventListener('message', e => {
             if (document !== myDoc) return;   // (an instance of a document the window has left)
@@ -1409,7 +1409,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             Object.assign(ui.box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
             const role = roleOf(el), name = nameOf(el).slice(0, 40);
             let q = null; try { q = quality(el); } catch (e) {}
-            ui.tag.textContent = (role || el.tagName.toLowerCase()) + (name ? ' "' + name + '"' : '') + (q ? '  ·  ' + q.how + '  ' + (q.n === 1 ? '✓ unique' : 'matches ' + q.n) : '');
+            ui.tag.textContent = (role || el.tagName.toLowerCase()) + (name ? ' "' + name + '"' : '') + (q ? '  ·  ' + q.how + '  ' + (q.n === 1 ? '✓ unique' : 'matches ' + q.n) : '') + (mode === 'assert' ? '   —   click: checks · drag: picture of an area' : '');
             ui.tag.style.background = q ? qualityColor[q.level] : '#2a6df4';
             ui.box.style.borderColor = q ? qualityColor[q.level] : '#2a6df4';
             ui.tag.title = '↑ ↓ ← → other element · Enter or P pick it without clicking · Shift+click several · drag an area · / search · Ctrl+click a label itself';
@@ -1585,6 +1585,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const out = [], add = (label, kind, val, extra) => out.push({ label, kind, val, extra: extra || '' });
             const text = clean(el.innerText), picked = clean(String(window.getSelection()));
             add('Is visible', 'expectvisible');
+            add('Picture of this element (it must look like this again). Name:', 'expectimage', columnName(el, { kind: 'expectvalue' }).replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'picture');
             if (el.closest('form') || el.querySelector('input,select,textarea')) add('Assert all fields of this form (with their values now)', 'formfields');
             add('Note on this element (shown next to it when the step runs)', 'note', '');
             add('Manual check: a person answers pass or fail when the step runs', 'manual', 'Is this right?');
@@ -1716,6 +1717,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               }
               if (o.kind === 'formfields') { showFormFields(el.closest('form') || el); return; }
               // the popup stays open: more can be added to this element, and what was added is listed below with a way to take it back
+              if (o.kind === 'expectimage' && !String(v).trim()) return;   // a picture needs a name
               const uid = ++uidN; added.push({ uid, text: o.label.replace(/\s*\(.*$/, '').slice(0, 50) + (v ? ': ' + String(v).slice(0, 30) : '') + (col ? ' → column ' + col.name : '') });
               send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra, label: nameOf(el).slice(0, 40), uid, ...sentColumn(col) }); if (col && colsNow && !colsNow.includes(col.name)) colsNow = colsNow.concat(col.name); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind);
               openFor(el);
