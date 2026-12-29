@@ -12,7 +12,7 @@ namespace UiTests;
 public class TreeRowLayoutTests
 {
     [AvaloniaFact]
-    public void An_instance_shows_its_lines_only_while_expanded_and_the_checkboxes_sit_at_the_right_end()
+    public void An_instance_shows_only_its_name_open_or_closed_and_the_checkboxes_sit_at_the_right_end()
     {
         using var dir = new TempDir();
         var window = DataEditorWindow.Open(Samples.CreateLarge(dir, rows: 3), null);
@@ -20,17 +20,13 @@ public class TreeRowLayoutTests
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var tree = window.GetVisualDescendants().OfType<TreeView>().First();
         var item = tree.GetVisualDescendants().OfType<TreeViewItem>().First(i => i.DataContext is InstanceNode);
-        TextBlock Subtitle() => item.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "1 testcase");
-        item.IsExpanded = true;
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.True(Subtitle().IsEffectivelyVisible);
-        window.CaptureRenderedFrame()!.Save("/tmp/tree_expanded.png");
-        item.IsExpanded = false;
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.False(Subtitle().IsEffectivelyVisible);
-        var name = item.GetVisualDescendants().OfType<TextBlock>().First(t => t.FontWeight == Avalonia.Media.FontWeight.Bold);
-        Assert.True(name.IsEffectivelyVisible);
-        window.CaptureRenderedFrame()!.Save("/tmp/tree_collapsed.png");
+        foreach (var expanded in new[] { false, true })
+        {
+            item.IsExpanded = expanded;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(item.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "1 testcase");
+            Assert.True(item.GetVisualDescendants().OfType<TextBlock>().First(t => t.FontWeight == Avalonia.Media.FontWeight.Bold).IsEffectivelyVisible);
+        }
         item.IsExpanded = true;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         // every checkbox of an instance, testcase or step row lies right of its title

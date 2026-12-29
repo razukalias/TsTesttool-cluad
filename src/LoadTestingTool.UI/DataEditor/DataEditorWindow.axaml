@@ -335,23 +335,11 @@
                   <Ellipse Width="8" Height="8" Margin="0,4,6,0" Fill="{Binding DirtyColor}" IsVisible="{Binding IsDirty}" />
                 </StackPanel>
                 <CheckBox Grid.Column="3" Classes="treecheck" Margin="6,0,0,0" IsChecked="{Binding ChosenState, Mode=TwoWay}" IsEnabled="{Binding IsLoaded}" ToolTip.Tip="Tick to run this suite's testcases together with the other ticked items" />
-                <StackPanel Grid.Column="1" Spacing="1">
+                <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
                   <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                  <StackPanel Spacing="1" IsVisible="{Binding $parent[TreeViewItem].IsExpanded}">
-                  <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{local:Pal #8EA4BC}" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding RunSummary}" FontSize="11" Foreground="{local:Pal #6F87A1}" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasEnvironments}">
-                    <TextBlock Text="Env" FontSize="11" Foreground="{local:Pal #6F87A1}" />
-                    <TextBlock Text="{Binding EnvironmentsText}" FontSize="11" Foreground="{local:Pal #C9D8EA}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="· parallel" FontSize="11" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding RunParallel}" />
-                  </StackPanel>
-                  <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasExecution}">
-                    <TextBlock Text="Rows" FontSize="11" Foreground="{local:Pal #6F87A1}" />
-                    <TextBlock Text="{Binding Execution.Summary}" FontSize="11" Foreground="{local:Pal #C9D8EA}" TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
-                  </StackPanel>
+                  <TextBlock Tag="suite-notice" Text="{Binding Notice}" IsVisible="{Binding HasNotice}" FontSize="11" Foreground="{local:Pal #8EA4BC}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Notice}" />
                 </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                   <Button Classes="treemove" Content="✎" FontSize="12" IsVisible="{Binding HasRunSettings}" ToolTip.Tip="Edit this suite's environments and row execution (empty boxes use the global value)">
                     <Button.Flyout>
                       <Flyout Placement="BottomEdgeAlignedRight">
@@ -393,6 +381,27 @@
                             <vm:GitPanel DataContext="{Binding Execution}" />
                           </TabItem>
                         </TabControl>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                  <Button Classes="treemove" Name="SuiteDetails" Content="ⓘ" FontSize="12" ToolTip.Tip="Details of this suite: testcases, last run, environments, rows and workbook">
+                    <Button.Flyout>
+                      <Flyout Placement="BottomEdgeAlignedRight">
+                        <StackPanel Spacing="6" Width="420" Margin="4,2" Tag="suite-details">
+                          <TextBlock Text="{Binding DisplayName}" Classes="section" TextWrapping="Wrap" />
+                          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                          <TextBlock Grid.Row="0" Text="Testcases" FontSize="12" Margin="0,3,14,3" Foreground="{local:Pal #8EA4BC}" />
+                          <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Subtitle}" FontSize="12" Margin="0,3" TextWrapping="Wrap" />
+                          <TextBlock Grid.Row="1" Text="Last run" FontSize="12" Margin="0,3,14,3" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding HasRunSummary}" />
+                          <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RunSummary}" FontSize="12" Margin="0,3" TextWrapping="Wrap" IsVisible="{Binding HasRunSummary}" />
+                          <TextBlock Grid.Row="2" Text="Environments" FontSize="12" Margin="0,3,14,3" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding HasEnvironments}" />
+                          <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding EnvironmentsDetail}" FontSize="12" Margin="0,3" TextWrapping="Wrap" IsVisible="{Binding HasEnvironments}" />
+                          <TextBlock Grid.Row="3" Text="Rows" FontSize="12" Margin="0,3,14,3" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding HasExecution}" />
+                          <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Execution.Summary}" FontSize="12" Margin="0,3" TextWrapping="Wrap" IsVisible="{Binding HasExecution}" />
+                          <TextBlock Grid.Row="4" Text="Workbook" FontSize="12" Margin="0,3,14,3" Foreground="{local:Pal #8EA4BC}" />
+                          <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Path}" FontSize="12" Margin="0,3" TextWrapping="Wrap" />
+                          </Grid>
                         </StackPanel>
                       </Flyout>
                     </Button.Flyout>

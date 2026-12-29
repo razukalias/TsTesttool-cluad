@@ -167,6 +167,32 @@ public class EditorShellTests
     }
 }
 
+public sealed class SuiteDetailsTests
+{
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public void A_suite_shows_only_its_name_and_the_details_button_opens_the_rest()
+    {
+        using var dir = new TempDir();
+        var good = Samples.CreateLarge(dir); var broken = dir.Combine("broken.xlsx"); File.WriteAllText(broken, "no workbook");
+        var window = DataEditorWindow.Open([("Customers", good), ("Broken", broken)], good);
+        window.Width = 1440; window.Height = 860; window.Show(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var suite = window.Shell.Instances[0];
+        TreeViewItem Item(object node) => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TreeViewItem>().First(i => ReferenceEquals(i.DataContext, node));
+        List<string?> Texts(object node) => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(Item(node)).OfType<TextBlock>().Where(t => ReferenceEquals(t.DataContext, node) && t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Assert.Contains("Customers", Texts(suite));
+        Assert.DoesNotContain(Texts(suite), t => t is not null && (t.Contains("testcase") || t.Contains("No results") || t == "Rows" || t == "Env"));
+        if (window.Shell.Instances[1].HasError) Assert.Contains(Texts(window.Shell.Instances[1]), t => t!.StartsWith("Cannot open"));   // a problem is never hidden
+
+        var button = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(Item(suite)).OfType<Button>().First(b => b.Name == "SuiteDetails");
+        button.Flyout!.ShowAt(button); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var popup = (Control)((Flyout)button.Flyout).Content!;
+        string?[] Shown() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(popup).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).ToArray();
+        Assert.Contains("1 testcase", Shown()); Assert.Contains("No results yet", Shown()); Assert.Contains(good, Shown());
+        if (Environment.GetEnvironmentVariable("DETAILS_PICTURE") is { } picture) Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)!.Save(picture);
+        button.Flyout.Hide(); window.Close();
+    }
+}
+
 public sealed class InstanceViewTests
 {
     [Fact]

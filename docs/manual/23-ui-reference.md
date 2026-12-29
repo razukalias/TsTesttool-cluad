@@ -15,6 +15,7 @@ A list of what the editor offers and where. Use the search box to find a word; e
 | **Tools ▾ › Theme** | **Dark**, **Light** or **Light grey** for all windows, remembered |
 | **Tools ▾ › Refresh results** | Re-read the latest run of every suite now (the editor also does it by itself every few seconds, except for very large runs) |
 | **⊞** | Expand or collapse everything |
+| **ⓘ** (on a suite) | Its details in a popup: testcases, last run, environments, rows and the workbook file. The tree itself shows only the name |
 | **✎** (run settings) | Environments and rows settings of a suite or of all |
 | **Environments** tab | Tick the environments to run; **Run environments in parallel**; **＋ Add**, **✕** remove |
 | **Rows** tab | Rows run in parallel or sequentially, how many at a time |

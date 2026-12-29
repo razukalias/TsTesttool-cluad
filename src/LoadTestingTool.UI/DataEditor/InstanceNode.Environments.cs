@@ -30,6 +30,7 @@ public sealed partial class InstanceNode
     public IReadOnlyList<string> ChosenEnvironments => EnvironmentChoices.Where(c => c.IsChosen).Select(c => c.Name).ToList();
 
     /// <summary>The drop-down's caption: "All environments" or the chosen names.</summary>
+    public string EnvironmentsDetail => EnvironmentsText + (RunParallel ? " · in parallel" : string.Empty);
     public string EnvironmentsText => EnvironmentChoices.Count == 0 ? string.Empty
         : ChosenEnvironments.Count == EnvironmentChoices.Count ? "All environments"
         : string.Join(", ", ChosenEnvironments);
@@ -59,7 +60,7 @@ public sealed partial class InstanceNode
         finally { _loadingEnvironments = false; }
         OnPropertyChanged(nameof(HasEnvironments));
         OnPropertyChanged(nameof(HasRunSettings));
-        OnPropertyChanged(nameof(EnvironmentsText));
+        OnPropertyChanged(nameof(EnvironmentsText)); OnPropertyChanged(nameof(EnvironmentsDetail));
         EnvironmentsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -73,7 +74,7 @@ public sealed partial class InstanceNode
             return;
         }
         var problem = _settings.SaveSelections(new Dictionary<string, IReadOnlyList<string>> { [Name] = ChosenEnvironments });
-        OnPropertyChanged(nameof(EnvironmentsText));
+        OnPropertyChanged(nameof(EnvironmentsText)); OnPropertyChanged(nameof(EnvironmentsDetail));
         if (problem is not null) EnvironmentProblem?.Invoke(this, problem);
         EnvironmentsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -82,11 +83,12 @@ public sealed partial class InstanceNode
     internal void SetEnvironmentSilently(string environment, bool chosen)
     {
         EnvironmentChoices.FirstOrDefault(c => string.Equals(c.Name, environment, StringComparison.OrdinalIgnoreCase))?.SetSilently(chosen);
-        OnPropertyChanged(nameof(EnvironmentsText));
+        OnPropertyChanged(nameof(EnvironmentsText)); OnPropertyChanged(nameof(EnvironmentsDetail));
     }
 
     partial void OnRunParallelChanged(bool value)
     {
+        OnPropertyChanged(nameof(EnvironmentsDetail));
         if (!_loadingEnvironments) EnvironmentsChanged?.Invoke(this, EventArgs.Empty);
     }
 }

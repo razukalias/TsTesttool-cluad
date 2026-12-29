@@ -74,6 +74,11 @@ public sealed partial class InstanceNode : ObservableObject
 
     /// <summary>"Last run …: 12 passed, 3 failed", or "No results yet"; empty until the instance is loaded.</summary>
     public string RunSummary => Editor?.RunSummaryText ?? string.Empty;
+    public bool HasRunSummary => RunSummary.Length > 0;
+
+    /// <summary>The only text under the suite's name in the tree: that it cannot be opened, or is being read. Everything else is in the ⓘ popup.</summary>
+    public string Notice => Error is not null || IsLoading ? Subtitle : string.Empty;
+    public bool HasNotice => Notice.Length > 0;
 
     [ObservableProperty] private bool _isDirty;
 
@@ -88,7 +93,7 @@ public sealed partial class InstanceNode : ObservableObject
         foreach (var testcase in Testcases) testcase.IsExpanded = expanded;
     }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Subtitle), nameof(CanLoad))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Subtitle), nameof(CanLoad), nameof(Notice), nameof(HasNotice))]
     private bool _isLoading;
 
     /// <summary>Reads the workbook now, on the calling thread. Returns false (and keeps the reason in <see cref="Error"/>) when it cannot be opened.</summary>
@@ -114,6 +119,7 @@ public sealed partial class InstanceNode : ObservableObject
         Editor = editor;
         DefaultView.Apply(editor);
         editor.PropertyChanged += OnEditorChanged;
+        editor.Testcases.CollectionChanged += (_, _) => OnPropertyChanged(nameof(Subtitle));
         editor.TickedChanged += (_, _) => OnPropertyChanged(nameof(ChosenState));
         editor.WorkbookSaved += path => WorkbookSaved?.Invoke(path);
         IsDirty = editor.HasUnsavedChanges;
@@ -128,7 +134,7 @@ public sealed partial class InstanceNode : ObservableObject
 
     private void NotifyLoadedChanged()
     {
-        foreach (var name in new[] { nameof(Editor), nameof(IsLoaded), nameof(HasError), nameof(CanLoad), nameof(Testcases), nameof(Subtitle), nameof(RunSummary) })
+        foreach (var name in new[] { nameof(Editor), nameof(IsLoaded), nameof(HasError), nameof(CanLoad), nameof(Testcases), nameof(Subtitle), nameof(RunSummary), nameof(HasRunSummary), nameof(Notice), nameof(HasNotice) })
             OnPropertyChanged(name);
     }
 
@@ -140,7 +146,7 @@ public sealed partial class InstanceNode : ObservableObject
         if (e.PropertyName == nameof(DataEditorViewModel.ViewModeIndex) && sender is DataEditorViewModel mode) DefaultView.Remember(mode.ViewModeIndex);
         if (e.PropertyName == nameof(DataEditorViewModel.SelectedTestcase)) SelectedTestcaseChanged?.Invoke(this, EventArgs.Empty);
         if (e.PropertyName is nameof(DataEditorViewModel.IsDirty) or nameof(DataEditorViewModel.HasUnsavedChanges)) IsDirty = Editor!.HasUnsavedChanges;   // edited cells or templates
-        else if (e.PropertyName == nameof(DataEditorViewModel.RunSummaryText)) OnPropertyChanged(nameof(RunSummary));
+        else if (e.PropertyName == nameof(DataEditorViewModel.RunSummaryText)) { OnPropertyChanged(nameof(RunSummary)); OnPropertyChanged(nameof(HasRunSummary)); }
     }
 }
 
