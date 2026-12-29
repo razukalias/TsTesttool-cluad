@@ -16,7 +16,12 @@ public sealed class ImageReference
     /// <summary>How many of the next runs still learn the parts that change by themselves (1 after a capture: the second run learns, the third one checks).</summary>
     public int LearnLeft { get; set; }
     public string Captured { get; set; } = string.Empty;
+    /// <summary>Where on the page the picture was last seen, to show the empty place when it is gone.</summary>
+    public PicturePlace? Place { get; set; }
 }
+
+/// <summary>A place on a page: the frame (as in <see cref="ImageValueCheck.Frame"/>) and the box in that frame's document (scrolling does not move it).</summary>
+public sealed record PicturePlace(string Frame, double X, double Y, double W, double H);
 
 /// <summary>A value that is left out of the picture and checked on the page: <c>column</c> = the data row's column <see cref="Expect"/>, <c>shape</c> = looks like <see cref="Expect"/> (digits may differ), <c>any</c> = not checked.</summary>
 public sealed class ImageValueCheck
@@ -99,6 +104,13 @@ public sealed partial class BrowserGlobals
         ImageHit? hit; PngImage screen; (double X, double Y) origin; var fullPage = false;
         while (true)
         {
+            // an element that is hidden or gone has no picture: say so after the time it may take to appear, and show where it was
+            if (Within() is { } holder && !await holder.IsVisibleAsync())
+            {
+                if (watch.ElapsedMilliseconds < timeoutMs) { await Task.Delay(250, Cancel); continue; }
+                var there = await holder.CountAsync() > 0;
+                throw await MissingPictureAsync(tab, name, file, info.Place, holder, $"The picture '{name}' is not shown: its element ({within}) is {(there ? "hidden" : "not on the page")}.");
+            }
             (screen, origin) = await SearchPictureAsync(tab, Within(), false);
             hit = ImageFinder.Find(screen, reference, info.Masks, scales, Math.Min(0.99, score + 0.05));
             if (hit?.Score >= score) break;
@@ -142,6 +154,8 @@ public sealed partial class BrowserGlobals
         if (hit is null || hit.Score < score)
         {
             if (hit is not null) await SaveFailurePicturesAsync(file, screen, reference, ignore, hit);
+            // a dragged area: the element round it is there, the picture in it is not
+            if (area.Trim().Length > 0 || within.Length == 0) await ShowMissingAsync(tab, $"The picture '{name}' is not here", info.Place, null);
             throw new PlaywrightException(hit is null
                 ? $"The picture '{name}' was not found: the place searched{(within.Length > 0 ? $" ({within})" : string.Empty)} is smaller than the picture."
                 : $"The picture '{name}' was not found{(within.Length > 0 ? $" in {within}" : string.Empty)}: the best place ({hit.X},{hit.Y}, size {hit.Scale * 100:0} %) is {hit.Score * 100:0.#} % alike (shape {hit.Shape * 100:0.#} %, colours {hit.Colour * 100:0.#} %); it must be {score * 100:0.#} %. See {Path.GetFileName(Path.ChangeExtension(file, ".actual.png"))} and {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}.");
@@ -153,6 +167,13 @@ public sealed partial class BrowserGlobals
         {
             await SaveFailurePicturesAsync(file, screen, reference, ignore, hit);
             throw new PlaywrightException($"The picture '{name}' was found{(within.Length > 0 ? $" in {within}" : string.Empty)} at {hit.X},{hit.Y} (size {hit.Scale * 100:0} %), but {changed.Count} part(s) of it look different: {string.Join("; ", changed.Take(5).Select(c => $"{c.X},{c.Y} {c.W}×{c.H}"))} (in the saved picture's pixels; see {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}).");
+        }
+
+        // where it is now, for the day it is gone (a picture taken by an earlier version has no place yet)
+        if (info.Place is null && !fullPage && File.Exists(infoFile))
+        {
+            info.Place = await PlaceAsync(tab, origin.X + hit.X, origin.Y + hit.Y, hit.Width, hit.Height);
+            await SaveReferenceInfoAsync(file, infoFile, reference, info);
         }
 
         // the left-out values are checked on the page
@@ -172,6 +193,45 @@ public sealed partial class BrowserGlobals
         }
         if (problems.Count > 0) throw new PlaywrightException($"The picture '{name}' was found, but {problems.Count} value(s) in it are wrong: {string.Join("; ", problems)}.");
     }
+
+    /// <summary>A box of the window as a place on the page: in the smallest frame that holds its middle, counted from the top of that frame's document.</summary>
+    private static async Task<PicturePlace?> PlaceAsync(IPage tab, double x, double y, double w, double h)
+    {
+        try
+        {
+            var (cx, cy) = (x + w / 2, y + h / 2);
+            var f = (await FramesAsync(tab)).Where(f => cx >= f.X && cy >= f.Y && cx < f.X + f.W && cy < f.Y + f.H).OrderBy(f => f.W * f.H).First();
+            var scroll = await f.Frame.EvaluateAsync<double[]>("() => [window.scrollX, window.scrollY]");
+            return new PicturePlace(f.Key, Math.Round(x - f.X + scroll[0]), Math.Round(y - f.Y + scroll[1]), Math.Round(w), Math.Round(h));
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { return null; }
+    }
+
+    /// <summary>Shows the empty place of a picture that is gone, keeps a picture of the window with it (name.actual.png), and gives the error to throw.</summary>
+    private async Task<PlaywrightException> MissingPictureAsync(IPage tab, string name, string file, PicturePlace? place, ILocator element, string message)
+    {
+        try
+        {
+            await ShowMissingAsync(tab, $"The picture '{name}' is not shown here", place, element, always: true);
+            await tab.ScreenshotAsync(new PageScreenshotOptions { Path = Path.ChangeExtension(file, ".actual.png"), Animations = ScreenshotAnimations.Disabled, Style = "[data-tst-panel] { display: none !important; }", Timeout = 5000 });
+            message += $" See {Path.GetFileName(Path.ChangeExtension(file, ".actual.png"))}.";
+            if (!Visual) await PageNotes.ClearAsync(tab);
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException or IOException) { }
+        return new PlaywrightException(message);
+    }
+
+    /// <summary>Draws a red rectangle where something should have been: at the place it was last seen, else round what its hidden element sits in, else as a line at the top of the page.</summary>
+    private async Task ShowMissingAsync(IPage tab, string text, PicturePlace? place, ILocator? element, bool always = false)
+    {
+        if (!Visual && !always) return;
+        if (!await PageNotes.MissingAsync(place is null ? null : FrameOf(tab, place.Frame), tab, element, text, place)) return;
+        _missingShown = true;
+        MissingShownAt = Environment.TickCount64;
+    }
+    private bool _missingShown;
+    /// <summary>When the last red rectangle was drawn (the window stays a moment, so it can be seen).</summary>
+    internal long? MissingShownAt { get; private set; }
 
     private static string Short(string text) => text.Length > 60 ? text[..60] + "…" : text;
 
@@ -240,6 +300,7 @@ public sealed partial class BrowserGlobals
             info.Checks.Add(new ImageValueCheck { Css = item.GetProperty("css").GetString() ?? string.Empty, Kind = item.GetProperty("kind").GetString() ?? "any", Expect = item.GetProperty("expect").GetString() ?? string.Empty, Field = item.GetProperty("field").GetBoolean(), Why = box.Why, Frame = frameKey });
         }
         info.Masks.AddRange(ignored);
+        info.Place = await PlaceAsync(tab, x, y, w, h);
         Directory.CreateDirectory(BaselineFolder);
         await File.WriteAllBytesAsync(file, shot.Encode());
         await SaveReferenceInfoAsync(file, infoFile, shot, info);

@@ -330,6 +330,7 @@ public sealed partial class BrowserGlobals
     /// <summary>Runs one check (a recorded assert). A failure is kept as a FAIL row with what was expected and what was found, and the script goes on; Playwright's wait for the page to settle still applies. With <paramref name="element"/> a stepping run marks the element ✓ or ✗.</summary>
     public async Task Check(string name, Func<Task> check, ILocator? element = null)
     {
+        _missingShown = false;
         await PendingAsync(element, name);
         try { await check(); Checks.Add(new StepCheck(name, true, string.Empty, string.Empty, string.Empty)); await MarkAsync(element, true, name, string.Empty); }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
@@ -390,7 +391,11 @@ public sealed partial class BrowserGlobals
 
     private async Task MarkAsync(ILocator? element, bool passed, string name, string detail)
     {
-        if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, passed, detail);
+        if (!Visual || element is null) return;
+        if (!passed && _missingShown) { _missingShown = false; return; }   // its empty place is marked already
+        // the element is not there to be marked (hidden, gone): a failure is shown where it should be
+        if (await PageNotes.RunAsync(element, "mark", name, passed, detail, waitMs: 1000) is null && !passed) await ShowMissingAsync(element.Page, name + (detail.Length > 0 ? " — " + detail : string.Empty), null, element);
+        _missingShown = false;
     }
 }
 
@@ -470,6 +475,47 @@ internal static class PageNotes
           root.append(outline); keep(card, place);
         })
         """;
+
+    private const string MissingScript = """
+        (el, a) => {
+          let box = a.w > 0 ? { x: a.x, y: a.y, w: a.w, h: a.h } : null;
+          if (!box && el) {
+            // a hidden element has no place of its own: the nearest thing round it that shows
+            for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) { const r = n.getBoundingClientRect(); if (r.width > 4 && r.height > 4) { box = { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; break; } }
+          }
+          document.querySelectorAll('[data-tst-note^="pending:"]').forEach(n => n.remove());
+          const host = document.createElement('div');
+          host.style.cssText = 'all:initial;position:fixed;top:0;left:0;width:0;height:0;z-index:2147483646'; host.setAttribute('data-tst-note', 'missing');
+          const root = host.attachShadow({ mode: 'closed' });
+          const mk = (css, text) => { const n = document.createElement('div'); n.style.cssText = css; if (text !== undefined) n.textContent = text; root.append(n); return n; };
+          const chip = mk('position:fixed;max-width:360px;border-radius:6px;padding:4px 10px;pointer-events:none;color:#fff;background:#d93025;box-shadow:0 2px 8px rgba(0,0,0,.3);font:bold 12px/1.4 system-ui,Segoe UI,sans-serif', '✗ ' + a.text.slice(0, 200));
+          document.documentElement.appendChild(host);
+          (window.__tstMarks = window.__tstMarks || []).push({ text: a.text, passed: false, detail: '', missing: box || true });
+          if (!box) { chip.style.left = '50%'; chip.style.top = '60px'; chip.style.transform = 'translateX(-50%)'; return; }
+          if (box.y < scrollY || box.y + box.h > scrollY + innerHeight) window.scrollTo({ left: scrollX, top: Math.max(0, box.y + box.h / 2 - innerHeight / 2), behavior: 'instant' });
+          const ring = mk('position:fixed;pointer-events:none;box-sizing:border-box;border:3px dashed #d93025;background:rgba(217,48,37,.12);border-radius:3px');
+          const place = () => {
+            const x = box.x - scrollX, y = box.y - scrollY;
+            Object.assign(ring.style, { left: x + 'px', top: y + 'px', width: Math.max(24, box.w) + 'px', height: Math.max(24, box.h) + 'px' });
+            const below = y + Math.max(24, box.h) + 4; chip.style.left = Math.max(4, Math.min(x, innerWidth - 370)) + 'px'; chip.style.top = (below + 28 > innerHeight ? Math.max(4, y - 32) : below) + 'px';
+          };
+          place(); setInterval(place, 250);
+        }
+        """;
+
+    /// <summary>Marks the place of something that is not there. True when it was drawn.</summary>
+    public static async Task<bool> MissingAsync(IFrame? frame, IPage page, ILocator? element, string text, PicturePlace? place)
+    {
+        var data = new { text, x = place?.X ?? 0, y = place?.Y ?? 0, w = place?.W ?? 0, h = place?.H ?? 0 };
+        try
+        {
+            if (frame is not null) { await frame.EvaluateAsync($"a => ({MissingScript})(null, a)", data); return true; }
+            if (element is not null && await element.CountAsync() > 0) { await element.First.EvaluateAsync(MissingScript, data, new() { Timeout = 1000 }); return true; }
+            await page.EvaluateAsync($"a => ({MissingScript})(null, a)", data);
+            return true;
+        }
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { return false; }
+    }
 
     /// <summary>Takes every note, mark and placeholder off the pages of the browser (the step is over).</summary>
     public static async Task ClearAsync(IPage page)
@@ -843,6 +889,9 @@ public sealed class BrowserStepExecutor : IStepExecutor
                 if (globalsForNotes?.RetryNotes is { Count: > 0 } retried) lock (retried) result.Outputs["actionRetries"] = string.Join(" ", retried);
                 if (globalsForNotes?.SettleNotes is { Count: > 0 } unsettled) lock (unsettled) result.Outputs["notSettled"] = string.Join(" ", unsettled.Take(20));
                 var stopping = request.Stopped;
+                // a red rectangle drawn by the last action would be gone with the window before anybody has seen it
+                if (globalsForNotes is { Visual: true, MissingShownAt: { } drawn } && !stopping && !borrowed && !keepOpen && 3000 - (Environment.TickCount64 - drawn) is > 0 and var left)
+                    try { await Task.Delay((int)left, request.StopToken ?? request.CancellationToken); } catch (OperationCanceledException) { }
                 if ((borrowed || keepOpen) && page is not null && !stopping) await PageNotes.ClearAsync(page);
                 // what this step started is closed, unless it is shared with the later steps; a borrowed browser belongs to the step that started it
                 if (!borrowed && !keepOpen)
