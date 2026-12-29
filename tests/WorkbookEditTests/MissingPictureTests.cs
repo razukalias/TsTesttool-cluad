@@ -88,6 +88,16 @@ public class MissingPictureTests : IAsyncLifetime
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var gone = await Step("display:none");
         Assert.False(gone.Checks.Single().Passed);
+        // its own picture for every failure, named in the text for the Overview
+        await Step("display:none");
+        var files = NamedFiles.In(gone.Checks.Single().Message).ToDictionary(f => f.What, f => f.Path);
+        Assert.Equal(["picture now", "saved picture"], files.Keys);
+        Assert.All(files.Values, f => Assert.True(File.Exists(f), f));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "Screenshots"), "logo-*.actual.png").Length);
+        Assert.DoesNotContain("Screenshots", NamedFiles.Without(gone.Checks.Single().Message));
+        // another look: the differences too
+        var changed = await Step("background:#c00");
+        Assert.Contains("difference", NamedFiles.In(changed.Checks.Single().Message).Select(f => f.What));
         Assert.Contains("is hidden", gone.Checks.Single().Message);
         Assert.True(watch.ElapsedMilliseconds > 3000);
     }

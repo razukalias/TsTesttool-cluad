@@ -138,7 +138,7 @@ public sealed partial class BrowserGlobals
             if (share > 0.3)
             {
                 await SaveFailurePicturesAsync(file, screen, reference, ignore, hit);
-                throw new PlaywrightException($"The picture '{name}' changed too much to learn what changes by itself ({share * 100:0} % of it; see {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}). Delete {Path.GetFileName(file)} to take it again.");
+                throw new PlaywrightException($"The picture '{name}' changed too much to learn what changes by itself ({share * 100:0} % of it; see {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}). Delete {Path.GetFileName(file)} to take it again.{KeptPictures(file)}");
             }
             if (!fullPage) learned = await WidenToElementsAsync(tab, learned, hit, origin, reference, info.Checks);
             info.Masks.AddRange(learned);
@@ -158,7 +158,7 @@ public sealed partial class BrowserGlobals
             if (area.Trim().Length > 0 || within.Length == 0) await ShowMissingAsync(tab, $"The picture '{name}' is not here", info.Place, null);
             throw new PlaywrightException(hit is null
                 ? $"The picture '{name}' was not found: the place searched{(within.Length > 0 ? $" ({within})" : string.Empty)} is smaller than the picture."
-                : $"The picture '{name}' was not found{(within.Length > 0 ? $" in {within}" : string.Empty)}: the best place ({hit.X},{hit.Y}, size {hit.Scale * 100:0} %) is {hit.Score * 100:0.#} % alike (shape {hit.Shape * 100:0.#} %, colours {hit.Colour * 100:0.#} %); it must be {score * 100:0.#} %. See {Path.GetFileName(Path.ChangeExtension(file, ".actual.png"))} and {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}.");
+                : $"The picture '{name}' was not found{(within.Length > 0 ? $" in {within}" : string.Empty)}: the best place ({hit.X},{hit.Y}, size {hit.Scale * 100:0} %) is {hit.Score * 100:0.#} % alike (shape {hit.Shape * 100:0.#} %, colours {hit.Colour * 100:0.#} %); it must be {score * 100:0.#} %. See {Path.GetFileName(Path.ChangeExtension(file, ".actual.png"))} and {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}.{KeptPictures(file)}");
         }
 
         // found: but nothing in it may look different (a button of another colour has almost the same shape)
@@ -166,7 +166,7 @@ public sealed partial class BrowserGlobals
         if (changed.Count > 0)
         {
             await SaveFailurePicturesAsync(file, screen, reference, ignore, hit);
-            throw new PlaywrightException($"The picture '{name}' was found{(within.Length > 0 ? $" in {within}" : string.Empty)} at {hit.X},{hit.Y} (size {hit.Scale * 100:0} %), but {changed.Count} part(s) of it look different: {string.Join("; ", changed.Take(5).Select(c => $"{c.X},{c.Y} {c.W}×{c.H}"))} (in the saved picture's pixels; see {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}).");
+            throw new PlaywrightException($"The picture '{name}' was found{(within.Length > 0 ? $" in {within}" : string.Empty)} at {hit.X},{hit.Y} (size {hit.Scale * 100:0} %), but {changed.Count} part(s) of it look different: {string.Join("; ", changed.Take(5).Select(c => $"{c.X},{c.Y} {c.W}×{c.H}"))} (in the saved picture's pixels; see {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}).{KeptPictures(file)}");
         }
 
         // where it is now, for the day it is gone (a picture taken by an earlier version has no place yet)
@@ -191,7 +191,11 @@ public sealed partial class BrowserGlobals
             }
             else if (!Regex.IsMatch(text, ShapeOf(check.Expect))) problems.Add($"{check.Css}: '{Short(text)}' does not look like '{Short(check.Expect)}'");
         }
-        if (problems.Count > 0) throw new PlaywrightException($"The picture '{name}' was found, but {problems.Count} value(s) in it are wrong: {string.Join("; ", problems)}.");
+        if (problems.Count > 0)
+        {
+            await SaveFailurePicturesAsync(file, screen, reference, ignore, hit);
+            throw new PlaywrightException($"The picture '{name}' was found, but {problems.Count} value(s) in it are wrong: {string.Join("; ", problems)}.{KeptPictures(file, difference: false)}");
+        }
     }
 
     /// <summary>A box of the window as a place on the page: in the smallest frame that holds its middle, counted from the top of that frame's document.</summary>
@@ -214,7 +218,7 @@ public sealed partial class BrowserGlobals
         {
             await ShowMissingAsync(tab, $"The picture '{name}' is not shown here", place, element, always: true);
             await tab.ScreenshotAsync(new PageScreenshotOptions { Path = Path.ChangeExtension(file, ".actual.png"), Animations = ScreenshotAnimations.Disabled, Style = "[data-tst-panel] { display: none !important; }", Timeout = 5000 });
-            message += $" See {Path.GetFileName(Path.ChangeExtension(file, ".actual.png"))}.";
+            message += $" See {Path.GetFileName(Path.ChangeExtension(file, ".actual.png"))}.{KeptPictures(file, difference: false)}";
             if (!Visual) await PageNotes.ClearAsync(tab);
         }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException or IOException) { }
@@ -232,6 +236,34 @@ public sealed partial class BrowserGlobals
     private bool _missingShown;
     /// <summary>When the last red rectangle was drawn (the window stays a moment, so it can be seen).</summary>
     internal long? MissingShownAt { get; private set; }
+
+    /// <summary>Where the pictures of a failure are kept, one set for each row (the Screenshots folder of the suite; the ones in Baselines are replaced by the next failure). Null: only in Baselines.</summary>
+    internal string? FailedPicturesFolder { get; set; }
+
+    /// <summary>Copies the pictures of this failure and names them in the error text, so the Overview can open them.</summary>
+    private string KeptPictures(string file, bool difference = true)
+    {
+        var text = string.Empty;
+        try
+        {
+            var stem = $"{Path.GetFileNameWithoutExtension(file)}-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid().ToString("N")[..4]}";
+            foreach (var (what, extension) in difference ? new[] { ("picture now", ".actual.png"), ("difference", ".diff.png") } : [("picture now", ".actual.png")])
+            {
+                var made = Path.ChangeExtension(file, extension);
+                if (!File.Exists(made)) continue;
+                if (FailedPicturesFolder is { } folder)
+                {
+                    Directory.CreateDirectory(folder);
+                    var copy = Path.Combine(folder, stem + extension);
+                    File.Copy(made, copy, true); made = copy;
+                }
+                text += $" ({what}: {Path.GetFullPath(made)})";
+            }
+            if (File.Exists(file)) text += $" (saved picture: {Path.GetFullPath(file)})";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return text;
+    }
 
     private static string Short(string text) => text.Length > 60 ? text[..60] + "…" : text;
 

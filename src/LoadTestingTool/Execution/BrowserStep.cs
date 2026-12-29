@@ -257,7 +257,7 @@ public sealed partial class BrowserGlobals
         if (difference <= tolerance) return;
         await File.WriteAllBytesAsync(Path.ChangeExtension(file, ".actual.png"), actual.Encode());
         await File.WriteAllBytesAsync(Path.ChangeExtension(file, ".diff.png"), LoadTestingTool.Execution.Desktop.DesktopImages.DiffImage(baseline, actual).Encode());
-        throw new PlaywrightException($"The area {parts[0]} does not look like '{name}': {difference * 100:0.##} % of it differs (see {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}).");
+        throw new PlaywrightException($"The area {parts[0]} does not look like '{name}': {difference * 100:0.##} % of it differs (see {Path.GetFileName(Path.ChangeExtension(file, ".diff.png"))}).{KeptPictures(file)}");
     }
 
     public async Task ExpectItems(ILocator container, string itemSelector, string what, string expected, int timeoutMs = 5000)
@@ -391,6 +391,7 @@ public sealed partial class BrowserGlobals
 
     private async Task MarkAsync(ILocator? element, bool passed, string name, string detail)
     {
+        detail = NamedFiles.Without(detail);
         if (!Visual || element is null) return;
         if (!passed && _missingShown) { _missingShown = false; return; }   // its empty place is marked already
         // the element is not there to be marked (hidden, gone): a failure is shown where it should be
@@ -718,7 +719,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             if (stepping is not null) stepping.WaitSeconds = stepWait;
             var network = new NetworkLog();
             network.Attach(context);
-            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, JudgeColumn = request.JudgeColumn, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), Network = network };
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, JudgeColumn = request.JudgeColumn, FailedPicturesFolder = Path.Combine(request.WorkspaceRoot, "Screenshots"), Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), Network = network };
             globalsForNotes = globals;
             if (options.Capture is { } hybridCapture)
             {

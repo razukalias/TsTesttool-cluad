@@ -721,7 +721,7 @@ public sealed partial class MainWindow
             if (!string.IsNullOrWhiteSpace(r.Error)) { yield return (row, r.StepName, r.Error); yield break; }
             var mine = failedChecks.Where(a => a.Testcase == r.Testcase && a.DataId == r.DataId && a.StepName == r.StepName && (a.Environment.Length == 0 || r.Environment.Length == 0 || a.Environment == r.Environment)).ToList();
             if (mine.Count == 0) { yield return (row, r.StepName, string.Empty); yield break; }
-            foreach (var a in mine) yield return (row, r.StepName, LoadTestingTool.Execution.LocalAi.FailureExplainer.CheckText(a.ResponsePath, a.ExpectedValue, a.FailureMessage.Length > 0 && a.ActualValue.Length == 0 ? a.FailureMessage : a.ActualValue));
+            foreach (var a in mine) yield return (row, r.StepName, LoadTestingTool.Execution.LocalAi.FailureExplainer.CheckText(a.ResponsePath, a.ExpectedValue, a.FailureMessage.Length > 0 && a.ActualValue.Length == 0 ? LoadTestingTool.Execution.NamedFiles.Without(a.FailureMessage) : a.ActualValue));
         }
         var groups = LoadTestingTool.Execution.LocalAi.FailureExplainer.Explain(failed.SelectMany(Causes));
         if (groups.Count == 0) return null;
@@ -1321,10 +1321,11 @@ public sealed partial class MainWindow
             if (hasCategory || !string.IsNullOrWhiteSpace(request.Error) || request.Result.Equals("FAIL", StringComparison.OrdinalIgnoreCase))
             {
                 var text = !string.IsNullOrWhiteSpace(request.Error) ? request.Error : FailedAssertionText(item, request);
-                var error = DashboardStyle.Text(hasCategory ? $"{request.FailureCategory}: {text}" : text, 10, false, DashboardStyle.Red);
+                var shownText = LoadTestingTool.Execution.NamedFiles.WithoutPictures(text);   // the buttons below open them
+                var error = DashboardStyle.Text(hasCategory ? $"{request.FailureCategory}: {shownText}" : shownText, 10, false, DashboardStyle.Red);
                 error.TextWrapping = TextWrapping.Wrap;
                 line.Children.Add(error);
-                var files = FilesNamedIn(text);
+                var files = FilesNamedIn(string.Join(" ", FailedAssertions(item, request).Select(a => a.FailureMessage).Prepend(request.Error ?? string.Empty))).Distinct().Take(12).ToList();   // of every failed check, also the ones the text leaves out
                 if (files.Count > 0)
                 {
                     var buttons = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -1376,12 +1377,13 @@ public sealed partial class MainWindow
     internal static List<(string Label, string Path)> FilesNamedIn(string text)
     {
         var list = new List<(string, string)>();
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"\((screenshot[^:()]*|main page|diagnostic snapshot|trace|comparison): ([^()]+?)\)"))
+        foreach (var (what, path) in LoadTestingTool.Execution.NamedFiles.In(text))
         {
-            var path = m.Groups[2].Value.Trim();
             if (!File.Exists(path) && !Directory.Exists(path)) continue;
-            var what = m.Groups[1].Value;
-            var label = what.StartsWith("screenshot", StringComparison.Ordinal) ? "Open screenshot" : what == "main page" ? "Open main page screenshot" : what == "trace" ? "Open trace" : what == "comparison" ? "Open comparison" : "Open snapshot folder";
+            // the pictures of a picture check carry its name: a step can have several
+            var picture = System.Text.RegularExpressions.Regex.Replace(Path.GetFileName(path), @"(-\d{8}-\d{6}-\d{3}-[0-9a-f]{4})?(\.actual|\.diff)?\.png$", string.Empty);
+            var label = what.StartsWith("screenshot", StringComparison.Ordinal) ? "Open screenshot" : what switch { "main page" => "Open main page screenshot", "trace" => "Open trace", "comparison" => "Open comparison",
+                "picture now" => $"Open picture now · {picture}", "saved picture" => $"Open saved picture · {picture}", "difference" => $"Open differences · {picture}", _ => "Open snapshot folder" };
             list.Add((label, path));
         }
         return list;
@@ -1421,12 +1423,17 @@ public sealed partial class MainWindow
         catch (Exception ex) { UiLog($"Could not open {path}: {ex.Message}"); }
     }
 
+    private static List<AssertionInfo> FailedAssertions(InstanceInfo item, DashboardRequest request)
+    {
+        return item.Assertions.Where(a => a.Result == "FAIL" && a.StepName.Equals(request.StepName, StringComparison.OrdinalIgnoreCase)
+            && a.Testcase.Equals(request.Testcase, StringComparison.OrdinalIgnoreCase) && a.DataId.Equals(request.DataId, StringComparison.OrdinalIgnoreCase)
+            && a.Environment.Equals(request.Environment, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
     /// <summary>The failed assertions of a request, as text, for failures that carry no error message of their own.</summary>
     private static string FailedAssertionText(InstanceInfo item, DashboardRequest request)
     {
-        var failed = item.Assertions.Where(a => a.Result == "FAIL" && a.StepName.Equals(request.StepName, StringComparison.OrdinalIgnoreCase)
-            && a.Testcase.Equals(request.Testcase, StringComparison.OrdinalIgnoreCase) && a.DataId.Equals(request.DataId, StringComparison.OrdinalIgnoreCase)
-            && a.Environment.Equals(request.Environment, StringComparison.OrdinalIgnoreCase)).ToList();
+        var failed = FailedAssertions(item, request);
         if (failed.Count == 0) return "The step failed without an error message. Open View details for the request and response.";
         var shown = failed.Take(3).Select(a => !string.IsNullOrWhiteSpace(a.FailureMessage) ? a.FailureMessage : $"{a.ResponsePath} expected {a.ExpectedValue} but was {a.ActualValue}");
         return string.Join(" | ", shown) + (failed.Count > 3 ? $" | +{failed.Count - 3} more (see Assertions)" : "");
