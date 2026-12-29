@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -36,8 +37,8 @@ public class BrowserRecorderWindowTests
         Assert.Equal(2, find.ItemCount);
         Assert.Equal(0, find.SelectedIndex);
         find.SelectedIndex = 1;
-        Assert.Contains("GetByRole(AriaRole.Button", window.Actions[0].Value);
-        Assert.DoesNotContain("#save", window.Actions[0].Value);
+        Assert.Contains("GetByRole(AriaRole.Button", BrowserCode.Line(window.Actions[0]));
+        Assert.DoesNotContain("#save", BrowserCode.Line(window.Actions[0]));
         Assert.Contains("// tst-choices:", window.Code);   // the list is kept for the next time
         var again = window.GetVisualDescendants().OfType<ComboBox>().First(c => (c.Tag as string) == "rec-locator");
         Assert.Equal(1, again.SelectedIndex);
@@ -60,40 +61,113 @@ public class BrowserRecorderWindowTests
         window.Close();
     }
 
+    private static readonly string Saved = "await page.GotoAsync(\"http://x.test\");\nawait page.Locator(\"#a\").ClickAsync();\n\nawait page.Locator(\"#c\").FillAsync(\"Ann\");\nawait Check(\"Check #d has the value 'x'\", async () => await Assertions.Expect(page.Locator(\"#d\")).ToHaveValueAsync(\"x\"), page.Locator(\"#d\"));";
+    private static List<T> Tagged<T>(Window window, string tag) where T : Control => window.GetVisualDescendants().OfType<T>().Where(t => (t.Tag as string) == tag).ToList();
+    private static void Press(Button b) => b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
     [AvaloniaFact]
-    public void An_old_script_opens_as_actions_that_can_be_edited_and_added_to_after_a_chosen_one()
+    public void Edit_recording_shows_the_same_lines_and_choices_as_recording_does()
     {
-        var window = new BrowserRecorderWindow(null, "chromium", null, "await page.GotoAsync(\"http://x.test\");\nawait page.Locator(\"#a\").ClickAsync();\nawait page.Locator(\"#c\").ClickAsync();");
+        var window = new BrowserRecorderWindow(null, "chromium", null, Saved) { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => [], RequestColumns = () => ["name"], EnsureColumn = (_, _, _) => true, OpenWizard = (_, _) => { } } };
         window.Show();
-        Assert.Equal(3, window.Actions.Count);
-        Assert.Equal(3, window.GetVisualDescendants().OfType<TextBox>().Count(t => (t.Tag as string) == "rec-line"));
-        // edit the second line as text
-        var box = window.GetVisualDescendants().OfType<TextBox>().Where(t => (t.Tag as string) == "rec-line").ElementAt(1);
-        box.Text = "await page.Locator(\"#b\").ClickAsync();";
-        box.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
-        Assert.Contains("#b", window.Code);
-        // recording goes on after the first action: new actions land at position 2, 3 …
-        var from = window.GetVisualDescendants().OfType<Button>().Where(b => (b.Tag as string) == "rec-from-here").First();
-        from.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        window.AddAction(new RecordedAction("pause", null, "300"));
-        window.AddAction(new RecordedAction("pause", null, "400"));
-        var lines = window.Code.Split('\n', StringSplitOptions.TrimEntries);
-        Assert.Equal(["await page.GotoAsync(\"http://x.test\");", "await Task.Delay(300);", "await Task.Delay(400);", "await page.Locator(\"#b\").ClickAsync();", "await page.Locator(\"#c\").ClickAsync();"], lines);
+        Assert.Equal(["Open http://x.test", "Click #a", "Type 'Ann' in #c", "Check #d has the value 'x'"], window.Actions.Select(a => a.Describe()));
+        Assert.Empty(Tagged<TextBox>(window, "rec-line"));                 // nothing is shown as code
+        Assert.Equal(3, Tagged<TextBox>(window, "rec-column").Count);     // the address, the typed text and the expected value can come from a column
+        Assert.Single(Tagged<ComboBox>(window, "rec-judge"));
+        Assert.Equal("http://x.test", window.GetVisualDescendants().OfType<TextBox>().First(t => t.Watermark?.StartsWith("https://") == true).Text);
+        // the filters know what is an input and what is a check
+        var filter = Tagged<ComboBox>(window, "rec-filter-kind")[0];
+        filter.SelectedIndex = 2; Assert.Equal([0, 2], window.ShownActions());
+        filter.SelectedIndex = 3; Assert.Equal([3], window.ShownActions());
+        filter.SelectedIndex = 0;
+        // nothing changed: the script goes back exactly as it was, with its empty line
+        Press(Tagged<Button>(window, "rec-use")[0]);
+        Assert.Equal(Saved, window.Result);
+    }
+
+    [AvaloniaFact]
+    public void A_line_opens_as_code_and_becomes_readable_again()
+    {
+        var window = new BrowserRecorderWindow(null, "chromium", null, Saved);
+        window.Show();
+        void Change(int index, string code)
+        {
+            window.OpenAsCode(index);
+            var box = Tagged<TextBox>(window, "rec-line")[0];
+            box.Text = code;
+            box.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+        }
+        Change(1, "await page.Locator(\"#b\").First.ClickAsync();");
+        Assert.Equal(("click", 0), (window.Actions[1].Kind, window.Actions[1].Locator!.Index));
+        Assert.Empty(Tagged<TextBox>(window, "rec-line"));
+        Change(1, "if (true) { await page.Locator(\"#b\").ClickAsync(); }");      // not something the recorder writes: it stays code
+        Assert.Equal("code", window.Actions[1].Kind);
+        Assert.Single(Tagged<TextBox>(window, "rec-line"));
+        Assert.Contains("if (true)", window.Code);
         window.Close();
     }
 
     [AvaloniaFact]
-    public void Every_action_has_look_and_run_buttons_that_say_to_start_recording_when_no_browser_is_open()
+    public void The_line_keeps_only_the_buttons_that_are_used_and_is_moved_by_dragging()
     {
-        var window = new BrowserRecorderWindow();
-        window.Show();
-        window.AddAction(new RecordedAction("click", new RecordedLocator("css", "#a")));
-        var look = window.GetVisualDescendants().OfType<Button>().First(b => (b.Tag as string) == "rec-test");
-        Assert.NotNull(window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => (b.Tag as string) == "rec-run"));
-        look.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        for (var i = 0; i < 50 && window.TestResultOf(0) is null; i++) System.Threading.Thread.Sleep(20);
-        Assert.Contains("Start recording first", window.TestResultOf(0));
+        var window = new BrowserRecorderWindow(null, "chromium", null, Saved) { Width = 1000, Height = 1200 };
+        window.Show(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        foreach (var gone in new[] { "rec-up", "rec-down", "rec-test", "rec-run", "rec-from-here" }) Assert.Empty(Tagged<Button>(window, gone));
+        foreach (var (tag, count) in new[] { ("rec-delete", 4), ("rec-split-here", 3) }) Assert.Equal(count, Tagged<Button>(window, tag).Count);
+        Assert.Equal((4, 4, 4), (Tagged<TextBox>(window, "rec-name").Count, Tagged<TextBox>(window, "rec-wait").Count, Tagged<TextBox>(window, "rec-retry").Count));
+        // the third line is dragged above the first
+        var from = Tagged<TextBlock>(window, "rec-grip")[2]; var row = Tagged<Grid>(window, "rec-row")[0];
+        var start = from.TranslatePoint(new Avalonia.Point(4, 8), window)!.Value; var end = row.TranslatePoint(new Avalonia.Point(4, 1), window)!.Value;
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, start, Avalonia.Input.MouseButton.Left);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseMove(window, new(start.X, start.Y - 12)); Avalonia.Headless.HeadlessWindowExtensions.MouseMove(window, end);
+        Assert.Single(Tagged<Border>(window, "rec-drop"));                 // a line shows where it lands
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, end, Avalonia.Input.MouseButton.Left);
+        Assert.Equal(["fill", "goto", "click", "expectvalue"], window.Actions.Select(a => a.Kind));
+        Assert.Empty(Tagged<Border>(window, "rec-drop"));
+        window.MoveAction(0, 4); Assert.Equal(["goto", "click", "expectvalue", "fill"], window.Actions.Select(a => a.Kind));
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public void One_ticked_action_is_where_recording_goes_on()
+    {
+        var window = new BrowserRecorderWindow(null, "chromium", null, Saved);
+        window.Show();
+        var tick = Tagged<CheckBox>(window, "rec-select")[0];
+        tick.IsChecked = true;
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Start recording goes on after action 1 (the ticked one).");
+        tick.IsChecked = false;
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("(the ticked one)") == true);
+        window.RecordAfter(0);
+        window.AddAction(new RecordedAction("pause", null, "300"));
+        window.AddAction(new RecordedAction("pause", null, "400"));
+        Assert.Equal(["goto", "pause", "pause", "click", "fill", "expectvalue"], window.Actions.Select(a => a.Kind));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_check_sent_to_a_column_from_the_page_makes_the_column_and_taking_it_back_removes_it()
+    {
+        var columns = new List<string> { "Status" }; var made = new List<(string, string, string, bool)>();
+        var window = new BrowserRecorderWindow { Workbook = new RecorderWorkbook { Step = "Web", ResponsePaths = () => columns, EnsureColumn = (_, _, _) => throw new InvalidOperationException(), OpenWizard = (_, _) => { },
+            EnsureColumnWith = (v, p, e, all) => { made.Add((v, p, e, all)); if (columns.Contains(p)) return false; columns.Add(p); return true; }, RemoveColumn = p => columns.Remove(p), ResponseValue = _ => "SvcAutoReg-T" } };
+        window.Show();
+        RecordedAction Check(string column, int uid, string verb = "contains") => new("expectvalue", new RecordedLocator("css", "#REGISTRATOR_TXT"), "SvcAutoReg-T", Output: column, Uid: uid, Wish: new ColumnWish(verb, "Svc", true));
+        window.OnRecorded(Check("REGISTRATOR_TXT", 1));
+        Assert.Equal([("contains", "REGISTRATOR_TXT", "Svc", true)], made);
+        Assert.Contains("await Capture(\"REGISTRATOR_TXT\", await page.Locator(\"#REGISTRATOR_TXT\").InputValueAsync()", window.Code);
+        window.OnRecorded(Check("REGISTRATOR_TXT", 2));                     // the same column twice: the second one gets its own
+        Assert.Equal(["Status", "REGISTRATOR_TXT", "REGISTRATOR_TXT 2"], columns);
+        window.OnRecorded(Check("Status", 3));
+        foreach (var uid in new[] { 1, 2, 3 }) window.OnRecorded(new RecordedAction("remove", Uid: uid));
+        Assert.Equal(["Status"], columns);                                  // it was there before: it stays
+        window.Close();
+
+        // without a workbook the check is an ordinary one
+        var alone = new BrowserRecorderWindow(); alone.Show();
+        alone.OnRecorded(Check("x", 1));
+        Assert.Contains("ToHaveValueAsync(\"SvcAutoReg-T\")", alone.Code);
+        alone.Close();
     }
 
     [AvaloniaFact]

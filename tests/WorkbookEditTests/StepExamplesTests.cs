@@ -62,11 +62,12 @@ public class StepExamplesTests : IDisposable
         var results = await RunAsync(workbook);
         Assert.True(Failures(results).Length == 0, Failures(results));
         Assert.Equal(5, results.Count(r => r.Result == "PASS"));
-        // Edit recording reads the script back: one action per line, the popup joined to the click that opened it
+        // Edit recording reads the script back as the actions it was recorded as: the popup is a line of its own
         var actions = BrowserCode.ParseScript(File.ReadAllText(Path.Combine(_root, "Practice", "Templates", "practice-attach.csx")));
-        Assert.Equal(12, actions.Count);
+        Assert.Equal(13, actions.Count);
         Assert.Contains(actions, a => a.Name == "The case number is locked");
-        Assert.Contains(actions, a => a.Value.Contains("RunAndWaitForPopupAsync"));
+        Assert.Contains(actions, a => a.Kind == "popup");
+        Assert.DoesNotContain(actions, a => a.Kind == "code");
     }
 
     [Fact]

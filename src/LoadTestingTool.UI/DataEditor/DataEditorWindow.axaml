@@ -18,6 +18,11 @@
     <Style Selector="DataGrid ScrollBar">
       <Setter Property="AllowAutoHide" Value="False" />
     </Style>
+    <!-- … and never lie over the last column: the cells end where the bars begin -->
+    <Style Selector="DataGrid /template/ DataGridRowsPresenter">
+      <Setter Property="(Grid.ColumnSpan)" Value="2" />
+      <Setter Property="(Grid.RowSpan)" Value="1" />
+    </Style>
     <Style Selector="Border.stepcard"><Setter Property="Background" Value="{local:Pal #13233A}" /><Setter Property="BorderBrush" Value="{local:Pal #22364F}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /></Style>
     <Style Selector="Button.stepheader"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="14,10" /><Setter Property="BorderThickness" Value="0" /></Style>
     <Style Selector="DataGridColumnHeader">

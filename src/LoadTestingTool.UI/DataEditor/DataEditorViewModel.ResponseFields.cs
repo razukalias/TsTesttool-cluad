@@ -71,6 +71,12 @@ public sealed partial class DataEditorViewModel
         return !existed;
     }
 
+    /// <summary>What a response column of the step holds in the first data row (null: no such column).</summary>
+    public string? FirstRowResponse(string step, string path) => ResponseColumnOf(step, path) is { } column && FirstDataRow() is { } row ? row.Cells[column.CellIndex] : null;
+
+    /// <summary>Takes a response column of the step away (one the recorder added, whose check was taken back).</summary>
+    public bool RemoveResponseColumn(string step, string path) => ResponseColumnOf(step, path) is { } column && RemoveColumns([Columns.ToList().IndexOf(column) + 1]);
+
     /// <summary>The request columns a value of this step can come from: the step's own (<c>Step.name</c>, listed as <c>name</c>) and the shared ones (no step prefix).</summary>
     public IReadOnlyList<string> RequestColumnsOf(string step)
     {

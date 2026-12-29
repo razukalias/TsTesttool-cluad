@@ -94,6 +94,22 @@ public sealed partial class DataEditorViewModel
         OnPropertyChanged(nameof(RedoTip));
     }
 
+    /// <summary>Where the undo history is now, to go back to with <see cref="UndoBackTo"/>.</summary>
+    public object UndoMark() => new Mark(_undo.Count == 0 ? null : _undo[^1]);
+    private sealed record Mark(object? Last);
+
+    /// <summary>Undoes every change made since the mark (a window that was cancelled leaves the table as it found it). Nothing happens when there was none.</summary>
+    public void UndoBackTo(object mark, string message)
+    {
+        if (mark is not Mark { Last: var last } || (last is not null && !_undo.Contains(last)) || ReferenceEquals(_undo.Count == 0 ? null : _undo[^1], last)) return;
+        UndoState? first = null;
+        while (_undo.Count > 0 && !ReferenceEquals(_undo[^1], last)) { first = _undo[^1]; _undo.RemoveAt(_undo.Count - 1); }
+        if (first is null) return;
+        Apply(first);
+        ShowStatus(message, isError: false);
+        NotifyUndoChanged();
+    }
+
     [RelayCommand]
     private void Undo()
     {

@@ -1245,6 +1245,7 @@ public sealed partial class MainWindow
         figures.Children.Add(DashboardStyle.Tile("Avg. latency", average is null ? "—" : $"{average:F0} ms", width: double.NaN));
         figures.Children.Add(DashboardStyle.Tile("p95 latency", scoped ? "—" : item.P95Ms is null ? "…" : $"{item.P95Ms} ms", width: double.NaN));
         figures.Children.Add(DashboardStyle.Tile("Throughput", scoped ? "—" : item.RequestsPerSecond is null ? "…" : $"{item.RequestsPerSecond:F1}/s", width: double.NaN));
+        figures.SizeChanged += (_, e) => { var columns = e.NewSize.Width < 440 ? 2 : 4; if (figures.Columns != columns) figures.Columns = columns; };   // a narrow panel: two rows of two, so nothing is cut
         AddOverview(figures, $"Requests Avg. latency p95 latency Throughput {item.CompletedRequests} {requests.Count} {average} {item.P95Ms} {item.RequestsPerSecond}");
         var passedAssertions = assertions.Count(a => a.Result == "PASS"); var failedAssertions = assertions.Count(a => a.Result == "FAIL"); var bugAssertions = assertions.Count(a => a.Result == "KNOWN_BUG");
         var assertionLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children =

@@ -135,6 +135,13 @@ public sealed class BrowserStepThrough
         return (usings, items);
     }
 
+    /// <summary>The comment lines after the last statement of a script (empty when there are none, or when there is no statement).</summary>
+    public static string Ending(string code)
+    {
+        var root = (CompilationUnitSyntax)CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(kind: SourceCodeKind.Script)).GetRoot();
+        return root.Members.Count == 0 ? string.Empty : root.EndOfFileToken.LeadingTrivia.ToFullString().Trim();
+    }
+
     /// <summary>The expression in a statement that finds the element (<c>page.GetByRole(…)</c> before <c>.ClickAsync()</c>, or the argument of <c>Assertions.Expect</c>), else null.</summary>
     public static string? LocatorExpression(string statement)
     {

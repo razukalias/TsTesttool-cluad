@@ -224,6 +224,100 @@ public class BrowserAssertToolbarTests : IAsyncLifetime
         Assert.Contains("ToHaveValueAsync(\"Anna Berg\")", BrowserCode.Line(a));
     }
 
+    private Task Panel(string cols) => _page!.EvaluateAsync("c => window.__tstPanel.set(JSON.stringify({ mode: 'recording', message: '', rows: [], cols: JSON.parse(c) }))", cols);
+    private const string Pop = "window.__tstHook.ui().pop";
+
+    private async Task OpenPopup(string selector)
+    {
+        await _page!.EvaluateAsync("m => window.__tstHook.setMode(m)", "assert");
+        var box = await _page.Locator(selector).BoundingBoxAsync();
+        await _page.Mouse.ClickAsync(box!.X + box.Width / 2, box.Y + box.Height / 2);
+        await _page.WaitForFunctionAsync($"() => {Pop}.style.display === 'block'");
+    }
+
+    private Task Star(string label) => _page!.EvaluateAsync($"l => {{ const row = [...{Pop}.children].find(r => r.textContent.startsWith(l)); row.querySelector('[data-tst=star]').click(); }}", label);
+    private Task<string> Field(string tag) => _page!.EvaluateAsync<string>($"t => {Pop}.querySelector('[data-tst=' + t + ']').value", tag);
+    private Task Fill(string tag, string value) => _page!.EvaluateAsync($"([t, v]) => {{ const f = {Pop}.querySelector('[data-tst=' + t + ']'); f.value = v; f.dispatchEvent(new Event(f.tagName === 'SELECT' ? 'change' : 'input')); }}", new object[] { tag, value });
+
+    [Fact]
+    public async Task The_star_beside_a_check_sends_it_to_a_response_column()
+    {
+        if (_page is null) return;
+        await OpenPopup("#n");
+        Assert.Equal(0, await _page.EvaluateAsync<int>($"() => {Pop}.querySelectorAll('[data-tst=star]').length"));   // no workbook: nowhere to send it
+        await Panel("[\"Status\",\"n\"]");
+        await OpenPopup("#c"); await OpenPopup("#n");
+        await Star("Value equals");
+        Assert.Equal(("n 2", "eq", "Anna Berg"), (await Field("column-name"), await Field("column-rule"), await Field("column-expected")));   // "n" is taken
+        if (Environment.GetEnvironmentVariable("STAR_PICTURE") is { } picture) await _page.ScreenshotAsync(new() { Path = picture });
+        await Fill("column-name", "customer"); await Fill("column-rule", "contains"); await Fill("column-expected", "Anna");
+        await _page.EvaluateAsync($"() => {{ {Pop}.querySelector('[data-tst=every]').click(); {Pop}.querySelector('[data-tst=column-add]').click(); }}");
+        await WaitForNew(0);
+        var a = Last();
+        Assert.Equal(("expectvalue", "Anna Berg", "customer", new ColumnWish("contains", "Anna", true)), (a.Kind, a.Value, a.Output, a.Wish));
+        await _page.WaitForFunctionAsync($"() => {Pop}.textContent.includes('Value equals: Anna Berg → column customer')");
+
+        // a yes/no check, in a column the sheet already has: the column keeps its rule
+        await Star("Is enabled");
+        Assert.Equal(("n enabled", "true"), (await Field("column-name"), await Field("column-expected")));
+        await Fill("column-name", "Status");
+        Assert.True(await _page.EvaluateAsync<bool>($"() => {Pop}.querySelector('[data-tst=column-rule]').disabled"));
+        await _page.EvaluateAsync($"() => {Pop}.querySelector('[data-tst=column-add]').click()");
+        await WaitForNew(1);
+        Assert.Equal(("expectenabled", "Status", "true"), (Last().Kind, Last().Output, Last().Wish!.Expected));
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task All_fields_of_a_form_go_to_columns_whose_names_are_shown_first()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => document.body.insertAdjacentHTML('beforeend', '<form id=f><label for=e>Email</label><input id=e value=a@b.se><label><input type=checkbox id=m> Send mail</label><label>Town <input name=town value=Kiruna></label></form>')");
+        await Panel("[]");
+        await OpenPopup("#e");
+        await _page.EvaluateAsync($"() => [...{Pop}.children].find(r => r.textContent.startsWith('Assert all fields')).click()");
+        await _page.EvaluateAsync($"() => {Pop}.querySelector('[data-tst=star]').click()");
+        Assert.Equal("e|m|town", await _page.EvaluateAsync<string>($"() => [...{Pop}.querySelectorAll('[data-tst=column-name]')].map(n => n.value).join('|')"));
+        if (Environment.GetEnvironmentVariable("STAR_PICTURE") is { } picture) await _page.ScreenshotAsync(new() { Path = picture.Replace(".png", "-form.png") });
+        await _page.EvaluateAsync($"() => {{ {Pop}.querySelectorAll('input[type=checkbox]')[1].click(); }}");
+        Assert.Equal("Add 2 to columns", await _page.EvaluateAsync<string>($"() => {Pop}.querySelector('[data-tst=column-add]').textContent"));
+        await _page.EvaluateAsync($"() => {Pop}.querySelector('[data-tst=column-add]').click()");
+        await WaitForNew(1);
+        List<RecordedAction> seen; lock (_seen) seen = [.. _seen.TakeLast(2)];
+        Assert.Equal([("e", "a@b.se"), ("town", "Kiruna")], seen.Select(a => (a.Output, a.Wish!.Expected)));
+    }
+
+    [Fact]
+    public async Task Only_one_element_is_framed_on_a_page_made_of_frames()
+    {
+        if (_page is null) return;
+        await _page.EvaluateAsync("() => { document.body.innerHTML = '<h1 id=top>Top</h1>' + ['a', 'b'].map(n => `<iframe name=${n} width=400 height=150 srcdoc=\"<p id=p>Text ${n}</p><input id=i value=${n}>\"></iframe>`).join(''); }");
+        foreach (var name in new[] { "a", "b" }) await Assertions.Expect(_page.FrameLocator($"[name={name}]").Locator("#p")).ToBeVisibleAsync();
+        await Task.Delay(500);
+        await _page.EvaluateAsync("m => window.__tstHook.setMode(m)", "assert");
+        await Task.Delay(200);
+        async Task<string> Framed()
+        {
+            await Task.Delay(200);
+            var on = new List<string>();
+            foreach (var f in _page.Frames) if (await f.EvaluateAsync<bool>("() => { const u = window.__tstHook.ui(); return !!u && u.box.style.display === 'block'; }")) on.Add(f.Name.Length == 0 ? "top" : f.Name);
+            return string.Join(",", on);
+        }
+        async Task Over(string frame, string selector, bool click = false)
+        {
+            var box = await (frame == "top" ? _page.Locator(selector) : _page.FrameLocator($"[name={frame}]").Locator(selector)).BoundingBoxAsync();
+            await _page.Mouse.MoveAsync(box!.X + 5, box.Y + 5, new() { Steps = 3 });
+            if (click) await _page.Mouse.ClickAsync(box.X + 5, box.Y + 5);
+        }
+        await Over("a", "#p"); Assert.Equal("a", await Framed());
+        await Over("b", "#p"); Assert.Equal("b", await Framed());
+        await Over("top", "#top"); Assert.Equal("top", await Framed());
+        await Over("a", "#i", click: true); Assert.Equal("a", await Framed());
+        await Over("b", "#p"); Assert.Equal("a", await Framed());                       // a check popup is open for a: b draws nothing
+        await Over("b", "#i", click: true); Assert.Equal("b", await Framed());          // a click there moves the popup to b
+        Assert.Empty(_errors);
+    }
+
     [Fact]
     public async Task What_was_added_is_listed_in_the_popup_and_its_cross_takes_it_back()
     {

@@ -54,9 +54,9 @@ public class EditOldRecordingTests
             new RecordedAction("expecttitleis", null, "Home")], checks: true);
         var actions = BrowserCode.ParseScript(made);
         Assert.Equal(4, actions.Count);
-        Assert.All(actions, a => Assert.Equal("code", a.Kind));
+        Assert.Equal(["goto", "click", "fill", "expecttitleis"], actions.Select(a => a.Kind));
         Assert.Equal(made, BrowserCode.Generate(actions));
-        Assert.Contains("GotoAsync", actions[0].Describe());
+        Assert.Equal("Open http://x.test", actions[0].Describe());
         Assert.Empty(BrowserCode.ParseScript(""));
     }
 

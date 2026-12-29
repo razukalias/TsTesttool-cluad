@@ -1181,9 +1181,14 @@ public sealed class StepTypeSection : UserControl
                 OpenWizard = (anchor, path) => DataEditorWindow.OpenExpectedWizard(editor, anchor, stepName, path),
                 RequestColumns = () => editor.RequestColumnsOf(stepName),
                 EnsureRequestColumn = (name, value) => editor.EnsureRequestColumn(stepName, name, value),
+                EnsureColumnWith = (verb, path, expected, every) => editor.EnsureAssertColumn(stepName, verb, path, expected, every),
+                RemoveColumn = path => editor.RemoveResponseColumn(stepName, path),
+                ResponseValue = path => editor.FirstRowResponse(stepName, path),
+                RequestValue = name => editor.FirstRowVariables(stepName).GetValueOrDefault(name),
             };
+            var before = editor.UndoMark();
             var code = await window.ShowDialog<string?>(owner);
-            if (string.IsNullOrWhiteSpace(code)) return;
+            if (string.IsNullOrWhiteSpace(code)) { editor.UndoBackTo(before, "The recording was cancelled: the columns it added are gone."); return; }
             // the step runs in the same browser the script was recorded in
             _config["Browser"] = window.Choice;   // chrome and msedge mean the browser installed on this computer: no separate Channel
             var parts = window.Parts;

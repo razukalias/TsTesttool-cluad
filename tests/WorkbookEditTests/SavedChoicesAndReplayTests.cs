@@ -21,7 +21,7 @@ public class SavedChoicesTests
         Assert.DoesNotContain("tst-choices", back[1].Value);
         Assert.Equal(script, BrowserCode.Generate(back));   // saved again unchanged
         // the frame the element is in is part of every saved way
-        Assert.All(back[1].Choices!, c => Assert.Contains("FrameLocator", c.Locator.Value));
+        Assert.All(back[1].Choices!, c => Assert.Contains("FrameLocator", c.Locator.Code));
         Assert.Contains("id #save", back[1].Choices![0].Text);
     }
 

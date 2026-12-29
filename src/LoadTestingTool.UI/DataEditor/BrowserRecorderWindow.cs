@@ -26,6 +26,13 @@ public sealed class RecorderWorkbook
     public Func<IReadOnlyList<string>>? RequestColumns { get; init; }
     /// <summary>(name, recorded value) → true when the request column was added; the value goes into the first data row when its cell is empty.</summary>
     public Func<string, string, bool>? EnsureRequestColumn { get; init; }
+    /// <summary>What a response column (path) and a request column (name) hold in the first data row: the value an action gets back when it no longer takes it from the column.</summary>
+    public Func<string, string?>? ResponseValue { get; init; }
+    public Func<string, string?>? RequestValue { get; init; }
+    /// <summary>(verb, path, expected value, every row) → true when the column was added: a check sent to a column with ✦ in the page.</summary>
+    public Func<string, string, string, bool, bool>? EnsureColumnWith { get; init; }
+    /// <summary>Takes a response column of the step away again (one this recording added).</summary>
+    public Action<string>? RemoveColumn { get; init; }
 }
 
 /// <summary>One step of a recording that was cut with ✂: its name (empty for the first), its script and the actions in it.</summary>
@@ -112,13 +119,18 @@ public sealed class BrowserRecorderWindow : Window
     public IReadOnlyList<RecordedAction> Actions => _actions;
     public string? Result { get; private set; }
 
+    /// <summary>The script the window was opened with, and what its actions wrote before anything was changed: a recording that is not changed goes back exactly as it was (blank lines and all).</summary>
+    private readonly string? _opened;
+    private readonly string _openedMade = string.Empty;
+    private string ScriptOf(IReadOnlyList<RecordedAction> actions) => BrowserCode.GeneratePart(actions, ChecksAsRows, false) is var made && _opened is not null && made == _openedMade ? _opened : made;
+
     public BrowserRecorderWindow(string? startUrl = null, string browser = "default", string? channel = null, string? existingCode = null)
     {
-        if (!string.IsNullOrWhiteSpace(existingCode)) _actions.AddRange(BrowserCode.ParseScript(existingCode));
+        if (!string.IsNullOrWhiteSpace(existingCode)) { _actions.AddRange(BrowserCode.ParseScript(existingCode)); _opened = existingCode; _openedMade = BrowserCode.GeneratePart(_actions, ChecksAsRows, false); }
         Title = existingCode is null ? "Record a Browser step" : "Edit a recorded Browser step"; Width = 940; Height = 720; MinWidth = 700; MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Palette.Brush("#0B1626");
-        _url.Text = startUrl ?? string.Empty;
+        _url.Text = startUrl ?? (_actions.FirstOrDefault(a => a.Kind != "code") is { Kind: "goto" } first ? first.Value : string.Empty);
         var wanted = string.IsNullOrWhiteSpace(channel) ? browser : channel;
         _browser.SelectedItem = Choices.FirstOrDefault(b => b.Equals(wanted, StringComparison.OrdinalIgnoreCase)) ?? "default";
 
@@ -142,7 +154,7 @@ public sealed class BrowserRecorderWindow : Window
         };
         var use = new Button { Content = "Use this script", Classes = { "primary" }, MinHeight = 34, MinWidth = 130, Tag = "rec-use" };
         var cancel = new Button { Content = "Cancel", MinHeight = 34, Tag = "rec-cancel", IsCancel = true };
-        use.Click += async (_, _) => { await StopAsync(); if (_actions.Count == 0) { _status.Text = "Nothing is recorded yet."; return; } Result = BrowserCode.GeneratePart(BrowserCode.Parts(_actions)[0].Actions, ChecksAsRows, false); Close(Result); };
+        use.Click += async (_, _) => { await StopAsync(); if (_actions.Count == 0) { _status.Text = "Nothing is recorded yet."; return; } Result = ScriptOf(BrowserCode.Parts(_actions)[0].Actions); Close(Result); };
         cancel.Click += async (_, _) => { await StopAsync(); Close((string?)null); };
         Closing += (_, _) => { _ = StopAsync(); };
 
@@ -151,7 +163,7 @@ public sealed class BrowserRecorderWindow : Window
         top.Children.Add(_url); Grid.SetColumn(_browser, 1); top.Children.Add(_browser); Grid.SetColumn(_start, 2); top.Children.Add(_start); Grid.SetColumn(_stop, 3); top.Children.Add(_stop);
 
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
-        panel.Children.Add(new TextBlock { Text = "Record a Browser step", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#E3EDF9") });
+        panel.Children.Add(new TextBlock { Text = Title, FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#E3EDF9") });
         panel.Children.Add(Note("Enter the address, press Start recording and use the page that opens: every click, typed text, tick and choice appears below as an action. The bar at the top of the recorded page adds checks: Assert (click an element and choose a check such as its value, text, ticked or enabled), Pick locator (copies the locator here) and Page (address and title). A password is never written into the script: it is read from a request column named password. Put a column name next to a typed value to make the step data-driven. To check something on the page, select its text in the browser and press Alt+A. Press Stop (or close the browser) when you are done."));
         panel.Children.Add(top);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _stopReplay, _next, _retry, _skip, _snapshot } });
@@ -311,7 +323,9 @@ public sealed class BrowserRecorderWindow : Window
     public int DeleteSelected()
     {
         var gone = _selected.Where(i => i >= 0 && i < _actions.Count).OrderByDescending(i => i).ToList();
+        var removed = gone.Select(i => _actions[i]).ToArray();
         foreach (var i in gone) { _actions.RemoveAt(i); if (_insertAt is { } ins && i < ins) _insertAt = ins - 1; }
+        Unused(removed);
         _selected.Clear();
         Render();
         return gone.Count;
@@ -345,7 +359,9 @@ public sealed class BrowserRecorderWindow : Window
     {
         if (_insertAt is not { } from || from >= _actions.Count) return 0;
         var gone = _actions.Count - from;
+        var removed = _actions.Skip(from).ToArray();
         _actions.RemoveRange(from, gone);
+        Unused(removed);
         _selected.Clear();
         _status.Text = $"Deleted the {gone} action{(gone == 1 ? "" : "s")} after this point; what you record now goes on from here.";
         Render();
@@ -369,36 +385,110 @@ public sealed class BrowserRecorderWindow : Window
     }
     /// <summary>The action whose column is being chosen from the ones the sheet already has (-1: none).</summary>
     private int _pickExisting = -1;
-    private readonly Dictionary<RecordedAction, string> _tried = new(ReferenceEqualityComparer.Instance as IEqualityComparer<RecordedAction> ?? EqualityComparer<RecordedAction>.Default);
+    /// <summary>Makes the next recording go on after this action: the browser first does the actions up to it.</summary>
+    public void RecordAfter(int index) { _selected.Clear(); if (index >= 0 && index < _actions.Count) _selected.Add(index); _insertAt = Math.Clamp(index + 1, 0, _actions.Count); SayWhereRecordingGoesOn(); Render(); }
 
-    /// <summary>Tries one action on the open page (look only, or do it) and shows what came of it under the action.</summary>
-    private async Task TryAsync(RecordedAction action, bool run)
+    /// <summary>With one action ticked, Start recording goes on after it; else at the end.</summary>
+    private void SayWhereRecordingGoesOn()
     {
-        var answer = _recorder is null ? "Start recording first: the test needs the open browser." : await _recorder.TestAsync(action, run);
-        _tried[action] = answer;
-        Avalonia.Threading.Dispatcher.UIThread.Post(Render);
+        if (_recorder is not null || _actions.Count == 0) return;
+        if (_selected.Count == 1) _status.Text = _goesOn = $"Start recording goes on after action {_selected.First() + 1} (the ticked one).";
+        else if (_goesOn is not null && _status.Text == _goesOn) { _status.Text = "Start recording goes on after the last action."; _goesOn = null; }
+    }
+    private string? _goesOn;
+
+    /// <summary>Moves an action to another place in the list (the line is dragged there): <paramref name="to"/> is the place it goes before, counted before the move.</summary>
+    public void MoveAction(int from, int to)
+    {
+        if (from < 0 || from >= _actions.Count || to < 0 || to > _actions.Count || to == from || to == from + 1) return;
+        var action = _actions[from];
+        _actions.RemoveAt(from); _actions.Insert(to > from ? to - 1 : to, action);
+        _selected.Clear();
+        Render();
     }
 
-    /// <summary>The last test result shown under an action (for tests).</summary>
-    public string? TestResultOf(int index) => index >= 0 && index < _actions.Count && _tried.TryGetValue(_actions[index], out var t) ? t : null;
+    /// <summary>The line that is open as code (double-click), or -1.</summary>
+    private int _asCode = -1;
 
-    /// <summary>Makes the next recording go on after this action: the browser first does the actions up to it.</summary>
-    public void RecordAfter(int index) { _insertAt = Math.Clamp(index + 1, 0, _actions.Count); _status.Text = $"Recording goes on after action {_insertAt}: press Start recording."; Render(); }
+    /// <summary>Opens a line as the code it writes, to change what the list cannot (for example to add <c>.First</c>).</summary>
+    public void OpenAsCode(int index) { if (index < 0 || index >= _actions.Count || _actions[index].Kind is "split" or "popup") return; _asCode = index; Render(); }
+
+    /// <summary>The changed code of a line: readable again when it is something the recorder writes, else it stays code. Its name, wait and retry stay; so do the ways to find its element, when it is the same one.</summary>
+    private void CodeChanged(int index, string code)
+    {
+        _asCode = -1;
+        var old = _actions[index];
+        code = code.Trim();
+        if (code.Length > 0 && code != LineOf(old))
+        {
+            var made = BrowserCode.ParseScript(code.ReplaceLineEndings(Environment.NewLine));
+            if (made.Count == 0) made.Add(new RecordedAction("code", null, code));
+            var first = made[0];
+            var choices = first.Choices ?? (first.Kind == "code" ? first.Value.Contains(old.Locator?.Code ?? "\0", StringComparison.Ordinal) || old.Kind == "code" ? RawChoices(old) : null : old.Choices is { } ways && first.Locator is { } l && ways.Any(w => w.Same(l)) ? ways : null);
+            made[0] = first with { Name = first.Name.Length > 0 ? first.Name : old.Name, Wait = first.Wait ?? old.Wait, Retry = first.Retry ?? old.Retry, Choices = choices, Label = old.Label, Uid = old.Uid };
+            _actions.RemoveAt(index); _actions.InsertRange(index, made);
+            if (_insertAt is { } ins && index < ins) _insertAt = ins + made.Count - 1;
+            _selected.Clear();
+        }
+        Render();
+    }
+
+    /// <summary>The ways to find an element as finished expressions, which is what a line of code keeps.</summary>
+    private static IReadOnlyList<LocatorChoice>? RawChoices(RecordedAction a) => a.Kind == "code" || a.Locator is not { } own ? a.Choices : a.Choices?.Select(c => c with { Locator = new RecordedLocator("raw", (c.Locator with { Frames = own.Frames, Tab = own.Tab }).Code) }).ToList();
+
+    private string LineOf(RecordedAction action) => action.Kind == "code" ? action.Value : BrowserCode.Line(action, ChecksAsRows);
+
+    /// <summary>A check sent to a response column from the page: the column is made (or the one that exists used), and the check only reports what the page shows. Two checks never write the same column.</summary>
+    private RecordedAction ToChosenColumn(RecordedAction action)
+    {
+        if (_workbook is not { } book || BrowserCode.ColumnVerb(action.Kind) is not { } usual) return action with { Output = string.Empty, Wish = null };
+        var path = Sanitize(action.Output);
+        if (_actions.Any(a => string.Equals(a.Output, path, StringComparison.OrdinalIgnoreCase)))
+        {
+            var free = UniquePath(path);
+            _status.Text = $"Another check already uses the column {path}: this one goes to {free}.";
+            path = free;
+        }
+        var verb = action.Wish is { Verb.Length: > 0 } wish ? wish.Verb : usual;
+        var expected = action.Wish?.Expected ?? BrowserCode.ExpectedFor(action);
+        if (book.EnsureColumnWith is { } with) { if (with(verb, path, expected, action.Wish?.EveryRow == true)) _createdColumns.Add(path); }
+        else Ensure(verb, path, expected);
+        return action with { Output = path, Wish = null };
+    }
+
+    /// <summary>A response column this recording made goes when the last check that used it is gone (one that was there before stays).</summary>
+    private void Unused(params RecordedAction[] gone)
+    {
+        foreach (var path in gone.Select(a => a.Output).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            if (_createdColumns.Contains(path) && !_actions.Any(a => string.Equals(a.Output, path, StringComparison.OrdinalIgnoreCase)) && _workbook?.RemoveColumn is { } remove) { remove(path); _createdColumns.Remove(path); }
+    }
+
+    /// <summary>The script judges this check itself again: with the value its column held, when that is a plain one.</summary>
+    private void JudgeInScript(int index)
+    {
+        var action = _actions[index];
+        var value = action.Value.Length > 0 || BrowserCode.IsBoolean(action.Kind) ? action.Value : PlainOf(_workbook?.ResponseValue?.Invoke(action.Output));
+        _actions[index] = action with { Output = string.Empty, Value = value };
+        Unused(action);
+    }
+    private static string PlainOf(string? cell) => cell is null || cell.Contains('{') || cell.Contains('<') ? string.Empty : cell;
 
     /// <summary>What the recorder reports. A picked locator is not a step: its code goes to the clipboard.</summary>
     internal async void OnRecorded(RecordedAction action)
     {
-        // ✕ in the page's list of what was added: the action goes (a response column made for it stays; it can be deleted in the table)
+        // ✕ in the page's list of what was added: the action goes, and the response column that was made for it
         if (action.Kind == "remove")
         {
             var at = _actions.FindIndex(a => a.Uid != 0 && a.Uid == action.Uid);
-            if (at >= 0) { _selected.Clear(); _actions.RemoveAt(at); if (_insertAt is { } ins && at < ins) _insertAt = ins - 1; Render(); }
+            if (at >= 0) { var gone = _actions[at]; _selected.Clear(); _actions.RemoveAt(at); if (_insertAt is { } ins && at < ins) _insertAt = ins - 1; Unused(gone); Render(); }
             return;
         }
         if (action.Kind != "pick")
         {
+            // ✦ in the page: the person chose the response column, its rule and the expected value
+            if (action.Output.Length > 0) action = ToChosenColumn(action);
             // a field added with "Assert all fields of this form": a response column of its own, as long as the form is not bigger than the limit
-            if (action.Batch > 0 && _workbook is not null && action.Batch <= NewColumnLimit && BrowserCode.ColumnVerb(action.Kind) is { } verb)
+            else if (action.Batch > 0 && _workbook is not null && action.Batch <= NewColumnLimit && BrowserCode.ColumnVerb(action.Kind) is { } verb)
             {
                 var path = UniquePath(action.Label.Length > 0 ? action.Label : action.Kind);
                 Ensure(verb, path, BrowserCode.ExpectedFor(action));
@@ -406,7 +496,8 @@ public sealed class BrowserRecorderWindow : Window
             }
             // a pop-up comes while the click that opened it is still running: its answer has to be given before that click when the script runs again
             _selected.Clear();
-            if (action.Kind == "dialog" && _actions.Count > 0 && _actions[^1].Kind is "click" or "press" or "check" or "uncheck" && _insertAt is null) { _actions.Insert(_actions.Count - 1, action); Render(); return; }
+            var end = Math.Min(_insertAt ?? _actions.Count, _actions.Count);
+            if (action.Kind == "dialog" && end > 0 && _actions[end - 1].Kind is "click" or "press" or "check" or "uncheck") { _actions.Insert(end - 1, action); if (_insertAt is not null) _insertAt = end + 1; Render(); return; }
             AddAction(action);
             return;
         }
@@ -441,6 +532,9 @@ public sealed class BrowserRecorderWindow : Window
         var url = (_url.Text ?? string.Empty).Trim();
         if (url.Length > 0 && !Uri.TryCreate(url, UriKind.Absolute, out _)) { _status.Text = "The address must start with http:// or https://"; return; }
         _start.IsEnabled = false;
+        // one ticked action: recording goes on after it; else at the end
+        _insertAt = _selected.Count == 1 ? _selected.First() + 1 : null;
+        if (_actions.FirstOrDefault(a => a.Kind != "code") is { Kind: "goto" } opens && opens.Value == url) url = string.Empty;   // the list opens it already
         _status.Text = "Opening the browser…";
         try
         {
@@ -609,9 +703,54 @@ public sealed class BrowserRecorderWindow : Window
         button.IsEnabled = true;
     }
 
+    // ---- a line is dragged to another place
+    private int _dragging = -1, _dropAt = -1;
+    private double _dragFrom;
+    private readonly Border _dropLine = new() { Height = 2, Background = Palette.Brush("#4C9BFF"), Tag = "rec-drop" };
+
+    private void Draggable(Control handle, int index)
+    {
+        handle.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed || e.ClickCount > 1) return;
+            _dragging = index; _dropAt = -1; _dragFrom = e.GetPosition(_list).Y;
+            e.Pointer.Capture(handle);
+        };
+        handle.PointerMoved += (_, e) =>
+        {
+            if (_dragging != index) return;
+            var y = e.GetPosition(_list).Y;
+            if (_dropAt < 0 && Math.Abs(y - _dragFrom) < 6) return;
+            ShowDrop(PlaceAt(y));
+            handle.BringIntoView(new Rect(0, e.GetPosition(handle).Y - 30, 1, 60));
+        };
+        handle.PointerReleased += (_, e) => { if (_dragging != index) return; var to = _dropAt; EndDrag(); e.Pointer.Capture(null); if (to >= 0) MoveAction(index, to); };
+        handle.PointerCaptureLost += (_, _) => { if (_dragging == index) EndDrag(); };
+    }
+
+    private void EndDrag() { _dragging = -1; _dropAt = -1; _list.Children.Remove(_dropLine); }
+
+    /// <summary>The place in the list (before which action) for a height in it: the filter can hide actions, so it goes by the lines that are shown.</summary>
+    private int PlaceAt(double y)
+    {
+        foreach (var (row, index) in _rows) if (y < row.Bounds.Y + row.Bounds.Height / 2) return index;
+        return _rows.Count == 0 ? 0 : _rows[^1].Index + 1;
+    }
+    private readonly List<(Control Row, int Index)> _rows = [];
+
+    private void ShowDrop(int at)
+    {
+        if (_dropAt == at) return;
+        _dropAt = at;
+        _list.Children.Remove(_dropLine);
+        var before = _rows.FindIndex(r => r.Index >= at);
+        _list.Children.Insert(before < 0 ? _list.Children.Count : _list.Children.IndexOf(_rows[before].Row), _dropLine);
+    }
+
     private void Render()
     {
         _list.Children.Clear();
+        _rows.Clear();
         _selected.RemoveWhere(n => n < 0 || n >= _actions.Count);
         if (_actions.Count == 0) _list.Children.Add(Note("Nothing recorded yet."));
         var shownCount = 0;
@@ -631,17 +770,19 @@ public sealed class BrowserRecorderWindow : Window
                 ToolTip.SetTip(remove, "Take the split away: the actions below stay in the step above");
                 remove.Click += (_, _) => { _selected.Clear(); _actions.RemoveAt(index); Render(); };
                 divider.Children.Add(partName); divider.Children.Add(remove);
-                _list.Children.Add(divider);
+                _list.Children.Add(divider); _rows.Add((divider, i));
                 continue;
             }
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("48,*,230,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
-            var pick = new CheckBox { Content = (i + 1).ToString(), IsChecked = _selected.Contains(i), Tag = "rec-select", Foreground = Palette.Brush("#8EA4BC"), MinWidth = 30, VerticalAlignment = VerticalAlignment.Center };
-            ToolTip.SetTip(pick, "Tick to delete several actions at once (Delete selected above the list); Shift-click ticks everything from the last ticked one");
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("66,*,230,Auto,Auto,Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"), Tag = "rec-row" };
+            foreach (var (column, width) in new[] { (3, 134), (4, 136), (5, 32), (6, 32) }) row.ColumnDefinitions[column].MinWidth = width;   // the boxes and buttons stand under each other, also when a line has fewer
+            var pick = new CheckBox { Content = (i + 1).ToString(), IsChecked = _selected.Contains(i), Tag = "rec-select", Foreground = Palette.Brush("#8EA4BC"), MinWidth = 30, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
+            ToolTip.SetTip(pick, "Tick one action and press Start recording to go on after it. Tick several to delete them at once (Delete selected above the list); Shift-click ticks everything from the last ticked one");
             pick.IsCheckedChanged += (_, e) =>
             {
                 if (pick.IsChecked == true) _selected.Add(index); else _selected.Remove(index);
                 _deleteSelected.IsEnabled = _selected.Count > 0;
                 _deleteSelected.Content = _selected.Count > 0 ? $"Delete selected ({_selected.Count})" : "Delete selected";
+                SayWhereRecordingGoesOn();
             };
             pick.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, (_, e) =>
             {
@@ -652,17 +793,30 @@ public sealed class BrowserRecorderWindow : Window
                 Avalonia.Threading.Dispatcher.UIThread.Post(Render);
             }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
             row.Children.Add(pick);
+            var grip = new TextBlock { Text = "⠿", Tag = "rec-grip", FontSize = 14, Background = Brushes.Transparent, Foreground = Palette.Brush("#6F87A1"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0, 4, 4, 4), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.SizeNorthSouth) };
+            ToolTip.SetTip(grip, "Drag the line up or down to change the order");
+            Draggable(grip, index);
+            row.Children.Add(grip);
             var text = new TextBlock { Text = (BrowserCode.IsCheck(action.Kind) ? "✓ check · " : action.Kind is "note" or "manual" ? "note · " : string.Empty) + action.Describe(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Palette.Brush(BrowserCode.IsCheck(action.Kind) ? "#A6E6B8" : action.Kind is "note" or "manual" ? "#F0D58A" : "#E3EDF9") };
             Grid.SetColumn(text, 1);
-            if (action.Kind == "code")
+            if (action.Kind == "code" || _asCode == index)
             {
                 // a line of an old script: it can be changed here as text
-                var edit = new TextBox { Text = action.Value, AcceptsReturn = true, MinHeight = 28, Tag = "rec-line", FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
-                edit.LostFocus += (_, _) => { var value = (edit.Text ?? string.Empty).Trim(); if (value != action.Value) { _actions[index] = action with { Value = value }; Render(); } };
+                var edit = new TextBox { Text = LineOf(action), AcceptsReturn = true, MinHeight = 28, Tag = "rec-line", FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
+                var done = false;
+                edit.LostFocus += (_, _) => { if (done || index >= _actions.Count || !ReferenceEquals(_actions[index], action)) return; if (_asCode != index && (edit.Text ?? string.Empty).Trim() == action.Value.Trim()) return; done = true; CodeChanged(index, edit.Text ?? string.Empty); };
+                edit.KeyDown += (_, e) => { if (e.Key != Avalonia.Input.Key.Escape) return; e.Handled = true; done = true; _asCode = -1; Render(); };   // as it was
+                if (_asCode == index) Avalonia.Threading.Dispatcher.UIThread.Post(() => edit.Focus());
                 Grid.SetColumn(edit, 1); Grid.SetColumnSpan(edit, 2); row.Children.Add(edit);
             }
-            else row.Children.Add(text);
-            if (RecordedAction.TakesValue(action.Kind) && action.Output.Length == 0)
+            else
+            {
+                text.Background = Brushes.Transparent;
+                if (action.Kind != "popup") { ToolTip.SetTip(text, action.Describe() + "\n\nDouble-click: change its code. Drag: move the line."); text.DoubleTapped += (_, _) => OpenAsCode(index); }
+                Draggable(text, index);
+                row.Children.Add(text);
+            }
+            if (_asCode != index && RecordedAction.TakesValue(action.Kind) && action.Output.Length == 0)
             {
                 var column = new TextBox { Text = action.Column, Watermark = "request column", MinHeight = 28, MinWidth = 110, Tag = "rec-column", Margin = new Thickness(6, 0) };
                 ToolTip.SetTip(column, "Take this value from a request column of the data row (e.g. customer) instead of the recorded text. Type a name that does not exist yet and a new column is added; empty = the recorded text");
@@ -685,7 +839,7 @@ public sealed class BrowserRecorderWindow : Window
                     var existing = _workbook?.RequestColumns?.Invoke() ?? [];
                     if (existing.Count > 0) menu.Items.Add(new Separator());
                     foreach (var name in existing) menu.Items.Add(Entry((string.Equals(name, action.Column, StringComparison.OrdinalIgnoreCase) ? "✓ " : "") + name, () => _actions[index] = action with { Column = name }, "rec-column-existing"));
-                    if (action.Column.Length > 0) { menu.Items.Add(new Separator()); menu.Items.Add(Entry("Use the recorded text (no column)", () => _actions[index] = action with { Column = string.Empty }, "rec-column-none")); }
+                    if (action.Column.Length > 0) { menu.Items.Add(new Separator()); menu.Items.Add(Entry("Use the recorded text (no column)", () => _actions[index] = action with { Column = string.Empty, Value = action.Value.Length > 0 ? action.Value : PlainOf(_workbook?.RequestValue?.Invoke(action.Column)) }, "rec-column-none")); }
                     if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "No request columns here: type a name in the box", IsEnabled = false });
                     menu.Open(choose);
                 };
@@ -697,7 +851,7 @@ public sealed class BrowserRecorderWindow : Window
                 var nameBox = new TextBox { Text = action.Name, Watermark = "name", Width = 130, MinHeight = 26, Tag = "rec-name", Margin = new Thickness(4, 0, 0, 0) };
                 ToolTip.SetTip(nameBox, "A name for this action: shown in the list and the progress panel, saved as a comment above the line, and named in an error message");
                 nameBox.LostFocus += (_, _) => { var name = (nameBox.Text ?? string.Empty).Trim(); if (name != action.Name) { _actions[index] = action with { Name = name }; Render(); } };
-                Grid.SetColumn(nameBox, 11); row.Children.Add(nameBox);
+                Grid.SetColumn(nameBox, 3); row.Children.Add(nameBox);
             }
             if (action.Kind is not ("pause" or "popup"))
             {
@@ -709,23 +863,15 @@ public sealed class BrowserRecorderWindow : Window
                 ToolTip.SetTip(retry, $"Try again this many times when the action fails before it did anything (not there, covered, not ready). Empty: the step's Retry a failed action ({RetryActions}). 0 = never for this action.");
                 retry.LostFocus += (_, _) => { int? times = int.TryParse((retry.Text ?? string.Empty).Trim(), out var n) && n >= 0 ? Math.Min(n, 20) : null; if (times != action.Retry) { _actions[index] = _actions[index] with { Retry = times }; Render(); } };
                 var own = new StackPanel { Orientation = Orientation.Horizontal, Children = { wait, retry } };
-                Grid.SetColumn(own, 10); row.Children.Add(own);
+                Grid.SetColumn(own, 4); row.Children.Add(own);
             }
             Button Tool(string content, string tag, Action act) { var b = new Button { Content = content, MinHeight = 26, MinWidth = 28, Padding = new Thickness(6, 0), Margin = new Thickness(4, 0, 0, 0), Tag = tag }; b.Click += (_, _) => act(); return b; }
-            var up = Tool("↑", "rec-up", () => { if (index > 0) { _selected.Clear(); (_actions[index - 1], _actions[index]) = (_actions[index], _actions[index - 1]); Render(); } });
-            var down = Tool("↓", "rec-down", () => { if (index < _actions.Count - 1) { _selected.Clear(); (_actions[index + 1], _actions[index]) = (_actions[index], _actions[index + 1]); Render(); } });
-            var del = Tool("✕", "rec-delete", () => { _selected.Clear(); _actions.RemoveAt(index); Render(); });
+            var del = Tool("✕", "rec-delete", () => { _selected.Clear(); _actions.RemoveAt(index); if (_insertAt is { } ins && index < ins) _insertAt = ins - 1; Unused(action); Render(); });
+            ToolTip.SetTip(del, "Delete this action");
             var cut = Tool("✂", "rec-split-here", () => SplitAfter(index));
             ToolTip.SetTip(cut, "Start a new step after this action: the actions below become a step of their own in the same browser");
-            var from = Tool("●", "rec-from-here", () => RecordAfter(index));
-            ToolTip.SetTip(from, "Go on recording after this action (the browser does the actions up to here first)");
-            var look = Tool("🔍", "rec-test", () => _ = TryAsync(action, false));
-            ToolTip.SetTip(look, "Look: how many elements does this action find on the page now (nothing is changed)");
-            var play = Tool("▶", "rec-run", () => _ = TryAsync(action, true));
-            ToolTip.SetTip(play, "Do this action now in the open browser (it is not recorded)");
-            Grid.SetColumn(look, 3); row.Children.Add(look); Grid.SetColumn(play, 4); row.Children.Add(play);
-            if (index < _actions.Count - 1 && _actions[index + 1].Kind != "split") { Grid.SetColumn(cut, 9); row.Children.Add(cut); }
-            Grid.SetColumn(from, 5); row.Children.Add(from); Grid.SetColumn(up, 6); row.Children.Add(up); Grid.SetColumn(down, 7); row.Children.Add(down); Grid.SetColumn(del, 8); row.Children.Add(del);
+            if (index < _actions.Count - 1 && _actions[index + 1].Kind != "split") { Grid.SetColumn(cut, 5); row.Children.Add(cut); }
+            Grid.SetColumn(del, 6); row.Children.Add(del);
             if (_workbook is not null && BrowserCode.ColumnVerb(action.Kind) is not null)
             {
                 var judge = new ComboBox { ItemsSource = new[] { "the script judges it", "a new response column judges it", "an existing response column judges it" }, SelectedIndex = action.Output.Length > 0 ? 1 : _pickExisting == index ? 2 : 0, MinHeight = 28, Tag = "rec-judge" };
@@ -734,7 +880,7 @@ public sealed class BrowserRecorderWindow : Window
                 {
                     if (judge.SelectedIndex == 1 && action.Output.Length == 0) { _pickExisting = -1; BindToColumn(index, UniquePath(action.Label.Length > 0 ? action.Label : action.Kind)); Render(); }
                     else if (judge.SelectedIndex == 2 && _pickExisting != index) { _pickExisting = index; if (action.Output.Length > 0) _actions[index] = action with { Output = string.Empty }; Render(); }
-                    else if (judge.SelectedIndex == 0 && (action.Output.Length > 0 || _pickExisting == index)) { _pickExisting = -1; _actions[index] = action with { Output = string.Empty }; Render(); }
+                    else if (judge.SelectedIndex == 0 && (action.Output.Length > 0 || _pickExisting == index)) { _pickExisting = -1; JudgeInScript(index); Render(); }
                 };
                 var judgeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
                 judgeRow.Children.Add(judge);
@@ -764,7 +910,7 @@ public sealed class BrowserRecorderWindow : Window
                     };
                     judgeRow.Children.Add(wizard);
                 }
-                Grid.SetRow(judgeRow, 3); Grid.SetColumn(judgeRow, 1); Grid.SetColumnSpan(judgeRow, 8); row.Children.Add(judgeRow);
+                Grid.SetRow(judgeRow, 3); Grid.SetColumn(judgeRow, 1); Grid.SetColumnSpan(judgeRow, 6); row.Children.Add(judgeRow);
             }
             if (action.Kind == "dialog")
             {
@@ -776,7 +922,7 @@ public sealed class BrowserRecorderWindow : Window
             if (_stoppedAt == index)
             {
                 var stopped = new TextBlock { Text = "⚠ " + _stoppedWhy, Tag = "rec-replay-note", TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), Foreground = Brushes.OrangeRed };
-                Grid.SetRow(stopped, 2); Grid.SetColumn(stopped, 1); Grid.SetColumnSpan(stopped, 8); row.Children.Add(stopped);
+                Grid.SetRow(stopped, 2); Grid.SetColumn(stopped, 1); Grid.SetColumnSpan(stopped, 6); row.Children.Add(stopped);
             }
             if (action.Kind == "code" && action.Choices is { Count: > 1 } saved && BrowserStepThrough.LocatorExpression(action.Value) is { } expression)
             {
@@ -793,12 +939,7 @@ public sealed class BrowserRecorderWindow : Window
                     if (at < 0 || at >= saved.Count || saved[at].Locator.Value == expression) return;
                     _actions[index] = action with { Value = BrowserCode.ApplyChoice(action.Value, saved[at]) }; Render();
                 };
-                Grid.SetRow(find, 1); Grid.SetColumn(find, 1); Grid.SetColumnSpan(find, 8); row.Children.Add(find);
-            }
-            if (_tried.TryGetValue(action, out var tried))
-            {
-                var note = new TextBlock { Text = tried, Tag = "rec-test-result", TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), Foreground = tried.StartsWith("✓") ? Brushes.SeaGreen : tried.StartsWith("⚠") ? Brushes.DarkOrange : Brushes.Firebrick };
-                Grid.SetRow(note, 2); Grid.SetColumn(note, 1); Grid.SetColumnSpan(note, 8); row.Children.Add(note);
+                Grid.SetRow(find, 1); Grid.SetColumn(find, 1); Grid.SetColumnSpan(find, 6); row.Children.Add(find);
             }
             if (action.Locator is not null && action.Choices is { Count: > 1 } choices)
             {
@@ -815,9 +956,9 @@ public sealed class BrowserRecorderWindow : Window
                     if (at < 0 || at >= choices.Count || choices[at].Same(action.Locator)) return;
                     _actions[index] = action.WithChoice(choices[at]); Render();
                 };
-                Grid.SetRow(find, 1); Grid.SetColumn(find, 1); Grid.SetColumnSpan(find, 8); row.Children.Add(find);
+                Grid.SetRow(find, 1); Grid.SetColumn(find, 1); Grid.SetColumnSpan(find, 6); row.Children.Add(find);
             }
-            _list.Children.Add(row);
+            _list.Children.Add(row); _rows.Add((row, i));
         }
         if (_actions.Count > 0 && shownCount == 0) _list.Children.Add(Note("No action matches the filter."));
         _selectShown.IsEnabled = shownCount > 0;
@@ -854,7 +995,7 @@ public sealed class BrowserRecorderWindow : Window
             "stopped" => (_stoppedAt!.Value < _actions.Count ? $"Action {_stoppedAt + 1}: {_stoppedWhy}" : _stoppedWhy) + " Fix it (✎ rename or change the value, ⌖ pick the right element on this page) and press Retry.",
             _ => _insertAt is { } at && at < _actions.Count ? $"Recording before action {at + 1}: click through the page. Replay the rest when you are done." : "Recording: click through the page."
         };
-        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, cols = _workbook?.ResponsePaths() ?? [], canReplayRest = _insertAt is { } ins && ins < _actions.Count, restCount = _insertAt is { } cut && cut < _actions.Count ? _actions.Count - cut : 0, paused = _paused });
+        return System.Text.Json.JsonSerializer.Serialize(new { mode, message, rows, cols = _workbook?.ResponsePaths(), canReplayRest = _insertAt is { } ins && ins < _actions.Count, restCount = _insertAt is { } cut && cut < _actions.Count ? _actions.Count - cut : 0, paused = _paused });
     }
 
     private void PushPanel()
@@ -905,7 +1046,7 @@ public sealed class BrowserRecorderWindow : Window
                     var column = data.TryGetProperty("col", out var cl) && cl.ValueKind == System.Text.Json.JsonValueKind.String ? Sanitize(cl.GetString()!) : string.Empty;
                     switch (jg.GetString())
                     {
-                        case "script" when _actions[edit].Output.Length > 0: _actions[edit] = _actions[edit] with { Output = string.Empty }; break;
+                        case "script" when _actions[edit].Output.Length > 0: JudgeInScript(edit); break;
                         case "new" when _actions[edit].Output.Length == 0: BindToColumn(edit, UniquePath(action.Label.Length > 0 ? action.Label : action.Kind)); break;
                         case "existing" when column.Length > 0 && column != _actions[edit].Output: BindToColumn(edit, column); break;
                     }
@@ -915,7 +1056,9 @@ public sealed class BrowserRecorderWindow : Window
             }
             case "delete" when at is { } del:
                 _selected.Clear();
+                var deleted = _actions[del];
                 _actions.RemoveAt(del);
+                Unused(deleted);
                 if (del < _replayCount) _replayCount--;
                 if (_insertAt is { } ins && del < ins) _insertAt = ins - 1;
                 if (_stoppedAt is { } st && del < st) _stoppedAt = st - 1;

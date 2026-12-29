@@ -40,9 +40,13 @@ public sealed record LocatorChoice(RecordedLocator Locator, string Label, int Co
     public bool Same(RecordedLocator? other) => other is not null && other.Strategy == Locator.Strategy && other.Value == Locator.Value && (other.Role ?? "") == (Locator.Role ?? "");
 }
 
+/// <summary>What the person chose with ✦ in the page for the response column (<c>Output</c>) that judges a check: its rule, the expected value and whether every data row gets it.</summary>
+public sealed record ColumnWish(string Verb, string Expected, bool EveryRow);
+
 /// <summary>One step of a recording: <c>goto</c>, <c>click</c>, <c>fill</c>, <c>check</c>, <c>uncheck</c>, <c>select</c>, <c>press</c> or a check (<c>seetext</c>, <c>seeurl</c>, <c>seetitle</c>).</summary>
-public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0, string Name = "", RecordedLocator? To = null, int? Wait = null, int? Retry = null)
+public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null, string Value = "", string Column = "", string Extra = "", int Tab = 0, IReadOnlyList<LocatorChoice>? Choices = null, string Output = "", string Label = "", int Batch = 0, int Uid = 0, int PauseMs = 0, string Name = "", RecordedLocator? To = null, int? Wait = null, int? Retry = null, ActionSource? Source = null, ColumnWish? Wish = null)
 {
+    // Source: the statement of a saved script this action was read from. Wish: how a check sent to a response column with ✦ in the page wants that column.
     // Wait: the wait after this action instead of the step's Pause between actions (null = the step's; 0 = none). Retry: how many more tries when it fails before acting, instead of the step's Retry a failed action (null = the step's).
     // To: where a drag ends (Locator is where it starts; Value holds the spots inside both as fractions "x,y,x,y"); Name: what the person called the action (shown in the list, saved as a comment, named in an error); PauseMs: wait this long after the action (0 = none; the step setting "Pause between actions" comes on top); Output: the response column that judges this value (the script only reports it); Label: the element's name; Batch: how many fields were added together ("assert all fields of a form")
     /// <summary>This action with another way of finding the element (the frames and tab it was recorded in are kept).</summary>
@@ -62,7 +66,7 @@ public sealed record RecordedAction(string Kind, RecordedLocator? Locator = null
     private string ItemsIn(string target) => Extra.Length > 0 && Extra != ":scope > *" ? $"'{Extra}' in {target}" : target;
 
     /// <summary>A short description for the list: "Click button 'Login'".</summary>
-    public string Describe() => Named(Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? DescribeCore() + $" → judged by response column {Output.Trim()}" : DescribeCore()) + (PauseMs > 0 ? $" · then pause {PauseMs} ms" : string.Empty);
+    public string Describe() => Named(Output.Trim().Length > 0 && BrowserCode.ColumnVerb(Kind) is not null ? (Value.Length == 0 ? DescribeCore().Replace(" ''", string.Empty) : DescribeCore()) + $" → judged by response column {Output.Trim()}" : DescribeCore()) + (PauseMs > 0 ? $" · then pause {PauseMs} ms" : string.Empty);
 
     /// <summary>" (in frame X)" for an element inside frames, so a slow frame is named in the result.</summary>
     private string InFrame => Locator?.Frames is { Count: > 0 } frames ? " (in frame " + string.Join(" > ", frames.Select(f => System.Text.RegularExpressions.Regex.Match(f, "name=\"([^\"]+)\"") is { Success: true } m ? m.Groups[1].Value : f)) + ")" : string.Empty;
@@ -287,6 +291,13 @@ public static class BrowserCode
 
     public static string Line(RecordedAction a, bool checks)
     {
+        // read from a saved script: as long as nothing about it changed, its line stays exactly as it was written (and a changed one keeps the comments above it)
+        if (a.Source is { } source)
+        {
+            var now = Line(a with { Source = null }, source.Checked);
+            var code = now == source.Made ? source.Code : now;
+            return source.Lead.Length == 0 ? code : source.Lead + Environment.NewLine + code;
+        }
         var line = Line(a);
         return checks && IsCheck(a.Kind) && a.Output.Trim().Length == 0 ? $"await Check({Literal(a.Describe())}, async () => {line.TrimEnd(';')}{(a.Locator is { } on ? ", " + on.Code : string.Empty)});" : line;
     }
@@ -358,15 +369,38 @@ public static class BrowserCode
         if (string.IsNullOrWhiteSpace(code)) return actions;
         var (usings, items) = BrowserStepThrough.Split(code);
         foreach (var u in usings.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) actions.Add(new RecordedAction("code", null, u));
-        foreach (var item in items)
-        {
-            var (withoutChoices, choices) = SplitChoices(item.Code);
-            var (withoutName, name) = SplitName(withoutChoices);
-            var (statement, wait, retry) = ActionSettings.Split(withoutName);
-            actions.Add(new RecordedAction("code", null, statement, Choices: choices, Name: name, Wait: wait, Retry: retry));
-        }
+        foreach (var item in items) actions.AddRange(ParseStatement(item.Code, actions.Count > 0 ? actions[^1] : null));
+        // a comment after the last statement belongs to no statement: it stays as a line of its own
+        if (BrowserStepThrough.Ending(code) is { Length: > 0 } ending) actions.Add(new RecordedAction("code", null, ending));
         return actions;
     }
+
+    /// <summary>
+    /// One statement of a script as the action(s) it stands for: a line the recorder writes becomes that action again (a click that opened a tab becomes the click and the tab), any other
+    /// line stays code. <paramref name="before"/> is the action above it.
+    /// </summary>
+    public static List<RecordedAction> ParseStatement(string text, RecordedAction? before = null)
+    {
+        var (withoutChoices, choices) = SplitChoices(text);
+        var (withoutName, name) = SplitName(withoutChoices);
+        var (statement, wait, retry) = ActionSettings.Split(withoutName);
+        if (BrowserScriptReader.Read(statement, out var opened) is { } read)
+        {
+            var action = Remade(read with { Choices = Structured(choices, read.Locator), Name = name, Wait = wait, Retry = retry });
+            List<RecordedAction> both = opened == 0 ? [action] : [action, new RecordedAction("popup", null, opened.ToString(System.Globalization.CultureInfo.InvariantCulture), Tab: action.Tab)];
+            // a click that opened a tab is written back around the click: only when that gives the same line
+            if (opened == 0 || string.Concat(GenerateMapped(both, action.Source!.Checked).Select(l => l.Code)).Trim() == statement.Trim()) return both;
+        }
+        else if (BrowserScriptReader.OpenedByItself(statement) is { } tab && before is not { Kind: "click" or "press", Tab: 0 }) return [new RecordedAction("popup", null, tab.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        return [new RecordedAction("code", null, statement, Choices: choices, Name: name, Wait: wait, Retry: retry)];
+    }
+
+    /// <summary>What the action writes now counts as what it was read as (its name is part of the title of a check).</summary>
+    private static RecordedAction Remade(RecordedAction a) => a with { Source = a.Source! with { Made = Line(a with { Source = null }, a.Source!.Checked) } };
+
+    /// <summary>The saved ways to find an element, as locators again (they are kept in the script as finished expressions).</summary>
+    private static IReadOnlyList<LocatorChoice>? Structured(IReadOnlyList<LocatorChoice>? choices, RecordedLocator? own) => own is null ? choices : choices?.Select(c => BrowserScriptReader.Locator(c.Locator.Value) is { } l && Equal(l, own) ? c with { Locator = l } : c).ToList();
+    private static bool Equal(RecordedLocator a, RecordedLocator b) => a.Root == b.Root;
 
     private const string ChoicesMarker = "// tst-choices:";
 
@@ -545,7 +579,7 @@ public static class BrowserCode
                 }
             // a password is never written into the script: its value is read from a request column (named password) when the step runs
             int batch = root.TryGetProperty("batch", out var bt) && bt.ValueKind == JsonValueKind.Number && bt.TryGetInt32(out var bn) ? bn : 0;
-            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, string.Empty, Get("label"), batch, root.TryGetProperty("uid", out var ud) && ud.ValueKind == JsonValueKind.Number && ud.TryGetInt32(out var un) ? un : 0, 0, Get("name").Trim(), Get("tstrategy").Length == 0 ? null : new RecordedLocator(Get("tstrategy"), Get("tvalue"), Get("trole").Length == 0 ? null : Get("trole"), null, root.TryGetProperty("tindex", out var ti) && ti.ValueKind == JsonValueKind.Number && ti.TryGetInt32(out var tix) ? tix : null));
+            return new RecordedAction(kind, locator, Get("secret") == "true" ? string.Empty : Get("text"), Get("secret") == "true" ? "password" : string.Empty, Get("extra"), 0, choices.Count > 1 ? choices : null, Get("output").Trim(), Get("label"), batch, root.TryGetProperty("uid", out var ud) && ud.ValueKind == JsonValueKind.Number && ud.TryGetInt32(out var un) ? un : 0, 0, Get("name").Trim(), Get("tstrategy").Length == 0 ? null : new RecordedLocator(Get("tstrategy"), Get("tvalue"), Get("trole").Length == 0 ? null : Get("trole"), null, root.TryGetProperty("tindex", out var ti) && ti.ValueKind == JsonValueKind.Number && ti.TryGetInt32(out var tix) ? tix : null), Wish: Get("output").Trim().Length == 0 ? null : new ColumnWish(Get("verb"), Get("expected"), Get("everyRow") == "true"));
         }
         catch (JsonException) { return null; }
     }
@@ -1173,17 +1207,30 @@ public sealed class BrowserRecorder : IAsyncDisposable
           const toTop = m => { if (m === 'naming-toggle' && IS_TOP) { setNaming(!nameEach); return; } if (IS_TOP) setMode(m); else { try { window.top.postMessage({ __tst: 'setmode', mode: m }, '*'); } catch (e) {} } };
           const mk = (tag, css, text) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; };
           const kids = () => [...document.querySelectorAll('iframe,frame')].map(f => f.contentWindow).filter(Boolean);
+          // only one element is framed at a time, whichever frame of the page the mouse is in: the others are told; while a check popup is open for one frame, the rest draw nothing
+          const myId = Math.random().toString(36).slice(2); let otherPop = false;
+          const tellHot = pop => { const m = { __tst: 'hot', id: myId, pop }; if (IS_TOP) onHot(m); else { try { window.top.postMessage(m, '*'); } catch (e) {} } };
+          const onHot = m => {
+            if (m.id !== myId) { if (m.pop !== false) { if (m.pop) { popOpen = false; remoteId = null; } if (!popOpen) hideBox(); } if (m.pop !== undefined) otherPop = m.pop; }
+            else if (m.pop !== undefined) otherPop = false;
+            kids().forEach(w => { try { w.postMessage(m, '*'); } catch (e) {} });
+          };
+          // the response columns the step has (null: there is no workbook, so a check cannot go to a column)
+          let colsNow = null;
+          const setCols = c => { colsNow = c; if (!topHosting) kids().forEach(w => { try { w.postMessage({ __tst: 'cols', cols: c }, '*'); } catch (e) {} }); };
           const hideBox = () => { if (ui) { ui.box.style.display = 'none'; ui.tag.style.display = 'none'; } hotEl = null; };
-          const closePop = () => { if (ui) ui.pop.style.display = 'none'; popOpen = false; if (remoteId) { remoteId = null; try { window.parent.postMessage({ __tst: 'popclose' }, '*'); } catch (e) {} } };
+          const closePop = () => { if (popOpen) tellHot(false); if (ui) ui.pop.style.display = 'none'; popOpen = false; if (remoteId) { remoteId = null; try { window.parent.postMessage({ __tst: 'popclose' }, '*'); } catch (e) {} } };
           const syncBar = () => { if (ui && ui.nameButton) { ui.nameButton.style.background = nameEach ? '#81c995' : 'transparent'; ui.nameButton.style.color = nameEach ? '#202124' : '#e8eaed'; } if (ui && ui.buttons) for (const [m, b] of Object.entries(ui.buttons)) { b.style.background = m === mode ? '#8ab4f8' : 'transparent'; b.style.color = m === mode ? '#202124' : '#e8eaed'; } };
           const setNaming = on => { nameEach = on; syncBar(); send({ kind: 'namemode', text: on ? 'on' : 'off' }); kids().forEach(w => { try { w.postMessage({ __tst: 'naming', on }, '*'); } catch (e) {} }); };
-          const setMode = m => { const was = mode; mode = m; if ((m === 'pause') !== (was === 'pause') && IS_TOP) send({ kind: 'pausemode', text: m === 'pause' ? 'on' : 'off' }); closePop(); hideBox(); syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
+          const setMode = m => { const was = mode; mode = m; if ((m === 'pause') !== (was === 'pause') && IS_TOP) send({ kind: 'pausemode', text: m === 'pause' ? 'on' : 'off' }); closePop(); hideBox(); otherPop = false; syncBar(); kids().forEach(w => { try { w.postMessage({ __tst: 'mode', mode: m }, '*'); } catch (e) {} }); };
           const finish = () => { if (IS_TOP) setMode('record'); else { try { window.top.postMessage({ __tst: 'done' }, '*'); } catch (e) {} } };
           window.addEventListener('message', e => {
             if (document !== myDoc) return;   // (an instance of a document the window has left)
             const d = e.data; if (!d || typeof d !== 'object' || !d.__tst) return;
             if (d.__tst === 'naming' && e.source === window.parent) { nameEach = !!d.on; kids().forEach(w => { try { w.postMessage({ __tst: 'naming', on: nameEach }, '*'); } catch (e) {} }); }
             else if (d.__tst === 'mode' && e.source === window.parent) setMode(d.mode);
+            else if (d.__tst === 'hot' && (IS_TOP || e.source === window.parent)) onHot(d);
+            else if (d.__tst === 'cols' && e.source === window.parent) setCols(d.cols);
             else if (d.__tst === 'done' && IS_TOP) setMode('record');
             else if (d.__tst === 'setmode' && IS_TOP) setMode(d.mode);
             else if (d.__tst === 'tophost' && e.source === window.parent) { topHosting = !!d.on; kids().forEach(w => { try { w.postMessage(d, '*'); } catch (x) {} }); }
@@ -1201,7 +1248,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               if (d.area >= barArea || e.source === barWinner) { barWinner = e.source; barArea = d.area; try { e.source.postMessage({ __tst: 'bar', on: true }, '*'); } catch (x) {} }
             }
             else if (d.__tst === 'bar' && e.source === window.top && !IS_TOP && d.on) { barHere = true; ensureUi(); buildBar(); }
-            else if (d.__tst === 'hello') { try { e.source.postMessage({ __tst: 'mode', mode }, '*'); e.source.postMessage({ __tst: 'tophost', on: topHosting }, '*'); } catch (x) {} }
+            else if (d.__tst === 'hello') { try { e.source.postMessage({ __tst: 'mode', mode }, '*'); e.source.postMessage({ __tst: 'tophost', on: topHosting }, '*'); if (!topHosting) e.source.postMessage({ __tst: 'cols', cols: colsNow }, '*'); } catch (x) {} }
           }, true);
           if (!IS_TOP) { try { window.parent.postMessage({ __tst: 'hello' }, '*'); } catch (e) {} }
           const setTop = on => { topHosting = on; kids().forEach(w => { try { w.postMessage({ __tst: 'tophost', on }, '*'); } catch (x) {} }); };
@@ -1336,7 +1383,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             body.append(list); panelEl.append(body);
             if (focusRow) setTimeout(() => { try { focusRow.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
           };
-          window.__tstPanel = { set: json => { try { const next = json ? JSON.parse(json) : null; if (next && !panelState) panelCollapsed = next.mode === 'recording' && !(next.rows || []).some(r => r.s === 'done'); panelState = next; } catch (e) { panelState = null; } renderPanel(); } };
+          window.__tstPanel = { set: json => { try { const next = json ? JSON.parse(json) : null; if (next && !panelState) panelCollapsed = next.mode === 'recording' && !(next.rows || []).some(r => r.s === 'done'); panelState = next; setCols(next && next.cols ? next.cols : null); } catch (e) { panelState = null; } renderPanel(); } };
           if (window.__tstPanelState) window.__tstPanel.set(window.__tstPanelState);
           window.__tstHook = { setMode: m => setMode(m), ui: () => ui, panel: () => panelEl, mode: () => mode, state: () => ({ framesetTop, topHosting, topFailed, barHere, sameDoc: myDoc === document, ready: document.readyState }) };
           const boot = () => { if (!IS_TOP) return; if (!ensureUi()) setTimeout(boot, 25); };
@@ -1375,8 +1422,53 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (top + h > innerHeight - 6) top = Math.max(6, (rect ? rect.top : innerHeight) - h - 8);
             p.style.left = Math.max(6, Math.min(left, innerWidth - w - 6)) + 'px'; p.style.top = Math.max(6, top) + 'px';
           };
+          // ✦: the check goes to a response column of the step: which one, by what rule, what is expected, and in which rows
+          const COLUMN_KINDS = ['expectvisible','expecthidden','expectenabled','expectdisabled','expecteditable','expectreadonly','expectchecked','expectunchecked','expectempty','expectvalue','expecttext','expectcontains','expectattr','expectcolour','expectcount','expectitems','expectvalues','expectselected','expecturlis','expecttitleis','seetext','seeurl','seetitle'];
+          const isYesNo = k => COLUMN_KINDS.indexOf(k) >= 0 && COLUMN_KINDS.indexOf(k) <= 8;
+          const columnName = (el, o) => {
+            if (!COLUMN_KINDS.includes(o.kind)) return undefined;
+            const base = el ? clean(el.id || el.getAttribute('name') || labelOf(el) || nameOf(el) || el.tagName.toLowerCase()).slice(0, 40) : '';
+            const what = { expectattr: o.extra, expectcolour: 'colour', expectcount: 'count', expectitems: 'names', expectvalues: 'values', expectselected: 'selected', expecturlis: 'address', seeurl: 'address', expecttitleis: 'title', seetitle: 'title', seetext: 'page text' }[o.kind] || (isYesNo(o.kind) ? o.kind.replace('expect', '').replace('unchecked', 'not ticked').replace('checked', 'ticked') : '');
+            return (base + ' ' + what).replace(/[.{}<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'value';
+          };
+          const freeColumn = (wanted, also) => { const taken = (colsNow || []).concat(also || []).map(c => c.toLowerCase()); let n = wanted; for (let i = 2; taken.includes(n.toLowerCase()); i++) n = wanted + ' ' + i; return n; };
+          let everyRow = false;
+          const FIELD = 'height:26px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:5px;padding:0 6px;font:12px system-ui;background:#fff;color:#1a1a1a;';
+          const starButton = title => { const b = mk('div', 'cursor:pointer;color:#174ea6;background:#e8f0fe;padding:4px 8px;border-radius:5px;line-height:18px;flex:none', '✦'); b.title = title; b.dataset.tst = 'star'; return b; };
+          const everyTick = () => { const l = mk('label', 'display:flex;gap:6px;align-items:center;cursor:pointer;margin-top:4px'); const cb = mk('input'); cb.type = 'checkbox'; cb.checked = everyRow; cb.dataset.tst = 'every'; cb.onchange = () => { everyRow = cb.checked; }; l.append(cb, mk('span', '', 'Put it in every row (off: only the first row)')); return l; };
+          const columnList = () => { const dl = mk('datalist'); dl.id = 'tst-columns'; (colsNow || []).forEach(c => { const o = mk('option'); o.value = c; dl.append(o); }); return dl; };
+          const columnForm = (o, current, done) => {
+            const form = mk('div', 'margin:4px 0 6px;padding:8px;border:1px solid #c6d7f7;border-radius:6px;background:#f8fafe;display:grid;grid-template-columns:auto 1fr;gap:5px 8px;align-items:center'); form.dataset.tst = 'column-form';
+            const keys = n => { n.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') add.onclick(); if (e.key === 'Escape') { form.remove(); } }; return n; };
+            const name = keys(mk('input', FIELD)); name.value = freeColumn(o.col); name.setAttribute('list', 'tst-columns'); name.dataset.tst = 'column-name';
+            const rule = mk('select', FIELD); rule.dataset.tst = 'column-rule';
+            [['eq', 'equals'], ['contains', 'contains'], ['startswith', 'starts with'], ['endswith', 'ends with'], ['in', 'is one of (a|b|c)'], ['regex', 'matches the pattern'], ['ne', 'is not'], ['notempty', 'is not empty']].forEach(([v, t]) => { const x = mk('option', '', t); x.value = v; rule.append(x); });
+            rule.value = ['expectcontains', 'seetext', 'seeurl', 'seetitle'].includes(o.kind) ? 'contains' : 'eq';
+            const expected = keys(mk('input', FIELD)); expected.value = isYesNo(o.kind) ? 'true' : current(); expected.dataset.tst = 'column-expected';
+            const note = mk('div', 'grid-column:1/3;color:#666;font-size:11px');
+            const sync = () => {
+              const there = (colsNow || []).some(c => c.toLowerCase() === name.value.trim().toLowerCase());
+              rule.disabled = there; expected.disabled = !there && rule.value === 'notempty';
+              note.textContent = there ? 'This column exists: it keeps its own rule, and a value already in it stays.' : isYesNo(o.kind) ? 'The column holds true or false.' : 'A new column of the response sheet.';
+            };
+            name.oninput = sync; rule.onchange = sync; sync();
+            const add = mk('div', 'grid-column:1/3;justify-self:end;cursor:pointer;background:#2a6df4;color:#fff;padding:4px 12px;border-radius:5px', 'Add to column'); add.dataset.tst = 'column-add';
+            add.onclick = () => { const n = name.value.replace(/[.{}<>|]+/g, ' ').trim(); if (!n) { name.focus(); return; } done({ name: n, verb: rule.value, expected: expected.disabled ? '' : expected.value, every: everyRow }); };
+            const every = everyTick(); every.style.gridColumn = '1/3';
+            form.append(mk('span', '', 'Column'), name, mk('span', '', 'Rule'), rule, mk('span', '', 'Expected'), expected, every, note, add, columnList());
+            return form;
+          };
+          const sentColumn = c => c ? { output: c.name, verb: c.verb || '', expected: c.expected, everyRow: c.every ? 'true' : 'false' } : {};
           // one option: a button, or a row with an editable expected value and an Add button
           const optionRow = (o, done) => {
+            if (colsNow && o.col) {
+              const plain = optionRow({ ...o, col: undefined }, done), star = starButton('Put this check in a response column of the step: choose the column, the rule and the expected value');
+              const input = plain.querySelector('input'), wrap = mk('div', ''); let form = null;
+              star.onclick = () => { if (form && form.isConnected) { form.remove(); return; } form = columnForm(o, () => input ? input.value : '', c => done(o, input ? input.value : '', c)); wrap.append(form); const n = form.querySelector('input'); n.focus(); n.select(); if (ui.pop.getBoundingClientRect().bottom > innerHeight - 6) ui.pop.style.top = Math.max(6, innerHeight - ui.pop.offsetHeight - 6) + 'px'; };
+              if (input) { input.parentNode.append(star); wrap.append(plain); }
+              else { const line = mk('div', 'display:flex;gap:6px;align-items:center;padding-right:6px'); plain.style.flex = '1'; line.append(plain, star); wrap.append(line); }
+              return wrap;
+            }
             if (o.val === undefined) { const b = mk('div', 'cursor:pointer;padding:5px 6px;border-radius:5px', o.label); b.onmouseenter = () => b.style.background = '#eef3fe'; b.onmouseleave = () => b.style.background = ''; b.onclick = () => done(o, ''); return b; }
             const row = mk('div', 'padding:3px 6px'); row.append(mk('div', 'color:#555;font-size:11px', o.label));
             const line = mk('div', 'display:flex;gap:6px;margin-top:2px');
@@ -1395,8 +1487,24 @@ public sealed class BrowserRecorder : IAsyncDisposable
               const cb = mk('input'); cb.type = 'checkbox'; cb.checked = true; cb.onchange = () => { on[i] = cb.checked; count.textContent = 'Add ' + on.filter(Boolean).length + ' checks'; };
               row.append(cb, mk('span', 'color:#444', x.label + ': '), mk('span', 'color:#000;font-weight:600', x.shown === '' ? '(empty)' : x.shown)); list.append(row);
             });
-            count.onclick = () => answer({ fields: on.map((v, i) => v ? i : -1).filter(i => i >= 0) });
-            box.append(list, count); return box;
+            const chosen = () => on.map((v, i) => v ? i : -1).filter(i => i >= 0);
+            count.onclick = () => answer({ fields: chosen() });
+            box.append(list, count);
+            if (colsNow && r.items.length && r.items.every(x => x.col)) {
+              // ✦: every ticked field in a response column of its own; the names are shown first and can be changed
+              const star = mk('div', 'cursor:pointer;color:#174ea6;background:#e8f0fe;padding:5px 12px;border-radius:5px;text-align:center;margin-top:6px', '✦ Put them in columns…'); star.dataset.tst = 'star';
+              star.onclick = () => {
+                star.remove(); count.remove();
+                const names = [], used = [];
+                [...list.children].forEach((row, i) => { const n = mk('input', FIELD + 'width:150px;margin-left:auto;flex:none'); n.value = freeColumn(r.items[i].col, used); used.push(n.value); n.setAttribute('list', 'tst-columns'); n.dataset.tst = 'column-name'; n.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') finish(); }; n.onclick = e => e.preventDefault(); names.push(n); row.append(n); });
+                const add = mk('div', 'cursor:pointer;background:#2a6df4;color:#fff;padding:5px 12px;border-radius:5px;text-align:center;margin-top:6px', 'Add to columns'); add.dataset.tst = 'column-add';
+                const say = () => { add.textContent = 'Add ' + chosen().length + ' to columns'; }; say(); list.addEventListener('change', say);
+                add.onclick = () => answer({ fields: chosen(), cols: chosen().map(i => ({ name: names[i].value.replace(/[.{}<>|]+/g, ' ').trim() || r.items[i].col, every: everyRow })) });
+                box.append(everyTick(), add, columnList());
+              };
+              box.append(star);
+            }
+            return box;
           };
           const addedRows = (r, answer) => {
             const box = mk('div', 'margin-top:6px;border-top:1px solid #ddd;padding-top:4px'); box.dataset.tst = 'added'; box.append(mk('div', 'color:#666;font-size:11px', 'Added (' + r.items.length + ')'));
@@ -1414,7 +1522,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
             const answer = a => answer0(nameBox ? { ...a, name: nameBox.value.trim() } : a);
             const head = mk('div', 'color:#666;font-size:11px;margin-bottom:4px;cursor:move;user-select:none', '⠿ ' + spec.title); ui.pop.append(head); drag(ui.pop, head);
             spec.rows.forEach(r => {
-              if (r.t === 'opt') ui.pop.append(optionRow(r, (o, v) => answer({ i: r.i, v })));
+              if (r.t === 'opt') ui.pop.append(optionRow(r, (o, v, col) => answer({ i: r.i, v, col })));
               else if (r.t === 'fields') ui.pop.append(fieldsRows(r, answer));
               else if (r.t === 'added') ui.pop.append(addedRows(r, answer));
               else if (r.t === 'text') ui.pop.append(mk('div', 'font-family:monospace;font-size:11px;word-break:break-all', r.text));
@@ -1434,10 +1542,10 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (!ensureUi()) return;
             renderSpec(spec, onAnswer); placePop(rect);
           };
-          const showPop = (title, options, rect, done, extra, onExtra) => {
-            const rows = options.map((o, i) => ({ t: 'opt', i, label: o.label, val: o.val }));
+          const showPop = (title, options, rect, done, extra, onExtra, el) => {
+            const rows = options.map((o, i) => ({ t: 'opt', i, label: o.label, val: o.val, kind: o.kind, col: o.kind ? columnName(el, o) : undefined }));
             if (nameEach) rows.unshift({ t: 'name' });
-            showSpec({ title, rows: rows.concat(extra || []) }, rect, a => { if (a.i !== undefined) { checkName = a.name || ''; try { done(options[a.i], a.v); } finally { checkName = ''; } } else if (onExtra) onExtra(a); });
+            showSpec({ title, rows: rows.concat(extra || []) }, rect, a => { if (a.i !== undefined) { checkName = a.name || ''; try { done(options[a.i], a.v, a.col); } finally { checkName = ''; } } else if (onExtra) onExtra(a); });
           };
           // lists: what the items of a drop-down, list, menu, radio group or table column are called, what values they have, which one is selected
           const itemName = e => { const t = clean(e.innerText ?? e.textContent ?? ''); if (t) return t; const l = e.labels && e.labels[0]; return clean((l && l.innerText) || e.getAttribute('aria-label') || e.value || ''); };
@@ -1552,7 +1660,7 @@ public sealed class BrowserRecorder : IAsyncDisposable
               { label: 'Pause (milliseconds)', kind: 'pause', val: '1000' },
               { label: 'Network must be quiet within (milliseconds)', kind: 'withinidle', val: '3000' },
             ];
-            showPop('Check the page', options, null, (o, v) => { send({ kind: o.kind, text: v }); closePop(); });
+            showPop('Check the page', options, null, (o, v, col) => { send({ kind: o.kind, text: v, ...sentColumn(col) }); closePop(); });
           };
           // over a label its field is meant (Ctrl+click: the label itself)
           const target = (el, keepLabel) => { try { const t = el.closest('a[href], button, input, select, textarea, label, [role=button], [role=link], [role=checkbox], [role=tab], summary') || el; return !keepLabel && t.tagName === 'LABEL' && t.control ? t.control : t; } catch (e) { return el; } };
@@ -1568,12 +1676,14 @@ public sealed class BrowserRecorder : IAsyncDisposable
             if (tag === 'select') { const o = f.options[f.selectedIndex]; return { label, kind: 'expectvalue', text: f.value, shown: o ? clean(o.text) : f.value }; }
             return { label, kind: 'expectvalue', text: f.value, shown: f.value };
           };
+          const fieldColumn = f => columnName(f, { kind: 'expectvalue' });
+          const fieldSent = (cols, n, info) => cols ? sentColumn({ name: cols[n].name, verb: 'eq', expected: isYesNo(info.kind) ? 'true' : info.text, every: cols[n].every }) : {};
           const showFormFields = root => {
             const fields = fieldsOf(root).map(f => ({ f, info: fieldInfo(f) }));
-            showSpec({ title: fields.length ? 'Untick the fields that should not be checked' : 'This form has no fields to check', rows: [{ t: 'fields', items: fields.map(x => ({ label: x.info.label, shown: x.info.shown })) }] }, root.getBoundingClientRect(), a => {
+            showSpec({ title: fields.length ? 'Untick the fields that should not be checked' : 'This form has no fields to check', rows: [{ t: 'fields', items: fields.map(x => ({ label: x.info.label, shown: x.info.shown, col: fieldColumn(x.f) })) }] }, root.getBoundingClientRect(), a => {
               if (!a.fields) return;
               const chosen = a.fields.map(i => fields[i]);
-              chosen.forEach(x => send({ kind: x.info.kind, ...withAlts(x.f), text: x.info.text, label: x.info.label, batch: chosen.length }));
+              chosen.forEach((x, n) => send({ kind: x.info.kind, ...withAlts(x.f), text: x.info.text, label: x.info.label, batch: chosen.length, ...fieldSent(a.cols, n, x.info) }));
               closePop(); hideBox(); finish();
             });
           };
@@ -1587,12 +1697,12 @@ public sealed class BrowserRecorder : IAsyncDisposable
           setInterval(() => { for (const m of noteMarks.splice(0)) { if (!m.el.isConnected) { m.n.remove(); continue; } const r = m.el.getBoundingClientRect(); m.n.style.left = Math.max(0, r.left) + 'px'; m.n.style.top = Math.max(0, r.top - m.n.offsetHeight - 4) + 'px'; noteMarks.push(m); } }, 300);
           // the checks offered for an element, with a way up to the element around it (an item was clicked, the list is wanted)
           const openFor = el => {
-            showBox(el);
+            tellHot(true); showBox(el);
             const options = mode === 'wait' ? waitOptionsFor(el) : optionsFor(el);
             const parent = el.parentElement;
             if (parent && !['BODY', 'HTML'].includes(parent.tagName)) options.push({ label: 'Select the parent element (' + (roleOf(parent) || parent.tagName.toLowerCase()) + ')', up: parent });
             const table = el.closest('table'); if (table && el !== table && mode !== 'wait') options.push({ label: 'Select the whole table (for its columns and rows)', up: table });
-            showPop((mode === 'wait' ? 'Wait for ' : 'Check ') + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v) => {
+            showPop((mode === 'wait' ? 'Wait for ' : 'Check ') + (roleOf(el) || el.tagName.toLowerCase()) + (nameOf(el) ? ' "' + nameOf(el).slice(0, 40) + '"' : ''), options, el.getBoundingClientRect(), (o, v, col) => {
               if (o.up) { openFor(o.up); return; }
               if (o.kind === 'countselector') {
                 let n; try { n = el.querySelectorAll(v).length; } catch (e) { return; }   // not a selector: the popup stays open
@@ -1606,15 +1716,15 @@ public sealed class BrowserRecorder : IAsyncDisposable
               }
               if (o.kind === 'formfields') { showFormFields(el.closest('form') || el); return; }
               // the popup stays open: more can be added to this element, and what was added is listed below with a way to take it back
-              const uid = ++uidN; added.push({ uid, text: o.label.replace(/\s*\(.*$/, '').slice(0, 50) + (v ? ': ' + String(v).slice(0, 30) : '') });
-              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra, label: nameOf(el).slice(0, 40), uid }); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind);
+              const uid = ++uidN; added.push({ uid, text: o.label.replace(/\s*\(.*$/, '').slice(0, 50) + (v ? ': ' + String(v).slice(0, 30) : '') + (col ? ' → column ' + col.name : '') });
+              send({ kind: o.kind, ...withAlts(el), text: v, extra: o.extra, label: nameOf(el).slice(0, 40), uid, ...sentColumn(col) }); if (col && colsNow && !colsNow.includes(col.name)) colsNow = colsNow.concat(col.name); if (o.kind === 'note' || o.kind === 'manual') markNote(el, v, o.kind);
               openFor(el);
             }, added.length ? [{ t: 'added', items: added.map(a => ({ uid: a.uid, text: a.text })) }] : [], a => {
               // ✕ in the list of what was added: the recorder window drops that action
               if (a.remove === undefined) return;
               const at = added.findIndex(x => x.uid === a.remove); if (at >= 0) added.splice(at, 1);
               send({ kind: 'remove', uid: a.remove }); openFor(el);
-            });
+            }, el);
           };
           const added = []; let uidN = Math.floor(Math.random() * 1e6) * 1000;
           const fromUi = e => ui && e.target === ui.host;
@@ -1703,10 +1813,10 @@ public sealed class BrowserRecorder : IAsyncDisposable
               return { el, info: { label: clean(nameOf(el) || el.tagName.toLowerCase()).slice(0, 40), kind: text ? 'expecttext' : 'expectvisible', text, shown: text || 'visible' } };
             });
             const box = multi[0].el.getBoundingClientRect();
-            showSpec({ title: 'Untick what should not be checked', rows: [{ t: 'fields', items: items.map(x => ({ label: x.info.label, shown: x.info.shown })) }] }, box, a => {
+            showSpec({ title: 'Untick what should not be checked', rows: [{ t: 'fields', items: items.map(x => ({ label: x.info.label, shown: x.info.shown, col: fieldColumn(x.el) })) }] }, box, a => {
               if (!a.fields) return;
               const chosen = a.fields.map(i => items[i]);
-              chosen.forEach(x => send({ kind: x.info.kind, ...withAlts(x.el), text: x.info.text, label: x.info.label, batch: chosen.length }));
+              chosen.forEach((x, n) => send({ kind: x.info.kind, ...withAlts(x.el), text: x.info.text, label: x.info.label, batch: chosen.length, ...fieldSent(a.cols, n, x.info) }));
               closePop(); clearMulti(); hideBox(); finish();
             });
           };
@@ -1794,12 +1904,12 @@ public sealed class BrowserRecorder : IAsyncDisposable
                 if (e.key === 'Enter' && searchMarks[0]) { const el = searchMarks[0].__el; searchBox.remove(); searchBox = null; clearSearch(); hotEl = el; showBox(el); act(el); }
               });
             }
-            ui.root.append(searchBox); setTimeout(() => searchBox && searchBox.focus(), 0);
+            ui.root.append(searchBox); searchBox.focus();   // at once: a letter typed right after the slash belongs in the box
           };
           document.addEventListener('mousemove', e => {
-            if ((mode !== 'assert' && mode !== 'pick' && mode !== 'wait') || popOpen || fromUi(e)) return;
+            if ((mode !== 'assert' && mode !== 'pick' && mode !== 'wait') || popOpen || otherPop || fromUi(e)) return;
             const raw = e.composedPath()[0]; if (!(raw instanceof Element)) return;
-            const el = target(raw, e.ctrlKey); if (el !== hotEl) { hotEl = el; showBox(el); }
+            const el = target(raw, e.ctrlKey); if (el !== hotEl) { hotEl = el; tellHot(); showBox(el); }
           }, true);
           document.addEventListener('keydown', e => {
             if (mode === 'record' || mode === 'pause' || searchBox) return;   // the search box handles its own keys
