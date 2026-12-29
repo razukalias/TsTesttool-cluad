@@ -16,8 +16,9 @@ public class StepThroughSplitTests
         Assert.Contains("using System.Linq;", usings);
         Assert.Equal(4, items.Count);
         Assert.Equal([1, 2, 3, 4], items.Select(i => i.Number));
-        Assert.Equal("page.GotoAsync(\"http://x\");", items[0].Title);   // the comment before it belongs to it but is not the title
-        Assert.Equal("return n;", items[3].Title);
+        Assert.Equal("Open http://x", items[0].Title);   // the comment before it belongs to it but is not the title
+        Assert.Equal("Click button 'Go'", items[2].Title);
+        Assert.Equal("return n;", items[3].Title);                       // not something the recorder writes: its code
     }
 
     [Theory]

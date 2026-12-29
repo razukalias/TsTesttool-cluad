@@ -925,7 +925,23 @@ public sealed class TestRunner
                 }
             }
             _logger.Info($"STEP RESOLUTION [{requestId}]\nSTEP TYPE: {step.StepType.WireName()}\nORIGINAL TARGET: {step.TargetUrl}\nRESOLVED TARGET: {result.TargetUrl}\nORIGINAL TEMPLATE:\n{originalTemplate}\nRESOLVED TEMPLATE:\n{InternalLogger.RedactVariableValues(templateText, redactedVariables, variables)}\nVARIABLES:\n{FormatVariables(variables, redactedVariables)}");
-            var execution = await _pipeline.ExecuteAsync(new StepExecutionRequest { Step = step, Context = context, WorkspaceRoot = _features.WorkspaceRoot, TemplateText = templateText, TemplatePath = templatePath, TemplatesFolder = _templatesFolder, RowLabel = $"{testcase.Testcase} · {dataId}", Environment = environment, CancellationToken = timeout.Token, StopToken = cancellationToken });
+            // while a visible Browser step runs, a value read for a response column is judged at once by the same cells and rules as at the end, so the page can show ✓ or ✗
+            async Task<ColumnVerdict?> JudgeColumn(string name, object? value)
+            {
+                var own = definitions.Where(d => !d.Unchecked && d.ResponsePath.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (own.Count == 0) return null;
+                var (plain, bugs) = BugTag.Strip(own, environment);
+                var resolved = await ResolveAssertionReferencesAsync(plain, correlation, requestReferences, context, cancellationToken);
+                var body = new System.Text.Json.Nodes.JsonObject { [name] = value is null ? null : JsonSerializer.SerializeToNode(value) }.ToJsonString();
+                var judged = _assertions.Evaluate(body, "json", resolved, run.RunId, requestId, null, step.IgnoreEmpty, assertOnlyResponse: true).ToList();
+                BugTag.Apply(judged, bugs);
+                if (judged.Count == 0) return null;
+                static string Rule(AssertionResult a) => a.AssertionVerb switch { "eq" => "is", "ne" => "is not", "in" => "is one of", "startswith" => "starts with", "endswith" => "ends with", "notcontains" => "does not contain", "notempty" => "is not empty", "empty" => "is empty", "regex" => "matches", var other => other };
+                static string Wanted(AssertionResult a) => a.AssertionVerb is "notempty" or "empty" or "exists" or "notexists" ? Rule(a) : $"{(a.AssertionVerb == "eq" ? string.Empty : Rule(a) + " ")}'{a.ExpectedValue}'";
+                var worst = judged.FirstOrDefault(a => a.Result == "FAIL") ?? judged.FirstOrDefault(a => a.Result == "KNOWN_BUG") ?? judged[0];
+                return new ColumnVerdict(worst.Result switch { "PASS" => true, "FAIL" => false, _ => null }, $"Check {name} {(worst.AssertionVerb == "eq" ? "is " : string.Empty)}{Wanted(worst)}", Wanted(worst), $"'{worst.ActualValue}'");
+            }
+            var execution = await _pipeline.ExecuteAsync(new StepExecutionRequest { Step = step, Context = context, WorkspaceRoot = _features.WorkspaceRoot, TemplateText = templateText, TemplatePath = templatePath, TemplatesFolder = _templatesFolder, RowLabel = $"{testcase.Testcase} · {dataId}", Environment = environment, JudgeColumn = step.AssertEnabled && step.StepType == StepType.Browser ? JudgeColumn : null, CancellationToken = timeout.Token, StopToken = cancellationToken });
             StepExecutionResultMapper.PublishOutputs(execution, context);
             if (step.StepType is StepType.File or StepType.Script && execution.Outputs.Count > 0)
             {

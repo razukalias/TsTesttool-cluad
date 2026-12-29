@@ -19,7 +19,19 @@ public sealed class StepThroughItem
     /// <summary>The code as the run started (or as it was last saved): what a change is measured against.</summary>
     public string Initial { get; set; } = "";
     public bool Changed => !string.Equals(Code.Trim(), Initial.Trim(), StringComparison.Ordinal);
-    public string Title { get { var name = BrowserCode.SplitName(Code).Name; return name.Length > 0 ? $"{name}  ·  {Short(Code)}" : Short(Code); } }
+    /// <summary>The action in words, as the recorder lists it ("Click #SUBMIT"); a line the recorder would not write is shown as its code.</summary>
+    public string Title { get { if (_titled != Code) { _title = Words(Code); _titled = Code; } return _title; } }
+    private string? _titled;
+    private string _title = "";
+
+    private static string Words(string code)
+    {
+        var name = BrowserCode.SplitName(code).Name;
+        var actions = BrowserCode.ParseStatement(code);
+        if (actions[0].Kind == "code") return name.Length > 0 ? $"{name}  ·  {Short(code)}" : Short(code);
+        var text = actions[0].Describe().Replace(" → judged by response column ", " → column ") + (actions.Count > 1 ? " (opens a tab)" : string.Empty);
+        return text.Length > 120 ? text[..117] + "…" : text;
+    }
     /// <summary>pending, done, failed or skipped.</summary>
     public string Status { get; set; } = "pending";
     /// <summary>The expression in the code that finds the element (e.g. <c>page.GetByRole(...)</c>), when there is one.</summary>
@@ -272,7 +284,12 @@ public sealed class BrowserStepThrough
             item.Log.Add(c.Manual ? $"{(c.Passed ? "✓" : "✗")} {c.Name}: {c.Actual}" : c.Passed ? $"✓ {c.Name}" : $"✗ {c.Name}: expected {c.Expected}, found {(c.Actual.Length > 0 ? c.Actual : c.Message)}");
         }
         foreach (var c in globals.Captured.Where(c => !capturedBefore.TryGetValue(c.Key, out var old) || !Equals(old, c.Value)))
-            item.Log.Add($"read {c.Key} = {c.Value}");
+        {
+            // a value a response column judges reads like any other check
+            if (!globals.Verdicts.TryGetValue(c.Key, out var v)) { item.Log.Add($"read {c.Key} = {c.Value}"); continue; }
+            if (v.Passed == false) failed = true;
+            item.Log.Add(v.Passed == true ? $"✓ {v.Text}" : $"{(v.Passed == false ? "✗" : "known bug:")} {v.Text}: expected {v.Expected}, found {v.Actual}");
+        }
         return failed;
     }
 

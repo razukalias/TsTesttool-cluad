@@ -485,7 +485,7 @@ The assert popup stays open after you choose an option, so you can add more chec
 ### Watching the checks in a visible run: "asserts only" and the marks
 
 - **Step through = asserts only** (Window must be visible): the actions run at their own speed; at every check (assert, value read for a response column, note, manual check) the run stops and waits for **Next**. **Run to end** stops the pausing. A failing action still stops, as in a full step-through.
-- **The marks** next to the element, drawn in any visible run: **✓** with the check's name when it held; **✗** with what was expected and what the page had; and a blue **ⓘ read: value** for a value that a response column judges (the verdict comes later, when the sheet's expected cell is compared, so the mark only shows what was read). The panel's log repeats the same lines.
+- **The marks** next to the element, drawn in any visible run: **✓** with the check's name when it held; **✗** with what was expected and what the page had; a check that a response column judges gets the same green ✓ or red ✗, judged at once by the cell of the row that runs (with its rule, `{or}` and references). Blue **ⓘ** means nothing failed or passed: *read: value* when the cell is empty, so nothing is checked, and *known bug* when the cell carries a `<bug: …>` tag. The panel's log repeats the same lines.
 
 The Browser step's settings are in three tabs: **Recording** (Record…, Edit recording, Edit script, Install browsers), **Browser** (browser, window, channel, timeout, pause between actions, settle, viewport) and **Debug** (step through, diagnostic log, screenshot).
 

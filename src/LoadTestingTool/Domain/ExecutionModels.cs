@@ -115,7 +115,12 @@ public sealed class StepExecutionRequest
     public string RowLabel { get; init; } = string.Empty;
     /// <summary>The environment the row runs in (empty: the default one).</summary>
     public string Environment { get; init; } = string.Empty;
+    /// <summary>Judges one value a Browser step reads for a response column (its name, the value) against the row's cell, the way the run judges it at the end; null when no filled cell judges it. Only for what a person sees while it runs: the result rows come from the run itself.</summary>
+    public Func<string, object?, Task<ColumnVerdict?>>? JudgeColumn { get; init; }
 }
+
+/// <summary>What a response column says about a value: <see cref="Passed"/> is null for a known bug (a difference that does not fail the test).</summary>
+public sealed record ColumnVerdict(bool? Passed, string Text, string Expected, string Actual);
 
 public interface IStepExecutor
 {

@@ -184,9 +184,21 @@ public sealed partial class BrowserGlobals
     public async Task Capture(string name, object? value, ILocator? element = null)
     {
         Captured[name] = value is string text ? System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim() : value is bool yes ? (yes ? "true" : "false") : value;   // a yes/no is the text true or false, so a cell holding true judges it
-        // a person watching sees what was read, next to the element (the judging against the sheet comes later, so the mark is neutral)
-        if (Visual && element is not null) await PageNotes.RunAsync(element, "mark", name, null, "read: " + (Captured[name]?.ToString() ?? "(nothing)"));
+        Verdicts.Remove(name);
+        if (!Visual) return;
+        // a person watching sees it as any other check: green when the row's cell in the response column agrees, red with expected and found when it does not
+        await PendingAsync(element, name);
+        ColumnVerdict? verdict = null;
+        if (JudgeColumn is not null) try { verdict = await JudgeColumn(name, Captured[name]); } catch (Exception ex) when (ex is not OperationCanceledException) { }   // (a cell that cannot be worked out yet: the run says so at the end)
+        if (verdict is not null) Verdicts[name] = verdict;
+        if (element is null) return;
+        if (verdict is null) await PageNotes.RunAsync(element, "mark", name, null, "read: " + (Captured[name]?.ToString() ?? "(nothing)"), replaces: name);   // the cell is empty: nothing is checked, only read
+        else await PageNotes.RunAsync(element, "mark", verdict.Text, verdict.Passed, verdict.Passed == true ? string.Empty : (verdict.Passed is null ? $"known bug: {verdict.Text}, " : string.Empty) + $"expected {verdict.Expected}, found {verdict.Actual}", replaces: name);
     }
+
+    /// <summary>What the response columns said about the values read so far (only in a visible run).</summary>
+    internal Dictionary<string, ColumnVerdict> Verdicts { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal Func<string, object?, Task<ColumnVerdict?>>? JudgeColumn { get; set; }
 
     private const string ItemNameJs = "e => { const t = (e.innerText ?? e.textContent ?? '').replace(/\\s+/g, ' ').trim(); if (t) return t; const l = e.labels && e.labels[0]; return ((l && l.innerText) || e.getAttribute('aria-label') || e.value || '').replace(/\\s+/g, ' ').trim(); }";
     private const string ItemValueJs = "e => typeof e.value === 'string' ? e.value : (e.getAttribute('value') ?? e.getAttribute('data-value') ?? e.id ?? '')";
@@ -398,7 +410,7 @@ internal static class PageNotes
           document.documentElement.appendChild(host);
           if (a.kind === 'pending' || a.kind === 'mark') {
             // the placeholder of a check is replaced by its result
-            if (a.kind === 'mark') document.querySelectorAll('[data-tst-note="pending:' + a.text.replace(/"/g, '') + '"]').forEach(n => n.remove());
+            if (a.kind === 'mark') document.querySelectorAll('[data-tst-note="pending:' + (a.replaces || a.text).replace(/"/g, '') + '"]').forEach(n => n.remove());
           }
           if (a.kind === 'pending') {
             el.scrollIntoView({ block: 'center', inline: 'center' });
@@ -469,13 +481,13 @@ internal static class PageNotes
     }
 
     /// <summary>Shows a note, a mark or a manual check next to the element; for a manual check it waits for the answer ("pass|comment" or "fail|comment"), else it answers "shown". Null when it could not be shown.</summary>
-    public static async Task<string?> RunAsync(ILocator element, string kind, string text, bool? passed, string? detail, int waitMs = 5000)
+    public static async Task<string?> RunAsync(ILocator element, string kind, string text, bool? passed, string? detail, int waitMs = 5000, string? replaces = null)
     {
         try
         {
             await element.First.WaitForAsync(new() { Timeout = waitMs });
             // a manual check waits for the person as long as it takes
-            return await element.First.EvaluateAsync<string>(Script, new { kind, text, passed = passed ?? false, neutral = passed is null, detail = detail ?? string.Empty }, new() { Timeout = 0 });
+            return await element.First.EvaluateAsync<string>(Script, new { kind, text, passed = passed ?? false, neutral = passed is null, detail = detail ?? string.Empty, replaces = replaces ?? string.Empty }, new() { Timeout = 0 });
         }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { return null; }
     }
@@ -657,7 +669,7 @@ public sealed class BrowserStepExecutor : IStepExecutor
             if (stepping is not null) stepping.WaitSeconds = stepWait;
             var network = new NetworkLog();
             network.Attach(context);
-            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), Network = network };
+            var globals = new BrowserGlobals { Runtime = new ScriptRuntime(request.Context, null), page = page, context = context, browser = browser, Tabs = tabs, Visual = visible, JudgeColumn = request.JudgeColumn, Cancel = request.CancellationToken, BaselineFolder = Path.Combine(request.WorkspaceRoot, "Baselines"), Network = network };
             globalsForNotes = globals;
             if (options.Capture is { } hybridCapture)
             {
