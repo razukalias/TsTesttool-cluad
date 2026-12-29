@@ -55,6 +55,7 @@ public class StorageCleanupFolderTests
         void Delete(string kind)
         {
             Get<ComboBox>(window, "_type").SelectedItem = kind;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();   // the filters are handled first
             type.GetMethod("Preview", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
             type.GetMethod("ConfirmDelete", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -76,6 +77,24 @@ public class StorageCleanupFolderTests
         Assert.False(Directory.Exists(P("History", "passed", "T")));
         Assert.True(Directory.Exists(P("Logs")));
         Assert.True(File.Exists(P("Logs", "run_2", "note.txt")));
+
+        // pictures of runs: by date, and never the saved pictures or one's own
+        Directory.CreateDirectory(P("Screenshots")); Directory.CreateDirectory(P("Baselines"));
+        string Picture(string folder, string name, int daysOld) { var path = P(folder, name); File.WriteAllText(path, "png"); File.SetLastWriteTime(path, DateTime.Now.AddDays(-daysOld)); return path; }
+        var saved = Picture("Baselines", "logo.png", 90); var own = Picture("Screenshots", "manual-for-boss.png", 90);
+        var old = Picture("Screenshots", "logo-20261001-101112-123-ab12.actual.png", 60); var step = Picture("Screenshots", "Browser1-20261001-101112-123.png", 60);
+        var agent = Picture("Screenshots", "Desktop1-VM2-20261001-101112.png", 60);
+        var newer = Picture("Screenshots", "logo-20261220-101112-456-cd34.actual.png", 5); var difference = Picture("Screenshots", "logo-20261220-101112-456-cd34.diff.png", 5);
+        var newest = Picture("Screenshots", "logo-20261229-101112-456-ef56.actual.png", 0);
+        Get<TextBox>(window, "_to").Text = DateTime.Now.AddDays(-30).ToString("yyyy-MM-dd");
+        Delete("Screenshots");
+        Assert.StartsWith("Deleted: 3 files", Get<TextBlock>(window, "_summary").Text);
+        Assert.All(new[] { old, step, agent }, f => Assert.False(File.Exists(f)));
+        Assert.All(new[] { saved, own, newer, difference, newest }, f => Assert.True(File.Exists(f)));
+        Get<TextBox>(window, "_to").Text = ""; Get<CheckBox>(window, "_duplicatesOnly").IsChecked = true;
+        Delete("Screenshots");                                                // the newest of each stays
+        Assert.False(File.Exists(newer));
+        Assert.All(new[] { saved, own, difference, newest }, f => Assert.True(File.Exists(f)));
         window.Close();
     }
 }

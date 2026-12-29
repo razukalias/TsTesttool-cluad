@@ -15,8 +15,11 @@ public sealed class StorageCleanupWindow : Window
     private readonly string _backupRoot;
     private readonly IReadOnlyList<string> _instanceRoots;
     private readonly TextBox _search = new() { Watermark = "Filename / suite / testcase / environment: term1 & term2…", MinWidth = 360 };
-    private readonly ComboBox _type = new() { ItemsSource = new[] { "All storage", "Workbook backups", "Logs", "History", "Results", EmptyFolders }, SelectedIndex = 0, Width = 170 };
+    private readonly ComboBox _type = new() { ItemsSource = new[] { "All storage", "Workbook backups", "Logs", "History", "Results", Screenshots, EmptyFolders }, SelectedIndex = 0, Width = 170 };
     private const string EmptyFolders = "Empty run folders";
+    private const string Screenshots = "Screenshots";
+    /// <summary>The time every picture of a run has in its name (step-20261229-151200-123.png, logo-20261229-151200-123-ab12.actual.png). A picture without it is the person's own and is never listed.</summary>
+    private static readonly Regex PictureStamp = new(@"-\d{8}-\d{6}(-\d{3})?(-[0-9a-f]{4})?(?<which>\.actual|\.diff)?\.png$", RegexOptions.IgnoreCase);
     private readonly ComboBox _instance = new() { Width = 180 };
     private readonly ComboBox _status = new() { ItemsSource = new[] { "All statuses", "Passed", "Failed", "Cancelled" }, SelectedIndex = 0, Width = 130 };
     private readonly TextBox _from = new() { Watermark = "From date YYYY-MM-DD", Width = 150 };
@@ -280,6 +283,13 @@ public sealed class StorageCleanupWindow : Window
             foreach (var file in EnumerateFiles(Path.Combine(root, "Logs"), "Logs", "*.log")) yield return Describe(file, "Logs");
             foreach (var file in EnumerateFiles(Path.Combine(root, "History"), "History", "*.xlsx")) yield return Describe(file, "History");
             foreach (var file in EnumerateFiles(Path.Combine(root, "Results"), "Results", "*.*")) yield return Describe(file, "Results");
+            foreach (var file in EnumerateFiles(Path.Combine(root, "Screenshots"), Screenshots, "*.png"))
+                if (PictureStamp.Match(Path.GetFileName(file)) is { Success: true } stamp)
+                {
+                    // the pictures of one step or one picture check belong together ("Duplicates only" keeps the newest of each)
+                    var (suite, of) = (Path.GetFileName(root), Path.GetFileName(file)[..stamp.Index]);
+                    yield return new Candidate(file, Screenshots, suite, "", of, "", File.GetLastWriteTime(file), new FileInfo(file).Length, $"{suite}|{of}|{stamp.Groups["which"].Value}|{Screenshots}");
+                }
             foreach (var folder in SuiteTidy.EmptyRunFolders(root))
                 yield return new Candidate(folder, EmptyFolders, Path.GetFileName(root), "", Path.GetFileName(folder), "", Directory.GetLastWriteTime(folder), 0, folder);
         }

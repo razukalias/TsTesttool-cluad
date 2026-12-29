@@ -79,7 +79,7 @@ title: LoadTestingTool • History Explorer
 
 ## Storage & cleanup
 
-**Storage & cleanup…** previews and permanently deletes old workbook backups, logs, history and results. Read the preview first. A folder that becomes empty by the deletion goes too, and **Empty run folders** finds the ones left from before.
+**Storage & cleanup…** previews and permanently deletes old workbook backups, logs, history, results and the pictures of failed runs (**Screenshots**). Read the preview first. A folder that becomes empty by the deletion goes too, and **Empty run folders** finds the ones left from before.
 
 > **Warning:** Deleted files are gone for good; there is no recycle bin.
 

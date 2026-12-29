@@ -41,6 +41,7 @@ title: Storage & Cleanup
 
 * Example: delete all history of the `qa` environment older than `2026-10-01`: put `qa` in the search, `2026-10-01` in **To date**, Preview, type `DELETE`.
 * **Duplicates only (keep newest)** removes older copies of the same file and keeps the newest.
+* **Screenshots** lists the pictures runs keep of failures (the *Open screenshot* and *Open picture now* buttons of the Overview open them; after deleting, an older run has no buttons for them). **Duplicates only** keeps the newest of each step or picture. The saved pictures in **Baselines**, and a picture of your own without a date and time in its name, are never listed.
 * **Empty run folders** lists folders without any file under Logs, History and Results, left by earlier cleanups or by runs that stopped at once. A folder that a deletion here empties is removed at the same time.
 * Click a file line first (or double-click it), then **Open selected** to look at it. **Restore** brings back a backup.
 
