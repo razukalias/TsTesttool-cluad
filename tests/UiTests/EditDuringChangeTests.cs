@@ -15,7 +15,7 @@ public class EditDuringChangeTests
 {
     private static string ControlFlowCopy(TempDir dir)
     {
-        var source = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Instances", "ControlFlowScenarios", "ControlFlowScenarios.xlsx");
+        var source = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Suites", "ControlFlowScenarios", "Workbook.xlsx");
         var copy = dir.Combine("ControlFlowScenarios.xlsx");
         File.Copy(Path.GetFullPath(source), copy);
         return copy;

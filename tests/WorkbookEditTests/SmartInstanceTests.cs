@@ -160,9 +160,9 @@ public class SmartInstanceTests(ITestOutputHelper output) : IDisposable
         var root = AppContext.BaseDirectory;
         while (root is not null && !File.Exists(Path.Combine(root, "LoadTestingTool.csproj"))) root = Path.GetDirectoryName(root);
         Assert.NotNull(root);
-        var folder = Path.Combine(root!, "Instances", "Hybrid_SmartScenarios");
+        var folder = Path.Combine(root!, "Suites", "Hybrid_SmartScenarios");
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
-        SampleInstance.BuildSmartScenarios(folder, "SmartScenarios.xlsx");
+        SampleInstance.BuildSmartScenarios(folder, "Workbook.xlsx");
         foreach (var empty in new[] { "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) { var dir = Path.Combine(folder, empty); if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
     }
 }

@@ -14,8 +14,9 @@ public sealed class StorageCleanupWindow : Window
 
     private readonly string _backupRoot;
     private readonly IReadOnlyList<string> _instanceRoots;
-    private readonly TextBox _search = new() { Watermark = "Filename / instance / testcase / environment: term1 & term2…", MinWidth = 360 };
-    private readonly ComboBox _type = new() { ItemsSource = new[] { "All storage", "DataEngine backups", "Logs", "History", "Results" }, SelectedIndex = 0, Width = 170 };
+    private readonly TextBox _search = new() { Watermark = "Filename / suite / testcase / environment: term1 & term2…", MinWidth = 360 };
+    private readonly ComboBox _type = new() { ItemsSource = new[] { "All storage", "Workbook backups", "Logs", "History", "Results", EmptyFolders }, SelectedIndex = 0, Width = 170 };
+    private const string EmptyFolders = "Empty run folders";
     private readonly ComboBox _instance = new() { Width = 180 };
     private readonly ComboBox _status = new() { ItemsSource = new[] { "All statuses", "Passed", "Failed", "Cancelled" }, SelectedIndex = 0, Width = 130 };
     private readonly TextBox _from = new() { Watermark = "From date YYYY-MM-DD", Width = 150 };
@@ -33,7 +34,7 @@ public sealed class StorageCleanupWindow : Window
         Title = "Storage & Cleanup";
         Width = 1100; Height = 760; MinWidth = 820; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        _instance.ItemsSource = new[] { "All instances" }.Concat(_instanceRoots.Select(x => Path.GetFileName(x.TrimEnd(Path.DirectorySeparatorChar))).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)).ToArray();
+        _instance.ItemsSource = new[] { "All suites" }.Concat(_instanceRoots.Select(x => Path.GetFileName(x.TrimEnd(Path.DirectorySeparatorChar))).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)).ToArray();
         _instance.SelectedIndex = 0;
         _preview.DoubleTapped += (_, _) => OpenSelected();
         foreach (var control in new Control[] { _search, _type, _instance, _status, _from, _to, _duplicatesOnly })
@@ -45,7 +46,7 @@ public sealed class StorageCleanupWindow : Window
         var filters = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children =
         {
             DashboardStyle.Text("Type", 11, false, DashboardStyle.Muted), _type,
-            DashboardStyle.Text("Instance", 11, false, DashboardStyle.Muted), _instance,
+            DashboardStyle.Text("Suite", 11, false, DashboardStyle.Muted), _instance,
             DashboardStyle.Text("Status", 11, false, DashboardStyle.Muted), _status,
             _from, _to, _duplicatesOnly, _search
         }};
@@ -148,7 +149,7 @@ public sealed class StorageCleanupWindow : Window
         if (backup is null || !backup.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) || !backup.Contains(".backup.", StringComparison.OrdinalIgnoreCase))
         { Say("Click a workbook backup line first, then Restore selected.", false); return; }
         var target = WorkbookFor(backup);
-        if (target is null) { Say("Cannot tell which instance workbook this backup belongs to.", true); return; }
+        if (target is null) { Say("Cannot tell which suite workbook this backup belongs to.", true); return; }
         if (RestoreGuard?.Invoke(target) is { } blocked) { Say($"Cannot restore {Path.GetFileName(target)}: {blocked}.", true); return; }
         var when = File.GetLastWriteTime(backup).ToString("yyyy-MM-dd HH:mm:ss");
         if (!await ConfirmAsync($"Replace {Path.GetFileName(target)} with the backup from {when}?", "The current workbook is backed up first, so this can be undone by restoring that new backup.")) return;
@@ -217,7 +218,7 @@ public sealed class StorageCleanupWindow : Window
             var total = _matches.Sum(x => x.Size);
             _summary.Text = $"Matching files: {_matches.Count:N0}  •  Total size: {FormatSize(total)}  •  Preview only";
             var lines = new StringBuilder();
-            lines.AppendLine("ACTION   TYPE                 INSTANCE                 STATUS     TIMESTAMP                SIZE       FILE");
+            lines.AppendLine("ACTION   TYPE                 SUITE                 STATUS     TIMESTAMP                SIZE       FILE");
             lines.AppendLine(new string('-', 140));
             foreach (var file in _matches.OrderBy(x => x.Timestamp))
                 lines.AppendLine($"DELETE   {file.Kind,-20} {Trim(file.Instance, 24),-24} {file.Status,-10} {file.Timestamp:yyyy-MM-dd HH:mm:ss} {FormatSize(file.Size),-10} {file.Path}");
@@ -239,10 +240,14 @@ public sealed class StorageCleanupWindow : Window
         {
             if (!string.Equals(input.Text?.Trim(), "DELETE", StringComparison.Ordinal)) { error.Text = "Type DELETE exactly to confirm."; return; }
             var deleted = 0; var skipped = 0;
+            var folders = SuiteTidy.DeleteEmpty(_matches.Where(m => m.Kind == EmptyFolders).Select(m => m.Path));
+            var runFolders = _matches.Where(m => m.Kind is "Logs" or "History" or "Results").Select(m => _instanceRoots.FirstOrDefault(r => m.Path.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).OfType<string>().Distinct().ToList();
+            var emptyBefore = runFolders.SelectMany(SuiteTidy.EmptyRunFolders).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var file in _matches.ToArray())
             {
                 try
                 {
+                    if (file.Kind == EmptyFolders) continue;
                     if (IsActive(file.Path)) { skipped++; continue; }
                     File.Delete(file.Path); deleted++;
                 }
@@ -251,10 +256,12 @@ public sealed class StorageCleanupWindow : Window
             foreach (var historyRoot in _matches.Select(m => m.Path).Where(p => p.Contains(Path.DirectorySeparatorChar + "History" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                          .Select(p => p[..(p.LastIndexOf(Path.DirectorySeparatorChar + "History" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) + "History".Length + 1)]).Distinct())
                 try { LoadTestingTool.Reporting.HistoryValueFiles.Prune(historyRoot); } catch (Exception) { /* leftover value files are harmless */ }
+            // the folders that have no file left after this go too
+            folders += SuiteTidy.DeleteEmpty(runFolders.SelectMany(SuiteTidy.EmptyRunFolders).Where(f => !emptyBefore.Contains(f)));
             dialog.Close();
             _matches = [];
             _preview.Text = string.Empty;
-            _summary.Text = $"Deleted: {deleted:N0}  •  Skipped: {skipped:N0}";
+            _summary.Text = $"Deleted: {deleted:N0} files, {folders:N0} empty folders  •  Skipped: {skipped:N0}";
             _statusText.Text = "Permanent deletion completed.";
             _statusText.Foreground = DashboardStyle.Green;
         }, "danger");
@@ -264,15 +271,17 @@ public sealed class StorageCleanupWindow : Window
 
     private IEnumerable<Candidate> Scan()
     {
-        foreach (var file in EnumerateFiles(_backupRoot, "DataEngine backups", "*.xlsx")) yield return Describe(file, "DataEngine backups");
+        foreach (var file in EnumerateFiles(_backupRoot, "Workbook backups", "*.xlsx")) yield return Describe(file, "Workbook backups");
         foreach (var root in _instanceRoots)
         {
             // Older backups were written beside the workbook ("<name>.xlsx.backup.<stamp>.xlsx").
             if (Directory.Exists(root))
-                foreach (var file in Directory.EnumerateFiles(root, "*.backup.*xlsx", SearchOption.TopDirectoryOnly)) yield return Describe(file, "DataEngine backups");
+                foreach (var file in Directory.EnumerateFiles(root, "*.backup.*xlsx", SearchOption.TopDirectoryOnly)) yield return Describe(file, "Workbook backups");
             foreach (var file in EnumerateFiles(Path.Combine(root, "Logs"), "Logs", "*.log")) yield return Describe(file, "Logs");
             foreach (var file in EnumerateFiles(Path.Combine(root, "History"), "History", "*.xlsx")) yield return Describe(file, "History");
             foreach (var file in EnumerateFiles(Path.Combine(root, "Results"), "Results", "*.*")) yield return Describe(file, "Results");
+            foreach (var folder in SuiteTidy.EmptyRunFolders(root))
+                yield return new Candidate(folder, EmptyFolders, Path.GetFileName(root), "", Path.GetFileName(folder), "", Directory.GetLastWriteTime(folder), 0, folder);
         }
     }
 
@@ -289,7 +298,7 @@ public sealed class StorageCleanupWindow : Window
             environment = Directory.GetParent(path)?.Parent?.Name ?? environment;
         var instance = _instanceRoots.FirstOrDefault(root => path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         instance = string.IsNullOrWhiteSpace(instance)
-            ? kind.Equals("DataEngine backups", StringComparison.OrdinalIgnoreCase) ? Directory.GetParent(path)?.Name ?? "" : Path.GetFileName(Directory.GetParent(path)?.Parent?.FullName ?? "")
+            ? kind.Equals("Workbook backups", StringComparison.OrdinalIgnoreCase) ? Directory.GetParent(path)?.Name ?? "" : Path.GetFileName(Directory.GetParent(path)?.Parent?.FullName ?? "")
             : Path.GetFileName(instance);
         var testcase = Regex.Replace(Path.GetFileNameWithoutExtension(name), @"_Row\d+.*$", "", RegexOptions.IgnoreCase);
         var row = Regex.Match(name, @"_Row([^_]+)", RegexOptions.IgnoreCase).Groups[1].Value;
@@ -306,7 +315,7 @@ public sealed class StorageCleanupWindow : Window
         var type = _type.SelectedItem?.ToString() ?? "All storage";
         if (!type.Equals("All storage", StringComparison.OrdinalIgnoreCase) && !file.Kind.Equals(type, StringComparison.OrdinalIgnoreCase)) return false;
         var instance = _instance.SelectedItem?.ToString();
-        if (!string.IsNullOrWhiteSpace(instance) && instance != "All instances" && !file.Instance.Equals(instance, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!string.IsNullOrWhiteSpace(instance) && instance != "All suites" && !file.Instance.Equals(instance, StringComparison.OrdinalIgnoreCase)) return false;
         var status = _status.SelectedItem?.ToString();
         if (status is "Passed" or "Failed" or "Cancelled" && !file.Status.Equals(status, StringComparison.OrdinalIgnoreCase) && !(status == "Passed" && file.Status.Equals("pass", StringComparison.OrdinalIgnoreCase))) return false;
         if (!DateFilter(_from.Text, file.Timestamp, true) || !DateFilter(_to.Text, file.Timestamp, false)) return false;

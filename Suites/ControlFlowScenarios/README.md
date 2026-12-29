@@ -1,6 +1,6 @@
 # ControlFlowScenarios
 
-A self-contained instance that exercises every control-flow feature of the editor and runner. It needs no internet: `server.py` is a tiny local server on `127.0.0.1:8099`.
+A self-contained suite that exercises every control-flow feature of the editor and runner. It needs no internet: `server.py` is a tiny local server on `127.0.0.1:8099`.
 
 ## Run
 
@@ -12,12 +12,12 @@ python3 verify.py          # starts the server, runs all 10 testcases, checks wh
 Or by hand: `python3 server.py` in one terminal, then from the repository root
 
 ```bash
-D=Instances/ControlFlowScenarios
-dotnet bin/Debug/net10.0/LoadTestingTool.dll --excel $D/ControlFlowScenarios.xlsx --templates $D/Templates \
+D=Suites/ControlFlowScenarios
+dotnet bin/Debug/net10.0/LoadTestingTool.dll --excel $D/Workbook.xlsx --templates $D/Templates \
   --history $D/History --logs $D/Logs --results $D/Results --testcases 1,2,3,4,5,6,7,8,9,10 --environments local
 ```
 
-Open `ControlFlowScenarios.xlsx` in the data editor (Instances → add) to see the steps as a tree with outline numbers and edit them with the condition wizard. `python3 build_instance.py` rebuilds the workbook.
+Open `Workbook.xlsx` in the data editor (Suites → add) to see the steps as a tree with outline numbers and edit them with the condition wizard. `python3 build_instance.py` rebuilds the workbook.
 
 ## Testcases and what each should send
 

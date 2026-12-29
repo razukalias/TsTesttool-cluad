@@ -30,11 +30,11 @@ public sealed partial class MainWindow
                 if (result.Nothing) return;
                 Dispatcher.UIThread.Post(() =>
                 {
-                    UiLog($"Catch-up after an earlier crash. instance={name}; runsRebuilt={result.RunsRecovered}; logsRenamed={result.LogsRenamed}; logsStored={result.LogsStored}");
+                    UiLog($"Catch-up after an earlier crash. suite={name}; runsRebuilt={result.RunsRecovered}; logsRenamed={result.LogsRenamed}; logsStored={result.LogsStored}");
                     if (ReferenceEquals(_selectedInstance, item)) RefreshArtifacts();
                 });
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { UiLog($"Catch-up skipped. instance={name}; reason={ex.Message}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { UiLog($"Catch-up skipped. suite={name}; reason={ex.Message}"); }
         });
     }
 }

@@ -1,6 +1,6 @@
-# DataEngine_IntegrationScenarios
+# IntegrationScenarios
 
-This instance covers the four requested step types and the principal runner behaviors.
+This suite covers the four requested step types and the principal runner behaviors.
 
 | Index | Testcase | Coverage | Expected outcome |
 |---:|---|---|---|
@@ -11,13 +11,13 @@ This instance covers the four requested step types and the principal runner beha
 
 The workbook includes a `README` sheet with the same coverage summary.
 
-## Run from the instance folder
+## Run from the suite folder
 
 ```bash
-cd Instances/DataEngine_IntegrationScenarios
+cd Suites/IntegrationScenarios
 dotnet ../../bin/Debug/net10.0/LoadTestingTool.dll --testcases 0
 ```
 
-When launched from the desktop UI, this instance's `appsettings.json` enables trusted scripts and the UI supplies the per-instance paths.
+When launched from the desktop UI, this suite's `appsettings.json` enables trusted scripts and the UI supplies the per-suite paths.
 
 The HTTP and GraphQL scenarios use public endpoints. The file and script scenarios do not require network access.

@@ -68,7 +68,7 @@ public static class CentralRerunBatch
         await Task.WhenAll(groups.Select(async group =>
         {
             var instance = host.Instances.FirstOrDefault(i => i.Name.Equals(group.Key, StringComparison.OrdinalIgnoreCase));
-            if (instance is null) { problems[group.Key] = "The instance is no longer there."; return; }
+            if (instance is null) { problems[group.Key] = "The suite is no longer there."; return; }
             var requests = plan(instance, [.. group]);
             var number = 0;
             foreach (var request in requests)

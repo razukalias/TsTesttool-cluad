@@ -38,7 +38,7 @@ public partial class MainWindow
     /// </summary>
     internal bool LoadSavedRun(InstanceInfo item, SavedRun run)
     {
-        if (item.Process is { HasExited: false }) { UiLog($"Saved run not loaded. instance={item.Name}; runId={run.RunId}; reason=instance-is-running"); return false; }
+        if (item.Process is { HasExited: false }) { UiLog($"Saved run not loaded. suite={item.Name}; runId={run.RunId}; reason=instance-is-running"); return false; }
         ReplayRun(item, run);
         // The table follows: it shows this run too (no choice = the newest run)
         DataEditor.ShownRunChoice.Set(item.ResultsFolder, SavedRuns(item).FirstOrDefault()?.RunId.Equals(run.RunId, StringComparison.OrdinalIgnoreCase) == true ? null : run.RunId);
@@ -61,7 +61,7 @@ public partial class MainWindow
         item.LastEvent = $"Showing the run from {run.When:yyyy-MM-dd HH:mm:ss}";
         item.CurrentRunId = run.RunId;
         item.CurrentRunFolder = run.Folder;
-        UiLog($"Loading a saved run. instance={item.Name}; runId={run.RunId}; folder={run.Folder}");
+        UiLog($"Loading a saved run. suite={item.Name}; runId={run.RunId}; folder={run.Folder}");
         ReadEvents(item);   // replays the event file now, so the panel is complete when it redraws
     }
 

@@ -68,7 +68,7 @@ public class CentralRerunWindowTests
         Find<ComboBox>(window, "central-instance").SelectedItem = "B";
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Equal(1, list.ItemCount);
-        Find<ComboBox>(window, "central-instance").SelectedItem = "All instances";
+        Find<ComboBox>(window, "central-instance").SelectedItem = "All suites";
         Find<ComboBox>(window, "central-environment").SelectedItem = "dev";
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, list.ItemCount);                                  // ROW001 and ROW002 of A in dev

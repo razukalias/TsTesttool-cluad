@@ -20,9 +20,9 @@ public sealed partial class DataEditorViewModel
 {
     public const string ScopeTestcase = "This testcase";
     public const string ScopeChosen = "Chosen testcases";
-    public const string ScopeInstance = "Whole instance";
+    public const string ScopeInstance = "Whole suite";
     public static IReadOnlyList<string> ScopeOptions { get; } = [ScopeTestcase, ScopeChosen, ScopeInstance];
-    public static IReadOnlyList<string> RowsModeOptions { get; } = ["Instance setting", "Parallel", "Sequential"];
+    public static IReadOnlyList<string> RowsModeOptions { get; } = ["Suite setting", "Parallel", "Sequential"];
     public static IReadOnlyList<string> TestcaseOrderOptions { get; } = ["One after another", "At the same time"];
 
     /// <summary>Set by whoever hosts the editor; without it the run buttons are unavailable.</summary>
@@ -72,7 +72,7 @@ public sealed partial class DataEditorViewModel
                 _ => $"testcase {SelectedTestcase?.Name}",
             };
             var order = CanChooseOrder ? (TestcaseOrder == TestcaseOrderOptions[1] ? ", at the same time" : ", one after another") : string.Empty;
-            return $"Runs {which}{order}; rows {(RowsMode == RowsModeOptions[0] ? "as the instance is set up" : RowsMode.ToLowerInvariant())}.";
+            return $"Runs {which}{order}; rows {(RowsMode == RowsModeOptions[0] ? "as the suite is set up" : RowsMode.ToLowerInvariant())}.";
         }
     }
 
@@ -263,7 +263,7 @@ public sealed partial class DataEditorViewModel
         if (RunScope == ScopeChosen && testcases.Count == 0) { ShowStatus("Tick at least one testcase to run.", isError: true); return Task.CompletedTask; }
         var request = new RunRequest(testcases, [], RowsMode == RowsModeOptions[0] ? null : RowsMode.ToLowerInvariant(),
             CanChooseOrder ? TestcaseOrder == TestcaseOrderOptions[1] : null);
-        var label = RunScope == ScopeInstance ? "the whole instance" : testcases.Count == 1 ? $"testcase {Testcases.First(t => t.Index == testcases[0]).Name}" : $"{testcases.Count} testcases";
+        var label = RunScope == ScopeInstance ? "the whole suite" : testcases.Count == 1 ? $"testcase {Testcases.First(t => t.Index == testcases[0]).Name}" : $"{testcases.Count} testcases";
         return StartRunAsync(request, label);
     }
 
@@ -328,7 +328,7 @@ public sealed partial class DataEditorViewModel
     {
         if (RunHandler is not { } handler) { Refuse("Running is only available when the editor is opened from the dashboard."); return; }
         CommitPendingEdits?.Invoke();
-        if (IsRunning) { Refuse(ActiveRunLabel.Length > 0 ? $"{char.ToUpperInvariant(ActiveRunLabel[0])}{ActiveRunLabel[1..]} is running. Wait for it to finish or stop it first, then run this." : "This instance is already running. Wait for it to finish or stop it first."); return; }
+        if (IsRunning) { Refuse(ActiveRunLabel.Length > 0 ? $"{char.ToUpperInvariant(ActiveRunLabel[0])}{ActiveRunLabel[1..]} is running. Wait for it to finish or stop it first, then run this." : "This suite is already running. Wait for it to finish or stop it first."); return; }
         if (HasUnsavedChanges)
         {
             _pendingRun = () => StartRunAsync(request, label, applyReuseChoices);

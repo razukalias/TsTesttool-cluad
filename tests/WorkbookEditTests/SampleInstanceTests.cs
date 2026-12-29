@@ -144,9 +144,9 @@ public class SampleInstanceTests : IDisposable
         var root = AppContext.BaseDirectory;
         while (root is not null && !File.Exists(Path.Combine(root, "LoadTestingTool.csproj"))) root = Path.GetDirectoryName(root);
         Assert.NotNull(root);
-        var folder = Path.Combine(root!, "Instances", "DataEngine_SharedBrowser");
+        var folder = Path.Combine(root!, "Suites", "SharedBrowser");
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
-        SampleInstance.BuildSharedBrowser(folder, "SharedBrowser.xlsx", 8130);
+        SampleInstance.BuildSharedBrowser(folder, "Workbook.xlsx", 8130);
         foreach (var empty in new[] { "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) { var dir = Path.Combine(folder, empty); if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
     }
 

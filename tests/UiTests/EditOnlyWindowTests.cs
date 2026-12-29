@@ -45,7 +45,7 @@ public class EditOnlyWindowTests
         var list = (Panel)((Flyout)tools.Flyout!).Content!;
         var names = list.Children.OfType<Button>().Where(b => b is not CheckBox).Select(b => b.Name).ToArray();
         Assert.NotNull(window.FindControl<CheckBox>("ShowSheetsBox"));   // the sheets setting sits in the same menu
-        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "ExamplesButton", "StorageCleanupButton", "AgentsButton", "LocalAiButton", "PicturesButton", "ReportButton", "RerunCenterButton", "RerunRulesButton", "RefreshResultsButton" }, names);
+        Assert.Equal(new[] { "HistoryLogsButton", "CompareRunsButton", "MockServerButton", "ExamplesButton", "TidyUpButton", "StorageCleanupButton", "AgentsButton", "LocalAiButton", "PicturesButton", "ReportButton", "RerunCenterButton", "RerunRulesButton", "RefreshResultsButton" }, names);
         // the theme is chosen in the same menu and applies at once
         var themeBox = window.FindControl<ComboBox>("ThemeBox")!;
         try

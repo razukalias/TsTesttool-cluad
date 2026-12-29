@@ -102,7 +102,7 @@ public class CiReportTests : IDisposable
     [Fact]
     public void Validate_only_reports_problems_and_returns_1_for_errors()
     {
-        var workbook = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Instances", "ControlFlowScenarios", "ControlFlowScenarios.xlsx");
+        var workbook = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Suites", "ControlFlowScenarios", "Workbook.xlsx");
         if (!File.Exists(workbook)) return;
         var copy = Path.Combine(_dir, "wb.xlsx"); File.Copy(workbook, copy);
         var output = new StringWriter();
@@ -141,6 +141,40 @@ public class CiPathTests
         var config = (LoadTestingTool.Domain.AppConfig)load.Invoke(null, [Path.Combine(dir, "appsettings.json"), null])!;
         Assert.Equal(Path.GetFullPath("Out/Results", dir), config.ResultsFolder);
         Assert.Equal(Path.GetFullPath("H", dir), config.HistoryFolder);
+        Directory.Delete(dir, true);
+    }
+
+    [Theory]
+    [InlineData("Suites", "Orders", "Workbook.xlsx", "Orders")]
+    [InlineData("Suites", "Orders", "Workbook.xlsx", "DataEngine_Orders")]          // a script that still uses the name from before the tidy-up
+    [InlineData("Instances", "DataEngine_Orders", "DataEngine.xlsx", "DataEngine_Orders")]   // nothing tidied: works as before
+    public void Old_and_new_names_of_a_suite_both_find_its_folder_and_workbook(string root, string folder, string workbook, string asked)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cip_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Path.Combine(dir, root, folder));
+        File.WriteAllText(Path.Combine(dir, root, folder, workbook), "x");
+        File.WriteAllText(Path.Combine(dir, "appsettings.json"), $"{{\"Instances\":{{\"{folder}\":{{}}}}}}");
+        var load = typeof(LoadTestingTool.Domain.AppConfig).Assembly.GetType("LoadTestingTool.Program")!.GetMethod("LoadConfig", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var config = (LoadTestingTool.Domain.AppConfig)load.Invoke(null, [Path.Combine(dir, "appsettings.json"), asked])!;
+        Assert.Equal((folder, Path.Combine(dir, root, folder, workbook)), (config.InstanceId, config.ExcelFilePath));
+        Directory.Delete(dir, true);
+    }
+
+    [Theory, InlineData("--suite"), InlineData("--instance")]
+    public async Task A_run_that_cannot_start_leaves_one_log_file_and_no_folders(string option)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cip_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Path.Combine(dir, "Suites", "Broken"));
+        File.WriteAllText(Path.Combine(dir, "Suites", "Broken", "Workbook.xlsx"), "not a workbook");
+        File.WriteAllText(Path.Combine(dir, "appsettings.json"), "{\"InstancesRoot\":\"Suites\",\"WorkbookName\":\"Workbook.xlsx\",\"Instances\":{\"Broken\":{}}}");
+        var start = new System.Diagnostics.ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = dir };
+        foreach (var argument in new[] { Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll"), "--settings", Path.Combine(dir, "appsettings.json"), option, "Broken" }) start.ArgumentList.Add(argument);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync(new CancellationTokenSource(60_000).Token);
+        Assert.NotEqual(0, process.ExitCode);
+        var logs = Path.Combine(dir, "Suites", "Broken", "Logs");
+        Assert.True(Directory.Exists(logs), await output + await errors);
+        Assert.StartsWith("startup_failed_", Path.GetFileName(Assert.Single(Directory.GetFiles(logs, "*", SearchOption.AllDirectories).Where(f => f.EndsWith(".log")))));
+        Assert.DoesNotContain(Directory.GetDirectories(logs), d => Path.GetFileName(d).StartsWith("run_"));
         Directory.Delete(dir, true);
     }
 }

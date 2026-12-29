@@ -26,7 +26,7 @@ public sealed class ExecutionPanel : UserControl
         if (DataContext is not ExecutionSettings vm) { Content = null; return; }
         var global = vm.IsGlobal;
         var stack = new StackPanel { Spacing = 6, Width = 300 };
-        stack.Children.Add(new TextBlock { Text = global ? "ROW EXECUTION · ALL INSTANCES" : $"ROW EXECUTION · {vm.Instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
+        stack.Children.Add(new TextBlock { Text = global ? "ROW EXECUTION · ALL SUITES" : $"ROW EXECUTION · {vm.Instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
 
         ModeBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "exec" };
         var items = global ? new[] { "parallel", "sequential" } : new[] { "(use global)", "parallel", "sequential" };
@@ -102,7 +102,7 @@ public sealed class DebugPanel : UserControl
             {
                 new TextBlock { Text = $"DEBUG · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") },
                 record,
-                new TextBlock { Text = "When this instance runs, hidden Browser steps and Desktop steps save a picture before every action (red border round the element) and a window opens to browse them. It slows the run and fills the disk: use few rows. Lasts until the app is closed.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") },
+                new TextBlock { Text = "When this suite runs, hidden Browser steps and Desktop steps save a picture before every action (red border round the element) and a window opens to browse them. It slows the run and fills the disk: use few rows. Lasts until the app is closed.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("#6F87A1") },
             },
         };
     }
@@ -125,8 +125,8 @@ public sealed class AgentsPanel : UserControl
         var inherit = instance is not null && own is null;
         var current = own ?? settings.GetAgents(null) ?? new LoadTestingTool.Domain.AgentRunSettings();
         var stack = new StackPanel { Spacing = 6, Width = 300, Margin = new Thickness(0, 8, 0, 0) };
-        stack.Children.Add(new TextBlock { Text = instance is null ? "AGENTS · ALL INSTANCES" : $"AGENTS · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
-        var useGlobal = new CheckBox { Content = "Use the settings of all instances", IsChecked = inherit, Tag = "agents-inherit", IsVisible = instance is not null, FontSize = 12 };
+        stack.Children.Add(new TextBlock { Text = instance is null ? "AGENTS · ALL SUITES" : $"AGENTS · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
+        var useGlobal = new CheckBox { Content = "Use the settings of all suites", IsChecked = inherit, Tag = "agents-inherit", IsVisible = instance is not null, FontSize = 12 };
         var runOn = new ComboBox { ItemsSource = RunOnChoices, SelectedItem = RunOnChoices.FirstOrDefault(c => c.Equals(current.RunOn, StringComparison.OrdinalIgnoreCase)) ?? "this pc", HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "agents-run-on" };
         var names = new WrapPanel { Tag = "agents-names" };
         var split = new ComboBox { ItemsSource = SplitChoices, SelectedItem = SplitChoices.FirstOrDefault(c => c.Equals(current.Split, StringComparison.OrdinalIgnoreCase)) ?? "shared queue", HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "agents-split" };
@@ -221,8 +221,8 @@ public sealed class LoadProfilePanel : UserControl
         var own = settings.GetLoadProfile(instance);
         var current = own ?? settings.GetLoadProfile(null) ?? new LoadProfileSettings();
         var stack = new StackPanel { Spacing = 6, Width = 300, Margin = new Thickness(0, 8, 0, 0) };
-        stack.Children.Add(new TextBlock { Text = instance is null ? "LOAD PROFILE · ALL INSTANCES" : $"LOAD PROFILE · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
-        var useGlobal = new CheckBox { Content = "Use the settings of all instances", IsChecked = instance is not null && own is null, Tag = "load-inherit", IsVisible = instance is not null, FontSize = 12 };
+        stack.Children.Add(new TextBlock { Text = instance is null ? "LOAD PROFILE · ALL SUITES" : $"LOAD PROFILE · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC") });
+        var useGlobal = new CheckBox { Content = "Use the settings of all suites", IsChecked = instance is not null && own is null, Tag = "load-inherit", IsVisible = instance is not null, FontSize = 12 };
         TextBox Box(string tag, double value, string empty) => new() { Text = value > 0 ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty, Watermark = empty, Tag = tag, MinHeight = 28, Padding = new Thickness(6, 3) };
         var ramp = Box("load-rampup", current.RampUpSeconds, "off");
         var pacing = Box("load-pacing", current.PacingSeconds, "off");

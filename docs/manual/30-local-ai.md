@@ -26,7 +26,7 @@ It takes the candidate it is most sure of (above 0.5). The request's line then s
 | **Off** (default) | The tool works exactly as without it: patterns, the same place, checks. |
 | **Smart linking** | The classifier picks when a value has several candidates. |
 | **Smart linking + explanations** | Also **Explain in words** in the Run Summary's *Why rows failed* (see below). |
-| **Keep the choices … as examples** | A run that went right keeps its choices among several candidates in the instance's `LocalAI/link-examples.jsonl`. |
+| **Keep the choices … as examples** | A run that went right keeps its choices among several candidates in the suite's `LocalAI/link-examples.jsonl`. |
 | **Learn from Use / Keep on the noise suggestions** | On by default. See *Noise: learning from your choices*. |
 | **Language model** | Built into the app (Install / Install from a folder / Uninstall, default) or a model server (Address, Model). **Test** checks it. |
 
@@ -34,7 +34,7 @@ The setting is kept in `local-ai.json` in the program's settings folder (`%AppDa
 
 ## Train on my runs
 
-The classifier starts with sensible weights. **Train on my runs** teaches it from each instance's own examples, so it learns how *your* site writes its values. It takes seconds; the model is a small file, `LocalAI/link-model.json`, in the instance folder. The window shows per instance how many examples there are, what it was trained on, and after training how many of the examples it now picks right.
+The classifier starts with sensible weights. **Train on my runs** teaches it from each suite's own examples, so it learns how *your* site writes its values. It takes seconds; the model is a small file, `LocalAI/link-model.json`, in the suite folder. The window shows per suite how many examples there are, what it was trained on, and after training how many of the examples it now picks right.
 
 ## Why rows failed (Run Summary)
 
@@ -62,7 +62,7 @@ The model runs inside the program; there is nothing else to install or start. In
 - **Uninstall** deletes the model and frees its space (click it twice: the first click asks). **Delete the partial download** does the same for a download that was not finished.
 - **Test** loads the model and asks it a short question, so you see how long it takes on this PC.
 
-The model is kept in **`Models\phi-4-mini`** in the tool's folder, beside `Instances\` and `appsettings.json` (for example `D:\TestTool\Models\phi-4-mini`). Like `Instances\`, `publish.ps1` leaves it alone, so updating the tool does not remove it, and copying the whole tool folder to another PC brings the model along. **Open folder** shows it. If the tool's folder cannot be written to (a read-only share), the window says so and the model goes to `%LocalAppData%\TSLoadTestingTool\Models\phi-4-mini` instead. A model installed there by an earlier version is moved to the tool's folder by itself when you open Tools → Local AI (no second download). While it answers it needs about **5 GB of free memory**; it is loaded on the first question (some seconds) and stays loaded until the program ends or you uninstall it. On a two-core test machine it took about a minute per answer; a normal PC is faster. Only the model is downloaded: the pages of your runs never leave the PC.
+The model is kept in **`Models\phi-4-mini`** in the tool's folder, beside `Suites\` and `appsettings.json` (for example `D:\TestTool\Models\phi-4-mini`). Like `Suites\`, `publish.ps1` leaves it alone, so updating the tool does not remove it, and copying the whole tool folder to another PC brings the model along. **Open folder** shows it. If the tool's folder cannot be written to (a read-only share), the window says so and the model goes to `%LocalAppData%\TSLoadTestingTool\Models\phi-4-mini` instead. A model installed there by an earlier version is moved to the tool's folder by itself when you open Tools → Local AI (no second download). While it answers it needs about **5 GB of free memory**; it is loaded on the first question (some seconds) and stays loaded until the program ends or you uninstall it. On a two-core test machine it took about a minute per answer; a normal PC is faster. Only the model is downloaded: the pages of your runs never leave the PC.
 
 ### A model server instead
 
@@ -97,17 +97,17 @@ The same panel lists **requests that look like noise** for the load users, group
 
 ### Noise: learning from your choices
 
-Use and Keep are remembered per instance (`LocalAI/noise-choices.json`) and change the next suggestions:
+Use and Keep are remembered per suite (`LocalAI/noise-choices.json`) and change the next suggestions:
 
 - A path you **kept** is not suggested again. A kind of suggestion (style and picture files, background calls, empty pages) you kept three times and never used is no longer made.
 - A path you **used** teaches the tool other requests like it, even when no rule knows them: the same file with other numbers (`/asp/status_9.asp` → `/asp/status_12.asp`), and a word that is in the file names of two or more paths you used (`refreshstatus`). They show *"like … which you left out before"*.
 - The rules still decide what is never suggested: a request a value is taken from, and anything but a GET.
 
-Turn it off with **Learn from Use / Keep** in Tools → Local AI; **Forget noise choices** there clears an instance's choices.
+Turn it off with **Learn from Use / Keep** in Tools → Local AI; **Forget noise choices** there clears a suite's choices.
 
 ## Trying it on a test site
 
-**In the program:** add the example **Hybrid smart scenarios** (Tools ▾ › Example instances › Complete examples; it starts its mock server) and run it; or add the routes to your own mock server with the route wizard → **Smart scenarios**. The table below says what each testcase shows.
+**In the program:** add the example **Hybrid smart scenarios** (Tools ▾ › Example suites › Complete examples; it starts its mock server) and run it; or add the routes to your own mock server with the route wizard → **Smart scenarios**. The table below says what each testcase shows.
 
 The tests `SmartScenarioTests` and `SmartInstanceTests` run a hybrid load with real Chrome against a small case site that makes each part work, and show what to expect:
 

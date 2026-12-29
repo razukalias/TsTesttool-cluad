@@ -20,13 +20,13 @@ public sealed class ReportFilter
     public string Describe()
     {
         var parts = new List<string>();
-        if (Instance.Length > 0) parts.Add("instance: " + Instance);
+        if (Instance.Length > 0) parts.Add("suite: " + Instance);
         if (Testcase.Length > 0) parts.Add("testcase: " + Testcase);
         if (Environment.Length > 0) parts.Add("environment: " + Environment);
         if (Status != "all") parts.Add("only " + Status);
         if (From is { } f) parts.Add("from " + f.ToString("yyyy-MM-dd"));
         if (To is { } t) parts.Add("to " + t.ToString("yyyy-MM-dd"));
-        parts.Add(LatestOnly ? "newest run of each instance" : "all runs");
+        parts.Add(LatestOnly ? "newest run of each suite" : "all runs");
         return string.Join(", ", parts);
     }
 }
@@ -45,7 +45,7 @@ public partial class MainWindow
             {
                 var scratch = new InstanceInfo { Name = instance.Name, FolderPath = instance.FolderPath };   // a copy: the instance on screen is not touched
                 try { ReplayRun(scratch, run); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { UiLog($"Report: the run could not be read. instance={instance.Name}; runId={run.RunId}; error={ex.Message}"); continue; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { UiLog($"Report: the run could not be read. suite={instance.Name}; runId={run.RunId}; error={ex.Message}"); continue; }
                 var report = ReportBuilder.FromItem(scratch, run.When, run.RunId, r => ReportFilter.Match(r.Testcase, filter.Testcase) && ReportFilter.Match(string.IsNullOrWhiteSpace(r.Environment) ? "default" : r.Environment, filter.Environment));
                 if (filter.Testcase.Length > 0 && report.Steps.Count == 0) continue;   // the run has nothing of the testcases asked for
                 if (filter.Status == "passed" && report.Result != "PASSED") continue;

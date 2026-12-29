@@ -3,9 +3,9 @@
 Steps log in through **profiles**; no login step is needed in the testcase. The runner logs in when the first step needs it, keeps the token, renews it before it expires and logs in again (once) when a request answers 401.
 
 ## Where
-* **Instance** – right-click the instance in the editor tree › *Authentication…*, or *Authentication…* in the instance's Configuration panel. Save for *This instance only* or *All instances*.
-* **Global** – profiles saved for all instances are at the top of `appsettings.json` (`"Auth"`); an instance profile with the same name hides the global one.
-* **Step** – step settings › *Authentication*: `default` (the instance's default profile), `none` (no credentials), or a profile name. A header written in the step itself (for example `Authorization`) always wins.
+* **Suite** – right-click the suite in the editor tree › *Authentication…*, or *Authentication…* in the suite's Configuration panel. Save for *This suite only* or *All suites*.
+* **Global** – profiles saved for all suites are at the top of `appsettings.json` (`"Auth"`); a suite profile with the same name hides the global one.
+* **Step** – step settings › *Authentication*: `default` (the suite's default profile), `none` (no credentials), or a profile name. A header written in the step itself (for example `Authorization`) always wins.
 * **Inline in one step** – `StepConfig`: `{"auth":{"type":"basic","user":"ann","password":"${ANN_PASSWORD}"}}`.
 
 ## Types

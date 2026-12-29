@@ -324,9 +324,9 @@ public class ControlFlowTests
     public void The_ControlFlowScenarios_instance_has_no_workbook_problems()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(System.IO.Path.Combine(dir.FullName, "Instances", "ControlFlowScenarios"))) dir = dir.Parent;
+        while (dir is not null && !Directory.Exists(System.IO.Path.Combine(dir.FullName, "Suites", "ControlFlowScenarios"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        var path = System.IO.Path.Combine(dir!.FullName, "Instances", "ControlFlowScenarios", "ControlFlowScenarios.xlsx");
+        var path = System.IO.Path.Combine(dir!.FullName, "Suites", "ControlFlowScenarios", "Workbook.xlsx");
         var problems = LoadTestingTool.Editing.WorkbookValidator.Validate(LoadTestingTool.Editing.WorkbookDocument.Load(path));
         Assert.DoesNotContain(problems, p => p.Severity == LoadTestingTool.Editing.ProblemSeverity.Error);
         Assert.Equal(10, new LoadTestingTool.Excel.WorkbookReader().Read(path).Testcases.Count);

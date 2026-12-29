@@ -7,7 +7,7 @@ A small mock web site and a workbook of three **WebFlow** steps (protocol-level 
 (`stamp` is computed by the page's script) → three cards, each an iframe page with its own token and an "open" call.
 
 **Before you run:** editor → Mock server… → open `MockServer.json` → Run (or `LoadTestingTool --serve MockServer.json`).
-Then open `PortalSite.xlsx` and run it. Four data rows (eva, adam, lena, omar) each get their own session; every card page shows
+Then open `Workbook.xlsx` and run it. Four data rows (eva, adam, lena, omar) each get their own session; every card page shows
 the same session id as the home page (`owner`), so a mix-up between rows would show.
 
 **Recording check:** `portal-recording.har` is a recording of the same flow. In the WebFlow recorder use *Import HAR*; the

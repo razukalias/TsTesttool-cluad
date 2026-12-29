@@ -130,7 +130,7 @@ public sealed partial class ExecutionSettings : ObservableObject
     }
 
     public string Hint => IsGlobal
-        ? "Applies to every instance. Setting a value here also clears that value from each instance's own override."
+        ? "Applies to every suite. Setting a value here also clears that value from each suite's own override."
         : "Leave a box empty to use the global value.";
 
     public void Reload()

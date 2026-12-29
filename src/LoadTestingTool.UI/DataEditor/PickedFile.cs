@@ -8,7 +8,7 @@ public static class PickedFile
     public static (string Path, string? Note) Prepare(string instanceFolder, string file)
     {
         var (path, place) = PortablePaths.ToPortable(instanceFolder, PortablePaths.ApplicationRootOf(instanceFolder), file);
-        if (place == PathPlace.InApplication) return (path, $"{path} is outside this instance but inside the application folder; the path is relative, so it keeps working when the application is moved.");
+        if (place == PathPlace.InApplication) return (path, $"{path} is outside this suite but inside the application folder; the path is relative, so it keeps working when the application is moved.");
         if (place != PathPlace.Outside) return (path, null);
         // Reading is open: a file elsewhere on the computer is used where it is, not copied.
         return (Path.GetFullPath(file), $"The file is outside the application folder, so the cell holds its full path; it will not follow the application if it is moved to another computer.");
@@ -31,6 +31,6 @@ public static class PickedFile
         for (var n = 2; File.Exists(target); n++) target = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)}{n}{Path.GetExtension(name)}");
         File.Copy(full, target);
         var relative = folderName + "/" + Path.GetFileName(target);
-        return (relative, $"The file is outside this instance, so it was copied to {relative}; the runner only reads files inside the instance folder.");
+        return (relative, $"The file is outside this suite, so it was copied to {relative}; the runner only reads files inside the suite folder.");
     }
 }

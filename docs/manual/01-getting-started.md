@@ -6,30 +6,30 @@ This tool runs tests that you describe in an Excel workbook. Each row of the wor
 
 | You want to … | Go to | Page |
 |---|---|---|
-| Make a new test setup | **＋** above the instance tree (Create instance) | [Instances](instances.md) |
+| Make a new test setup | **＋** above the suite tree (Create suite) | [Suites](instances.md) |
 | Add or change steps, data and expected values | The editor: tree on the left, grid or step form on the right | [Data editor](data-editor.md) |
 | Know what a step type needs | The step form, or the manual | [Step types](step-types.md) |
 | Repeat things or branch | If, For, ForEach, While steps | [Loops and conditions](loops-and-conditions.md) |
 | Look up one setting of a step (its StepConfig name and default) | The step form | [Step settings](step-settings.md) |
-| Choose how many rows run at once, iterations, ramp-up | **✎** next to an instance | [Instances](instances.md#run-settings-how-many-rows-how-often-how-fast) |
+| Choose how many rows run at once, iterations, ramp-up | **✎** next to a suite | [Suites](instances.md#run-settings-how-many-rows-how-often-how-fast) |
 | Say what a good answer looks like | Response sheet columns | [Expected values](expected-values.md) |
 | Run, stop, see results | Run buttons, the Result column, the dashboard | [Running and results](running-and-results.md) |
 | Fake a service | **Tools ▾ › Mock server…** | [Mock server](mock-server.md) |
-| See a working example of a step type | **Tools ▾ › Example instances…** | [Example instances](instances.md#example-instances) |
+| See a working example of a step type | **Tools ▾ › Example suites…** | [Example suites](instances.md#example-suites) |
 | Repeat failed rows | **Tools ▾ › Re-run center…** | [Re-run](rerun.md) |
 | Change the colours | **Tools ▾ › Theme** | [Themes](#good-to-know) |
 | Look at old runs | **Tools ▾ › History & logs…**, **Tools ▾ › Compare runs…** | [Reports, history and storage](history-reports-and-storage.md) |
 
 ## Your first run in five minutes
 
-**Just want to see it work?** **Tools ▾ › Example instances…**, tick **HTTP / REST**, press **Add example**, then run the new instance (▶). It needs no internet. For your own system:
+**Just want to see it work?** **Tools ▾ › Example suites…**, tick **HTTP / REST**, press **Add example**, then run the new suite (▶). It needs no internet. For your own system:
 
-1. Press **＋** above the instance tree. Type a name, for example `first` (it becomes `DataEngine_first`), and a testcase name, for example `Login`.
+1. Press **＋** above the suite tree. Type a name, for example `Shop`, and a testcase name, for example `Login`.
 2. Press the step type you need, for example **HTTP / REST**, and type its **URL**; or **Browser** with the **Start address** of your site and **record after** ticked. Press **Create**.
 3. The editor opens on the new step. For a Browser step the recorder opens: click through your site, add checks, press Stop.
-4. Select the instance and press the run button (▶). Results appear in the Result column as it runs; green is a pass, red a failure.
+4. Select the suite and press the run button (▶). Results appear in the Result column as it runs; green is a pass, red a failure.
 
-> **Tip:** Add more steps with the **＋** beside the testcase, and more testcases with the **＋** beside the instance. Data columns come when you need them: bind a recorded field to a column, or press **+ column** in the table.
+> **Tip:** Add more steps with the **＋** beside the testcase, and more testcases with the **＋** beside the suite. Data columns come when you need them: bind a recorded field to a column, or press **+ column** in the table.
 
 ## Good to know
 

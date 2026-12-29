@@ -168,7 +168,7 @@ public class InstanceTests
         var settings = new Settings(root);
         shell.EnvironmentSettings = settings;
 
-        Assert.StartsWith("Instances are up to date", shell.RefreshInstances());
+        Assert.StartsWith("Suites are up to date", shell.RefreshInstances());
         Assert.True(Directory.Exists(System.IO.Path.Combine(root, "A", "Files")));
 
         var b = Inst(root, "B", source);

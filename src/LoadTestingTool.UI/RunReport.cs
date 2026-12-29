@@ -106,7 +106,7 @@ public static class ReportBuilder
             .Append($"<span class=\"kpi\"><b>{runs.Count}</b>run{(runs.Count == 1 ? "" : "s")}</span>")
             .Append($"<span class=\"kpi\"><b>{steps}</b>steps</span><span class=\"kpi\"><b>{passed}</b>passed</span><span class=\"kpi\"><b>{failed}</b>failed</span>")
             .Append($"<span class=\"kpi\"><b>{(steps == 0 ? "–" : Math.Round(100.0 * passed / steps).ToString(CultureInfo.InvariantCulture) + " %")}</b>pass rate</span></p>");
-        html.Append("<h2>Runs</h2><table><tr><th>Instance</th><th>Run</th><th>Result</th><th>Steps</th><th>Passed</th><th>Failed</th>").Append(options.Timings ? "<th>Duration</th><th>Avg ms</th><th>p95 ms</th>" : string.Empty).Append("</tr>");
+        html.Append("<h2>Runs</h2><table><tr><th>Suite</th><th>Run</th><th>Result</th><th>Steps</th><th>Passed</th><th>Failed</th>").Append(options.Timings ? "<th>Duration</th><th>Avg ms</th><th>p95 ms</th>" : string.Empty).Append("</tr>");
         foreach (var run in runs)
             html.Append($"<tr><td>{H(run.Instance)}</td><td>{H(run.Label)}</td><td>{Badge(run.Result)}</td><td>{run.Steps.Count}</td><td>{run.Passed}</td><td>{run.Failed + run.Unexpected}</td>")
                 .Append(options.Timings ? $"<td>{H(run.Duration)}</td><td>{run.AverageMs}</td><td>{run.P95Ms}</td>" : string.Empty).Append("</tr>");

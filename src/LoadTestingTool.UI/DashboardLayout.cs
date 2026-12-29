@@ -202,7 +202,7 @@ public sealed partial class MainWindow
     private readonly StackPanel _configurationPanel = new() { Spacing = 12 };
     private readonly StackPanel _artifactPanel = new() { Spacing = 10 };
     private readonly StackPanel _historyPanel = new() { Spacing = 10 };
-    private readonly TextBox _historySearch = new() { Watermark = "Filter instance, testcase, step, Data ID, status…", Width = 330 };
+    private readonly TextBox _historySearch = new() { Watermark = "Filter suite, testcase, step, Data ID, status…", Width = 330 };
     private readonly ComboBox _historyStatus = new() { ItemsSource = new[] { "All statuses", "Passed", "Failed", "Cancelled" }, SelectedIndex = 0, Width = 140 };
     private readonly StackPanel _historyResults = new() { Spacing = 5 };
     private readonly Pager _historyPager = new();
@@ -221,10 +221,10 @@ public sealed partial class MainWindow
     private bool _overviewRunRefreshing;
     private readonly TextBox _overviewFilter = new() { Watermark = "Filter overview: term1 & term2…", Width = 260 };
     private readonly TextBox _assertionSearch = new() { Watermark = "Filter assertions: term1 & term2…", Width = 260 };
-    private readonly TextBlock _selectedTitle = DashboardStyle.Text("Selected instance", 16, true);
-    private readonly TextBlock _listTitle = DashboardStyle.Text("Test instances", 15, true);
+    private readonly TextBlock _selectedTitle = DashboardStyle.Text("Selected suite", 16, true);
+    private readonly TextBlock _listTitle = DashboardStyle.Text("Test suites", 15, true);
     private readonly TextBlock _footer = DashboardStyle.Text("", 11, false, DashboardStyle.Muted);
-    private readonly TextBox _search = new() { Watermark = "Search instances…", Width = 200, FontSize = 12 };
+    private readonly TextBox _search = new() { Watermark = "Search suites…", Width = 200, FontSize = 12 };
     private readonly List<(string Text, string Severity)> _validationLog = [];
     private readonly TabControl _detailTabs = new();
     private string _page = "Instances";
@@ -331,7 +331,7 @@ public sealed partial class MainWindow
         var visible = _instances.Where(x => x.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Where(x => _page != "Active runs" || x.Process is { HasExited: false }).ToList();
         _instanceList.ItemsSource = visible;
-        _listTitle.Text = $"{(_page == "Active runs" ? "Active runs" : "Test instances")} ({visible.Count})";
+        _listTitle.Text = $"{(_page == "Active runs" ? "Active runs" : "Test suites")} ({visible.Count})";
         _instanceList.SelectedItem = visible.Contains(selected!) ? selected : visible.FirstOrDefault();
     }
     private Control BuildActionManualPanel()
@@ -417,7 +417,7 @@ public sealed partial class MainWindow
             ManualActionControl.WriteResponse(folder, action.RequestId, result, comment);
             action.Status = result.Equals("pass", StringComparison.OrdinalIgnoreCase) ? "Passed" : "Failed";
             action.Comment = comment;
-            UiLog($"ActionManual response sent. instance={item?.Name}; requestId={action.RequestId}; result={result}; commentLength={comment.Length}");
+            UiLog($"ActionManual response sent. suite={item?.Name}; requestId={action.RequestId}; result={result}; commentLength={comment.Length}");
             RefreshActionManualPanel();
         }
         catch (Exception ex) { _details.Text = $"Could not respond to ActionManual: {ex.Message}"; UiLog($"ActionManual response failed. error={ex}"); }
@@ -452,7 +452,7 @@ public sealed partial class MainWindow
         var folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_config.SettingsFile))!, "MockServers");
         var window = new MockServerWindow(Path.GetFullPath(_config.RunnerDll), folder);
         window.SettingsFile = Path.GetFullPath(_config.SettingsFile);
-        window.UseInInstance = (origin, all) => (_hostWindow as DataEditor.DataEditorWindow)?.Shell.PointSelectedInstanceAt(origin, all) ?? "Open the editor with an instance first.";
+        window.UseInInstance = (origin, all) => (_hostWindow as DataEditor.DataEditorWindow)?.Shell.PointSelectedInstanceAt(origin, all) ?? "Open the editor with a suite first.";
         window.Closed += (_, _) => _mockServerWindow = null;
         _mockServerWindow = window;
         if (_hostWindow is { } host) window.Show(host); else window.Show();
@@ -462,7 +462,7 @@ public sealed partial class MainWindow
     internal void ShowHistoryLogs(string? instanceName = null)
     {
         var item = instanceName is null ? _selectedInstance : _instances.FirstOrDefault(x => x.Name == instanceName);
-        if (item is null) { _details.Text = "Select an instance first."; return; }
+        if (item is null) { _details.Text = "Select a suite first."; return; }
         var current = new Reporting.HistoryOptions(item.InternalLoggingEnabled, item.InternalLogErrorsOnly, item.GenerateAggregateHistory, item.GenerateRowHistory, item.SaveRequestBodyToHistory,
             item.SaveResponseBodyToHistory, item.MaskSensitiveData, item.HistoryDetail, item.HistorySampleEvery, new Dictionary<string, bool>(item.HistorySheets, StringComparer.OrdinalIgnoreCase), item.HistoryStorage);
         var window = new HistoryLogsWindow(item.Name, current, Reporting.HistoryProfiles.RunIsLarge(1, item.Iterations, item.MaxParallelRows));
@@ -525,7 +525,7 @@ public sealed partial class MainWindow
     private void BuildConfiguration()
     {
         _configurationPanel.Children.Clear(); var item = _selectedInstance;
-        if (item is null) { _configurationPanel.Children.Add(DashboardStyle.Text("No instance selected", color: DashboardStyle.Muted)); return; }
+        if (item is null) { _configurationPanel.Children.Add(DashboardStyle.Text("No suite selected", color: DashboardStyle.Muted)); return; }
         _configurationPanel.Children.Add(DashboardStyle.Text("Run configuration", 16, true));
         if (!string.IsNullOrWhiteSpace(item.SelectionReadError))
         {
@@ -545,8 +545,8 @@ public sealed partial class MainWindow
         var safety = new ComboBox { ItemsSource = RunCheck.SettingChoices, SelectedIndex = RunCheck.ModeIndex, HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "run-safety" };
         safety.SelectionChanged += (_, _) => { if (safety.SelectedIndex >= 0) RunCheck.ModeIndex = safety.SelectedIndex; };
         _configurationPanel.Children.Add(Field("Run safety", safety));
-        _configurationPanel.Children.Add(DashboardStyle.Text("Before a run, the rows at a time are checked against this PC's cores and memory, and browser windows are kept to a few at a time. Desktop and Step through steps always run one row at a time. Applies to all instances on this PC.", 11, false, DashboardStyle.Muted));
-        _configurationPanel.Children.Add(DashboardStyle.Text("Global execution settings for this instance (stored in central appsettings.json; not in the workbook config sheet).", 12, false, DashboardStyle.Muted));
+        _configurationPanel.Children.Add(DashboardStyle.Text("Before a run, the rows at a time are checked against this PC's cores and memory, and browser windows are kept to a few at a time. Desktop and Step through steps always run one row at a time. Applies to all suites on this PC.", 11, false, DashboardStyle.Muted));
+        _configurationPanel.Children.Add(DashboardStyle.Text("Global execution settings for this suite (stored in central appsettings.json; not in the workbook config sheet).", 12, false, DashboardStyle.Muted));
         var maxParallelRows = new TextBox { Text = item.MaxParallelRows.ToString(), Watermark = "MaxParallelRows", Width = 150 };
         var iterations = new TextBox { Text = item.Iterations.ToString(), Watermark = "Iterations", Width = 150 };
         var threadInterval = new TextBox { Text = item.ParallelRowStartIntervalMs.ToString(), Watermark = "Parallel-row start interval (ms)", Width = 180 };
@@ -564,7 +564,7 @@ public sealed partial class MainWindow
         var recordPictures = new CheckBox { Content = ActionPicturesSetting.Text, IsChecked = item.RecordActionPictures, Tag = "record-action-pictures" };
         recordPictures.IsCheckedChanged += (_, _) => item.RecordActionPictures = recordPictures.IsChecked == true;
         var showNow = DashboardStyle.Action("📷 Show actions now", () => ShowActionsNow(item)); showNow.Tag = "show-actions-now";
-        ToolTip.SetTip(showNow, "While the instance runs: start taking a picture of every Browser and Desktop action from now on and open the panel (even if the option was off when the run started).");
+        ToolTip.SetTip(showNow, "While the suite runs: start taking a picture of every Browser and Desktop action from now on and open the panel (even if the option was off when the run started).");
         showNow.IsVisible = IsRunningNow(item);
         _showActionsNow = showNow;
         _configurationPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { recordPictures, DashboardStyle.Action("Action pictures…", () => OpenActionPictures(item)), showNow } });
@@ -575,7 +575,7 @@ public sealed partial class MainWindow
         _configurationPanel.Children.Add(DashboardStyle.Action("Authentication…", () => { if (_hostWindow is Window authOwner) new DataEditor.AuthenticationWindow(new EditorEnvironmentSettings(this), item.Name).Show(authOwner); else new DataEditor.AuthenticationWindow(new EditorEnvironmentSettings(this), item.Name).Show(); }));
         _configurationPanel.Children.Add(DashboardStyle.Action("Pipeline help", () => { if (_hostWindow is Window helpOwner) ContextHelpWindow.Show(helpOwner, CiHelp.Title, CiHelp.Text(item.Name)); }));
         _configurationPanel.Children.Add(KeyValue("Data IDs", string.IsNullOrWhiteSpace(item.DataIdSelection) ? "All data rows" : item.DataIdSelection));
-        _configurationPanel.Children.Add(DashboardStyle.Text("Workbook actions are available directly on the instance row: Add step, Edit step, Edit dataset, and Open workbook. The legacy editor is available in Handcraft.", 12, false, DashboardStyle.Muted));
+        _configurationPanel.Children.Add(DashboardStyle.Text("Workbook actions are available directly on the suite row: Add step, Edit step, Edit dataset, and Open workbook. The legacy editor is available in Handcraft.", 12, false, DashboardStyle.Muted));
     }
 
     /// <summary>A new run starts clean: the earlier run's issues go. Validation issues describe the workbook, not a run, so they stay until it is validated again.</summary>
@@ -655,7 +655,7 @@ public sealed partial class MainWindow
     }
     private void OpenDataEditor()
     {
-        if (_selectedInstance is null) { _details.Text = "Select an instance first."; return; }
+        if (_selectedInstance is null) { _details.Text = "Select a suite first."; return; }
         // One editor at a time: a second click brings the open one forward instead of stacking another window.
         if (_hostWindow is DataEditor.DataEditorWindow { IsVisible: true } open)
         {
@@ -776,7 +776,7 @@ public sealed partial class MainWindow
         _runSummaryPanel.Children.Clear();
         if (item is null)
         {
-            _runSummaryPanel.Children.Add(DashboardStyle.Text("Select an instance to inspect its planned execution.", color: DashboardStyle.Muted));
+            _runSummaryPanel.Children.Add(DashboardStyle.Text("Select a suite to inspect its planned execution.", color: DashboardStyle.Muted));
             return;
         }
 
@@ -786,7 +786,7 @@ public sealed partial class MainWindow
         {
             _runSummaryPanel.Children.Add(DashboardStyle.Badge("Unexpected error"));
             _runSummaryPanel.Children.Add(DashboardStyle.Text($"Could not calculate the run summary: {ex.Message}", 12, false, DashboardStyle.Red));
-            UiLog($"Run Summary calculation failed. instance={item.Name}; error={ex}");
+            UiLog($"Run Summary calculation failed. suite={item.Name}; error={ex}");
             return;
         }
 
@@ -1188,7 +1188,7 @@ public sealed partial class MainWindow
         var signature = item is null ? "empty" : $"{ActiveScope(item)}|{item.Name}|{item.Status}|{item.Requests.Count}|{item.Assertions.Count}|{item.Issues.Count}|{item.LastEvent}|{item.P95Ms}|{item.StartedAt}|{item.CompletedAt}|{item.TestcaseSelection}|{item.EnvironmentSelection}|{item.RowsExecutionMode}|{item.RunEnvironmentsParallel}|{item.StepSelectionJson}";
         if (!force && signature == _detailSignature) return;
         _detailSignature = signature;
-        _selectedTitle.Text = item?.Name ?? "Selected instance";
+        _selectedTitle.Text = item?.Name ?? "Selected suite";
         ToolTip.SetTip(_selectedTitle, item?.Name);
         static void Detach(Control control)
         {
@@ -1208,7 +1208,7 @@ public sealed partial class MainWindow
         if (item is not null) _overviewPanel.Children.Add(RunPicker(item));
         if (item is null)
         {
-            _overviewPanel.Children.Add(DashboardStyle.Text("Select an instance to inspect its run.", color: DashboardStyle.Muted));
+            _overviewPanel.Children.Add(DashboardStyle.Text("Select a suite to inspect its run.", color: DashboardStyle.Muted));
             RefreshRunSummary(null);
             _environmentCompareItems.Children.Clear();
             RenderUnifiedLog();
@@ -1225,7 +1225,7 @@ public sealed partial class MainWindow
         {
             _overviewPanel.Children.Add(DashboardStyle.Text($"Showing only {ScopeText(active)}", 12, true));
             if (requests.Count == 0)
-                _overviewPanel.Children.Add(DashboardStyle.Text(item.Requests.Count > 0 ? "Not run yet — this was not part of the last run of the instance." : !string.IsNullOrWhiteSpace(item.CurrentRunId) && item.StartedAt is null ? "The run shown above recorded no finished step (it may have been stopped, or ended before the first step finished). Choose another run, or press “Show the latest run”." : "No results yet — run it to see them here.", 12, false, DashboardStyle.Muted));
+                _overviewPanel.Children.Add(DashboardStyle.Text(item.Requests.Count > 0 ? "Not run yet — this was not part of the last run of the suite." : !string.IsNullOrWhiteSpace(item.CurrentRunId) && item.StartedAt is null ? "The run shown above recorded no finished step (it may have been stopped, or ended before the first step finished). Choose another run, or press “Show the latest run”." : "No results yet — run it to see them here.", 12, false, DashboardStyle.Muted));
         }
         void AddOverview(Control control, string searchable) { if (MatchesTerms(searchable, _overviewFilter.Text)) _overviewPanel.Children.Add(control); }
         // header: the state of the run and when it ran, then the settings as small labels, then the figures as tiles and the assertions as one bar
@@ -1398,7 +1398,7 @@ public sealed partial class MainWindow
         var pictureSwitch = item.ActionPicturesSwitch(item.CurrentRunId);
         try { Directory.CreateDirectory(folder); LoadTestingTool.Execution.PictureSwitch.Write(pictureSwitch, true, folder); }
         catch (Exception ex) { UiLog($"Could not start the pictures: {ex.Message}"); return; }
-        UiLog($"Action pictures started for the running run. instance={item.Name}; folder={folder}");
+        UiLog($"Action pictures started for the running run. suite={item.Name}; folder={folder}");
         new ActionPicturesWindow(folder, $"Action pictures · {item.Name}", pictureSwitch).Show();
     }
 
@@ -1408,7 +1408,7 @@ public sealed partial class MainWindow
         var root = Path.Combine(item.LogsFolder, "ActionPictures");
         var folder = item.CurrentRunId.Length > 0 && Directory.Exists(item.ActionPicturesFolder(item.CurrentRunId)) ? item.ActionPicturesFolder(item.CurrentRunId)
             : Directory.Exists(root) ? Directory.GetDirectories(root).OrderByDescending(d => Directory.GetCreationTimeUtc(d)).FirstOrDefault() : null;
-        if (folder is null) { UiLog("No action pictures yet: tick the debug option and run the instance."); _details.Text = "No action pictures yet: tick \"record a picture of every Browser action\" and run the instance."; return; }
+        if (folder is null) { UiLog("No action pictures yet: tick the debug option and run the suite."); _details.Text = "No action pictures yet: tick \"record a picture of every Browser action\" and run the suite."; return; }
         var running = item.CurrentRunId.Length > 0 && folder == item.ActionPicturesFolder(item.CurrentRunId) && IsRunningNow(item);
         new ActionPicturesWindow(folder, $"Action pictures · {item.Name}", running ? item.ActionPicturesSwitch(item.CurrentRunId) : null).Show();
     }
@@ -1698,7 +1698,7 @@ public sealed partial class MainWindow
         {
             if (!item.GenerateResults && !Directory.Exists(item.ResultsFolder))
             {
-                _details.Text = "Technical Results generation is disabled for this instance; no Results folder was created.";
+                _details.Text = "Technical Results generation is disabled for this suite; no Results folder was created.";
                 return;
             }
             OpenFolder(item.ResultsFolder, "results folder");
@@ -1736,7 +1736,7 @@ public sealed partial class MainWindow
         var item = _selectedInstance;
         var lines = new List<string>
         {
-            $"Instance: {item.Name}", $"Status: {item.Status}", $"Environment: {item.EnvironmentSelection}",
+            $"Suite: {item.Name}", $"Status: {item.Status}", $"Environment: {item.EnvironmentSelection}",
             $"Run ID: {item.CurrentRunId}", $"Last event: {item.LastEvent}"
         };
         lines.AddRange(item.Requests.Select(r => $"{r.Result} | {r.Testcase} | {r.DataId} | {r.StepType}/{r.StepName} | {r.DurationMs} ms | {r.Error}"));
@@ -1758,7 +1758,7 @@ public sealed partial class MainWindow
             var inDatabase = _instances.Where(x => x.HistoryStorage == HistoryStorage.Database).ToArray();
             var sources = _instances.Where(x => x.HistoryStorage != HistoryStorage.Database && Directory.Exists(x.HistoryFolder)).Select(x => (Item: x, Paths: Directory.GetFiles(x.HistoryFolder, "*.xlsx", SearchOption.AllDirectories).Where(path => !Path.GetFileName(path).StartsWith("~$", StringComparison.OrdinalIgnoreCase)).OrderByDescending(File.GetLastWriteTimeUtc).ToArray())).ToArray();
             var loaded = await Task.Run(() => sources.SelectMany(source => source.Paths.Select(path => (source.Item, Path: path))).Select(source => { try { return ReadHistoryEntry(source.Item, source.Path); } catch { return null; } }).Where(x => x is not null).Cast<HistoryEntry>()
-                .Concat(inDatabase.SelectMany(item => { try { return ReadDatabaseEntries(item); } catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException) { UiLog($"History database could not be read. instance={item.Name}; error={ex.Message}"); return []; } })).ToList());
+                .Concat(inDatabase.SelectMany(item => { try { return ReadDatabaseEntries(item); } catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException) { UiLog($"History database could not be read. suite={item.Name}; error={ex.Message}"); return []; } })).ToList());
             _historyEntries.Clear(); _historyEntries.AddRange(loaded); _historySelected.RemoveWhere(path => !File.Exists(path) && !IsDatabaseEntry(path));
         }
         catch (Exception ex)

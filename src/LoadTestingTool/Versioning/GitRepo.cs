@@ -159,7 +159,7 @@ public static class GitHints
         if (text.Length == 0) return "git gave no answer.";
         string? hint = null;
         if (Has(text, "could not read Username") || Has(text, "Authentication failed") || Has(text, "terminal prompts disabled") || Has(text, "HTTP 401") || Has(text, "returned error: 401") || Has(text, "403"))
-            hint = "Not signed in to the server. Sign in once outside this program (run `git fetch` in a console in the instance folder, or sign in to Git Credential Manager), or use a personal access token as the password. Then try again.";
+            hint = "Not signed in to the server. Sign in once outside this program (run `git fetch` in a console in the suite folder, or sign in to Git Credential Manager), or use a personal access token as the password. Then try again.";
         else if (Has(text, "Permission denied (publickey)")) hint = "The server did not accept your SSH key. Check the key is added to your account, or use the https address.";
         else if (Has(text, "Could not resolve host") || Has(text, "unable to access") && Has(text, "connect")) hint = "The server cannot be reached. Check the address, the network and any VPN.";
         else if (Has(text, "not a git repository")) hint = "This folder is not connected to git yet. Use Connect first.";

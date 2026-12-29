@@ -103,7 +103,7 @@ public static class StepExamples
     }
 
     /// <summary>Writes one instance with the chosen examples into <paramref name="folder"/> and returns the workbook path. A mock server file is written only when a chosen example calls it.</summary>
-    public static string Build(string folder, IEnumerable<string> types, string workbookName = "DataEngine.xlsx", int port = FirstPort, int? smtpPort = null, PracticeProgram? practice = null)
+    public static string Build(string folder, IEnumerable<string> types, string workbookName = LoadTestingTool.Editing.SuiteNames.Workbook, int port = FirstPort, int? smtpPort = null, PracticeProgram? practice = null)
     {
         folder = Path.GetFullPath(folder);
         var chosen = Chosen(types);
@@ -140,7 +140,7 @@ public static class StepExamples
     }
 
     /// <summary>The practice website for the recorder: the whole test site, two finished recordings (written the way the recorder writes them, so Edit recording shows them) and one testcase to record yourself.</summary>
-    public static string BuildPractice(string folder, string workbookName = "DataEngine.xlsx", int port = FirstPort)
+    public static string BuildPractice(string folder, string workbookName = LoadTestingTool.Editing.SuiteNames.Workbook, int port = FirstPort)
     {
         folder = Path.GetFullPath(folder);
         var p = new Parts { Origin = $"http://127.0.0.1:{port}", SmtpPort = 0, Practice = null };

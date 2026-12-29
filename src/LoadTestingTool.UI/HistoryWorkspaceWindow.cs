@@ -30,8 +30,8 @@ public sealed class HistoryWorkspaceWindow : Window
     private readonly StackPanel _results = new() { Spacing = 8 };
     private readonly Pager _pager = new();
     private readonly PagerBar _pagerBar;
-    private readonly TextBox _search = new() { Watermark = "Search instance, testcase, environment, filename, run ID…", MinWidth = 360 };
-    private readonly TextBox _instance = new() { Watermark = "Instance" };
+    private readonly TextBox _search = new() { Watermark = "Search suite, testcase, environment, filename, run ID…", MinWidth = 360 };
+    private readonly TextBox _instance = new() { Watermark = "Suite" };
     private readonly TextBox _status = new() { Watermark = "Status" };
     private readonly TextBox _environment = new() { Watermark = "Environment" };
     private readonly TextBox _testcase = new() { Watermark = "Testcase" };

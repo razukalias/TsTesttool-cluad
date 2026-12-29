@@ -149,7 +149,7 @@ public sealed partial class MainWindow
             var name = Path.GetFileNameWithoutExtension(newest.Name)["events_".Length..];
             item.CurrentRunId = name.Length >= 25 ? name[..25] : name;
             item.CurrentRunFolder = newest.DirectoryName ?? string.Empty;
-            UiLog($"Loading the last saved run for the editor. instance={item.Name}; runId={item.CurrentRunId}; folder={item.CurrentRunFolder}");
+            UiLog($"Loading the last saved run for the editor. suite={item.Name}; runId={item.CurrentRunId}; folder={item.CurrentRunFolder}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { UiLog($"Could not find the last run of {item.Name}: {ex.Message}"); }
     }
@@ -208,6 +208,18 @@ public sealed partial class MainWindow
                 return null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return ex.Message; }
+        }
+
+        public string? BackupFolder => string.IsNullOrWhiteSpace(window._config.DataEngineBackupFolder) ? null : Path.GetFullPath(window._config.DataEngineBackupFolder);
+
+        public IReadOnlyList<(string Name, string Path)> ReloadSuites()
+        {
+            var fresh = LoadConfig(window._config.SettingsFile);
+            window._config.InstancesRoot = fresh.InstancesRoot;
+            window._config.WorkbookName = fresh.WorkbookName;
+            window._config.Instances = fresh.Instances;
+            window.RefreshInstances();
+            return window._instances.Select(i => (i.Name, i.WorkbookPath)).ToList();
         }
 
         public string? UnregisterInstance(string name)
@@ -291,7 +303,7 @@ public sealed partial class MainWindow
                     item.StepSelectionJson = stepsJson;
                     item.HasAppliedSelection = true;
                 }
-                window.UiLog($"Run selection saved from the data editor. instance={instanceName}; testcases={testcases}; steps={stepsJson}");
+                window.UiLog($"Run selection saved from the data editor. suite={instanceName}; testcases={testcases}; steps={stepsJson}");
                 return null;
             }
             catch (Exception ex)

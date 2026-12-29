@@ -39,7 +39,7 @@ def main():
         for folder in ("History", "Logs", "Results"):
             subprocess.run(["rm", "-rf", str(HERE / folder)])
         result = subprocess.run(
-            ["dotnet", str(DLL), "--excel", str(HERE / "ControlFlowScenarios.xlsx"), "--templates", str(HERE / "Templates"), "--history", str(HERE / "History"),
+            ["dotnet", str(DLL), "--excel", str(HERE / "Workbook.xlsx"), "--templates", str(HERE / "Templates"), "--history", str(HERE / "History"),
              "--logs", str(HERE / "Logs"), "--results", str(HERE / "Results"), "--testcases", str(number), "--environments", "local"],
             cwd=ROOT, capture_output=True, text=True)
         time.sleep(0.2)

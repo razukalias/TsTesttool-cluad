@@ -70,7 +70,7 @@ tabs: *Wizard | C# script
 
 ## Authentication
 
-Opens from the instance menu **Authentication…**. A profile says how to log in once (type `bearer`, `oauth2`, `basic`, `apikey`, `headers`, `cookie` or `certificate`); steps that use it get the token without a login step of their own.
+Opens from the suite menu **Authentication…**. A profile says how to log in once (type `bearer`, `oauth2`, `basic`, `apikey`, `headers`, `cookie` or `certificate`); steps that use it get the token without a login step of their own.
 
 ```mock
 title: Authentication – Shop
@@ -79,7 +79,7 @@ Profiles
 ▸ main (default)
 ▸ admin
 right:
-~ Scope: This instance only
+~ Scope: This suite only
 ~ Type: oauth2 · Grant: password
 ~ Token URL, user name and password (use ${ADMIN_PASSWORD} for secrets)
 [Add profile] [Remove] [Test login] [Save] [Close]

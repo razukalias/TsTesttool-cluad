@@ -37,7 +37,7 @@ The **config** sheet has one row per step. Every column is one setting; in the e
 
 ## stepname
 
-The name other cells use: `Login.token`, `<From_response_Login.token_r>`, request columns `Login.user`. Names must be unique in the instance. Renaming a step in the editor renames its columns and references too.
+The name other cells use: `Login.token`, `<From_response_Login.token_r>`, request columns `Login.user`. Names must be unique in the suite. Renaming a step in the editor renames its columns and references too.
 
 **Use case:** Rename `Step1` to `Login`: the request column `Step1.user` becomes `Login.user` and `<From_response_Step1.token_r>` in later steps follows.
 

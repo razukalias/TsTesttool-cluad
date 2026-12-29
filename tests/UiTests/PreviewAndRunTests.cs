@@ -141,7 +141,7 @@ public class PreviewAndRunTests
         await vm.RunCommand.ExecuteAsync(null);
 
         vm.RunScope = DataEditorViewModel.ScopeTestcase;
-        vm.RowsMode = "Instance setting";
+        vm.RowsMode = "Suite setting";
         await vm.RunCommand.ExecuteAsync(null);
 
         Assert.Equal(3, requests.Count);

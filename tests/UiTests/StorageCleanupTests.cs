@@ -34,6 +34,52 @@ public class StorageCleanupTests
     }
 }
 
+public class StorageCleanupFolderTests
+{
+    private static T Get<T>(object o, string name) => (T)o.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(o)!;
+
+    [AvaloniaFact]
+    public void Folders_emptied_by_a_deletion_go_too_and_empty_run_folders_are_a_choice_of_their_own()
+    {
+        using var dir = new TempDir();
+        var suite = Path.Combine(dir.Path, "Suites", "Shop"); Directory.CreateDirectory(suite);
+        string P(params string[] parts) => Path.Combine([suite, .. parts]);
+        foreach (var run in new[] { "run_1", "run_2" }) { Directory.CreateDirectory(P("Logs", run)); File.WriteAllText(P("Logs", run, "internal.log"), "log"); }
+        File.WriteAllText(P("Logs", "run_2", "note.txt"), "keep me");       // not a log: the folder stays
+        Directory.CreateDirectory(P("Logs", "run_old", "startup"));          // empty since an earlier cleanup
+        Directory.CreateDirectory(P("History", "passed", "T"));
+
+        var type = typeof(LoadTestingTool.UI.MainWindow).Assembly.GetType("LoadTestingTool.UI.StorageCleanupWindow")!;
+        var window = (Window)Activator.CreateInstance(type, dir.Combine("backup"), new[] { suite })!;
+        window.Show();
+        void Delete(string kind)
+        {
+            Get<ComboBox>(window, "_type").SelectedItem = kind;
+            type.GetMethod("Preview", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+            type.GetMethod("ConfirmDelete", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var dialog = window.OwnedWindows.Single();
+            Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(dialog).OfType<TextBox>().Single().Text = "DELETE";
+            var button = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(dialog).OfType<Button>().Single(b => Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(b).OfType<TextBlock>().Any(t => t.Text == "Delete permanently") || Equals(b.Content, "Delete permanently"));
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+
+        Delete("Logs");
+        Assert.StartsWith("Deleted: 2 files, 1 empty folders", Get<TextBlock>(window, "_summary").Text);
+        Assert.False(Directory.Exists(P("Logs", "run_1")));
+        Assert.True(File.Exists(P("Logs", "run_2", "note.txt")));
+        Assert.True(Directory.Exists(P("Logs", "run_old")));                 // was empty before: only deleted when asked for
+
+        Delete("Empty run folders");
+        Assert.False(Directory.Exists(P("Logs", "run_old")));
+        Assert.False(Directory.Exists(P("History", "passed", "T")));
+        Assert.True(Directory.Exists(P("Logs")));
+        Assert.True(File.Exists(P("Logs", "run_2", "note.txt")));
+        window.Close();
+    }
+}
+
 public class StorageCleanupOpenTests
 {
     [AvaloniaFact]

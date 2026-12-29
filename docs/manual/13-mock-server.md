@@ -24,7 +24,7 @@ Contents
 8. [The Databases tab](#8-the-databases-tab)
 9. [The route wizard](#9-the-route-wizard)
 10. [The Monitor and "why didn't it match?"](#10-the-monitor-and-why-didnt-it-match)
-11. [Using the mock from an instance and from SQL steps](#11-using-the-mock-from-an-instance-and-from-sql-steps)
+11. [Using the mock from a suite and from SQL steps](#11-using-the-mock-from-a-suite-and-from-sql-steps)
 12. [Recipes](#12-recipes)
 13. [Reference](#13-reference)
 14. [Troubleshooting](#14-troubleshooting)
@@ -37,7 +37,7 @@ Contents
 2. Press **Run**. The light turns green; the status line shows `Running on http://127.0.0.1:8099`.
 3. Open `http://127.0.0.1:8099/orders/42` in a browser. You get `{"id":"42","status":"NEW"}`: the `{{path.id}}` in the body was filled from the URL.
 4. Open the **Monitor** tab: the request is listed with the route that answered it.
-5. Press **Use in instance** to point the step URLs of the instance selected in the editor at the mock, then run the instance.
+5. Press **Use in suite** to point the step URLs of the suite selected in the editor at the mock, then run the suite.
 
 Want data that really changes? Go to **Databases → Sample**, then **Route wizard… → A REST API on a database table**, choose
 `sample` / `orders`, press **Add routes**, **Save** and **Run**. `POST /orders` now stores an order that `GET /orders/{id}` returns.
@@ -300,14 +300,14 @@ Keep the `Databases` folder with your server file (for example in version contro
 | **A slow website (to try Browser steps)** | a small shop served as real HTML pages that is slow like real sites: products that arrive late behind "Loading…", a button that works only after a moment, a sign-in that redirects after about a second, a total that changes after the page is shown, a random answer time (0.3–3 s) and a save that fails about 3 times in 10. Open `http://localhost:<port>/slowshop` or record a Browser step against it to see where a script needs a wait |
 | **A complete test website (everything the Browser recorder meets)** | about 50 routes that make a whole site under `/testsite`: every form control (text, password, number, date, range, checkboxes, radios, selects, file, buttons of all kinds), content to check, a hover menu, late and disabled-then-enabled elements, double and right click, drag and drop, dialogs, iframes three levels deep and one from another origin, shadow DOM, new tabs and popups without an address bar, a table, a sign-in (user `demo`, password `demo`), error pages, a redirect, downloads and the slow shop under `/testsite/slow`. The start page links to everything. |
 | **Case cards (an old ASP-like site to try the hybrid load on)** | a case site under `/casecards` on the database `casecards` (made for you; case numbers start at 4711): **New case card → Save** (a form post that redirects to `case.asp?id=4711`) or **Save (script)** (answers `{"id":4711}`, then the page opens the case), **New sub case card** (`subcase_new.asp?parent=4711`, a hidden `parentId`) → **Save sub case**. The server takes a sub case only under a case of the same owner; otherwise it answers a normal page (status 200) saying *The parent case … is not yours*, as such sites do. `report.asp` lists every case with its number of sub cases. Record it as a Browser step with **Hybrid load** and an `owner` column (a different owner per row): after the run every owner's case should have its own sub cases. **Reset** the database (Databases tab) to start again at 4711. |
-| **Smart scenarios (case cards that make the local AI, Why rows failed, suggestions, noise and my changes work)** | five case sites under `/smart` on the database `smartcases`, linked from `/smart`: **ai** (saving answers the case page itself, which shows a colleague's newest case first in the same table as yours: the pattern finds the colleague's number; Smart linking picks yours), **fail** (owners named `signin…` get the sign-in page, `error…` a 500, `slow…` wait 4 s when they save), **stamps** (the form adds a time stamp, a date and time and a GUID that may be used once, and asks who handles it), **noise** (each page pulls a style, a script, a picture, a keep-alive, a tracking call and an empty frame) and **check** (the sub case form sends the parent's number × 7 + 3, made by script; the server checks it). `/smart/report.asp` lists every case with its kind and sub cases. The instance template **Hybrid smart scenarios** uses it. |
+| **Smart scenarios (case cards that make the local AI, Why rows failed, suggestions, noise and my changes work)** | five case sites under `/smart` on the database `smartcases`, linked from `/smart`: **ai** (saving answers the case page itself, which shows a colleague's newest case first in the same table as yours: the pattern finds the colleague's number; Smart linking picks yours), **fail** (owners named `signin…` get the sign-in page, `error…` a 500, `slow…` wait 4 s when they save), **stamps** (the form adds a time stamp, a date and time and a GUID that may be used once, and asks who handles it), **noise** (each page pulls a style, a script, a picture, a keep-alive, a tracking call and an empty frame) and **check** (the sub case form sends the parent's number × 7 + 3, made by script; the server checks it). `/smart/report.asp` lists every case with its kind and sub cases. The suite template **Hybrid smart scenarios** uses it. |
 
 The review page lists every route with its conditions, SQL and answers. By default the routes go to the **top** of the list so they
 answer first; untick that to add them at the end. Everything stays editable on the Routes tab.
 
 ### The ready-made test website file
 
-The quickest way to use it: **Tools ▾ › Example instances… › Complete examples › Practice website for recording** ([Instances](instances.md#the-practice-website)).
+The quickest way to use it: **Tools ▾ › Example suites… › Complete examples › Practice website for recording** ([Suites](instances.md#the-practice-website)).
 
 The same site is also a ready server file: `samples/mock-servers/Browser test site/` (settings and a routes folder, port 8120). Copy that folder into the `MockServers` folder to see it in the
 Mock server window, or run it straight away with `LoadTestingTool --serve "samples/mock-servers/Browser test site/mockserver.json"` and open
@@ -334,10 +334,10 @@ to `Started`, sequences to their first answer).
 
 ---
 
-## 11. Using the mock from an instance and from SQL steps
+## 11. Using the mock from a suite and from SQL steps
 
-* **Use in instance** points the step URLs of the instance selected in the editor at the mock (`http://127.0.0.1:8099/…`). Only
-  local URLs change unless **also non-local URLs** is ticked. It is one undo step; save the instance to keep it.
+* **Use in suite** points the step URLs of the suite selected in the editor at the mock (`http://127.0.0.1:8099/…`). Only
+  local URLs change unless **also non-local URLs** is ticked. It is one undo step; save the suite to keep it.
 * **SQL steps** can use a mock database directly: **Databases → Use in SQL steps** adds a connection profile (default name
   `Mock_<database>`) to `appsettings.json`. In the SQL step set `ConnectionProfile` to that name. The routes and the SQL step then
   see the same data – e.g. create an order through the API and check it with a SQL step.

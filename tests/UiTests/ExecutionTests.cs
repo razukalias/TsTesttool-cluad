@@ -335,7 +335,7 @@ public class ExecutionTests
         var (shell, _) = Open(dir);
         var panel = new GitPanel { DataContext = shell.Execution };
         var window = new Window { Content = panel }; window.Show();
-        Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text!.Contains("one instance at a time"));
+        Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text!.Contains("one suite at a time"));
         window.Close();
     }
 

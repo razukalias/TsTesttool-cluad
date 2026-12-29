@@ -413,7 +413,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
             {
                 // Excel cannot hold it: keep the old value instead of an unsaveable one.
                 row.SetCellSilently(cellIndex, existing);
-                ShowStatus($"Not changed: the value is {value.Length:N0} characters and a cell holds at most {MaxCellLength:N0}. Save it as a text file in the instance's Files folder and put <from_filepath>file name in the cell.", isError: true);
+                ShowStatus($"Not changed: the value is {value.Length:N0} characters and a cell holds at most {MaxCellLength:N0}. Save it as a text file in the suite's Files folder and put <from_filepath>file name in the cell.", isError: true);
                 return;
             }
         }
@@ -681,7 +681,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
     /// <summary>Puts a backup in place of this workbook (the current one is backed up first) and reloads it. Returns the safety copy's path.</summary>
     public string? RestoreFrom(string backupPath)
     {
-        if (IsRunning) throw new InvalidOperationException("the instance is running");
+        if (IsRunning) throw new InvalidOperationException("the suite is running");
         if (IsDirty) throw new InvalidOperationException("the workbook has unsaved edits");
         var safety = WorkbookBackups.Restore(backupPath, WorkbookPath);
         Reload();
@@ -707,6 +707,10 @@ public sealed partial class DataEditorViewModel : ObservableObject
         InitSheets();
         ShowStatus($"Reloaded {FileName} from disk.", isError: false);
     }
+
+    /// <summary>Lets go of the files of the suite so its folder can be renamed, and takes them up again when that did not happen.</summary>
+    internal void ReleaseFiles() => _templates?.Pause();
+    internal void TakeFilesAgain() => _templates?.Resume();
 
     /// <summary>Called by the window when the user tries to close it; returns true when it may close now.</summary>
     public bool RequestClose()

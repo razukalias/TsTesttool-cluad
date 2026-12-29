@@ -98,7 +98,7 @@ public static class ReportPdf
 
         Text("Runs", h2, gap: 4);
         var rw = options.Timings ? Widths(22, 24, 10, 7, 8, 8, 10, 8, 8) : Widths(30, 30, 12, 9, 9, 9);
-        Row(options.Timings ? ["Instance", "Run", "Result", "Steps", "Passed", "Failed", "Duration", "Avg ms", "p95 ms"] : ["Instance", "Run", "Result", "Steps", "Passed", "Failed"], rw, small, grey, true);
+        Row(options.Timings ? ["Suite", "Run", "Result", "Steps", "Passed", "Failed", "Duration", "Avg ms", "p95 ms"] : ["Suite", "Run", "Result", "Steps", "Passed", "Failed"], rw, small, grey, true);
         foreach (var run in runs)
         {
             var brush = run.Result == "PASSED" ? green : run.Result == "FAILED" ? red : grey;

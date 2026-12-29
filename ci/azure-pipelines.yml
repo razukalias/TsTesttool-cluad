@@ -23,7 +23,7 @@ steps:
   # 1. Stop early when the workbook has errors (exit code 1).
   - pwsh: >
       dotnet run --project LoadTestingTool.csproj -c Release --no-launch-profile --
-      --validate-only --instance MyInstance --settings appsettings.json
+      --validate-only --suite MySuite --settings appsettings.json
       --junit "$(Build.ArtifactStagingDirectory)/validation_junit.xml"
     displayName: Validate workbook
 
@@ -33,7 +33,7 @@ steps:
   #    Exit codes: 0 passed · 1 workbook/settings unusable · 2 failed · 3 cancelled · 4 timed out.
   - pwsh: >
       dotnet run --project LoadTestingTool.csproj -c Release --no-launch-profile --
-      --instance MyInstance --settings appsettings.json
+      --suite MySuite --settings appsettings.json
       --environments qa --fail-on any --retry 1 --timeout-minutes 30
       --results "$(Build.ArtifactStagingDirectory)/Results"
       --junit "$(Build.ArtifactStagingDirectory)/junit.xml"

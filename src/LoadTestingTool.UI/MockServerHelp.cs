@@ -14,7 +14,7 @@ Name – shown in the monitor and in the status line.
 Port – the port the server listens on. Pick one that nothing else uses (8099 by default). If it is busy, Run says so.
 All interfaces – off: only this computer can reach it (127.0.0.1). On: other computers can reach it too (Windows may ask for administrator rights).
 Extra latency – milliseconds added to every answer, on top of the route's own response time (a slow network for the whole server).
-Use in instance – points the step URLs (the targetUrl column) of the instance selected in the editor at this server, for every testcase: only the address changes (http://127.0.0.1:8099 → http://127.0.0.1:9000), the path, query and <From_…> placeholders stay. Only 127.0.0.1 / localhost URLs are changed unless ""also non-local URLs"" is ticked. One undo step (Ctrl+Z in the editor); save the instance to keep it.
+Use in suite – points the step URLs (the targetUrl column) of the suite selected in the editor at this server, for every testcase: only the address changes (http://127.0.0.1:8099 → http://127.0.0.1:9000), the path, query and <From_…> placeholders stay. Only 127.0.0.1 / localhost URLs are changed unless ""also non-local URLs"" is ticked. One undo step (Ctrl+Z in the editor); save the suite to keep it.
 Base path – put in front of every route, for example /api/v1 makes the route /orders answer at /api/v1/orders.
 Run / Stop – Run saves the file and starts the server; the light turns green when it answers. Stop ends it. A server started from a command line is found and can be stopped here too.
 Save – writes the file in the MockServers folder (a running server picks up the change at once; a new port needs a restart).

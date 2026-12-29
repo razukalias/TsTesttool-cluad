@@ -58,8 +58,8 @@ public sealed class HistoryLogsWindow : Window
             Children =
             {
                 new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "Where history is kept", FontWeight = FontWeight.SemiBold }, _storage,
-                    new TextBlock { Text = "The database is one history.sqlite file in the instance's History folder: faster to write and to search, used by Re-run. Use \"Database and workbooks\" first and compare in Overview > Artifacts.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Palette.Brush("#9FB3C8") } } },
-                Row(_internalLog, "Writes a detailed text log of the run (one file per run in the instance's Logs folder). Useful for finding why something failed; it slows a very large run down."),
+                    new TextBlock { Text = "The database is one history.sqlite file in the suite's History folder: faster to write and to search, used by Re-run. Use \"Database and workbooks\" first and compare in Overview > Artifacts.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Palette.Brush("#9FB3C8") } } },
+                Row(_internalLog, "Writes a detailed text log of the run (one file per run in the suite's Logs folder). Useful for finding why something failed; it slows a very large run down."),
                 Row(_errorsOnly, "Keeps only warnings and errors in the internal log. The default for load tests."),
                 Row(_aggregate, "Writes one history workbook for the whole run, with the summary sheets."),
                 Row(_rowHistory, "Writes one history workbook for every data row (testcase, row, iteration). Turn it off for big load tests."),

@@ -235,7 +235,7 @@ public sealed partial class EditorShellViewModel : ObservableObject
         OnPropertyChanged(nameof(RunShownBadge));
     }
 
-    public string InstanceFilterText => string.IsNullOrWhiteSpace(_instanceFilter) ? string.Empty : $"{VisibleInstances.Count} of {Instances.Count} instances shown";
+    public string InstanceFilterText => string.IsNullOrWhiteSpace(_instanceFilter) ? string.Empty : $"{VisibleInstances.Count} of {Instances.Count} suites shown";
     public string RunShownBadge => $"({VisibleInstances.Count})";
 
     /// <summary>Run shown is available when the filter leaves something and none of the shown instances is running.</summary>
@@ -461,11 +461,11 @@ public sealed partial class EditorShellViewModel : ObservableObject
     /// <summary>"Use in instance" of the Mock server window: points the selected instance's step URLs at a server. Returns a sentence for the window's status line.</summary>
     public string PointSelectedInstanceAt(string origin, bool includeRemote)
     {
-        if (SelectedInstanceName is not { } name) return "Select an instance in the editor first.";
+        if (SelectedInstanceName is not { } name) return "Select a suite in the editor first.";
         var editor = Instances.FirstOrDefault(i => i.Name == name)?.Editor;
         if (editor is null) return $"Open {name} first (click it in the tree), then try again.";
         var made = editor.PointUrlsAt(origin, includeRemote);
-        return made == 0 ? $"Nothing changed in {name}: no step has a {(includeRemote ? "" : "local ")}URL that needs changing." : $"{name}: {made} {(made == 1 ? "step" : "steps")} now use {origin}. Save the instance to keep it (Ctrl+Z undoes it).";
+        return made == 0 ? $"Nothing changed in {name}: no step has a {(includeRemote ? "" : "local ")}URL that needs changing." : $"{name}: {made} {(made == 1 ? "step" : "steps")} now use {origin}. Save the suite to keep it (Ctrl+Z undoes it).";
     }
 
     private string InstanceNameOf(TestcaseItem testcase) => Instances.FirstOrDefault(n => n.Testcases.Contains(testcase))?.Name ?? string.Empty;

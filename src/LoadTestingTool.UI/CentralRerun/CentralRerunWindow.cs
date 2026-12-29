@@ -18,7 +18,7 @@ namespace LoadTestingTool.UI.CentralRerun;
 /// </summary>
 public sealed class CentralRerunWindow : Window
 {
-    private const string AllInstances = "All instances", AllTestcases = "All testcases", AllEnvironments = "All environments", AllKinds = "All failures";
+    private const string AllInstances = "All suites", AllTestcases = "All testcases", AllEnvironments = "All environments", AllKinds = "All failures";
     private const string OldDataText = "Old data", FreshDataText = "Fresh data";
 
     private readonly ICentralRerunHost _host;
@@ -85,7 +85,7 @@ public sealed class CentralRerunWindow : Window
     public CentralRerunWindow(ICentralRerunHost host)
     {
         _host = host;
-        Title = "Re-run center — failed rows of all instances";
+        Title = "Re-run center — failed rows of all suites";
         Width = 1040; Height = 860; MinWidth = 760; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Palette.Brush("#0B1626");
@@ -124,7 +124,7 @@ public sealed class CentralRerunWindow : Window
         foreach (var child in filters.Children) if (child is Control c) c.Margin = new Thickness(0, 0, 8, 6);
         var tickBar = new WrapPanel { Children = { tickShown, untickShown, tickNone, refresh, _count } };
         foreach (var child in tickBar.Children) if (child is Control c) c.Margin = new Thickness(0, 0, 8, 6);
-        var intro = DashboardStyle.Text("Tick the failed rows to run again. Under each row are its steps: the step that failed runs again with its old data, the steps after it with fresh data, and the steps before it do not run (their old values are put back for the later steps). Change any step by hand. One runner starts per instance and they run at the same time.", 12, false, DashboardStyle.Muted);
+        var intro = DashboardStyle.Text("Tick the failed rows to run again. Under each row are its steps: the step that failed runs again with its old data, the steps after it with fresh data, and the steps before it do not run (their old values are put back for the later steps). Change any step by hand. One runner starts per suite and they run at the same time.", 12, false, DashboardStyle.Muted);
         intro.TextWrapping = TextWrapping.Wrap;
         Content = new Grid
         {
@@ -216,7 +216,7 @@ public sealed class CentralRerunWindow : Window
     private async void Load()
     {
         IsLoaded = false; _run.IsEnabled = false;
-        _status.Text = "Reading the results of every instance…";
+        _status.Text = "Reading the results of every suite…";
         List<CentralInstance> instances; List<FailedPair> pairs;
         // reading each instance's workbook (the testcase catalog) and results happens in the background, so the window stays responsive
         try { (instances, pairs) = await Task.Run(() => { var all = _host.Instances.ToList(); return (all, all.SelectMany(i => CentralRerunSource.Collect(i)).ToList()); }); }
@@ -245,7 +245,7 @@ public sealed class CentralRerunWindow : Window
         ApplyFilter();
         RefreshOverview();
         IsLoaded = true;
-        _status.Text = pairs.Count == 0 ? "No failed rows in any instance." : $"{pairs.Count} failed {(pairs.Count == 1 ? "row" : "rows")} in {pairs.Select(p => p.Instance).Distinct().Count()} {(pairs.Select(p => p.Instance).Distinct().Count() == 1 ? "instance" : "instances")}.";
+        _status.Text = pairs.Count == 0 ? "No failed rows in any suite." : $"{pairs.Count} failed {(pairs.Count == 1 ? "row" : "rows")} in {pairs.Select(p => p.Instance).Distinct().Count()} {(pairs.Select(p => p.Instance).Distinct().Count() == 1 ? "suite" : "suites")}.";
         _run.IsEnabled = !_busy && CanRun();
     }
 
@@ -307,7 +307,7 @@ public sealed class CentralRerunWindow : Window
             {
                 DashboardStyle.Tile("Failed rows", _all.Count(c => c.Pair.Kind == "FAIL").ToString(), DashboardStyle.Red, width: 120),
                 DashboardStyle.Tile("Errors", _all.Count(c => c.Pair.Kind == "ERROR").ToString(), DashboardStyle.Brush("#FFB36B"), width: 120),
-                DashboardStyle.Tile("Instances", _all.Select(c => c.Pair.Instance).Distinct(StringComparer.OrdinalIgnoreCase).Count().ToString(), null, width: 120),
+                DashboardStyle.Tile("Suites", _all.Select(c => c.Pair.Instance).Distinct(StringComparer.OrdinalIgnoreCase).Count().ToString(), null, width: 120),
                 DashboardStyle.Tile("Ticked", _all.Count(c => c.IsChecked).ToString(), DashboardStyle.Blue, width: 120)
             }
         };
@@ -332,7 +332,7 @@ public sealed class CentralRerunWindow : Window
         try
         {
             var instances = rows.Select(r => r.Pair.Instance).Distinct().Count();
-            _status.Text = $"Running {rows.Count} {(rows.Count == 1 ? "pair" : "pairs")} in {instances} {(instances == 1 ? "instance" : "instances")}…" + (skipped > 0 ? $" ({skipped} ticked without a step are left out.)" : string.Empty);
+            _status.Text = $"Running {rows.Count} {(rows.Count == 1 ? "pair" : "pairs")} in {instances} {(instances == 1 ? "suite" : "suites")}…" + (skipped > 0 ? $" ({skipped} ticked without a step are left out.)" : string.Empty);
             var batch = await CentralRerunBatch.RunAsync(_host, rows, message => Dispatcher.UIThread.Post(() => _status.Text = message));
             LastBatch = batch;
             Report = await Task.Run(() => CentralRerunReport.Write(_host.ReportsFolder, batch));

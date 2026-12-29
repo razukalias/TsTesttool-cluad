@@ -6,7 +6,7 @@ NAME="TSLoadTestingTool-Dashboard-${VERSION}-win-x64"
 DIST="$ROOT/dist/$NAME"
 # This script replaces only its own generated distribution.
 rm -rf "$DIST" "$ROOT/dist/$NAME.zip"
-mkdir -p "$DIST/UI" "$DIST/Runner" "$DIST/Instances"
+mkdir -p "$DIST/UI" "$DIST/Runner" "$DIST/Suites"
 cd "$ROOT"
 dotnet publish LoadTestingTool.csproj -c Release -r win-x64 --self-contained true --tl:off -o "$DIST/Runner"
 dotnet publish src/LoadTestingTool.UI/LoadTestingTool.UI.csproj -c Release -r win-x64 --self-contained true --tl:off -o "$DIST/UI"
@@ -62,7 +62,7 @@ Extract the entire archive to a NEW folder, then launch `Start-Dashboard.cmd` or
 Do not download or copy only the EXE: its sibling DLLs and bundled runtime are required.
 
 The sidebar and title identify this build as **Dashboard {os.environ["VERSION"]}**.
-The package includes the .NET runtime, `UI/`, `Runner/`, `Instances/`, the manual, and build metadata.
+The package includes the .NET runtime, `UI/`, `Runner/`, `Suites/`, the manual, and build metadata.
 The UI launches `Runner/LoadTestingTool.exe` directly, without system `dotnet`.
 If startup fails silently, `Start-Dashboard.cmd` keeps the error visible and the UI writes details to `UI/Logs/ui-startup-error.log`.
 

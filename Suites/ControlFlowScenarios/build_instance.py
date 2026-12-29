@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds ControlFlowScenarios.xlsx (run it again to regenerate)."""
+"""Builds Workbook.xlsx (run it again to regenerate)."""
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
@@ -111,5 +111,5 @@ for sheet in wb.worksheets:
     for cell in sheet[1]:
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="D9EAF7")
-wb.save("ControlFlowScenarios.xlsx")
-print("ControlFlowScenarios.xlsx:", len(rows), "steps")
+wb.save("Workbook.xlsx")
+print("Workbook.xlsx:", len(rows), "steps")

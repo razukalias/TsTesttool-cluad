@@ -91,8 +91,8 @@ public sealed partial class MockServerWindow : Window
         _runButton.Click += async (_, _) => await ToggleRunAsync();
         _runButton.Classes.Add("primary");
         var copy = DashboardStyle.Action("Copy URL", async () => { if (Clipboard is { } clipboard) await clipboard.SetTextAsync(BaseUrl()); });
-        var use = DashboardStyle.Action("Use in instance", UseInSelectedInstance);
-        ToolTip.SetTip(use, "Point the step URLs (targetUrl) of the instance selected in the editor at this server. 127.0.0.1 and localhost URLs only, unless 'also non-local URLs' is ticked. One undo step; save the instance to keep it.");
+        var use = DashboardStyle.Action("Use in suite", UseInSelectedInstance);
+        ToolTip.SetTip(use, "Point the step URLs (targetUrl) of the suite selected in the editor at this server. 127.0.0.1 and localhost URLs only, unless 'also non-local URLs' is ticked. One undo step; save the suite to keep it.");
         var wizard = DashboardStyle.Action("Route wizard…", async () => await OpenRouteWizardAsync());
         ToolTip.SetTip(wizard, "Make routes step by step: a fixed answer, answers that depend on the request, answers in turn, a login flow, or a whole REST API on a database table");
         var runBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _runButton, _light, _status, copy, use, _includeRemote, wizard } };
@@ -267,7 +267,7 @@ public sealed partial class MockServerWindow : Window
     {
         var problems = _config.Validate();
         if (problems.Count > 0) { _status.Text = "Fix the problems first: " + problems[0]; return; }
-        _status.Text = UseInInstance?.Invoke(BaseUrl(), _includeRemote.IsChecked == true) ?? "Open this window from the editor to use it in an instance.";
+        _status.Text = UseInInstance?.Invoke(BaseUrl(), _includeRemote.IsChecked == true) ?? "Open this window from the editor to use it in a suite.";
     }
 
     /// <summary>

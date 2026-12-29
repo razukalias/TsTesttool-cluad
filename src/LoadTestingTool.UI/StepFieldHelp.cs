@@ -19,7 +19,7 @@ public static class StepFieldHelp
         ["verb"] = ("Verb", "The HTTP method: GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS."),
         ["targeturl"] = ("Target URL", "Where the request is sent. May contain _variable_ placeholders and <From_...> references, e.g. https://host/orders/_orderId_."),
         ["contenttype"] = ("Content type", "The Content-Type header of the body, e.g. application/json. Choose multipart/form-data to build a multipart body in Step config."),
-        ["templetsource"] = ("Template", "The file in the instance's Templates folder that holds the request body (or the SQL, script or file text). Its _name_ placeholders are filled from the data row."),
+        ["templetsource"] = ("Template", "The file in the suite's Templates folder that holds the request body (or the SQL, script or file text). Its _name_ placeholders are filled from the data row."),
         ["expectedstatus"] = ("Expected status", "The HTTP status the step must return, e.g. 201. Leave empty to accept any 2xx."),
         ["timeout"] = ("Timeout (s)", "How many seconds the step may take before it is stopped and counted as failed."),
         ["responsetimeout"] = ("Response timeout (ms)", "How many milliseconds to wait for the response (http, graphql, caseql). When it passes, the app stops waiting, marks the step failed with \"timed out after N ms\" and runs the next step; the server may keep processing the request. Overrides Timeout (s) for the response wait; empty = use Timeout (s)."),

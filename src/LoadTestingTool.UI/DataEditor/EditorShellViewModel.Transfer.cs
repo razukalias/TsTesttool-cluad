@@ -175,7 +175,7 @@ public sealed partial class EditorShellViewModel
         DataEditorViewModel? source = null;
         try
         {
-            if (EditorOf(testcase) is not { } from) { ReportCopyProblem(null, $"Copy not done: the instance of testcase {testcase.Title} is not open."); return; }
+            if (EditorOf(testcase) is not { } from) { ReportCopyProblem(null, $"Copy not done: the suite of testcase {testcase.Title} is not open."); return; }
             source = from;
             if (target.CanLoad) await LoadAsync(target);
             if (target.Editor is not { } editor) { ReportCopyProblem(source, $"Copy not done: {target.Name} could not be opened{(string.IsNullOrWhiteSpace(target.Error) ? "." : ": " + target.Error)}"); return; }
@@ -196,7 +196,7 @@ public sealed partial class EditorShellViewModel
         DataEditorViewModel? source = null;
         try
         {
-            if (EditorOf(step) is not { } from) { ReportCopyProblem(null, $"Copy not done: the instance of step {step.Name} is not open."); return; }
+            if (EditorOf(step) is not { } from) { ReportCopyProblem(null, $"Copy not done: the suite of step {step.Name} is not open."); return; }
             source = from;
             if (target.CanLoad) await LoadAsync(target);
             if (target.Editor is not { } editor) { ReportCopyProblem(source, $"Copy not done: {target.Name} could not be opened{(string.IsNullOrWhiteSpace(target.Error) ? "." : ": " + target.Error)}"); return; }

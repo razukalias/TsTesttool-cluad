@@ -32,7 +32,7 @@ public static class SampleInstance
         string Expected = "", string Parent = "", string Condition = "", string Config = "", string Note = "", bool Enabled = true, bool StopOnFailure = true);
 
     /// <summary>Writes the instance into <paramref name="folder"/> (created if needed) and returns the workbook path. <paramref name="settingsFile"/>, when given, gets the SQLite connection profile.</summary>
-    public static string Build(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort, string? settingsFile = null)
+    public static string Build(string folder, string workbookName = LoadTestingTool.Editing.SuiteNames.Workbook, int port = DefaultPort, string? settingsFile = null)
     {
         folder = Path.GetFullPath(folder);
         foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
@@ -60,13 +60,13 @@ public static class SampleInstance
             workbook.SaveAs(Path.Combine(folder, workbookName));
         }
         File.WriteAllText(Path.Combine(folder, "README.md"),
-            $"# Sample instance (all step types)\n\nEvery testcase shows one step type; the `note` column of the config sheet explains each step.\n\n1. Open the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run (port {port}).\n2. Run the instance. Everything passes without internet.\n\nThe SQL step uses the connection profile `{ProfileName}` (SQLite, `Files/sample.db`), registered in the central settings file when the instance is created.\n" +
+            $"# Sample suite (all step types)\n\nEvery testcase shows one step type; the `note` column of the config sheet explains each step.\n\n1. Open the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run (port {port}).\n2. Run the suite. Everything passes without internet.\n\nThe SQL step uses the connection profile `{ProfileName}` (SQLite, `Files/sample.db`), registered in the central settings file when the suite is created.\n" +
             "ActionManual (testcase 10) is disabled: it waits for a person, so enable it when you want to try it.\n");
         return Path.Combine(folder, workbookName);
     }
 
     /// <summary>The small start: one testcase with one HTTP step and a mock server with the route it calls. Runs offline.</summary>
-    public static string BuildSimple(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort)
+    public static string BuildSimple(string folder, string workbookName = LoadTestingTool.Editing.SuiteNames.Workbook, int port = DefaultPort)
     {
         folder = Path.GetFullPath(folder);
         foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
@@ -93,12 +93,12 @@ public static class SampleInstance
             for (var r = 0; r < answers.Length; r++) for (var c = 0; c < answers[r].Length; c++) response.Cell(r + 2, c + 1).Value = XLCellValue.FromObject(answers[r][c]);
             Style(response, ph.Length);
             var readme = workbook.Worksheets.Add("README");
-            string[][] lines = [["Simple instance", "One testcase, one HTTP step, two data rows."], ["Before you run", $"Start the mock server (editor: Mock server… > open {MockConfigFile} > Run). It listens on {origin}."], ["Next", "Add steps in the editor, or create the Complex instance to see every step type."]];
+            string[][] lines = [["Simple suite", "One testcase, one HTTP step, two data rows."], ["Before you run", $"Start the mock server (editor: Mock server… > open {MockConfigFile} > Run). It listens on {origin}."], ["Next", "Add steps in the editor, or create the Complex suite to see every step type."]];
             for (var r = 0; r < lines.Length; r++) { readme.Cell(r + 1, 1).Value = lines[r][0]; readme.Cell(r + 1, 2).Value = lines[r][1]; }
             readme.Column(1).Width = 20; readme.Column(2).Width = 110;
             workbook.SaveAs(Path.Combine(folder, workbookName));
         }
-        File.WriteAllText(Path.Combine(folder, "README.md"), $"# Simple instance\n\nOne HTTP step. Open the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run, then run the instance.\n");
+        File.WriteAllText(Path.Combine(folder, "README.md"), $"# Simple instance\n\nOne HTTP step. Open the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run, then run the suite.\n");
         return Path.Combine(folder, workbookName);
     }
 
@@ -106,7 +106,7 @@ public static class SampleInstance
     /// Browser step 1 reads an order from a web page and leaves the browser open (shared); a REST step asks the mock server for an approval code
     /// with those values; Browser step 3 carries on in the same page (the note typed in step 1 is still there), enters the code and closes the browser.
     /// </summary>
-    public static string BuildSharedBrowser(string folder, string workbookName = "DataEngine.xlsx", int port = DefaultPort, bool chain = false, string browserOptions = "")
+    public static string BuildSharedBrowser(string folder, string workbookName = LoadTestingTool.Editing.SuiteNames.Workbook, int port = DefaultPort, bool chain = false, string browserOptions = "")
     {
         folder = Path.GetFullPath(folder);
         foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
@@ -170,7 +170,7 @@ public static class SampleInstance
             readme.Column(1).Width = 20; readme.Column(2).Width = 110;
             workbook.SaveAs(Path.Combine(folder, workbookName));
         }
-        File.WriteAllText(Path.Combine(folder, "README.md"), $"# Shared browser instance\n\nOne testcase, three steps, two data rows: **ReadOrder** (Browser, shares its browser) reads an order from a page, **Approve** (HTTP) sends it to the mock server and keeps the approval code, **UseApproval** (Browser, works in the browser of ReadOrder) enters the code on the same page and closes the browser.\n\nOpen the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run, then run the instance.\n");
+        File.WriteAllText(Path.Combine(folder, "README.md"), $"# Shared browser instance\n\nOne testcase, three steps, two data rows: **ReadOrder** (Browser, shares its browser) reads an order from a page, **Approve** (HTTP) sends it to the mock server and keeps the approval code, **UseApproval** (Browser, works in the browser of ReadOrder) enters the code on the same page and closes the browser.\n\nOpen the editor, press **Mock server…**, open `{MockConfigFile}` from this folder and press Run, then run the suite.\n");
         return Path.Combine(folder, workbookName);
     }
 
@@ -179,7 +179,7 @@ public static class SampleInstance
     /// the others replay), against the mock server of the instance. Each shows one smart part: the local AI's choice, Why rows failed (three causes),
     /// the suggestions, the noise list and a change in View requests.
     /// </summary>
-    public static string BuildSmartScenarios(string folder, string workbookName = "DataEngine.xlsx", int port = SmartPort)
+    public static string BuildSmartScenarios(string folder, string workbookName = LoadTestingTool.Editing.SuiteNames.Workbook, int port = SmartPort)
     {
         folder = Path.GetFullPath(folder);
         foreach (var sub in new[] { "Templates", "Files", "Inputs", "Artifacts", "History", "Logs", "Results" }) Directory.CreateDirectory(Path.Combine(folder, sub));
@@ -405,7 +405,7 @@ public static class SampleInstance
         var s = w.Worksheets.Add("README");
         string[][] rows =
         [
-            ["Sample instance", "One working testcase per step type; read the note column of the config sheet."],
+            ["Sample suite", "One working testcase per step type; read the note column of the config sheet."],
             ["Before you run", $"Start the mock server (editor: Mock server… > open {MockConfigFile} > Run). It listens on {origin}."],
             ["1 Http", "GET and POST, request data, templates, expected columns, #count"],
             ["2 Chaining", "Outputs and <From_response_…_r>"],

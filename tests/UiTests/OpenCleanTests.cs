@@ -7,7 +7,7 @@ public class OpenCleanTests
 {
     [Avalonia.Headless.XUnit.AvaloniaTheory]
     [InlineData("FileHttpScenarios")]
-    [InlineData("DataEngine_IntegrationScenarios")]
+    [InlineData("IntegrationScenarios")]
     public void Opening_a_shipped_instance_and_visiting_both_tabs_does_not_mark_it_changed(string instance)
     {
         var root = AppContext.BaseDirectory;

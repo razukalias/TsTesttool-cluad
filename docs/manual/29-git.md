@@ -1,10 +1,10 @@
-# Git: keeping an instance in a repository (Azure DevOps, GitHub)
+# Git: keeping a suite in a repository (Azure DevOps, GitHub)
 
-The **Git** tab connects the folder of one instance to a git repository, so the workbook, templates and files are kept in version control and shared with a team. It uses the **git** program that is installed on this PC (Git for Windows), so it works the same for **Azure DevOps**, **GitHub** and any other git server.
+The **Git** tab connects the folder of one suite to a git repository, so the workbook, templates and files are kept in version control and shared with a team. It uses the **git** program that is installed on this PC (Git for Windows), so it works the same for **Azure DevOps**, **GitHub** and any other git server.
 
 ## Connect
 
-1. In the Data editor press **✎** next to an instance and open the **Git** tab. (For *all instances* the tab only asks you to pick one: git is set up per instance.)
+1. In the Data editor press **✎** next to a suite and open the **Git** tab. (For *all suites* the tab only asks you to pick one: git is set up per suite.)
 2. Paste the **repository address**: `https://dev.azure.com/org/project/_git/repo` for Azure DevOps, `https://github.com/you/repo.git` for GitHub (an `ssh` address works too). Set the **Branch** (default `main`) and press **Connect**.
 3. Connect does `git init` when the folder is not a repository yet, sets the server as `origin` and fetches. If the server already has that branch and the folder has no history, the history is taken over **without touching your files**; differences then show up as changes you can commit.
 
@@ -26,18 +26,18 @@ The box **Ignore patterns** holds one pattern per line, with the same syntax as 
 | `*.log` | every file ending in `.log`, in any folder |
 | `Results/` | the folder `Results` and all inside it (the trailing `/` means folder) |
 | `**/Screenshots/` | a folder `Screenshots` at any depth |
-| `Files/*.tmp` | `.tmp` files directly in `Files` (a `/` inside the pattern ties it to the instance folder) |
+| `Files/*.tmp` | `.tmp` files directly in `Files` (a `/` inside the pattern ties it to the suite folder) |
 | `?`, `[ab]` | one character, one of the listed characters |
 | `!keep.log` | **except** this file: a later line wins over an earlier one |
 | `# text` | a comment |
 
 Upper and lower case do not matter. **Defaults** puts back the standard list: `Results/`, `Logs/`, `History/`, `backup/`, `.backup/`, `ActionPictures/`, `.runtime/`, `Traces/`, `Files/.used/`, `~$*`, `*.tmp`.
 
-- **Preview** lists which files of the instance the patterns **ignore** and which they **keep**.
-- **Save patterns** writes them into a block of the instance's `.gitignore` marked `TsTestTool ignore patterns`. Lines you add to that file by hand outside the block stay and count too. Commit also saves them first.
+- **Preview** lists which files of the suite the patterns **ignore** and which they **keep**.
+- **Save patterns** writes them into a block of the suite's `.gitignore` marked `TsTestTool ignore patterns`. Lines you add to that file by hand outside the block stay and count too. Commit also saves them first.
 - A pattern does not remove a file git **already tracks**. When some are, the button **Stop tracking N ignored file(s)** appears: it removes them from git (the files stay on the disk); commit afterwards to record it.
 
-**The same list decides what is not copied to the agents.** When a run goes to other computers (see *Agents*), the instance folder is copied to the shared folder; files that match the patterns are left out, and the run log says how many (`Not sent to the agents (N file(s))`). The workbook of the run is always sent. An instance without the Git tab's block sends everything, as before.
+**The same list decides what is not copied to the agents.** When a run goes to other computers (see *Agents*), the suite folder is copied to the shared folder; files that match the patterns are left out, and the run log says how many (`Not sent to the agents (N file(s))`). The workbook of the run is always sent. A suite without the Git tab's block sends everything, as before.
 
 ## Good to know
 

@@ -1,6 +1,6 @@
 # File step: Excel, CSV, Word, PDF, JSON and file properties
 
-The File step (Action Read / Info / Write) understands these file types. Files are found like before: a bare name in the instance's `Files` folder, or a full path for reading. Writing stays inside the instance folder.
+The File step (Action Read / Info / Write) understands these file types. Files are found like before: a bare name in the suite's `Files` folder, or a full path for reading. Writing stays inside the suite folder.
 
 ## Read
 

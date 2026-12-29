@@ -39,7 +39,7 @@ public class BugStatisticsTests
             (1, "A", "Create.name", "Bo <bug: all; x>"), (1, "B", "Create.name", "Cy <bug: dev>"), (1, "A", "Get.age", "3 <bug: all>"),
             (1, "A", "Delete.ok", "true"), (2, "A", "Place.total", "9 <bug: all>"));
         var root = BugStatistics.Build("large", BugStatistics.Scan(path));
-        Assert.Equal("Instance", root.Kind);
+        Assert.Equal("Suite", root.Kind);
         Assert.Equal(4, root.Count);
         var customers = root.Children[0];
         Assert.Equal("Customers", customers.Name);

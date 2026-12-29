@@ -186,28 +186,28 @@
     <Border x:Name="InstanceTreePanel" Grid.Column="0" Background="{local:Pal #0C1828}" BorderBrush="{local:Pal #22364D}" BorderThickness="0,0,1,0" Padding="6,12,4,12">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" Margin="2,0,0,8">
-          <TextBlock Classes="caption" Text="INSTANCES" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <TextBlock Classes="caption" Text="SUITES" VerticalAlignment="Center" Margin="0,0,8,0" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-            <Button x:Name="NewInstanceButton" Content="＋" Classes="treemove" FontSize="13" ToolTip.Tip="New instance: a blank workbook with its folders" />
-            <Button x:Name="RefreshInstancesButton" Content="⟳" Classes="treemove" FontSize="13" ToolTip.Tip="Refresh instances: pick up instance folders added or removed outside the editor, and create any missing standard folders" />
-            <Button x:Name="DuplicateInstanceButton" Content="⧉" Classes="treemove" FontSize="13" ToolTip.Tip="Duplicate the selected instance (workbook, templates and files; no results or logs)" />
+            <Button x:Name="NewInstanceButton" Content="＋" Classes="treemove" FontSize="13" ToolTip.Tip="New suite: a blank workbook with its folders" />
+            <Button x:Name="RefreshInstancesButton" Content="⟳" Classes="treemove" FontSize="13" ToolTip.Tip="Refresh suites: pick up suite folders added or removed outside the editor, and create any missing standard folders" />
+            <Button x:Name="DuplicateInstanceButton" Content="⧉" Classes="treemove" FontSize="13" ToolTip.Tip="Duplicate the selected suite (workbook, templates and files; no results or logs)" />
           </StackPanel>
         </Grid>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="6,0,0,10">
-          <Button x:Name="RunTickedButton" IsEnabled="{Binding CanRunTicked}" MinHeight="28" Padding="10,2" FontSize="12" ToolTip.Tip="Run what is ticked (save first). If data rows are ticked in the grid, only those rows run; otherwise the ticked testcases and steps in the tree. Each instance is started with its own selection.">
+          <Button x:Name="RunTickedButton" IsEnabled="{Binding CanRunTicked}" MinHeight="28" Padding="10,2" FontSize="12" ToolTip.Tip="Run what is ticked (save first). If data rows are ticked in the grid, only those rows run; otherwise the ticked testcases and steps in the tree. Each suite is started with its own selection.">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="▶ Run ticked" />
               <TextBlock Text="{Binding TickedBadge}" FontWeight="SemiBold" />
             </StackPanel>
           </Button>
-          <Button x:Name="ToggleAllButton" Content="⊞" Classes="treemove" FontSize="14" ToolTip.Tip="Expand everything (instances, testcases and steps); when everything is open it collapses to the instance rows" />
+          <Button x:Name="ToggleAllButton" Content="⊞" Classes="treemove" FontSize="14" ToolTip.Tip="Expand everything (suites, testcases and steps); when everything is open it collapses to the suite rows" />
           <TextBlock Text="{Binding TickedText}" VerticalAlignment="Center" FontSize="11" Foreground="{local:Pal #8EA4BC}" />
         </StackPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,0,0,8">
-          <TextBox x:Name="InstanceFilterBox" Text="{Binding InstanceFilter, Mode=TwoWay}" Watermark="Filter instances: term1 &amp; term2 (any)…" MinHeight="28" FontSize="12"
-                   ToolTip.Tip="Show the instances whose name contains any of the words (separate words with &amp;). Example: customers &amp; orders shows both. Esc clears it." />
+          <TextBox x:Name="InstanceFilterBox" Text="{Binding InstanceFilter, Mode=TwoWay}" Watermark="Filter suites: term1 &amp; term2 (any)…" MinHeight="28" FontSize="12"
+                   ToolTip.Tip="Show the suites whose name contains any of the words (separate words with &amp;). Example: customers &amp; orders shows both. Esc clears it." />
           <Button x:Name="RunShownButton" Grid.Column="1" Margin="6,0,0,0" IsEnabled="{Binding CanRunShown}" MinHeight="28" Padding="10,2" FontSize="12"
-                  ToolTip.Tip="Run every instance shown in the tree completely (all testcases and rows), whatever is ticked. Save first.">
+                  ToolTip.Tip="Run every suite shown in the tree completely (all testcases and rows), whatever is ticked. Save first.">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <TextBlock Text="▶ Run shown" />
               <TextBlock Text="{Binding RunShownBadge}" FontWeight="SemiBold" />
@@ -218,13 +218,13 @@
         <!-- Run settings: one small button opens Environments / Rows; the chosen values are written beneath -->
         <StackPanel DockPanel.Dock="Top" Margin="2,0,0,8" Spacing="1" IsVisible="{Binding HasRunSettings}">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="caption" Text="ALL INSTANCES" VerticalAlignment="Center" />
-            <Button x:Name="GlobalRunSettingsButton" Grid.Column="1" Content="✎" Classes="treemove" FontSize="13" ToolTip.Tip="Edit environments and row execution for every instance (saved to appsettings.json)">
+            <TextBlock Classes="caption" Text="ALL SUITES" VerticalAlignment="Center" />
+            <Button x:Name="GlobalRunSettingsButton" Grid.Column="1" Content="✎" Classes="treemove" FontSize="13" ToolTip.Tip="Edit environments and row execution for every suite (saved to appsettings.json)">
               <Button.Flyout>
                 <Flyout Placement="BottomEdgeAlignedLeft">
                   <StackPanel Spacing="8" Width="620">
                   <StackPanel Spacing="4" Margin="4,2,4,4">
-                    <TextBlock Text="Run settings · all instances" Classes="section" />
+                    <TextBlock Text="Run settings · all suites" Classes="section" />
                     <WrapPanel Tag="run-settings-summary">
                       <Border Classes="badge" Background="{local:Pal #152238}" Margin="0,0,6,4" IsVisible="{Binding CanManageEnvironments}"><TextBlock FontSize="12" Text="{Binding GlobalEnvironmentsText, StringFormat='Environments: {0}'}" /></Border>
                       <Border Classes="badge" Background="{local:Pal #152238}" Margin="0,0,6,4" IsVisible="{Binding HasExecution}"><TextBlock FontSize="12" Text="{Binding Execution.Summary, StringFormat='Rows: {0}'}" /></Border>
@@ -238,7 +238,7 @@
                             <DataTemplate DataType="vm:EnvironmentChoice">
                               <Grid ColumnDefinitions="*,Auto">
                                 <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChosen, Mode=TwoWay}" Margin="2" />
-                                <Button Grid.Column="1" Content="✕" Classes="treemove" Tag="{Binding Name}" Click="OnRemoveEnvironmentClick" ToolTip.Tip="Remove this environment from the list and from every instance" />
+                                <Button Grid.Column="1" Content="✕" Classes="treemove" Tag="{Binding Name}" Click="OnRemoveEnvironmentClick" ToolTip.Tip="Remove this environment from the list and from every suite" />
                               </Grid>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
@@ -249,7 +249,7 @@
                         </Grid>
                         <TextBlock Text="{Binding EnvironmentEditMessage}" TextWrapping="Wrap" FontSize="11.5" Foreground="{local:Pal #8EA4BC}" IsVisible="{Binding HasEnvironmentEditMessage}" />
                         <Border Height="1" Background="{local:Pal #22364D}" Margin="0,2" IsVisible="{Binding HasEnvironments}" />
-                        <CheckBox Content="Run environments in parallel" IsVisible="{Binding HasEnvironments}" IsChecked="{Binding GlobalRunParallel, Mode=TwoWay}" ToolTip.Tip="Run environments (and testcases) at the same time, for every instance. This is the central setting the runner uses." />
+                        <CheckBox Content="Run environments in parallel" IsVisible="{Binding HasEnvironments}" IsChecked="{Binding GlobalRunParallel, Mode=TwoWay}" ToolTip.Tip="Run environments (and testcases) at the same time, for every suite. This is the central setting the runner uses." />
                       </StackPanel>
                     </TabItem>
                     <TabItem Header="Rows" IsVisible="{Binding HasExecution}">
@@ -291,8 +291,10 @@
                 ToolTip.Tip="Open the run history of the selected test case to tick two or more runs and compare them; the comparison opens in the dataset editor." />
         <Button x:Name="MockServerButton" Content="Mock server…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Configure a local test server (any HTTP method, headers, status and body per route), run it as its own process and watch the requests it gets." />
-        <Button x:Name="ExamplesButton" Content="Example instances…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
+        <Button x:Name="ExamplesButton" Content="Example suites…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Add a working example to the tree: one or more step types you tick, or a complete example. Runs on this PC without internet, with its own mock server." />
+        <Button x:Name="TidyUpButton" Content="Tidy up names and folders…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
+                ToolTip.Tip="Give every workbook the same name, take DataEngine_ off the folder names, rename the folder Instances to Suites and delete empty run folders. Shows everything first and can be undone." />
         <Button x:Name="StorageCleanupButton" Content="Storage &amp; cleanup…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="Preview and permanently delete old workbook backups, logs, history and results." />
         <Button x:Name="AgentsButton" Content="Agents…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
@@ -302,9 +304,9 @@
         <Button x:Name="PicturesButton" Content="Pictures…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
                 ToolTip.Tip="The smart pictures of this workbook (ExpectImage): the parts left out of the comparison, the values checked as text, learn again or take a picture again." />
         <Button x:Name="ReportButton" Content="Report…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="10,2" FontSize="12"
-                ToolTip.Tip="Make a report of chosen instances and runs (filter by name, testcase, environment, result and dates) and save it as HTML or PDF." />
+                ToolTip.Tip="Make a report of chosen suites and runs (filter by name, testcase, environment, result and dates) and save it as HTML or PDF." />
                 <Button x:Name="RerunCenterButton" Content="Re-run center…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12" Margin="0,0,0,6"
-                        ToolTip.Tip="Collect the failed rows of all instances and run them again, with the same generated values if you want." />
+                        ToolTip.Tip="Collect the failed rows of all suites and run them again, with the same generated values if you want." />
                 <Button x:Name="RerunRulesButton" Content="Re-run rules…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12" Margin="0,0,0,6"
                         ToolTip.Tip="Choose which steps a failed row runs again and with which data (old or fresh). Used by the Re-run center and the Re-run… window." />
                 <Button x:Name="RefreshResultsButton" Content="Refresh results" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="10,2" FontSize="12"
@@ -322,8 +324,8 @@
             </Flyout>
           </Button.Flyout>
         </Button>
-        <CheckBox DockPanel.Dock="Bottom" Content="Load instances only when opened" IsChecked="{Binding LazyLoading, Mode=TwoWay}" Margin="6,12,0,0" FontSize="12"
-                  ToolTip.Tip="On: a workbook is read the first time you click its instance, so the editor opens quickly with many or large workbooks. Off: every workbook is read when the editor opens." />
+        <CheckBox DockPanel.Dock="Bottom" Content="Load suites only when opened" IsChecked="{Binding LazyLoading, Mode=TwoWay}" Margin="6,12,0,0" FontSize="12"
+                  ToolTip.Tip="On: a workbook is read the first time you click its suite, so the editor opens quickly with many or large workbooks. Off: every workbook is read when the editor opens." />
         <TreeView x:Name="Tree" Padding="0,0,14,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding VisibleInstances}" SelectedItem="{Binding SelectedNode, Mode=TwoWay}" Background="Transparent">
           <TreeView.DataTemplates>
             <TreeDataTemplate DataType="vm:InstanceNode" ItemsSource="{Binding Testcases}">
@@ -332,7 +334,7 @@
                   <Viewbox Width="16" Height="16" Margin="0,1,6,0" VerticalAlignment="Top" IsVisible="{Binding $parent[TreeViewItem].ItemCount, Converter={x:Static vm:TreeConverters.IsZero}}"><Canvas Width="24" Height="24"><Path Data="{Binding IconData}" Stroke="{local:Pal #8EA4BC}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
                   <Ellipse Width="8" Height="8" Margin="0,4,6,0" Fill="{Binding DirtyColor}" IsVisible="{Binding IsDirty}" />
                 </StackPanel>
-                <CheckBox Grid.Column="3" Classes="treecheck" Margin="6,0,0,0" IsChecked="{Binding ChosenState, Mode=TwoWay}" IsEnabled="{Binding IsLoaded}" ToolTip.Tip="Tick to run this instance's testcases together with the other ticked items" />
+                <CheckBox Grid.Column="3" Classes="treecheck" Margin="6,0,0,0" IsChecked="{Binding ChosenState, Mode=TwoWay}" IsEnabled="{Binding IsLoaded}" ToolTip.Tip="Tick to run this suite's testcases together with the other ticked items" />
                 <StackPanel Grid.Column="1" Spacing="1">
                   <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                   <StackPanel Spacing="1" IsVisible="{Binding $parent[TreeViewItem].IsExpanded}">
@@ -350,7 +352,7 @@
                   </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
-                  <Button Classes="treemove" Content="✎" FontSize="12" IsVisible="{Binding HasRunSettings}" ToolTip.Tip="Edit this instance's environments and row execution (empty boxes use the global value)">
+                  <Button Classes="treemove" Content="✎" FontSize="12" IsVisible="{Binding HasRunSettings}" ToolTip.Tip="Edit this suite's environments and row execution (empty boxes use the global value)">
                     <Button.Flyout>
                       <Flyout Placement="BottomEdgeAlignedRight">
                         <StackPanel Spacing="8" Width="620">
@@ -372,7 +374,7 @@
                                 </ItemsControl.ItemTemplate>
                               </ItemsControl>
                               <Border Height="1" Background="{local:Pal #22364D}" Margin="0,2" />
-                              <CheckBox Content="Run environments in parallel" IsChecked="{Binding RunParallel, Mode=TwoWay}" ToolTip.Tip="Run this instance's environments (and testcases) at the same time." />
+                              <CheckBox Content="Run environments in parallel" IsChecked="{Binding RunParallel, Mode=TwoWay}" ToolTip.Tip="Run this suite's environments (and testcases) at the same time." />
                             </StackPanel>
                           </TabItem>
                           <TabItem Header="Rows" IsVisible="{Binding HasExecution}">
@@ -395,15 +397,15 @@
                       </Flyout>
                     </Button.Flyout>
                   </Button>
-                  <Button Classes="treemove" Tag="add" Content="＋" FontSize="12" ToolTip.Tip="Add a testcase to this instance" />
-                  <Button Classes="treemove" Tag="toggle" Content="⇕" FontSize="12" ToolTip.Tip="Expand or collapse this instance and everything under it" />
+                  <Button Classes="treemove" Tag="add" Content="＋" FontSize="12" ToolTip.Tip="Add a testcase to this suite" />
+                  <Button Classes="treemove" Tag="toggle" Content="⇕" FontSize="12" ToolTip.Tip="Expand or collapse this suite and everything under it" />
                   <Button Classes="status" Tag="status" IsVisible="{Binding Run.HasStatus}" ToolTip.Tip="{Binding Run.Tooltip}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock Text="{Binding Run.Icon}" Foreground="{Binding Run.Tint}" FontWeight="Bold" FontSize="13" />
                       <TextBlock Text="{Binding Run.Counts}" IsVisible="{Binding Run.HasCounts}" Foreground="{Binding Run.Tint}" FontSize="10.5" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
-                  <Button Classes="treerun" Tag="run" IsVisible="{Binding Run.NotRunning}" ToolTip.Tip="Run the whole instance (only the ticked rows of this instance, if any are ticked)">
+                  <Button Classes="treerun" Tag="run" IsVisible="{Binding Run.NotRunning}" ToolTip.Tip="Run the whole suite (only the ticked rows of this suite, if any are ticked)">
                     <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="▶" /><TextBlock Text="{Binding TickedRowsText}" IsVisible="{Binding HasTickedRows}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel>
                   </Button>
                   <Button Classes="treerun" Tag="stop" Content="⏹" Foreground="{local:Pal #FF6B6B}" IsVisible="{Binding Run.IsRunning}" ToolTip.Tip="Stop this run (finishes the current requests, then stops)" />
@@ -474,8 +476,8 @@
   <!-- Shown only while no workbook is open (no instances yet, e.g. an empty Instances folder) -->
   <StackPanel Grid.Column="2" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center"
               IsVisible="{Binding Current, Converter={x:Static ObjectConverters.IsNull}}">
-    <TextBlock Text="No instances yet" FontSize="18" FontWeight="SemiBold" Foreground="{local:Pal #E3EDF9}" HorizontalAlignment="Center" />
-    <TextBlock Text="Click + next to INSTANCES to create one, or add instance folders to the Instances folder and press refresh." Foreground="{local:Pal #8EA4BC}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
+    <TextBlock Text="No suites yet" FontSize="18" FontWeight="SemiBold" Foreground="{local:Pal #E3EDF9}" HorizontalAlignment="Center" />
+    <TextBlock Text="Click + next to SUITES to create one, or add suite folders to the Suites folder and press refresh." Foreground="{local:Pal #8EA4BC}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
   </StackPanel>
 
   <Grid Grid.Column="2" DataContext="{Binding Current}" x:DataType="vm:DataEditorViewModel" RowDefinitions="Auto,Auto,*,Auto"
@@ -539,7 +541,7 @@
                   <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedLeft">
                       <StackPanel Spacing="8" MinWidth="220">
-                      <CheckBox Content="Show every column" IsChecked="{Binding ShowAllColumns, Mode=TwoWay}" ToolTip.Tip="On (default): a testcase shows the columns of every step, like the instance view. Off: only the columns of the steps in that testcase and columns that hold a value." />
+                      <CheckBox Content="Show every column" IsChecked="{Binding ShowAllColumns, Mode=TwoWay}" ToolTip.Tip="On (default): a testcase shows the columns of every step, like the suite view. Off: only the columns of the steps in that testcase and columns that hold a value." />
                       <CheckBox Content="Failed rows only" IsChecked="{Binding ShowFailedOnly, Mode=TwoWay}" IsEnabled="{Binding HasResults}" />
                       <CheckBox Content="Passed rows only" IsChecked="{Binding ShowPassedOnly, Mode=TwoWay}" IsEnabled="{Binding HasResults}" ToolTip.Tip="Show only the rows that ran and passed in the latest run (known bugs count as passed). Switches Failed rows only off" />
                       <CheckBox Content="Rows that differ between environments" Tag="differing-rows" IsChecked="{Binding ShowDifferingOnly, Mode=TwoWay}" IsEnabled="{Binding HasEnvColumn}" ToolTip.Tip="Keep the rows whose result is not the same in every environment of the latest run" />
@@ -805,7 +807,7 @@
           <ListBox x:Name="SheetTabs" ItemsSource="{Binding OpenSheets}" SelectedItem="{Binding ActiveSheet, Mode=TwoWay}" IsVisible="{Binding OpenSheets.Count, Converter={x:Static vm:SheetTabsConverters.MoreThanOne}}" Background="Transparent">
             <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
           </ListBox>
-              <Button x:Name="SheetFilterButton" Classes="treemove" Padding="8,4" FontSize="12" VerticalAlignment="Center" Margin="2,0,0,0" ToolTip.Tip="Choose which sheets of the workbook are shown, each as its own tab. Remembered for this instance.">
+              <Button x:Name="SheetFilterButton" Classes="treemove" Padding="8,4" FontSize="12" VerticalAlignment="Center" Margin="2,0,0,0" ToolTip.Tip="Choose which sheets of the workbook are shown, each as its own tab. Remembered for this suite.">
                 <TextBlock Text="▾" />
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedLeft">

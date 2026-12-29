@@ -15,10 +15,20 @@ public sealed partial class EditorShellViewModel
     /// <summary>Shows a freshly created or copied instance folder in the tree and selects it.</summary>
     public InstanceNode? AddInstance(string name, string folder)
     {
-        var workbook = InstanceOperations.FindWorkbook(folder, _environmentSettings?.WorkbookName ?? "DataEngine.xlsx");
+        var workbook = InstanceOperations.FindWorkbook(folder, _environmentSettings?.WorkbookName ?? LoadTestingTool.Editing.SuiteNames.Workbook);
         if (workbook is null) { Current?.Notify($"{name} has no workbook (.xlsx) to open.", true); return null; }
         InstanceOperations.EnsureFolders(folder);
+        var node = NewNode(name, workbook);
+        Load(node);
+        RebuildGlobalEnvironments();
+        SelectedNode = node.Editor?.SelectedTestcase is { } first ? first : node;
+        return node;
+    }
+
+    private InstanceNode NewNode(string name, string workbook)
+    {
         var node = new InstanceNode(name, workbook);
+        node.WorkbookSaved += saved => WorkbookSaved?.Invoke(saved);
         Instances.Add(node);
         if (_environmentSettings is { } settings)
         {
@@ -27,10 +37,35 @@ public sealed partial class EditorShellViewModel
             node.EnvironmentProblem += OnEnvironmentProblem;
             AttachExecution(node);
         }
-        Load(node);
-        RebuildGlobalEnvironments();
-        SelectedNode = node.Editor?.SelectedTestcase is { } first ? first : node;
         return node;
+    }
+
+    /// <summary>Why the folders of the suites cannot be renamed now (a run, unsaved changes), or null.</summary>
+    internal string? WhyNoTidyNow()
+    {
+        if (Instances.Where(i => i.IsBusy).Select(i => i.Name).ToList() is { Count: > 0 } running) return $"{string.Join(", ", running)}: wait until the run is done, or stop it.";
+        if (Instances.Where(i => i.Editor?.HasUnsavedChanges == true).Select(i => i.Name).ToList() is { Count: > 0 } unsaved) return $"{string.Join(", ", unsaved)}: save the changes first (Ctrl+S).";
+        return null;
+    }
+
+    /// <summary>Lets go of everything that keeps a file or folder of a suite open: watched templates, mock servers, databases.</summary>
+    internal void ReleaseAllFiles()
+    {
+        foreach (var node in Instances) node.Editor?.ReleaseFiles();
+        InstanceMockServers.StopAll();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    }
+
+    /// <summary>Fills the tree again from these suites (after their folders got other names).</summary>
+    internal void ReplaceAll(IReadOnlyList<(string Name, string Path)> suites, string? select)
+    {
+        foreach (var node in Instances) node.Editor?.ReleaseFiles();
+        Instances.Clear();
+        foreach (var (name, path) in suites) { var node = NewNode(name, path); if (!_lazyLoading) Load(node); }
+        RebuildGlobalEnvironments();
+        var start = Instances.FirstOrDefault(i => i.Name.Equals(select, StringComparison.OrdinalIgnoreCase)) ?? Instances.FirstOrDefault();
+        if (start is not null && start.Editor is null) Load(start);
+        SelectedNode = start?.Editor?.SelectedTestcase is { } first ? first : start;
     }
 
     /// <summary>Copies an instance's folder under a new name, registers it, and shows it. Unsaved edits are not in the copy, so they must be saved first.</summary>
@@ -62,8 +97,10 @@ public sealed partial class EditorShellViewModel
         var newFolder = System.IO.Path.Combine(settings.InstancesRoot, newName);
         var workbookName = System.IO.Path.GetFileName(node.Path);
         InstanceMockServers.Stop(oldFolder);   // it reads files of the folder
+        node.Editor?.ReleaseFiles();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { Directory.Move(oldFolder, newFolder); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Current?.Notify($"Could not rename {node.Name}: {ex.Message} (is a file of it open in another program?)", true); return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { node.Editor?.TakeFilesAgain(); Current?.Notify($"Could not rename {node.Name}: {ex.Message} (is a file of it open in another program?)", true); return null; }
         if (settings.RenameInstance(node.Name, newName) is { } failed) { Directory.Move(newFolder, oldFolder); Current?.Notify(failed, true); return null; }
         var index = Instances.IndexOf(node);
         Instances.Remove(node);
@@ -81,8 +118,10 @@ public sealed partial class EditorShellViewModel
         var folder = System.IO.Path.GetDirectoryName(node.Path)!;
         var root = System.IO.Path.GetFullPath(settings.InstancesRoot).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         if (!System.IO.Path.GetFullPath(folder).StartsWith(root + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-        { Current?.Notify($"{node.Name} is not inside the instances folder, so it is not deleted from here.", true); return false; }
+        { Current?.Notify($"{node.Name} is not inside the suites folder, so it is not deleted from here.", true); return false; }
         InstanceMockServers.Stop(folder);
+        node.Editor?.ReleaseFiles();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { Directory.Delete(folder, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Current?.Notify($"Could not delete {node.Name}: {ex.Message}", true); return false; }
         var failed = settings.UnregisterInstance(node.Name);
@@ -109,9 +148,9 @@ public sealed partial class EditorShellViewModel
     /// </summary>
     public string RefreshInstances()
     {
-        if (_environmentSettings is not { } settings) return "Refreshing instances is not available here.";
+        if (_environmentSettings is not { } settings) return "Refreshing suites is not available here.";
         var root = settings.InstancesRoot;
-        if (!Directory.Exists(root)) return $"The instances folder does not exist: {root}";
+        if (!Directory.Exists(root)) return $"The suites folder does not exist: {root}";
         var known = Instances.Select(i => System.IO.Path.GetFullPath(System.IO.Path.GetDirectoryName(i.Path)!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var added = new List<string>();
         var problems = new List<string>();
@@ -133,7 +172,7 @@ public sealed partial class EditorShellViewModel
         }
         if (SelectedNode is null || (SelectedNode is InstanceNode sel && !Instances.Contains(sel))) SelectedNode = Instances.FirstOrDefault();
         var parts = new List<string>();
-        parts.Add(added.Count == 0 && removed.Count == 0 ? "Instances are up to date." : $"Instances refreshed: {added.Count} added{(added.Count > 0 ? " (" + string.Join(", ", added) + ")" : "")}, {removed.Count} removed{(removed.Count > 0 ? " (" + string.Join(", ", removed) + ")" : "")}.");
+        parts.Add(added.Count == 0 && removed.Count == 0 ? "Suites are up to date." : $"Suites refreshed: {added.Count} added{(added.Count > 0 ? " (" + string.Join(", ", added) + ")" : "")}, {removed.Count} removed{(removed.Count > 0 ? " (" + string.Join(", ", removed) + ")" : "")}.");
         if (kept.Count > 0) parts.Add($"{string.Join(", ", kept)}: the workbook is gone but there are unsaved edits, so it stays until you save or close it.");
         if (problems.Count > 0) parts.Add("Could not add: " + string.Join("; ", problems));
         return string.Join(" ", parts);

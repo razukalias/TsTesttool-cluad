@@ -19,7 +19,7 @@ public sealed class AuthenticationWindow : Window
     private readonly string _instance;
     private readonly ListBox _list = new() { Tag = "auth-list", MinWidth = 170 };
     private readonly StackPanel _form = new() { Spacing = 8 };
-    private readonly ComboBox _scope = new() { Tag = "auth-scope", ItemsSource = new[] { "This instance only", "All instances" }, SelectedIndex = 0 };
+    private readonly ComboBox _scope = new() { Tag = "auth-scope", ItemsSource = new[] { "This suite only", "All suites" }, SelectedIndex = 0 };
     private readonly ComboBox _default = new() { Tag = "auth-default", MinWidth = 170 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Tag = "auth-status" };
     private readonly List<Action> _flush = [];
@@ -242,7 +242,7 @@ public sealed class AuthenticationWindow : Window
     {
         foreach (var flush in _flush) flush();
         var problem = _settings.SaveAuth(Global ? null : _instance, _working);
-        Say(problem ?? $"Saved {_working.Profiles.Count} {(_working.Profiles.Count == 1 ? "profile" : "profiles")} for {(Global ? "all instances" : "this instance")}. Steps pick one in their settings (Authentication).", problem is not null);
+        Say(problem ?? $"Saved {_working.Profiles.Count} {(_working.Profiles.Count == 1 ? "profile" : "profiles")} for {(Global ? "all suites" : "this suite")}. Steps pick one in their settings (Authentication).", problem is not null);
         return problem is null;
     }
 

@@ -402,7 +402,7 @@ public class PickedFileStepTests
 
         Assert.Equal(("Files/sub/a.txt", null), PickedFile.PrepareForStep(inst, System.IO.Path.Combine(inst, "Files", "sub", "a.txt"), "Files"));
         var copied = PickedFile.PrepareForStep(inst, q, "Queries");
-        Assert.Equal("Queries/q.graphql", copied.Path); Assert.Contains("only reads files inside the instance", copied.Note);
+        Assert.Equal("Queries/q.graphql", copied.Path); Assert.Contains("only reads files inside the suite", copied.Note);
         Assert.Equal("{ me }", File.ReadAllText(System.IO.Path.Combine(inst, "Queries", "q.graphql")));
         Assert.Equal("Queries/q2.graphql", PickedFile.PrepareForStep(inst, q, "Queries").Path);
         // the runner's guard accepts what the picker writes

@@ -203,7 +203,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "LoadTestingTool Instance Manager";
+        Title = "LoadTestingTool Suite Manager";
         Width = 1250;
         Height = 700;
         _config = LoadConfig();
@@ -280,7 +280,7 @@ public sealed partial class MainWindow : Window
         foreach (var assertion in pageValues) _assertionItems.Children.Add(CreateAssertionRow(assertion));
         _assertionBar?.Update();
         RefreshBugList();
-        UiLog($"Assertion list refreshed. instance={_selectedInstance?.Name ?? "<none>"}; environment={selectedEnvironment ?? "<none>"}; failedOnly={_failedOnly.IsChecked == true}; page={_assertionPager.Page}; pageSize={_assertionPager.PageSize}; visible={values.Count}; total={_selectedInstance?.Assertions.Count ?? 0}");
+        UiLog($"Assertion list refreshed. suite={_selectedInstance?.Name ?? "<none>"}; environment={selectedEnvironment ?? "<none>"}; failedOnly={_failedOnly.IsChecked == true}; page={_assertionPager.Page}; pageSize={_assertionPager.PageSize}; visible={values.Count}; total={_selectedInstance?.Assertions.Count ?? 0}");
     }
     private readonly StackPanel _assertionChips = new();
     private readonly UniformGrid _assertionSummary = new() { Columns = 4 };
@@ -364,7 +364,7 @@ public sealed partial class MainWindow : Window
             catch (Exception ex)
             {
                 if (item.TestcaseOptions.Count == 0) item.SelectionReadError = ex.Message;
-                UiLog($"Instance refresh could not read workbook '{workbook}' (existing catalog preserved): {ex}");
+                UiLog($"Suite refresh could not read workbook '{workbook}' (existing catalog preserved): {ex}");
             }
         }
     }
@@ -372,7 +372,7 @@ public sealed partial class MainWindow : Window
     private void RefreshInstances()
     {
         var root = Path.GetFullPath(_config.InstancesRoot);
-        UiLog($"Instance refresh started. root={root}; prefix={_config.InstancePrefix}");
+        UiLog($"Suite refresh started. root={root}");
         Directory.CreateDirectory(root);
         var previous = _instances.ToDictionary(x => x.FolderPath, StringComparer.OrdinalIgnoreCase);
         _instances.Clear();
@@ -403,21 +403,18 @@ public sealed partial class MainWindow : Window
             var folder = candidate.Folder;
             if (!Directory.Exists(folder))
             {
-                UiLog($"Skipping registered instance '{candidate.Name}': folder does not exist: {folder}");
+                UiLog($"Skipping registered suite '{candidate.Name}': folder does not exist: {folder}");
                 continue;
             }
 
-            var discoveredWorkbook = Directory.GetFiles(folder, "*.xlsx", SearchOption.TopDirectoryOnly)
-                .Where(x => !Path.GetFileName(x).StartsWith("~$", StringComparison.Ordinal))
-                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault();
+            var discoveredWorkbook = LoadTestingTool.Editing.SuiteNames.FindWorkbook(folder, _config.WorkbookName);
             var preferredWorkbook = Path.Combine(folder, _config.WorkbookName);
             var legacyWorkbook = string.IsNullOrWhiteSpace(candidate.Workbook) ? null : Path.GetFullPath(candidate.Workbook, folder);
             var configuredWorkbook = File.Exists(preferredWorkbook) ? preferredWorkbook : legacyWorkbook;
             var workbook = configuredWorkbook is not null && File.Exists(configuredWorkbook) ? configuredWorkbook : discoveredWorkbook;
             if (workbook is null)
             {
-                UiLog($"Skipping registered instance '{candidate.Name}': no XLSX workbook exists in {folder}");
+                UiLog($"Skipping registered suite '{candidate.Name}': no XLSX workbook exists in {folder}");
                 continue;
             }
             if (!File.Exists(preferredWorkbook) && workbook is not null && !Path.GetFileName(workbook).Equals(_config.WorkbookName, StringComparison.OrdinalIgnoreCase))
@@ -466,8 +463,8 @@ public sealed partial class MainWindow : Window
             _instances.Add(item);
         }
         FilterInstances();
-        _details.Text = $"Found {_instances.Count} instance(s). Configure in the Config tab; tick the instance and press Run selected.";
-        UiLog($"Instance refresh completed. root={root}; instances={_instances.Count}; elapsedNotMeasured=true");
+        _details.Text = $"Found {_instances.Count} suite{(_instances.Count == 1 ? "" : "s")}. Configure in the Config tab; tick the suite and press Run selected.";
+        UiLog($"Suite refresh completed. root={root}; suites={_instances.Count}; elapsedNotMeasured=true");
     }
 
     private void RegisterCentralInstance(string folder)
@@ -482,9 +479,9 @@ public sealed partial class MainWindow : Window
             root["Instances"] = instances;
             File.WriteAllText(_config.SettingsFile, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine);
             _config.Instances[name] = new UiInstanceDefinition { Enabled = true };
-            UiLog($"Registered instance centrally. instance={name}; settings={_config.SettingsFile}");
+            UiLog($"Registered suite centrally. suite={name}; settings={_config.SettingsFile}");
         }
-        catch (Exception ex) { UiLog($"Could not register instance centrally: {ex}"); _details.Text = $"Instance created, but central registration failed: {ex.Message}"; }
+        catch (Exception ex) { UiLog($"Could not register suite centrally: {ex}"); _details.Text = $"Suite created, but central registration failed: {ex.Message}"; }
     }
 
     private void SaveInstanceExecutionSettings(InstanceInfo item, string? maxParallelRowsText, string? iterationsText, string? threadIntervalText, string? iterationIntervalText, bool? generateResults = null, string? executionMode = null, bool? scenariosParallel = null)
@@ -533,7 +530,7 @@ public sealed partial class MainWindow : Window
                 foreach (var other in _instances) other.RunEnvironmentsParallel = scenariosParallel.Value;
                 item.RunEnvironmentsParallel = scenariosParallel.Value;
             }
-            UiLog($"Saved global execution settings. instance={item.Name}; maxParallelRows={maxParallelRows}; iterations={iterations}; threadIntervalMs={threadInterval}; iterationIntervalMs={iterationInterval}");
+            UiLog($"Saved global execution settings. suite={item.Name}; maxParallelRows={maxParallelRows}; iterations={iterations}; threadIntervalMs={threadInterval}; iterationIntervalMs={iterationInterval}");
             _details.Text = $"Saved for {item.Name}: {maxParallelRows} thread(s), {iterations} iteration(s), parallel-row start interval {threadInterval} ms, iteration interval {iterationInterval} ms.";
             RefreshDashboardDetails(force: true);
         }
@@ -569,7 +566,7 @@ public sealed partial class MainWindow : Window
                 central.SpoolResultsToDisk = spoolResultsToDisk;
             }
             _details.Text = $"Saved row execution settings for {item.Name}: max {maxConcurrentRows} concurrent row(s); disk spool {(spoolResultsToDisk ? "enabled" : "disabled")}.";
-            UiLog($"Saved bounded row settings. instance={item.Name}; maxConcurrentRows={maxConcurrentRows}; spoolResultsToDisk={spoolResultsToDisk}");
+            UiLog($"Saved bounded row settings. suite={item.Name}; maxConcurrentRows={maxConcurrentRows}; spoolResultsToDisk={spoolResultsToDisk}");
             RefreshDashboardDetails(force: true);
         }
         catch (Exception ex)
@@ -639,7 +636,7 @@ public sealed partial class MainWindow : Window
                 central.InternalLogErrorsOnly = item.InternalLogErrorsOnly;
                 central.HistorySheets = new Dictionary<string, bool>(item.HistorySheets, StringComparer.OrdinalIgnoreCase);
             }
-            UiLog($"Saved instance reporting settings. instance={item.Name}; generateResults={item.GenerateResults}; internalLogging={item.InternalLoggingEnabled}");
+            UiLog($"Saved suite reporting settings. suite={item.Name}; generateResults={item.GenerateResults}; internalLogging={item.InternalLoggingEnabled}");
             _details.Text = $"Saved reporting and storage settings for {item.Name}.";
             RefreshDashboardDetails(force: true);
         }
@@ -788,30 +785,30 @@ public sealed partial class MainWindow : Window
             Arg("--config", _config.SettingsFile); Arg("--instance", item.Name);
             Arg("--ui-launch-id", uiLaunchId); Arg("--ui-launch-at", uiLaunchAt.ToString("O"));
             foreach (var (name, value) in overrides ?? []) Arg(name, value);
-            UiLog($"Runner launch requested. instance={item.Name}; runId={item.CurrentRunId}; runner={runner}; args={JsonSerializer.Serialize(start.ArgumentList)}");
+            UiLog($"Runner launch requested. suite={item.Name}; runId={item.CurrentRunId}; runner={runner}; args={JsonSerializer.Serialize(start.ArgumentList)}");
             item.Process = Process.Start(start);
             if (item.Process is null) throw new InvalidOperationException("The runner process could not be started.");
             item.Process.EnableRaisingEvents = true;
-            item.Process.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) UiLog($"Runner stdout. instance={item.Name}; runId={item.CurrentRunId}; message={e.Data}"); };
+            item.Process.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) UiLog($"Runner stdout. suite={item.Name}; runId={item.CurrentRunId}; message={e.Data}"); };
             item.Process.ErrorDataReceived += (_, e) =>
             {
                 if (string.IsNullOrWhiteSpace(e.Data)) return;
-                UiLog($"Runner stderr. instance={item.Name}; runId={item.CurrentRunId}; message={e.Data}");
+                UiLog($"Runner stderr. suite={item.Name}; runId={item.CurrentRunId}; message={e.Data}");
                 var line = e.Data.Trim();
                 // Errors the runner could only print (startup failures, crashes) would otherwise never reach the Overview.
                 if (line.StartsWith("[Fatal]", StringComparison.OrdinalIgnoreCase)) Dispatcher.UIThread.Post(() => AddRunnerIssue(item, "Error", "Runner", line["[Fatal]".Length..].Trim()));
                 else if (line.StartsWith("[Warning]", StringComparison.OrdinalIgnoreCase)) Dispatcher.UIThread.Post(() => AddRunnerIssue(item, "Warning", "Runner", line["[Warning]".Length..].Trim()));
                 else if (line.StartsWith("Unhandled exception", StringComparison.OrdinalIgnoreCase)) Dispatcher.UIThread.Post(() => AddRunnerIssue(item, "Error", "Runner", line));
             };
-            item.Process.Exited += (_, _) => UiLog($"Runner process exited. instance={item.Name}; runId={item.CurrentRunId}; processId={item.Process?.Id}; exitCode={item.Process?.ExitCode}; hasEvents={item.EventMessages.Count > 0}");
+            item.Process.Exited += (_, _) => UiLog($"Runner process exited. suite={item.Name}; runId={item.CurrentRunId}; processId={item.Process?.Id}; exitCode={item.Process?.ExitCode}; hasEvents={item.EventMessages.Count > 0}");
             item.Process.BeginOutputReadLine();
             item.Process.BeginErrorReadLine();
-            UiLog($"Runner launch returned. instance={item.Name}; runId={item.CurrentRunId}; uiLaunchId={uiLaunchId}; processId={item.Process?.Id}; returnedAt={DateTimeOffset.Now:O}");
+            UiLog($"Runner launch returned. suite={item.Name}; runId={item.CurrentRunId}; uiLaunchId={uiLaunchId}; processId={item.Process?.Id}; returnedAt={DateTimeOffset.Now:O}");
             item.Status = "Running"; item.LastEvent = $"Started with testcases {selection}"; item.EventPosition = 0; item.EventLineIndex = 0; item.EventLinePositions.Clear(); item.Assertions.Clear();
             item.Requests.Clear(); item.ManualActions.Clear(); item.EventMessages.Clear(); item.CompletedRequests = null; item.AverageMs = null; ClearRunIssues(item);
             item.P95Ms = null; item.RequestsPerSecond = null; item.StartedAt = DateTimeOffset.Now; item.CompletedAt = null;
             item.EventMessages.Add($"{DateTime.Now:HH:mm:ss}  RUN started / testcases {selection}");
-            UiLog($"Run state initialized. instance={item.Name}; runId={item.CurrentRunId}; testcases={selection}; mode={item.RowsExecutionMode}; environments={environments}; dataIds={item.DataIdSelection}; internalLog={item.InternalLoggingEnabled}");
+            UiLog($"Run state initialized. suite={item.Name}; runId={item.CurrentRunId}; testcases={selection}; mode={item.RowsExecutionMode}; environments={environments}; dataIds={item.DataIdSelection}; internalLog={item.InternalLoggingEnabled}");
         }
         catch (Exception ex)
         {
@@ -828,7 +825,7 @@ public sealed partial class MainWindow : Window
     internal async Task<string?> RunFromEditorAsync(string instanceName, DataEditor.RunRequest request)
     {
         var item = _instances.FirstOrDefault(x => x.Name == instanceName);
-        if (item is null) return $"Instance '{instanceName}' is no longer in the dashboard.";
+        if (item is null) return $"Suite '{instanceName}' is no longer in the dashboard.";
         if (item.Process is { HasExited: false }) return $"{item.Name} is already running; stop it first.";
         // The choices are passed on the command line for this run only, so the dashboard's own saved selection is untouched.
         var (testcases, steps, dataIdSelection) = (item.TestcaseSelection, item.StepSelectionJson, item.DataIdSelection);
@@ -862,7 +859,7 @@ public sealed partial class MainWindow : Window
         if (item.Issues.Any(x => x.Identity.Equals(issue.Identity, StringComparison.OrdinalIgnoreCase) || x.Message.Equals(issue.Message, StringComparison.OrdinalIgnoreCase))) return;
         item.Issues.Add(issue);
         item.LastEvent = $"{severity}: {category} — {issue.Message}";
-        UiLog($"Run issue added. instance={item.Name}; severity={severity}; category={category}; message={issue.Message}");
+        UiLog($"Run issue added. suite={item.Name}; severity={severity}; category={category}; message={issue.Message}");
     }
 
     private void StopOne(InstanceInfo item, bool force)
@@ -886,13 +883,13 @@ public sealed partial class MainWindow : Window
                     item.LastEvent = "Graceful stop requested";
                 }
                 item.EventMessages.Add($"{DateTime.Now:HH:mm:ss}  {(force ? "FORCE STOP" : "STOP")} requested by user");
-                UiLog($"Runner stop requested. instance={item.Name}; runId={item.CurrentRunId}; force={force}; processId={item.Process?.Id}");
+                UiLog($"Runner stop requested. suite={item.Name}; runId={item.CurrentRunId}; force={force}; processId={item.Process?.Id}");
             }
             catch (Exception ex)
             {
                 item.Status = "Stop failed";
                 item.LastEvent = ex.Message;
-                UiLog($"Runner stop failed. instance={item.Name}; runId={item.CurrentRunId}; force={force}; error={ex}");
+                UiLog($"Runner stop failed. suite={item.Name}; runId={item.CurrentRunId}; force={force}; error={ex}");
             }
         }
     }
@@ -948,7 +945,7 @@ public sealed partial class MainWindow : Window
                 item.CompletedAt ??= DateTimeOffset.Now;
                 if (item.Process.ExitCode is not (0 or 3 or 2) && !item.Issues.Any(i => i.Severity.Equals("Error", StringComparison.OrdinalIgnoreCase) && !i.FromRequest))
                     AddRunnerIssue(item, "Error", "Runner", $"The runner stopped with exit code {item.Process.ExitCode} before it reported a result. See the internal log for details.");
-                UiLog($"Runner process exited. instance={item.Name}; runId={item.CurrentRunId}; processId={item.Process.Id}; exitCode={item.Process.ExitCode}; observedAt={DateTimeOffset.Now:O}");
+                UiLog($"Runner process exited. suite={item.Name}; runId={item.CurrentRunId}; processId={item.Process.Id}; exitCode={item.Process.ExitCode}; observedAt={DateTimeOffset.Now:O}");
             }
         }
         var pollElapsedMs = Stopwatch.GetElapsedTime(pollStarted).TotalMilliseconds;
@@ -980,7 +977,7 @@ public sealed partial class MainWindow : Window
             };
             if (!item.Issues.Any(x => x.Identity.Equals(issue.Identity, StringComparison.OrdinalIgnoreCase))) item.Issues.Add(issue);
             item.LastEvent = $"{issue.Severity}: {issue.Category} — {issue.Message}";
-            UiLog($"Runner issue applied. instance={item.Name}; severity={issue.Severity}; category={issue.Category}; message={issue.Message}");
+            UiLog($"Runner issue applied. suite={item.Name}; severity={issue.Severity}; category={issue.Category}; message={issue.Message}");
         }
         if (type == "actionmanual-pending")
         {
@@ -1006,7 +1003,7 @@ public sealed partial class MainWindow : Window
             // Answered asks of the same step are dropped (the new one replaces them); asks still waiting for an answer stay, so none is lost.
             item.ManualActions.RemoveAll(x => x != action && x.Identity.Equals(action.Identity, StringComparison.OrdinalIgnoreCase) && !x.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase));
             item.LastEvent = $"ACTION MANUAL PENDING: {requestId} / {action.Environment} / {action.StepName}";
-            UiLog($"Runner event applied. type=actionmanual-pending; instance={item.Name}; requestId={requestId}; environment={action.Environment}; step={action.StepName}");
+            UiLog($"Runner event applied. type=actionmanual-pending; suite={item.Name}; requestId={requestId}; environment={action.Environment}; step={action.StepName}");
             RefreshActionManualPanel();
         }
         if (type == "actionmanual-completed")
@@ -1027,7 +1024,7 @@ public sealed partial class MainWindow : Window
             var runtimeReference = e.TryGetProperty("runtimeReference", out var referenceProperty) ? referenceProperty.GetString() ?? "" : "";
             var failurePrefix = failureCategory.Equals("RuntimeReference", StringComparison.OrdinalIgnoreCase) ? $"RUNTIME REFERENCE FAILED: {runtimeReference} | " : "";
             item.LastEvent = $"{failurePrefix}DataId {e.GetProperty("dataId").GetString()} / Step {e.GetProperty("stepName").GetString()} [{stepType}] {e.GetProperty("result").GetString()} | HTTP {status} | assertions passed: {e.GetProperty("assertionsPassed").GetInt32()}, failed: {e.GetProperty("assertionsFailed").GetInt32()} | error: {error} | template: {template} | url: {targetUrl}";
-            UiLog($"Runner event applied. type=request-completed; instance={item.Name}; runId={item.CurrentRunId}; dataId={e.GetProperty("dataId").GetString()}; step={e.GetProperty("stepName").GetString()}; result={e.GetProperty("result").GetString()}; status={status}; failureCategory={failureCategory}; runtimeReference={runtimeReference}; assertionsPassed={e.GetProperty("assertionsPassed").GetInt32()}; assertionsFailed={e.GetProperty("assertionsFailed").GetInt32()}; error={error}");
+            UiLog($"Runner event applied. type=request-completed; suite={item.Name}; runId={item.CurrentRunId}; dataId={e.GetProperty("dataId").GetString()}; step={e.GetProperty("stepName").GetString()}; result={e.GetProperty("result").GetString()}; status={status}; failureCategory={failureCategory}; runtimeReference={runtimeReference}; assertionsPassed={e.GetProperty("assertionsPassed").GetInt32()}; assertionsFailed={e.GetProperty("assertionsFailed").GetInt32()}; error={error}");
         }
         if (type == "assertion-completed")
         {
@@ -1041,7 +1038,7 @@ public sealed partial class MainWindow : Window
             };
             item.Assertions.Add(assertion);
             if (assertion.Result == "FAIL") item.LastEvent = $"FAILED: {assertion.ResponsePath} expected {assertion.ExpectedValue} actual {assertion.ActualValue}";
-            UiLog($"Runner event applied. type=assertion-completed; instance={item.Name}; runId={item.CurrentRunId}; dataId={assertion.DataId}; step={assertion.StepName}; path={assertion.ResponsePath}; result={assertion.Result}; environment={assertion.Environment}");
+            UiLog($"Runner event applied. type=assertion-completed; suite={item.Name}; runId={item.CurrentRunId}; dataId={assertion.DataId}; step={assertion.StepName}; path={assertion.ResponsePath}; result={assertion.Result}; environment={assertion.Environment}");
         }
         if (type == "run-completed")
         {
@@ -1056,7 +1053,7 @@ public sealed partial class MainWindow : Window
                 item.LastEvent = $"Run completed: {item.Status}; p95: {p95} ms; RPS: {rps:F2}; history: {historyPath}";
             }
             var completedHistory = e.TryGetProperty("historyFile", out var historyEvent) ? historyEvent.GetString() ?? "" : "";
-            UiLog($"Runner event applied. type=run-completed; instance={item.Name}; runId={item.CurrentRunId}; result={item.Status}; history={completedHistory}");
+            UiLog($"Runner event applied. type=run-completed; suite={item.Name}; runId={item.CurrentRunId}; result={item.Status}; history={completedHistory}");
         }
     }
 
@@ -1064,7 +1061,7 @@ public sealed partial class MainWindow : Window
     {
         _selectedInstance = item;
         CatchUpInBackground(item);
-        UiLog($"Details selection changed. instance={item?.Name ?? "<none>"}; assertions={item?.Assertions.Count ?? 0}");
+        UiLog($"Details selection changed. suite={item?.Name ?? "<none>"}; assertions={item?.Assertions.Count ?? 0}");
         UpdateEnvironmentFilterOptions();
         UpdateDetailsText();
         RefreshAssertionList();
@@ -1079,7 +1076,7 @@ public sealed partial class MainWindow : Window
 
     private void OpenLatestResultWorkbook()
     {
-        if (_selectedInstance is null) { _details.Text = "Select an instance first."; UiLog("Open result workbook ignored. reason=no-selected-instance"); return; }
+        if (_selectedInstance is null) { _details.Text = "Select a suite first."; UiLog("Open result workbook ignored. reason=no-selected-instance"); return; }
         var folder = _selectedInstance.CurrentRunFolder;
         if (Directory.Exists(folder) && Path.GetFileName(folder).Equals("log", StringComparison.OrdinalIgnoreCase))
             folder = Directory.GetParent(folder)?.FullName ?? folder;
@@ -1089,8 +1086,8 @@ public sealed partial class MainWindow : Window
         path ??= Directory.Exists(_selectedInstance.HistoryFolder)
             ? Directory.GetFiles(_selectedInstance.HistoryFolder, "*.xlsx", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()
             : null;
-        if (path is null) { _details.Text = "No result Excel workbook exists for the current run yet."; UiLog($"Open result workbook ignored. instance={_selectedInstance.Name}; reason=file-not-found"); return; }
-        UiLog($"Opening latest result workbook. instance={_selectedInstance.Name}; path={path}");
+        if (path is null) { _details.Text = "No result Excel workbook exists for the current run yet."; UiLog($"Open result workbook ignored. suite={_selectedInstance.Name}; reason=file-not-found"); return; }
+        UiLog($"Opening latest result workbook. suite={_selectedInstance.Name}; path={path}");
         OpenExcelFile(path, "result workbook");
     }
 
@@ -1098,7 +1095,7 @@ public sealed partial class MainWindow : Window
     {
         if (_selectedInstance is null)
         {
-            _details.Text = "Select an instance first.";
+            _details.Text = "Select a suite first.";
             UiLog("Assertion comparison ignored. reason=no-selected-instance");
             return;
         }
@@ -1110,14 +1107,14 @@ public sealed partial class MainWindow : Window
         if (snapshot.Count == 0)
         {
             _details.Text = "No assertions are available for comparison yet.";
-            UiLog($"Assertion comparison ignored. instance={instance.Name}; reason=no-assertions");
+            UiLog($"Assertion comparison ignored. suite={instance.Name}; reason=no-assertions");
             return;
         }
 
         var outputFolder = Path.Combine(instance.ResultsFolder, "failed");
         var outputPath = Path.Combine(outputFolder, $"AssertionComparison_{instance.CurrentRunId}_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx");
         _details.Text = $"Generating assertion comparison...\nAssertions captured: {snapshot.Count}";
-        UiLog($"Assertion comparison started. instance={instance.Name}; runId={instance.CurrentRunId}; assertions={snapshot.Count}; output={outputPath}");
+        UiLog($"Assertion comparison started. suite={instance.Name}; runId={instance.CurrentRunId}; assertions={snapshot.Count}; output={outputPath}");
         try
         {
             await Task.Run(() => CreateAssertionComparisonWorkbook(snapshot, outputPath));
@@ -1127,12 +1124,12 @@ public sealed partial class MainWindow : Window
                 DatasetEditorLauncher.Open(outputPath);
                 _details.Text = $"Assertion comparison opened in the spreadsheet editor:\n{outputPath}";
             }
-            UiLog($"Assertion comparison completed. instance={instance.Name}; runId={instance.CurrentRunId}; output={outputPath}");
+            UiLog($"Assertion comparison completed. suite={instance.Name}; runId={instance.CurrentRunId}; output={outputPath}");
         }
         catch (Exception ex)
         {
             _details.Text = $"Could not create assertion comparison:\n{ex.Message}";
-            UiLog($"Assertion comparison failed. instance={instance.Name}; runId={instance.CurrentRunId}; error={ex}");
+            UiLog($"Assertion comparison failed. suite={instance.Name}; runId={instance.CurrentRunId}; error={ex}");
         }
     }
 
@@ -1240,8 +1237,8 @@ public sealed partial class MainWindow : Window
 
     private void OpenTemplatesFolder()
     {
-        if (_selectedInstance is null) { _details.Text = "Select an instance first."; UiLog("Open Templates folder ignored. reason=no-selected-instance"); return; }
-        UiLog($"Opening Templates folder. instance={_selectedInstance.Name}; path={_selectedInstance.TemplatesFolder}");
+        if (_selectedInstance is null) { _details.Text = "Select a suite first."; UiLog("Open Templates folder ignored. reason=no-selected-instance"); return; }
+        UiLog($"Opening Templates folder. suite={_selectedInstance.Name}; path={_selectedInstance.TemplatesFolder}");
         OpenFolder(_selectedInstance.TemplatesFolder, "Templates folder");
     }
 
@@ -1361,14 +1358,15 @@ public sealed partial class MainWindow : Window
             : eventDirectory.FullName;
     }
 
-    private static UiConfig LoadConfig()
+    /// <param name="settingsFile">The central settings file when it is known (after a tidy-up); otherwise it is looked for.</param>
+    private static UiConfig LoadConfig(string? settingsFile = null)
     {
         var basePath = AppContext.BaseDirectory;
         var root = new ConfigurationBuilder().SetBasePath(basePath).AddJsonFile("appsettings.json", optional: true).Build();
         var config = new UiConfig(); root.Bind(config);
         config.InstancesRoot = ResolveConfiguredPath(config.InstancesRoot, basePath);
         config.RunnerDll = ResolveConfiguredPath(config.RunnerDll, basePath);
-        config.SettingsFile = ResolveConfiguredPath(config.SettingsFile, basePath);
+        config.SettingsFile = settingsFile ?? ResolveConfiguredPath(config.SettingsFile, basePath);
         config.DocumentationFile = ResolveConfiguredPath(config.DocumentationFile, basePath);
         config.UiLogFile = ResolveConfiguredPath(config.UiLogFile, basePath);
         if (File.Exists(config.SettingsFile))
@@ -1380,6 +1378,7 @@ public sealed partial class MainWindow : Window
                 {
                     if (central["InstancesRoot"] is JsonValue instancesRoot && !string.IsNullOrWhiteSpace(instancesRoot.ToString()))
                         config.InstancesRoot = ResolveConfiguredPath(instancesRoot.ToString(), Path.GetDirectoryName(config.SettingsFile)!);
+                    else config.InstancesRoot = Path.Combine(Path.GetDirectoryName(config.SettingsFile)!, LoadTestingTool.Editing.SuiteNames.DefaultRoot(Path.GetDirectoryName(config.SettingsFile)!));
                     if (central["WorkbookName"] is JsonValue workbookName && !string.IsNullOrWhiteSpace(workbookName.ToString()))
                         config.WorkbookName = Path.GetFileName(workbookName.ToString());
                     if (central["DataEngineBackupFolder"] is JsonValue backupFolder && !string.IsNullOrWhiteSpace(backupFolder.ToString()))
@@ -1430,7 +1429,7 @@ public sealed partial class MainWindow : Window
 
         var direct = Path.GetFullPath(configured, basePath);
         var configuredLeaf = Path.GetFileName(Path.TrimEndingDirectorySeparator(configured));
-        var directDirectoryIsUsable = !configuredLeaf.Equals("Instances", StringComparison.OrdinalIgnoreCase)
+        var directDirectoryIsUsable = !LoadTestingTool.Editing.SuiteNames.IsRoot(configuredLeaf)
             || (Directory.Exists(direct) && IsUsableInstancesRoot(direct));
         if (File.Exists(direct) || (Directory.Exists(direct) && directDirectoryIsUsable)) return direct;
 
@@ -1454,7 +1453,7 @@ public sealed partial class MainWindow : Window
             foreach (var directory in ancestors)
                 if (File.Exists(Path.Combine(directory.FullName, fileName))) return Path.Combine(directory.FullName, fileName);
 
-        if (leaf.Equals("Instances", StringComparison.OrdinalIgnoreCase))
+        if (LoadTestingTool.Editing.SuiteNames.IsRoot(leaf))
             foreach (var directory in ancestors)
                 if (Directory.Exists(Path.Combine(directory.FullName, leaf))) return Path.Combine(directory.FullName, leaf);
 

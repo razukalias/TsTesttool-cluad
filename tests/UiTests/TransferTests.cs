@@ -256,7 +256,7 @@ public class CopyMenuTests
         shell.SelectedNode = testcase;
 
         var testcaseMenu = (Avalonia.Controls.ContextMenu)build.Invoke(window, [tree, testcase])!;
-        var copy = testcaseMenu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Copy to instance"));
+        var copy = testcaseMenu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Copy to suite"));
         var toTwo = copy.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Two"));
         toTwo.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
         await WaitAsync(() => target.Editor is not null && target.Testcases.Count == 2);
@@ -265,11 +265,11 @@ public class CopyMenuTests
         var step = source.Testcases[0].StepNodes[0];
         shell.SelectedNode = step;
         var stepMenu = (Avalonia.Controls.ContextMenu)build.Invoke(window, [tree, step])!;
-        var stepCopy = stepMenu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Copy to instance"));
+        var stepCopy = stepMenu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Copy to suite"));
         var two = stepCopy.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Equals(i.Header, "Two"));
         two.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.SubmenuOpenedEvent));
         var choices = two.Items.OfType<Avalonia.Controls.MenuItem>().Where(i => Equals(i.Tag, "copy-step-values")).ToList();
-        Assert.True(choices.Count >= 1, "the submenu lists the testcases of the other instance");
+        Assert.True(choices.Count >= 1, "the submenu lists the testcases of the other suite");
         Assert.Empty(choices[0].Items.OfType<Avalonia.Controls.MenuItem>());
         var withValues = choices[0];
         var before = target.Testcases[0].StepNodes.Count;

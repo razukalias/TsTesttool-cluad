@@ -44,10 +44,10 @@ public sealed class LocalAiWindow : Window
             radio.IsCheckedChanged += (_, _) => { if (radio.IsChecked == true) Save(s => s.Mode = mode); };
             return radio;
         }
-        var keep = new CheckBox { Content = "Keep the choices of runs that went right as examples (in each instance's LocalAI folder)", IsChecked = current.KeepExamples, Tag = "local-ai-keep" };
+        var keep = new CheckBox { Content = "Keep the choices of runs that went right as examples (in each suite's LocalAI folder)", IsChecked = current.KeepExamples, Tag = "local-ai-keep" };
         keep.IsCheckedChanged += (_, _) => Save(s => s.KeepExamples = keep.IsChecked == true);
         var learnNoise = new CheckBox { Content = "Learn from Use / Keep on the noise suggestions of a hybrid recording", IsChecked = current.LearnNoise, Tag = "local-ai-learn-noise" };
-        ToolTip.SetTip(learnNoise, "A path you keep is not suggested again; a path you use teaches the tool other requests like it (the same file with other numbers, the same word). Per instance, in its LocalAI folder.");
+        ToolTip.SetTip(learnNoise, "A path you keep is not suggested again; a path you use teaches the tool other requests like it (the same file with other numbers, the same word). Per suite, in its LocalAI folder.");
         learnNoise.IsCheckedChanged += (_, _) => Save(s => s.LearnNoise = learnNoise.IsChecked == true);
         _address.Text = current.ModelAddress; _model.Text = current.ModelName;
         _address.LostFocus += (_, _) => SaveModel();
@@ -86,7 +86,7 @@ public sealed class LocalAiWindow : Window
         if (BuiltInModel.HasOldInstall) Opened += async (_, _) => await MoveOldInstall();
         Closed += (_, _) => _installing?.Cancel();   // a stopped download goes on where it stopped next time
         var train = new Button { Content = "Train on my runs", Classes = { "primary" }, Tag = "local-ai-train" };
-        ToolTip.SetTip(train, "Teaches the classifier of every instance below from its own examples; takes seconds. The model is a small file in the instance's LocalAI folder.");
+        ToolTip.SetTip(train, "Teaches the classifier of every suite below from its own examples; takes seconds. The model is a small file in the suite's LocalAI folder.");
         train.Click += (_, _) => Train();
         var close = new Button { Content = "Close" }; close.Click += (_, _) => Close();
         var help = LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => this, () => "local-ai", "Open the manual: Local AI");
@@ -256,7 +256,7 @@ public sealed class LocalAiWindow : Window
             if (choices.Count > 0)
             {
                 var forget = new Button { Content = "Forget noise choices", FontSize = 11, Padding = new Thickness(8, 2), Tag = "local-ai-forget-noise" };
-                ToolTip.SetTip(forget, "Forgets what Use and Keep taught the tool for this instance; the rules' suggestions stay.");
+                ToolTip.SetTip(forget, "Forgets what Use and Keep taught the tool for this suite; the rules' suggestions stay.");
                 var instance = folder;
                 forget.Click += (_, _) => { NoiseLearning.Forget(instance); ShowInstances(); };
                 DockPanel.SetDock(forget, Dock.Right); line.Children.Add(forget);

@@ -11,13 +11,13 @@ public sealed class ReportWindow : Window
     private readonly IReadOnlyList<InstanceInfo> _instances;
     private readonly Func<IEnumerable<InstanceInfo>, ReportFilter, List<ReportRun>> _collect;
     private readonly TextBox _title = new() { Text = "Test report", Tag = "report-title", MinWidth = 260 };
-    private readonly TextBox _instance = new() { Watermark = "Instance names (& and |)", Tag = "report-instance", MinWidth = 220 };
+    private readonly TextBox _instance = new() { Watermark = "Suite names (& and |)", Tag = "report-instance", MinWidth = 220 };
     private readonly TextBox _testcase = new() { Watermark = "Testcase", Tag = "report-testcase", MinWidth = 160 };
     private readonly TextBox _environment = new() { Watermark = "Environment", Tag = "report-environment", MinWidth = 120 };
     private readonly ComboBox _status = new() { ItemsSource = new[] { "all results", "passed runs only", "failed runs only" }, SelectedIndex = 0, Tag = "report-status", MinWidth = 150 };
     private readonly CalendarDatePicker _from = new() { Watermark = "From date", SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "yyyy-MM-dd", Tag = "report-from", Width = 150 };
     private readonly CalendarDatePicker _to = new() { Watermark = "To date", SelectedDateFormat = CalendarDatePickerFormat.Custom, CustomDateFormatString = "yyyy-MM-dd", Tag = "report-to", Width = 150 };
-    private readonly ComboBox _runs = new() { ItemsSource = new[] { "newest run of each instance", "every run in the dates" }, SelectedIndex = 0, Tag = "report-runs", MinWidth = 220 };
+    private readonly ComboBox _runs = new() { ItemsSource = new[] { "newest run of each suite", "every run in the dates" }, SelectedIndex = 0, Tag = "report-runs", MinWidth = 220 };
     private readonly CheckBox _allSteps = new() { Content = "Every step (not only the failed ones)", Tag = "report-all-steps" };
     private readonly CheckBox _timings = new() { Content = "Durations (avg, p95)", IsChecked = true, Tag = "report-timings" };
     private readonly StackPanel _list = new() { Spacing = 2 };
@@ -42,8 +42,8 @@ public sealed class ReportWindow : Window
             Margin = new Thickness(14), Spacing = 4,
             Children =
             {
-                new TextBlock { Text = "Report of instances and runs", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                new TextBlock { Text = "Choose the instances (tick them), narrow the runs with the filters, then save the report as an HTML file or a PDF.", Opacity = .7, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                new TextBlock { Text = "Report of suites and runs", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                new TextBlock { Text = "Choose the suites (tick them), narrow the runs with the filters, then save the report as an HTML file or a PDF.", Opacity = .7, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Title", VerticalAlignment = VerticalAlignment.Center }, _title } },
                 filters,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { _allSteps, _timings } },
@@ -64,7 +64,7 @@ public sealed class ReportWindow : Window
     {
         var shown = 0;
         foreach (var (instance, box) in _ticks) { box.IsVisible = ReportFilter.Match(instance.Name, _instance.Text ?? string.Empty); if (box.IsVisible) shown++; }
-        _status2.Text = _instances.Count == 0 ? "There are no instances." : $"{shown} of {_instances.Count} instance(s) shown.";
+        _status2.Text = _instances.Count == 0 ? "There are no suites." : $"{shown} of {_instances.Count} instance(s) shown.";
     }
 
     public ReportFilter Filter() => new()
@@ -89,7 +89,7 @@ public sealed class ReportWindow : Window
 
     private async Task SaveAsync(bool pdf)
     {
-        if (!_ticks.Any(p => p.Value.IsChecked == true && p.Value.IsVisible)) { _status2.Text = "Tick at least one instance first."; return; }
+        if (!_ticks.Any(p => p.Value.IsChecked == true && p.Value.IsVisible)) { _status2.Text = "Tick at least one suite first."; return; }
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = pdf ? "Save the report as PDF" : "Save the report as HTML", SuggestedFileName = $"report-{DateTime.Now:yyyyMMdd-HHmm}.{(pdf ? "pdf" : "html")}", DefaultExtension = pdf ? "pdf" : "html" });
         if (file is null || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(file) is not { } path) return;
         _status2.Text = "Reading the runs…";

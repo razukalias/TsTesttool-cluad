@@ -1,23 +1,23 @@
 <#
 .SYNOPSIS
-  Builds the tool into one folder with UI, Runner and Instances side by side.
+  Builds the tool into one folder with UI, Runner and Suites side by side.
 
 .DESCRIPTION
   publish\
     UI\               the editor (LoadTestingTool.UI.exe)
     Runner\           the test runner (LoadTestingTool.exe)
-    Instances\        your instance folders, one per instance (created if missing)
+    Suites\           your suites, one folder each (created if missing; an older Instances\ keeps its name)
     Models\           the built-in language model, when installed in Tools > Local AI (kept)
     appsettings.json  the central settings shared by UI and runner (kept if it already exists)
     Start.cmd         starts the UI
 
-  Run it again after every change: UI\ and Runner\ are replaced, while Instances\, Models\ and
+  Run it again after every change: UI\ and Runner\ are replaced, while Suites\, Models\ and
   appsettings.json are left alone so your data, model and settings survive.
 
 .EXAMPLE
   .\publish.ps1
   .\publish.ps1 -Output D:\TestTool
-  .\publish.ps1 -WithSampleInstances      # also copy the sample instances that are in the repo (only the ones not there yet)
+  .\publish.ps1 -WithSampleSuites         # also copy the sample suites that are in the repo (only the ones not there yet)
   .\publish.ps1 -SelfContained            # bundle the .NET runtime (bigger, runs without .NET installed)
   .\publish.ps1 -ResetSettings            # overwrite appsettings.json with the repo's version
 #>
@@ -25,7 +25,7 @@
 param(
     [string]$Output = (Join-Path $PSScriptRoot 'publish'),
     [switch]$SelfContained,
-    [switch]$WithSampleInstances,
+    [Alias('WithSampleInstances')][switch]$WithSampleSuites,
     [switch]$ResetSettings
 )
 
@@ -59,13 +59,17 @@ if ($ResetSettings -or -not (Test-Path $settings)) {
     Write-Host 'Kept your existing appsettings.json' -ForegroundColor DarkGray
 }
 
-# Instances: always exists; samples are copied only when asked, and never over an existing instance.
-$instances = Join-Path $Output 'Instances'
-New-Item -ItemType Directory -Force -Path $instances | Out-Null
-if ($WithSampleInstances) {
-    foreach ($source in Get-ChildItem (Join-Path $root 'Instances') -Directory) {
-        $destination = Join-Path $instances $source.Name
-        if (Test-Path $destination) { Write-Host "Instance $($source.Name) already exists, left as is" -ForegroundColor DarkGray; continue }
+# The folder with the suites is the one the settings name (Instances in older ones, until Tools > Tidy up names and folders renames it). It always exists;
+# samples are copied only when asked, and never over an existing suite.
+$suitesName = $null
+try { $suitesName = (Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json).InstancesRoot } catch { Write-Warning "appsettings.json could not be read: $($_.Exception.Message)" }
+if (-not $suitesName) { $suitesName = if ((Test-Path (Join-Path $Output 'Instances')) -and -not (Test-Path (Join-Path $Output 'Suites'))) { 'Instances' } else { 'Suites' } }
+$suites = if ([System.IO.Path]::IsPathRooted($suitesName)) { $suitesName } else { [System.IO.Path]::GetFullPath((Join-Path $Output $suitesName)) }
+New-Item -ItemType Directory -Force -Path $suites | Out-Null
+if ($WithSampleSuites) {
+    foreach ($source in Get-ChildItem (Join-Path $root 'Suites') -Directory) {
+        $destination = Join-Path $suites $source.Name
+        if (Test-Path $destination) { Write-Host "Suite $($source.Name) already exists, left as is" -ForegroundColor DarkGray; continue }
         New-Item -ItemType Directory -Path $destination | Out-Null
         Get-ChildItem $source.FullName -File | Where-Object { $_.Extension -in '.xlsx', '.md' -and $_.Name -notlike '~$*' -and $_.Name -notlike '*.backup.*' } |
             Copy-Item -Destination $destination
@@ -73,7 +77,7 @@ if ($WithSampleInstances) {
             $path = Join-Path $source.FullName $folder
             if (Test-Path $path) { Copy-Item $path (Join-Path $destination $folder) -Recurse }
         }
-        Write-Host "Copied sample instance $($source.Name)" -ForegroundColor Cyan
+        Write-Host "Copied sample suite $($source.Name)" -ForegroundColor Cyan
     }
 }
 
@@ -87,6 +91,6 @@ Write-Host ''
 Write-Host 'Done.' -ForegroundColor Green
 Write-Host "  UI        $Output\UI\LoadTestingTool.UI.exe"
 Write-Host "  Runner    $Output\Runner\LoadTestingTool.exe"
-Write-Host "  Instances $instances   <- put your instance folders here"
+Write-Host "  Suites    $suites   <- put your suites here"
 Write-Host "  Settings  $settings"
 Write-Host "Start it with $Output\Start.cmd"

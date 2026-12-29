@@ -160,7 +160,7 @@ internal static class HistoryComparisonWorkbook
 
     private static void WriteSummary(IXLWorksheet sheet, IReadOnlyList<HistoryFileItem> files, IReadOnlyList<ComparisonCell> rows)
     {
-        sheet.Cell(1, 1).Value = "Instance"; sheet.Cell(1, 2).Value = "Environment"; sheet.Cell(1, 3).Value = "Filename"; sheet.Cell(1, 4).Value = "Compared cells"; sheet.Cell(1, 5).Value = "Different cells"; sheet.Cell(1, 6).Value = "Failure cells";
+        sheet.Cell(1, 1).Value = "Suite"; sheet.Cell(1, 2).Value = "Environment"; sheet.Cell(1, 3).Value = "Filename"; sheet.Cell(1, 4).Value = "Compared cells"; sheet.Cell(1, 5).Value = "Different cells"; sheet.Cell(1, 6).Value = "Failure cells";
         for (var i = 0; i < files.Count; i++)
         {
             var row = i + 2; var values = rows.Select(x => x.Values[i]).ToList();

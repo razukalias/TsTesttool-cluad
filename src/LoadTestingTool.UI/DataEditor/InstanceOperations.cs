@@ -28,12 +28,7 @@ public static class InstanceOperations
 
     /// <summary>The workbook of an instance folder: the preferred name if present, otherwise the only/first .xlsx.</summary>
     public static string? FindWorkbook(string folder, string preferredName)
-    {
-        if (!Directory.Exists(folder)) return null;
-        var preferred = Path.Combine(folder, preferredName);
-        if (File.Exists(preferred)) return preferred;
-        return Directory.EnumerateFiles(folder, "*.xlsx").Where(f => !Path.GetFileName(f).StartsWith("~$", StringComparison.Ordinal)).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-    }
+        => LoadTestingTool.Editing.SuiteNames.FindWorkbook(folder, preferredName);
 
     /// <summary>Why <paramref name="name"/> cannot be an instance name under <paramref name="root"/>, or null.</summary>
     public static string? CheckName(string root, string name)
@@ -41,7 +36,7 @@ public static class InstanceOperations
         name = name.Trim();
         if (name.Length == 0) return "Enter a name.";
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name is "." or "..") return "That name has characters a folder cannot have.";
-        return Directory.Exists(Path.Combine(root, name)) ? $"An instance called {name} already exists." : null;
+        return Directory.Exists(Path.Combine(root, name)) ? $"A suite called {name} already exists." : null;
     }
 
     /// <summary>A free name like <c>Name_copy</c>, <c>Name_copy2</c>.</summary>

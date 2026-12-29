@@ -13,9 +13,9 @@ Logs/
 *.xlsm
 *.zip
 
-# ...but keep the workbooks that define the test instances and samples
+# ...but keep the workbooks that define the test suites and samples
 !/DataEngine-all-parameters.xlsx
-!/Instances/*/*.xlsx
+!/Suites/*/*.xlsx
 !/samples/**/*.xlsx
 
 # Excel lock/temp files and the editor's automatic backups stay ignored everywhere

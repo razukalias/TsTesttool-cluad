@@ -27,22 +27,22 @@ internal static class GlobalValidationService
     public static IReadOnlyList<InstanceValidationResult> ValidateAll(IEnumerable<InstanceInfo> instances, IReadOnlyList<string> globalEnvironments)
     {
         var list = instances.ToList();
-        if (list.Count == 0) return [new InstanceValidationResult("Global", [Issue("ERROR", "Instances", "No instances are registered.", "Add an instance to the central appsettings.json file.")])];
+        if (list.Count == 0) return [new InstanceValidationResult("Global", [Issue("ERROR", "Suites", "No suites are registered.", "Add a suite to the central appsettings.json file.")])];
         return list.Select(instance => ValidateInstance(instance, globalEnvironments)).ToList();
     }
 
     internal static InstanceValidationResult ValidateInstance(InstanceInfo item, IReadOnlyList<string> globalEnvironments)
     {
         var issues = new List<ValidationIssue>();
-        var name = string.IsNullOrWhiteSpace(item.Name) ? "Unnamed instance" : item.Name;
+        var name = string.IsNullOrWhiteSpace(item.Name) ? "Unnamed suite" : item.Name;
         try
         {
             if (string.IsNullOrWhiteSpace(item.FolderPath))
-                issues.Add(Issue("ERROR", name, "The instance folder is empty.", "Set a valid Folder value in the central appsettings.json file."));
+                issues.Add(Issue("ERROR", name, "The suite folder is empty.", "Set a valid Folder value in the central appsettings.json file."));
             else if (!Directory.Exists(item.FolderPath))
-                issues.Add(Issue("ERROR", $"{name} / folder", $"Instance folder does not exist: {item.FolderPath}", "Create the folder or correct the instance Folder path."));
+                issues.Add(Issue("ERROR", $"{name} / folder", $"Suite folder does not exist: {item.FolderPath}", "Create the folder or correct the suite Folder path."));
             else if (!CanReadDirectory(item.FolderPath, out var folderError))
-                issues.Add(Issue("ERROR", $"{name} / folder", $"Instance folder cannot be read: {folderError}", "Check permissions and ensure the folder is available."));
+                issues.Add(Issue("ERROR", $"{name} / folder", $"Suite folder cannot be read: {folderError}", "Check permissions and ensure the folder is available."));
 
             ValidateConfiguredFolder(issues, name, "Templates", item.TemplatesFolder);
             ValidateConfiguredFolder(issues, name, "Scripts/workspace", item.FolderPath);
@@ -54,7 +54,7 @@ internal static class GlobalValidationService
 
             if (!File.Exists(item.WorkbookPath))
             {
-                issues.Add(Issue("ERROR", $"{name} / workbook", $"Workbook was not found: {item.WorkbookPath}", "Place the workbook at the configured path or update the central instance Workbook value."));
+                issues.Add(Issue("ERROR", $"{name} / workbook", $"Workbook was not found: {item.WorkbookPath}", "Place the workbook at the configured path or update the central suite Workbook value."));
                 return Finish(name, issues);
             }
             if (!CanReadFile(item.WorkbookPath, out var workbookError))
@@ -82,18 +82,18 @@ internal static class GlobalValidationService
                 foreach (var step in testcase.Steps.Where(x => x.Enabled)) ValidateStep(issues, item, testcase, step, generatedArtifacts);
             }
             ValidateSavedSelection(issues, item, workbook, globalEnvironments);
-            if (!item.HistorySheets.Values.Any(x => x)) issues.Add(Issue("WARNING", $"{name} / history", "All history sheets are disabled.", "Enable at least one history sheet in the instance History settings tab."));
+            if (!item.HistorySheets.Values.Any(x => x)) issues.Add(Issue("WARNING", $"{name} / history", "All history sheets are disabled.", "Enable at least one history sheet in the suite History settings tab."));
         }
         catch (Exception ex)
         {
-            issues.Add(Issue("ERROR", name, $"Unexpected validation failure: {ex.Message}", "Review the central configuration and instance files, then validate again."));
+            issues.Add(Issue("ERROR", name, $"Unexpected validation failure: {ex.Message}", "Review the central configuration and suite files, then validate again."));
         }
         return Finish(name, issues);
     }
 
     private static InstanceValidationResult Finish(string name, List<ValidationIssue> issues)
     {
-        if (issues.Count == 0) issues.Add(Issue("PASS", name, "Workbook and referenced instance resources passed validation.", "No action required."));
+        if (issues.Count == 0) issues.Add(Issue("PASS", name, "Workbook and referenced suite resources passed validation.", "No action required."));
         return new InstanceValidationResult(name, issues);
     }
 
@@ -116,7 +116,7 @@ internal static class GlobalValidationService
                     catch (JsonException ex) { issues.Add(Issue("ERROR", location, $"Template JSON is invalid: {ex.Message}", "Fix the JSON syntax in the referenced template file.")); }
                 }
             }
-            catch (Exception ex) { issues.Add(Issue("ERROR", location, $"Template path is unsafe or invalid: {ex.Message}", "Use a template path inside the instance Templates folder.")); }
+            catch (Exception ex) { issues.Add(Issue("ERROR", location, $"Template path is unsafe or invalid: {ex.Message}", "Use a template path inside the suite Templates folder.")); }
         }
 
         try
@@ -183,7 +183,7 @@ internal static class GlobalValidationService
             if (!File.Exists(path)) issues.Add(Issue("ERROR", location, $"{label} file was not found: {source}", $"Create '{path}' or update the source path."));
             else if (!CanReadFile(path, out var error)) issues.Add(Issue("ERROR", location, $"{label} file cannot be read: {error}", "Check file permissions and close any locking application."));
         }
-        catch (Exception ex) { issues.Add(Issue("ERROR", location, $"{label} path is unsafe: {ex.Message}", "Use a relative path inside the instance workspace.")); }
+        catch (Exception ex) { issues.Add(Issue("ERROR", location, $"{label} path is unsafe: {ex.Message}", "Use a relative path inside the suite workspace.")); }
     }
 
     private static void ValidateFilePath(List<ValidationIssue> issues, InstanceInfo item, string location, string path, string action, HashSet<string> generatedArtifacts)
@@ -204,7 +204,7 @@ internal static class GlobalValidationService
             else if (readsFile && !File.Exists(fullPath) && generatedArtifacts.Contains(normalized))
                 issues.Add(Issue("INFO", location, $"Runtime artifact will be available: {path}", "An earlier enabled Write or Append step creates this file before it is read. No action required."));
         }
-        catch (Exception ex) { issues.Add(Issue("ERROR", location, $"File path is unsafe: {ex.Message}", "Use a relative path inside the instance workspace.")); }
+        catch (Exception ex) { issues.Add(Issue("ERROR", location, $"File path is unsafe: {ex.Message}", "Use a relative path inside the suite workspace.")); }
     }
 
     private static void ValidateSavedSelection(List<ValidationIssue> issues, InstanceInfo item, WorkbookModel workbook, IReadOnlyList<string> globalEnvironments)
@@ -214,7 +214,7 @@ internal static class GlobalValidationService
             foreach (var token in item.TestcaseSelection.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 if (int.TryParse(token, out var index) && workbook.Testcases.All(x => x.TestcaseIndex != index)) issues.Add(Issue("ERROR", location, $"Selected testcase {index} no longer exists.", "Open the execution selection editor and choose existing testcases."));
         foreach (var environment in item.EnvironmentSelection.Split([',', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            if (!globalEnvironments.Contains(environment, StringComparer.OrdinalIgnoreCase)) issues.Add(Issue("ERROR", location, $"Selected environment '{environment}' is not defined globally.", "Add the environment in Manage global environments or remove it from this instance selection."));
+            if (!globalEnvironments.Contains(environment, StringComparer.OrdinalIgnoreCase)) issues.Add(Issue("ERROR", location, $"Selected environment '{environment}' is not defined globally.", "Add the environment in Manage global environments or remove it from this suite selection."));
         if (!string.IsNullOrWhiteSpace(item.StepSelectionJson))
         {
             try
@@ -228,7 +228,7 @@ internal static class GlobalValidationService
                             issues.Add(Issue("ERROR", location, $"Selected step '{step}' is missing or disabled for testcase {pair.Key}.", "Open the execution selection editor and select enabled steps."));
                 }
             }
-            catch (Exception ex) { issues.Add(Issue("ERROR", location, $"Saved step selection is invalid: {ex.Message}", "Re-save the instance selection from the execution editor.")); }
+            catch (Exception ex) { issues.Add(Issue("ERROR", location, $"Saved step selection is invalid: {ex.Message}", "Re-save the suite selection from the execution editor.")); }
         }
         try
         {
@@ -242,8 +242,8 @@ internal static class GlobalValidationService
 
     private static void ValidateConfiguredFolder(List<ValidationIssue> issues, string instance, string label, string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) { issues.Add(Issue("ERROR", $"{instance} / {label}", "The configured path is empty.", "Set a valid path in the central instance configuration.")); return; }
-        if (!Directory.Exists(path)) issues.Add(Issue("WARNING", $"{instance} / {label}", $"Folder does not exist yet: {path}", "Create the folder or run the instance once if the folder is created automatically."));
+        if (string.IsNullOrWhiteSpace(path)) { issues.Add(Issue("ERROR", $"{instance} / {label}", "The configured path is empty.", "Set a valid path in the central suite configuration.")); return; }
+        if (!Directory.Exists(path)) issues.Add(Issue("WARNING", $"{instance} / {label}", $"Folder does not exist yet: {path}", "Create the folder or run the suite once if the folder is created automatically."));
         else if (!CanReadDirectory(path, out var error)) issues.Add(Issue("ERROR", $"{instance} / {label}", $"Folder cannot be read: {error}", "Check folder permissions."));
     }
 
@@ -259,8 +259,8 @@ internal static class GlobalValidationService
 
     private static void ValidateExecutionSettings(List<ValidationIssue> issues, string instance, InstanceInfo item)
     {
-        if (item.MaxParallelRows < 1) issues.Add(Issue("ERROR", $"{instance} / execution", "MaxParallelRows must be at least 1.", "Save a valid MaxParallelRows value in the instance Execution settings."));
-        if (item.Iterations < 1) issues.Add(Issue("ERROR", $"{instance} / execution", "Iterations must be at least 1.", "Save a valid Iterations value in the instance Execution settings."));
+        if (item.MaxParallelRows < 1) issues.Add(Issue("ERROR", $"{instance} / execution", "MaxParallelRows must be at least 1.", "Save a valid MaxParallelRows value in the suite Execution settings."));
+        if (item.Iterations < 1) issues.Add(Issue("ERROR", $"{instance} / execution", "Iterations must be at least 1.", "Save a valid Iterations value in the suite Execution settings."));
         if (item.ParallelRowStartIntervalMs < 0 || item.IterationIntervalMs < 0) issues.Add(Issue("ERROR", $"{instance} / execution", "Execution intervals cannot be negative.", "Use zero or a positive interval value."));
         if (!item.RowsExecutionMode.Equals("parallel", StringComparison.OrdinalIgnoreCase) && !item.RowsExecutionMode.Equals("sequential", StringComparison.OrdinalIgnoreCase)) issues.Add(Issue("ERROR", $"{instance} / execution", $"Unsupported RowsExecutionMode '{item.RowsExecutionMode}'.", "Use parallel or sequential."));
     }

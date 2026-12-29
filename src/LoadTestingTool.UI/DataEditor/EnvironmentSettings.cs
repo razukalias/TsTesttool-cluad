@@ -41,10 +41,16 @@ public interface IEnvironmentSettings
     string? RegisterInstance(string name, string? copyFrom);
 
     /// <summary>Renames an instance in appsettings.json (its settings move to the new name). Returns null on success, otherwise why not.</summary>
-    string? RenameInstance(string oldName, string newName) => "Renaming instances is not supported here.";
+    string? RenameInstance(string oldName, string newName) => "Renaming suites is not supported here.";
+
+    /// <summary>The central folder for workbook backups, or null when it is not known here.</summary>
+    string? BackupFolder => null;
+
+    /// <summary>Reads the settings file again after folders were renamed and returns the suites there are now (name and workbook).</summary>
+    IReadOnlyList<(string Name, string Path)> ReloadSuites() => [];
 
     /// <summary>Takes an instance out of appsettings.json. Returns null on success, otherwise why not.</summary>
-    string? UnregisterInstance(string name) => "Deleting instances is not supported here.";
+    string? UnregisterInstance(string name) => "Deleting suites is not supported here.";
 
     /// <summary>Replaces the central list of environment names (after an add or a remove) and drops removed names from every instance's selection. Returns null on success, otherwise why not.</summary>
     string? SaveEnvironmentList(IReadOnlyList<string> environments) => "Changing the environment list is not supported here.";

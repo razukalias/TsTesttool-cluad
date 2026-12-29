@@ -37,7 +37,7 @@ The value you expect. A cell can have its own verb: `{contains}CREATED`. An empt
 
 `<From_response_Fetch.id_r>` in a cell compares with a value an earlier step returned; `<From_request_orderid_r>` with a value of this row's request data.
 
-> **Example:** In the *Tour* example (Tools ▾ › Example instances), row H1 of testcase Http has `{eq}GetOrder.status` = `CREATED` and `{gte}GetOrder.lines.#count` = `2`. The mock server answers with status CREATED and two lines, so both pass.
+> **Example:** In the *Tour* example (Tools ▾ › Example suites), row H1 of testcase Http has `{eq}GetOrder.status` = `CREATED` and `{gte}GetOrder.lines.#count` = `2`. The mock server answers with status CREATED and two lines, so both pass.
 
 ## Reading a failure
 

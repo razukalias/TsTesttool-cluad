@@ -16,8 +16,8 @@ Fresh | the steps after them generate new values
 
 | Way | Where | What it does |
 |---|---|---|
-| **Re-run…** | Right-click a testcase, instance or step › **Re-run…** | Opens **Re-run from history** for the selected testcase |
-| **Re-run center** | **Tools ▾ › Re-run center…** in the editor's left panel | Collects the failed rows of every instance and re-runs the ones you tick, all at once |
+| **Re-run…** | Right-click a testcase, suite or step › **Re-run…** | Opens **Re-run from history** for the selected testcase |
+| **Re-run center** | **Tools ▾ › Re-run center…** in the editor's left panel | Collects the failed rows of every suite and re-runs the ones you tick, all at once |
 | **Reuse last values** | The box in the editor's run options (and a box per step) | The **next** run only uses the last run's values; the box clears itself when that run starts |
 
 ### Re-run from history
@@ -27,7 +27,7 @@ A window for one testcase (it does not block the editor):
 1. Pick an **earlier run** by date and time (**Load older runs** reads further back).
 2. The **failed rows** of that run are listed and ticked; change the ticks (**Tick all**, **Tick none**). Rows of environments you untick at the top are not listed.
 3. **Each row has its own steps**, set by your [Re-run rules](#re-run-rules) from the step that failed in *that* row. Click a step chip to cycle it: **not run → old data → fresh data**. A ✕ marks the step that failed. **Steps by the rules** sets every row again from the rules.
-4. Press **Re-run**. The new run records which run it repeats. Rows whose steps differ cannot share one run, so they run **one group after another** on the instance (the status line says *group 1 of 2*, …).
+4. Press **Re-run**. The new run records which run it repeats. Rows whose steps differ cannot share one run, so they run **one group after another** on the suite (the status line says *group 1 of 2*, …).
 
 ```mock
 title: Re-run from history — Order
@@ -52,16 +52,16 @@ If step 2 compares a value with a random number step 1 sent, step 2 must see the
 
 ## The re-run center
 
-The center lists every **failed row** (data ID × environment) of all instances as a card: what failed, where and why, and the row's steps as small chips.
+The center lists every **failed row** (data ID × environment) of all suites as a card: what failed, where and why, and the row's steps as small chips.
 
 * Each card has a tick for the row. **Tick all shown**, **Untick all shown** and **Untick everything** work on the filtered list; **Read again** re-reads the results.
 * By default the step that failed runs again **with its old data**, the steps **after** it run with **fresh data**, and the steps **before** it do not run (their old values are put back for the later steps). Every step chip can be changed by hand: tick it to run it, and choose old or fresh data.
 * A ticked row needs at least one ticked step (*Tick at least one step of a ticked row.*).
-* **Re-run ticked rows** starts one runner per instance, all at the same time, and compares the result with the state before.
+* **Re-run ticked rows** starts one runner per suite, all at the same time, and compares the result with the state before.
 * When the batch ends, **Report ready** gives **Open the HTML report**, **Open the Excel report** and **Open the report folder**.
 
 ```mock
-title: Re-run center — failed rows of all instances
+title: Re-run center — failed rows of all suites
 [Tick all shown] [Untick all shown] [Untick everything] [Read again]
 ---
 [x] Shop · Orders · qa · D7   ✗ Verify: expected CREATED, actual PAID
@@ -104,6 +104,6 @@ The command line is not affected: `--rerun-steps` still means exactly what you l
 * `--rerun-of <runId>` uses the data of that run instead of the newest one, and the history records the link.
 * `--rows-by-environment '{"qa":["D7"],"":["D9"]}'` limits the data rows per environment (`""` is the default environment).
 
-> **Example:** `dotnet LoadTestingTool.dll --instance Shop --testcases 1 --rerun-steps '{"1":["Verify"]}' --rows-by-environment '{"qa":["D7"]}'`
+> **Example:** `dotnet LoadTestingTool.dll --suite Shop --testcases 1 --rerun-steps '{"1":["Verify"]}' --rows-by-environment '{"qa":["D7"]}'`
 
 Cells you edited since the run still get new values; only unchanged generated cells are put back.

@@ -52,7 +52,7 @@ public class EditorShellTests
 
         shell.InstanceFilter = "integration";                       // case-insensitive, matches the hidden prefix part too
         Assert.Equal(["DataEngine_IntegrationScenarios"], shell.VisibleInstances.Select(i => i.Name));
-        Assert.Equal("1 of 2 instances shown", shell.InstanceFilterText);
+        Assert.Equal("1 of 2 suites shown", shell.InstanceFilterText);
         Assert.Equal("(1)", shell.RunShownBadge);
 
         shell.InstanceFilter = "dataengine & scen";                 // any word matches; both words hit the same instance

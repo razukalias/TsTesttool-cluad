@@ -21,7 +21,7 @@ internal static class Program
         try
         {
             var settingsPath = GetCommandLineValue(args, "--config", "--settings");
-            var instanceKey = GetCommandLineValue(args, "--instance");
+            var instanceKey = GetCommandLineValue(args, "--suite", "--instance");
             var serveConfig = GetCommandLineValue(args, "--serve");
             if (args.Any(x => x.Equals("--install-agent", StringComparison.OrdinalIgnoreCase) || x.Equals("--uninstall-agent", StringComparison.OrdinalIgnoreCase)))
                 return LoadTestingTool.Execution.Agents.AgentInstaller.Run(args.Any(x => x.Equals("--uninstall-agent", StringComparison.OrdinalIgnoreCase)), GetCommandLineValue(args, "--share"), GetCommandLineValue(args, "--name"), GetCommandLineValue(args, "--max-jobs"), Console.Out);
@@ -367,11 +367,11 @@ internal static class Program
 
     private static string WriteStartupFailureLog(AppConfig config, string runId, string workbookPath, string[] args, Exception exception)
     {
-        var folder = Path.Combine(config.LogsFolder, $"run_{InternalLogger.SafeFolderName(runId)}", "startup");
-        using var logger = new InternalLogger(folder, config.InstanceId, runId, true);
+        var file = $"startup_failed_{InternalLogger.SafeFolderName(runId)}.log";
+        using var logger = new InternalLogger(config.LogsFolder, config.InstanceId, runId, true, null, file);
         logger.Info($"Runner startup/preflight failure. Workbook={workbookPath}; arguments={string.Join(' ', args)}");
         logger.Error("Runner did not reach testcase execution.", exception);
-        return logger.FilePath ?? Path.Combine(folder, "internal.log");
+        return logger.FilePath ?? Path.Combine(config.LogsFolder, file);
     }
 
     private static async Task RunTestcaseAsync(TestcaseDefinition testcase, string environment, WorkbookModel workbook, RunResult overall, HttpClient http, AppConfig config, string runId, RuntimeSelection selection, IReadOnlyDictionary<int, IReadOnlySet<string>> filters, string uiLaunchId, string uiLaunchAt, CancellationToken cancellationToken)
@@ -541,8 +541,10 @@ internal static class Program
             config.TemplatesFolder = Own(config.TemplatesFolder); config.HistoryFolder = Own(config.HistoryFolder); config.LogsFolder = Own(config.LogsFolder); config.ResultsFolder = Own(config.ResultsFolder);
             return config;
         }
-        if (!config.Instances.TryGetValue(instanceKey, out var instance)) throw new InvalidDataException($"Instance '{instanceKey}' was not found in central settings '{path}'.");
-        var instancesRoot = ResolveCentralPath(baseDirectory, config.InstancesRoot, "Instances");
+        // a name from before the folders lost their DataEngine_ still finds its suite
+        if (!config.Instances.ContainsKey(instanceKey) && config.Instances.ContainsKey(LoadTestingTool.Editing.SuiteNames.WithoutPrefix(instanceKey))) instanceKey = LoadTestingTool.Editing.SuiteNames.WithoutPrefix(instanceKey);
+        if (!config.Instances.TryGetValue(instanceKey, out var instance)) throw new InvalidDataException($"Suite '{instanceKey}' was not found in central settings '{path}'.");
+        var instancesRoot = ResolveCentralPath(baseDirectory, string.IsNullOrWhiteSpace(root["InstancesRoot"]) ? LoadTestingTool.Editing.SuiteNames.DefaultRoot(baseDirectory) : config.InstancesRoot, LoadTestingTool.Editing.SuiteNames.Root);
         var derivedFolder = Path.GetFullPath(instanceKey, instancesRoot);
         var legacyFolder = string.IsNullOrWhiteSpace(instance.Folder) ? string.Empty : ResolveCentralPath(baseDirectory, instance.Folder, instanceKey);
         var instanceFolder = Directory.Exists(derivedFolder) || string.IsNullOrWhiteSpace(legacyFolder) ? derivedFolder : legacyFolder;
@@ -557,9 +559,7 @@ internal static class Program
         var legacyWorkbook = string.IsNullOrWhiteSpace(instance.Workbook) ? string.Empty : ResolveCentralPath(instanceFolder, instance.Workbook, globalWorkbook);
         config.ExcelFilePath = File.Exists(preferredWorkbook) ? preferredWorkbook
             : File.Exists(legacyWorkbook) ? legacyWorkbook
-            : Directory.Exists(instanceFolder)
-                ? Directory.GetFiles(instanceFolder, "*.xlsx", SearchOption.TopDirectoryOnly).FirstOrDefault(x => !Path.GetFileName(x).StartsWith("~$", StringComparison.OrdinalIgnoreCase)) ?? preferredWorkbook
-                : preferredWorkbook;
+            : LoadTestingTool.Editing.SuiteNames.FindWorkbook(instanceFolder, globalWorkbook) ?? preferredWorkbook;
         config.TemplatesFolder = ResolveCentralPath(instanceFolder, instance.TemplatesFolder, config.TemplatesFolder);
         config.LogsFolder = ResolveCentralPath(instanceFolder, instance.LogsFolder, config.LogsFolder);
         config.HistoryFolder = ResolveCentralPath(instanceFolder, instance.HistoryFolder, config.HistoryFolder);
@@ -614,7 +614,7 @@ internal static class Program
         var path = Path.GetFullPath(settingsPath ?? "appsettings.json", Directory.GetCurrentDirectory());
         var config = LoadConfig(path);
         var enabledInstances = config.Instances.Where(pair => pair.Value.Enabled).ToList();
-        if (enabledInstances.Count == 0) throw new InvalidDataException($"No enabled instances are registered in '{path}'.");
+        if (enabledInstances.Count == 0) throw new InvalidDataException($"No enabled suites are registered in '{path}'.");
         var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Could not locate the runner executable.");
         var processes = new List<Process>();
         foreach (var pair in enabledInstances)
@@ -624,7 +624,7 @@ internal static class Program
                 start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
             start.ArgumentList.Add("--config"); start.ArgumentList.Add(path);
             start.ArgumentList.Add("--instance"); start.ArgumentList.Add(pair.Key);
-            var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start instance '{pair.Key}'.");
+            var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start suite '{pair.Key}'.");
             processes.Add(process);
             Console.WriteLine($"[Started] {pair.Key}; process={process.Id}");
         }
@@ -649,7 +649,7 @@ internal static class Program
     /// <summary>The run's own choices that the agents' runners need as well (testcases, environments, rows, steps, rerun, --set …); paths, ids and the agents' own options stay here.</summary>
     internal static string[] PassThroughForAgents(string[] args)
     {
-        var drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--config", "--settings", "--instance", "--excel", "--workbook", "--results", "--logs", "--history", "--templates", "--run-id", "--ui-launch-id", "--ui-launch-at", "--instance-id", "--junit", "--summary", "--text", "--notify-url", "--notify-on", "--notify-format", "--share-part", "--share-by", "--compare-with", "--max-parallel-rows" };
+        var drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--config", "--settings", "--suite", "--instance", "--excel", "--workbook", "--results", "--logs", "--history", "--templates", "--run-id", "--ui-launch-id", "--ui-launch-at", "--instance-id", "--junit", "--summary", "--text", "--notify-url", "--notify-on", "--notify-format", "--share-part", "--share-by", "--compare-with", "--max-parallel-rows" };
         var flags = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--rerun" };
         var kept = new List<string>();
         for (var i = 0; i < args.Length; i++)

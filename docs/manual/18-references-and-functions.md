@@ -136,7 +136,7 @@ In a request cell write one of these as the **whole** cell value:
 | `<from_filepath_binary>report.pdf` | The file, streamed (nothing is loaded into memory) |
 | `<from_filepath_json>data.json\|$.user.id` | One value of a JSON file by JSONPath |
 
-A bare name is looked up in the instance's `Files` folder. For all file actions use the [File step](file-step.md).
+A bare name is looked up in the suite's `Files` folder. For all file actions use the [File step](file-step.md).
 
 ## Inline scripts: `<runscript(…)>`
 

@@ -362,7 +362,7 @@ public sealed class RecordLineView : Border
         {
             Item("All other rows of this testcase", DataEditorViewModel.CopyScope.TestcaseRows, "copy-testcase"),
             Item("All rows shown in Table view", DataEditorViewModel.CopyScope.ShownRows, "copy-shown"),
-            Item("All rows of the instance", DataEditorViewModel.CopyScope.AllRowsOfInstance, "copy-instance"),
+            Item("All rows of the suite", DataEditorViewModel.CopyScope.AllRowsOfInstance, "copy-instance"),
         } };
         copy.Flyout = flyout;
         return copy;

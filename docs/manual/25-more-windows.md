@@ -8,10 +8,10 @@ Opens from **Compare runs…** or the dashboard. Lists the history files of fini
 
 ```mock
 title: LoadTestingTool • History Explorer
-(Search instance, testcase, environment, filename, run ID…)
-(Instance) (Testcase) (Environment) (Run ID) (Status) (From date) (To date)
+(Search suite, testcase, environment, filename, run ID…)
+(Suite) (Testcase) (Environment) (Run ID) (Status) (From date) (To date)
 tabs: *Results
-| Instance | Run | Status | Environment |
+| Suite | Run | Status | Environment |
 | Shop | 20261129_1102 | Failed | qa |
 | Shop | 20261128_0915 | Passed | qa |
 ~ Select at least two history files to compare.
@@ -30,7 +30,7 @@ Opens from the left panel. First **Preview** shows what would be deleted, then y
 
 ```mock
 title: Storage & Cleanup
-(Filename / instance / testcase / environment: term1 & term2…)  (From date YYYY-MM-DD)  (To date YYYY-MM-DD)
+(Filename / suite / testcase / environment: term1 & term2…)  (From date YYYY-MM-DD)  (To date YYYY-MM-DD)
 [ ] Duplicates only (keep newest)
 ~ Filters changed. Click Preview to scan files.
 | File | Size | Date |
@@ -41,6 +41,7 @@ title: Storage & Cleanup
 
 * Example: delete all history of the `qa` environment older than `2026-10-01`: put `qa` in the search, `2026-10-01` in **To date**, Preview, type `DELETE`.
 * **Duplicates only (keep newest)** removes older copies of the same file and keeps the newest.
+* **Empty run folders** lists folders without any file under Logs, History and Results, left by earlier cleanups or by runs that stopped at once. A folder that a deletion here empties is removed at the same time.
 * Click a file line first (or double-click it), then **Open selected** to look at it. **Restore** brings back a backup.
 
 ## Backups

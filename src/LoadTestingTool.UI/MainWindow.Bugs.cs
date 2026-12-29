@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         if (_bugItems.Children.Count == 0)
         {
             var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            header.Children.Add(DashboardStyle.Text("STATISTICS · BUG TAGS IN ALL INSTANCES (no run needed)", 11, true, DashboardStyle.Muted));
+            header.Children.Add(DashboardStyle.Text("STATISTICS · BUG TAGS IN ALL SUITES (no run needed)", 11, true, DashboardStyle.Muted));
             var refresh = DashboardStyle.Action("↻ Refresh", RefreshBugStatistics);
             refresh.Margin = new Avalonia.Thickness(0); refresh.Padding = new Avalonia.Thickness(10, 4); refresh.Tag = "bug-refresh";
             ToolTip.SetTip(refresh, "Read the workbooks again, so bug tags you added or removed show here");
@@ -49,7 +49,7 @@ public sealed partial class MainWindow
             _bugStatsNote = DashboardStyle.Text("", 12, false, DashboardStyle.Muted);
             _bugItems.Children.Add(header);
             _bugItems.Children.Add(new Border { Margin = new Avalonia.Thickness(0, 6, 0, 14), Child = new StackPanel { Children = { _bugStatsNote, _bugStats } } });
-            _bugItems.Children.Add(DashboardStyle.Text("KNOWN BUGS OF THIS RUN · SELECTED INSTANCE", 11, true, DashboardStyle.Muted));
+            _bugItems.Children.Add(DashboardStyle.Text("KNOWN BUGS OF THIS RUN · SELECTED SUITE", 11, true, DashboardStyle.Muted));
             _bugItems.Children.Add(new Border { Margin = new Avalonia.Thickness(0, 6, 0, 0), Child = _bugList });
         }
         if (!_bugScanning && (_bugStatRoots is null || _bugStatRoots.Count != _instances.Count)) RefreshBugStatistics();   // first time, and when instances were added or removed
@@ -60,7 +60,7 @@ public sealed partial class MainWindow
 
         var total = _bugStatRoots?.Sum(r => r.Count) ?? 0;
         if (_bugsTab is not null) _bugsTab.Header = _bugStatRoots is null ? "Bugs" : $"Bugs ({total})";
-        if (_bugStatRoots is not null) _bugStatsNote.Text = _bugStatRoots.Count == 0 ? "No instances." : total == 0 ? "No bug tags in any instance." : $"{total} bug tag(s) in {_bugStatRoots.Count(r => r.Count > 0)} of {_bugStatRoots.Count} instance(s).";
+        if (_bugStatRoots is not null) _bugStatsNote.Text = _bugStatRoots.Count == 0 ? "No suites." : total == 0 ? "No bug tags in any suite." : $"{total} bug tag(s) in {_bugStatRoots.Count(r => r.Count > 0)} of {_bugStatRoots.Count} instance(s).";
         foreach (var root in (_bugStatRoots ?? []).Where(r => r.Count > 0))   // only instances that hold bug tags
         {
             var open = _bugOpen.Contains(root.Name);
@@ -97,7 +97,7 @@ public sealed partial class MainWindow
         Control name;
         if (node.Kind != "Step")
         {
-            var key = node.Kind == "Instance" ? node.Name : node.Instance + "/" + node.Name;
+            var key = node.Kind == "Suite" ? node.Name : node.Instance + "/" + node.Name;
             var toggle = new Button { Content = (open ? "▾ " : "▸ ") + node.Name, Padding = new Avalonia.Thickness(0), Background = Avalonia.Media.Brushes.Transparent, BorderThickness = new Avalonia.Thickness(0), FontSize = 12, Tag = "bug-stat-toggle" };
             toggle.Click += (_, _) => { if (!_bugOpen.Remove(key)) _bugOpen.Add(key); RefreshBugList(); };
             name = toggle;
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         if (node.Count > 0)
         {
             var button = new Button { Content = $"⚑ {node.Count}", Padding = new Avalonia.Thickness(9, 3), FontSize = 12, Tag = "bug-count", MinHeight = 0 };
-            ToolTip.SetTip(button, "Select this instance and show only its known bugs of this " + node.Kind.ToLowerInvariant());
+            ToolTip.SetTip(button, "Select this suite and show only its known bugs of this " + node.Kind.ToLowerInvariant());
             button.Click += (_, _) =>
             {
                 if (_instances.FirstOrDefault(i => i.Name == node.Instance) is { } instance && !ReferenceEquals(instance, _selectedInstance)) { _selectedInstance = instance; _instanceList.SelectedItem = instance; ShowDetails(instance); }

@@ -1,6 +1,6 @@
 # Data editor
 
-The editor opens the workbook of an instance as a tree, a grid and a step form. It writes back to the same Excel workbook, so you can still open it in Excel.
+The editor opens the workbook of a suite as a tree, a grid and a step form. It writes back to the same Excel workbook, so you can still open it in Excel.
 
 ## What it looks like
 
@@ -15,7 +15,7 @@ left:
     ▸ Count   ✓ 2✓ (2)
     ▸ Check   T
     ▸ Else   F
-[Tools ▾]  opens: History & logs… · Compare runs… · Mock server… · Example instances… · Storage & cleanup… · Re-run center… · Re-run rules… · Refresh results · Theme: Dark / Light / Light grey
+[Tools ▾]  opens: History & logs… · Compare runs… · Mock server… · Example suites… · Tidy up names and folders… · Storage & cleanup… · Re-run center… · Re-run rules… · Refresh results · Theme: Dark / Light / Light grey
 right:
 tabs: *Table | Steps | Preview
 [x] Show every column  [ ] Failed rows only  (Cell values: H1 & H2)
@@ -27,13 +27,13 @@ tabs: *Table | Steps | Preview
 
 ## The tree
 
-Instances › testcases › steps. Click a testcase to see its data rows in the grid; click a step to see its form.
+Suites › testcases › steps. Click a testcase to see its data rows in the grid; click a step to see its form.
 
 * A **status icon** and counts appear next to each step after a run (passed, failed, skipped).
 * Loop steps show **(n)**, the round they are in or ended on; an If step shows **T** or **F**: the condition was true or false.
 * A step that runs in the background shows `⇉ async`.
 * A step with [notes](data-editor.md#step-notes) shows 📝.
-* Right-click for the menu of the item: rename, duplicate, delete, copy to instance, run only this.
+* Right-click for the menu of the item: rename, duplicate, delete, copy to suite, run only this.
 * **＋** next to a testcase adds a step; the **▲ ▼** buttons move it.
 
 ## The grid
@@ -67,7 +67,7 @@ The view is chosen with the **view droplist** at the top left of the editor: **�
 **Record view.** A bar on top has one button per row shown in Table view (its position and Data ID; a failed row is red); ← and → move to the previous and next row. Every column is a line: its name on the left, the value as coloured chips on the right (text, a variable, a reference, a function, an If), with a **＋** menu after the last chip to add a part, and the raw text with an example below. Two buttons help with whole rows:
 
 * **Choose steps ▾** on the `dontrun` line: tick the steps this row skips instead of typing their names.
-* **Copy to rows ▾**: writes this value into the same column of *all other rows of this testcase*, *all rows shown in Table view* or *all rows of the instance*. A random number, GUID or date still gives every row its own value when the test runs.
+* **Copy to rows ▾**: writes this value into the same column of *all other rows of this testcase*, *all rows shown in Table view* or *all rows of the suite*. A random number, GUID or date still gives every row its own value when the test runs.
 
 **JSON view.** Choose the step and one of three tabs: **Response** (the fields of its answer), **Template** (the variables of its template) or **Config** (the other request columns). Pick an item in the tree on the left: the right side shows that item for every row shown, as its table cell would be — the value with its ✦ wizard, and what each environment got. Click a result for its detail:
 
@@ -121,7 +121,7 @@ tabs: Config | Template | *Notes
 * **＋ New note** adds a note. Each note has a **kind** (Info, Bug, To do, Question; its frame colour follows it), a **title**, a **Done** tick (a done note is dimmed and no longer counted as open) and its text. It also records the date and the Windows user name that wrote it.
 * **Colour and size:** select part of the text and press a coloured **A** to colour it, **A+** to make it larger (press again for larger still) or **A−** to make it smaller; **Clear format** removes the marks from the selection (or from everything when nothing is selected). The text is written with small marks such as `[c=#E5484D]…[/c]`, `[big]…[/big]` and `[small]…[/small]`; the **preview** under the text shows the result, so you never have to read the marks.
 * **Add file or image…** copies the chosen files into the note. Images also show a small picture. **Open** opens a file with the program your computer uses for it; **Remove** deletes the note's copy.
-* Notes are saved as you type, **beside the workbook** in a `StepNotes` folder (`notes.json` and the attached files). The workbook and the runner never see them; copy or zip the instance folder and the notes come along. A step that is renamed keeps its notes.
+* Notes are saved as you type, **beside the workbook** in a `StepNotes` folder (`notes.json` and the attached files). The workbook and the runner never see them; copy or zip the suite folder and the notes come along. A step that is renamed keeps its notes.
 
 > **Example:** `Verify` fails on `qa` only. Open its Notes tab, press **＋ New note**, choose **Bug**, write the title *Status is PAID, should be CREATED*, select `ticket SHOP-142` in the text and press the red **A**, then **Add file or image…** and pick the log. Tomorrow the 📝 beside `Verify` in the tree tells you (and a colleague who got the folder) that there is something to read before changing the step.
 
@@ -147,6 +147,6 @@ After a run each cell is marked: green passed, red failed, yellow warning. The t
 
 The import window (**Import from Excel or CSV**) reads a file, shows a preview, and lets you tick the rows and columns to take in. The rows below the file's header row become data rows.
 
-## Copying between instances
+## Copying between suites
 
-Right-click a testcase or step › **Copy to instance**. A testcase copies with its steps, data columns and data rows. A step copies with its values (click the testcase) or **Without values** (columns only), see [Instances](instances.md).
+Right-click a testcase or step › **Copy to suite**. A testcase copies with its steps, data columns and data rows. A step copies with its values (click the testcase) or **Without values** (columns only), see [Suites](instances.md).

@@ -92,7 +92,7 @@ internal sealed class TestcaseWizardWindow : Window
         var body = new StackPanel { Margin = new Thickness(20), Spacing = 12, Children =
         {
             DashboardStyle.Text("Create test case", 22, true),
-            DashboardStyle.Text("This creates the testcase directly in the selected instance workbook. The new testcase will appear in Configure test steps after the workbook is refreshed.", 12, false, DashboardStyle.Muted),
+            DashboardStyle.Text("This creates the testcase directly in the selected suite workbook. The new testcase will appear in Configure test steps after the workbook is refreshed.", 12, false, DashboardStyle.Muted),
             common,
             request,
             data,

@@ -201,5 +201,10 @@ public sealed class TemplateDrafts : IDisposable
         }
     }
 
+    /// <summary>Lets go of the Templates folder (Windows does not rename a folder that is watched) until <see cref="Resume"/>.</summary>
+    public void Pause() { _paused = _watcher is not null; _watcher?.Dispose(); _watcher = null; }
+    public void Resume() { if (_paused) StartWatching(); _paused = false; }
+    private bool _paused;
+
     public void Dispose() { _watcher?.Dispose(); _watcher = null; _debounce?.Dispose(); _debounce = null; }
 }

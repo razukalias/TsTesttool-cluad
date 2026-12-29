@@ -81,6 +81,6 @@ internal static class BugStatistics
                 .ToList();
             return new BugStatNode("Testcase", tc.Name, instance, tc.Name, null, steps.Sum(s => s.Count), steps);
         }).ToList();
-        return new BugStatNode("Instance", instance, instance, null, null, testcases.Sum(t => t.Count), testcases);
+        return new BugStatNode("Suite", instance, instance, null, null, testcases.Sum(t => t.Count), testcases);
     }
 }

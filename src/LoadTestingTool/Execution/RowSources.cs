@@ -45,7 +45,7 @@ public static class RowSources
     /// <summary>The rows of the file. Throws InvalidDataException with a message that says what is wrong.</summary>
     public static RowSet FromFile(string instanceFolder, string path, RowSourceOptions options)
     {
-        var found = FileTokens.Find(instanceFolder, path) ?? throw new InvalidDataException($"The file '{path}' was not found (looked in the instance's Files folder{(Path.IsPathRooted(path) ? " and at that path" : " and the instance folder")}).");
+        var found = FileTokens.Find(instanceFolder, path) ?? throw new InvalidDataException($"The file '{path}' was not found (looked in the suite's Files folder{(Path.IsPathRooted(path) ? " and at that path" : " and the suite folder")}).");
         var format = FormatOf(found, options.Format);
         List<string> columns; List<Dictionary<string, string>> rows;
         try

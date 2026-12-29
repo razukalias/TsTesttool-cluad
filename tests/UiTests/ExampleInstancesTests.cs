@@ -30,7 +30,7 @@ public class ExampleInstancesTests
     [AvaloniaFact]
     public async Task Ticked_step_types_come_together_in_one_instance()
     {
-        using var dir = new TempDir(); Directory.CreateDirectory(Path.Combine(dir.Path, "DataEngine_examples"));
+        using var dir = new TempDir(); Directory.CreateDirectory(Path.Combine(dir.Path, "examples"));
         var window = new ExampleInstancesWindow(dir.Path);
         window.Show(); Dispatcher.UIThread.RunJobs();
         Assert.Equal(18, window.GetLogicalDescendants().OfType<CheckBox>().Distinct().Count(c => (c.Tag as string)?.StartsWith("example-type-") == true));
@@ -44,7 +44,7 @@ public class ExampleInstancesTests
         Click(Find<Button>(window, "example-add"));
         await WaitAsync(() => window.CreatedFolder is not null);
         Assert.True(window.StartServer);
-        var model = new LoadTestingTool.Excel.WorkbookReader().Read(Path.Combine(dir.Path, "DataEngine_examples-2", "DataEngine.xlsx"));
+        var model = new LoadTestingTool.Excel.WorkbookReader().Read(Path.Combine(dir.Path, "examples-2", "Workbook.xlsx"));
         Assert.Equal(["Sql", "Poll"], model.Testcases.Select(t => t.Testcase));
     }
 
@@ -63,24 +63,24 @@ public class ExampleInstancesTests
         Find<RadioButton>(window, "example-complete-shared").IsChecked = true; Dispatcher.UIThread.RunJobs();
         Click(Find<Button>(window, "example-add"));
         await WaitAsync(() => window.CreatedFolder is not null);
-        Assert.True(File.Exists(Path.Combine(dir.Path, "DataEngine_mine", SampleInstance.MockConfigFile)));
+        Assert.True(File.Exists(Path.Combine(dir.Path, "mine", SampleInstance.MockConfigFile)));
     }
 
     [AvaloniaFact]
     public async Task An_added_example_stands_in_the_tree_selected_and_without_problems()
     {
         using var dir = new TempDir();
-        var root = Path.Combine(dir.Path, "Instances"); Directory.CreateDirectory(root);
+        var root = Path.Combine(dir.Path, "Suites"); Directory.CreateDirectory(root);
         var shell = new EditorShellViewModel([("One", Samples.CreateLarge(dir, rows: 2))]) { EnvironmentSettings = new InstanceTests.Settings(root) };
         var window = new DataEditorWindow(shell);
         window.Show(); Dispatcher.UIThread.RunJobs();
-        var folder = Path.Combine(root, "DataEngine_example-poll");
+        var folder = Path.Combine(root, "example-poll");
         StepExamples.Build(folder, ["Poll"]);
         await window.ShowExampleAsync(folder, startServer: false);
-        Assert.Equal(["One", "DataEngine_example-poll"], shell.Instances.Select(i => i.Name));
+        Assert.Equal(["One", "example-poll"], shell.Instances.Select(i => i.Name));
         Assert.Same(shell.Instances[1].Testcases[0], shell.SelectedNode);
         Assert.Empty(shell.Instances[1].Editor!.Problems);
-        Assert.StartsWith("Added DataEngine_example-poll.", shell.Instances[1].Editor!.StatusMessage);
+        Assert.StartsWith("Added example-poll.", shell.Instances[1].Editor!.StatusMessage);
         window.Close();
     }
 

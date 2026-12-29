@@ -50,7 +50,7 @@ public partial class DataEditorWindow
             filterBox.KeyDown += (_, e) => { if (e.Key == Key.Escape) { filterBox.Text = string.Empty; e.Handled = true; } };
         if (this.FindControl<Button>("ToggleAllButton") is { } toggleAll)
         {
-            void Refresh() { var open = _shell.AllExpanded; toggleAll.Content = open ? "⊟" : "⊞"; ToolTip.SetTip(toggleAll, open ? "Collapse everything to the instance rows" : "Expand all instances, testcases and steps"); }
+            void Refresh() { var open = _shell.AllExpanded; toggleAll.Content = open ? "⊟" : "⊞"; ToolTip.SetTip(toggleAll, open ? "Collapse everything to the suite rows" : "Expand all suites, testcases and steps"); }
             toggleAll.Click += (_, _) => { _shell.SetAllExpanded(!_shell.AllExpanded); Refresh(); };
             toggleAll.PointerEntered += (_, _) => Refresh();
             Refresh();
@@ -95,10 +95,10 @@ public partial class DataEditorWindow
         {
             case InstanceNode instance:
                 menu.Items.Add(Item("Add testcase", () => _ = AddChildAsync(tree, node)));
-                menu.Items.Add(Item("Duplicate instance…", () => _ = DuplicateInstanceAsync(instance)));
-                menu.Items.Add(Item("New instance…", () => _ = NewInstanceAsync()));
-                menu.Items.Add(Item("Rename instance…", () => _ = RenameInstanceAsync(instance)));
-                menu.Items.Add(Item("Delete instance…", () => _ = DeleteInstanceAsync(instance)));
+                menu.Items.Add(Item("Duplicate suite…", () => _ = DuplicateInstanceAsync(instance)));
+                menu.Items.Add(Item("New suite…", () => _ = NewInstanceAsync()));
+                menu.Items.Add(Item("Rename suite…", () => _ = RenameInstanceAsync(instance)));
+                menu.Items.Add(Item("Delete suite…", () => _ = DeleteInstanceAsync(instance)));
                 menu.Items.Add(Item("Authentication…", () => { if (_shell.EnvironmentSettings is { } central) new AuthenticationWindow(central, instance.Name).Show(this); }));
                 break;
             case TestcaseItem:
@@ -285,18 +285,18 @@ public partial class DataEditorWindow
     /// <summary>Copy testcase to ▸ another instance.</summary>
     private MenuItem CopyTestcaseMenu(TestcaseItem testcase)
     {
-        var menu = new MenuItem { Header = "Copy to instance" };
+        var menu = new MenuItem { Header = "Copy to suite" };
         var owner = _shell.Instances.FirstOrDefault(i => i.Testcases.Contains(testcase));
         foreach (var instance in _shell.Instances.Where(i => !ReferenceEquals(i, owner)))
             menu.Items.Add(Item(instance.Name, () => _ = _shell.CopyTestcaseToAsync(testcase, instance)));
-        if (menu.Items.Count == 0) { menu.Items.Add(new MenuItem { Header = "No other instance", IsEnabled = false }); }
+        if (menu.Items.Count == 0) { menu.Items.Add(new MenuItem { Header = "No other suite", IsEnabled = false }); }
         return menu;
     }
 
     /// <summary>Copy step to ▸ instance ▸ testcase; an instance's testcases are read when its submenu opens.</summary>
     private MenuItem CopyStepMenu(StepNode step)
     {
-        var menu = new MenuItem { Header = "Copy to instance" };
+        var menu = new MenuItem { Header = "Copy to suite" };
         foreach (var instance in _shell.Instances)
         {
             var entry = new MenuItem { Header = instance.Name };

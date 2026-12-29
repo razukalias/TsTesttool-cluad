@@ -6,37 +6,38 @@ A list of what the editor offers and where. Use the search box to find a word; e
 
 | Control | What it does |
 |---|---|
-| **＋** (New instance…) | Create an instance: its name, the first testcase and its steps |
-| **⟳** | Refresh instances: pick up folders added or removed outside the editor and create missing standard folders |
-| **⧉** | Duplicate the selected instance (workbook, templates and files; no results or logs) |
+| **＋** (New suite…) | Create a suite: its name, the first testcase and its steps |
+| **⟳** | Refresh suites: pick up folders added or removed outside the editor and create missing standard folders |
+| **⧉** | Duplicate the selected suite (workbook, templates and files; no results or logs) |
 | **Tools ▾** | One menu with the entries below |
-| **Tools ▾ › Re-run center…** | Failed rows of all instances, to run again ([Re-run](rerun.md)) |
+| **Tools ▾ › Re-run center…** | Failed rows of all suites, to run again ([Re-run](rerun.md)) |
 | **Tools ▾ › Re-run rules…** | Which steps a failed row runs again and with which data, saved per user ([Re-run](rerun.md#re-run-rules)) |
 | **Tools ▾ › Theme** | **Dark**, **Light** or **Light grey** for all windows, remembered |
-| **Tools ▾ › Refresh results** | Re-read the latest run of every instance now (the editor also does it by itself every few seconds, except for very large runs) |
+| **Tools ▾ › Refresh results** | Re-read the latest run of every suite now (the editor also does it by itself every few seconds, except for very large runs) |
 | **⊞** | Expand or collapse everything |
-| **✎** (run settings) | Environments and rows settings of an instance or of all |
+| **✎** (run settings) | Environments and rows settings of a suite or of all |
 | **Environments** tab | Tick the environments to run; **Run environments in parallel**; **＋ Add**, **✕** remove |
 | **Rows** tab | Rows run in parallel or sequentially, how many at a time |
 | **Tools ▾ › Mock server…** | The [mock server](mock-server.md) window |
-| **Tools ▾ › Example instances…** | Add [working examples](instances.md#example-instances) to the tree: per step type, or complete ones |
+| **Tools ▾ › Tidy up names and folders…** | One [name for every workbook and folder](instances.md#tidy-up-names-and-folders), and no empty run folders |
+| **Tools ▾ › Example suites…** | Add [working examples](instances.md#example-suites) to the tree: per step type, or complete ones |
 | **Tools ▾ › History & logs…** | What a run writes, see [Reports, history and storage](history-reports-and-storage.md) |
 | **Tools ▾ › Compare runs…** | Compare runs of the selected testcase |
 | **Tools ▾ › Storage & cleanup…** | Delete old backups, logs, history and results |
-| **Load instances only when opened** | Do not read every workbook at start |
+| **Load suites only when opened** | Do not read every workbook at start |
 
-## The tree: menu of an instance, testcase and step
+## The tree: menu of a suite, testcase and step
 
 | Item | What it does |
 |---|---|
-| New instance…, Duplicate instance…, Rename instance…, Delete instance… | Manage instances |
+| New suite…, Duplicate suite…, Rename suite…, Delete suite… | Manage suites |
 | Add testcase, Duplicate testcase…, Delete testcase… | Manage testcases |
 | Add step (above, below, top level, **Put inside** a control step) | New step with its columns |
 | Rename, Duplicate step… | Rename (columns follow) or copy a step in its testcase |
-| Copy to instance › instance › testcase (with values) or **Without values** › testcase | Copy a step or testcase to another instance |
+| Copy to suite › suite › testcase (with values) or **Without values** › testcase | Copy a step or testcase to another suite |
 | ⚙ Open step settings | The step form |
 | Open template and response body… | The template file and a sample response |
-| Authentication… | The instance's [authentication](authentication.md) profiles |
+| Authentication… | The suite's [authentication](authentication.md) profiles |
 | View mode | How the testcase is shown in the editor |
 | Re-run… | [Re-run from history](rerun.md) |
 | Compare runs… | Compare runs of this testcase |
@@ -80,9 +81,10 @@ All the fields of [Config sheet columns](config-columns.md) plus the step type's
 |---|---|---|
 | Data editor | start | [Data editor](data-editor.md) |
 | Dashboard | the dashboard | [Dashboard](dashboard.md) |
-| Create instance | ＋ | [Instances](instances.md) |
+| Create suite | ＋ | [Suites](instances.md) |
 | Mock server (Routes, Databases, Monitor) | Mock server… | [Mock server](mock-server.md) |
-| Example instances | Example instances… | [Instances](instances.md#example-instances) |
+| Tidy up names and folders | Tidy up names and folders… | [Suites](instances.md#tidy-up-names-and-folders) |
+| Example suites | Example suites… | [Suites](instances.md#example-suites) |
 | Template editor | Edit template… | [Template editor](template-editor.md) |
 | Authentication | Authentication… | [Authentication](authentication.md) |
 | Re-run from history | Re-run… | [Re-run](rerun.md) |

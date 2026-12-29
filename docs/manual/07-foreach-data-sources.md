@@ -8,7 +8,7 @@ Every round gets the loop variable (`_item_`) and, when the rows have columns, o
 | Setting | Meaning |
 |---|---|
 | Items | A comma list, a JSON array, or `<From_response_Step.path_r>` (the old way). |
-| Data file | Reads a file instead of Items. A bare name is looked up in the instance's `Files` folder; a full path also works (read only). |
+| Data file | Reads a file instead of Items. A bare name is looked up in the suite's `Files` folder; a full path also works (read only). |
 | Sheet (Excel) | Sheet name or number. Empty = first sheet. |
 | Only this column | One column: `_item_` is its plain value. Empty = all columns as `_item.<column>_`; `_item_` holds the row as JSON. |
 | Array path (JSON) | Where the list is, for example `$.data.users` or `$.groups[0].members`. Empty = the whole file. |

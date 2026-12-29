@@ -33,7 +33,7 @@ public static class ResponseColumnsHelp
         new("Good to know", [
             "Once any expected column exists for a step, the runner reports every response value that has no column as 'Unexpected response path'. Add the rest of the fields, or flatten them in here, until the testcase passes.",
             "The Response header tab does the same for HTTP response headers: Step.responseHeader.Name, with a verb each.",
-            "Try it with the ComplexResponses instance (large nested orders) and its README.",
+            "Try it with the ComplexResponses suite (large nested orders) and its README.",
         ]),
     ];
 

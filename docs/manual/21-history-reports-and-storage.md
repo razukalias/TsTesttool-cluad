@@ -10,21 +10,22 @@
 | **report.md** | `Results`, or `--text file` | A readable report: counts, flaky rows, comparison, every failed step with expected and actual values |
 | **History** | `History` folder: a workbook per testcase and run, and/or the SQLite database | Browsing, comparing and re-running old runs |
 | **Internal log** | `Logs` | Every step's request, response and decisions, for finding why something failed |
+| **Startup log** | `Logs\startup_failed_….log` | Only when a run stopped before its first testcase (the workbook could not be read, a setting is wrong): the reason |
 | **Metrics** | `Results` | Timings per step |
 
 Read [Running in a pipeline](ci-cd.md) for exit codes, `--fail-on`, retries, comparison with the previous run and webhooks.
 
-## Report of chosen instances and runs
+## Report of chosen suites and runs
 
-Press **Report…** in the editor's left panel (under *Storage & cleanup…*). The window lists all instances; tick the ones you want and narrow the runs with the filters, then press **Save HTML…** or **Save PDF…**.
+Press **Report…** in the editor's left panel (under *Storage & cleanup…*). The window lists all suites; tick the ones you want and narrow the runs with the filters, then press **Save HTML…** or **Save PDF…**.
 
 | Filter | Meaning |
 |---|---|
-| Instance names | Words the instance name must contain (`&` = and, `|` or `,` = or); also narrows the list |
+| Suite names | Words the suite name must contain (`&` = and, `|` or `,` = or); also narrows the list |
 | Testcase / Environment | Only the steps of the matching testcases / environments; a run with none of them is left out |
 | Results | All, passed runs only, failed runs only |
 | From date / To date | Only runs that started inside the dates |
-| Runs | The newest run of each instance, or every run inside the dates |
+| Runs | The newest run of each suite, or every run inside the dates |
 
 The report holds a summary (runs, steps, passed, failed, pass rate), a table of the runs (result, counts, duration, average and p95 time) and, for each run, the run issues (errors raised without a step, such as a startup problem) and the failed steps per testcase with their error text. *Every step* adds the passed ones; *Durations* shows or hides the times. A run is read from its saved event file, the same one the Overview replays, so the numbers match the Overview. The HTML file is one file with everything inside it; the PDF holds the same content on A4 pages with page numbers.
 
@@ -55,21 +56,21 @@ There are profiles for functional tests, debugging and load tests: a load test k
 
 ## The database history
 
-With `HistoryStorage` = `Database` (or both), every run is also stored in a SQLite file per instance: requests, compressed bodies, assertions, logs and a copy of the workbook as the run read it. Retention can be set by age (`HistoryRetentionDays`), count (`HistoryRetentionRuns`) and size (`HistoryRetentionMaxMb`). A run can be **exported to Excel** to share it.
+With `HistoryStorage` = `Database` (or both), every run is also stored in a SQLite file per suite: requests, compressed bodies, assertions, logs and a copy of the workbook as the run read it. Retention can be set by age (`HistoryRetentionDays`), count (`HistoryRetentionRuns`) and size (`HistoryRetentionMaxMb`). A run can be **exported to Excel** to share it.
 
 Three more database settings: `HistoryLogsInDatabase` (on) copies each testcase's internal log into the database when the run ends, so View details can show it later; `HistoryDeleteLogFiles` (off) then deletes the log file; `HistorySnapshotWorkbook` (on) keeps a copy of the workbook as the run read it (a copy that did not change is stored once).
 
 ## History Explorer
 
-The explorer lists the runs of all instances. Filters: **Search…** (instance, testcase, environment, file name, run ID), **Instance**, **Testcase**, **Environment**, **Status**, **From date**, **To date**, **Run ID**; **Clear filters** resets them. Switch between **Grouped runs** and **Individual files**.
+The explorer lists the runs of all suites. Filters: **Search…** (suite, testcase, environment, file name, run ID), **Suite**, **Testcase**, **Environment**, **Status**, **From date**, **To date**, **Run ID**; **Clear filters** resets them. Switch between **Grouped runs** and **Individual files**.
 
 * **Open** shows a run; **Open selected in viewer** / **Open selected in Excel** open the files.
 * **Compare selected** compares two or more runs; **Compare runs…** in the editor does the same for the selected testcase. The comparison window lets you choose the sheets (**Reset to recommended sheets**) and open the result in **Excel** or in the **spreadsheet editor**.
 
 ```mock
 title: LoadTestingTool • History Explorer
-(Search: instance, testcase, environment, run ID…) (Status: Failed) [Clear filters] [Grouped runs] [Individual files]
-| Run | Instance | Testcase | Env | Result |
+(Search: suite, testcase, environment, run ID…) (Status: Failed) [Clear filters] [Grouped runs] [Individual files]
+| Run | Suite | Testcase | Env | Result |
 | 20261129_1102 | Shop | Orders | qa | ✗ failed |
 | 20261129_0950 | Shop | Orders | qa | ✓ passed |
 | 20261128_2210 | Shop | Orders | qa | ✓ passed |
@@ -78,7 +79,7 @@ title: LoadTestingTool • History Explorer
 
 ## Storage & cleanup
 
-**Storage & cleanup…** previews and permanently deletes old workbook backups, logs, history and results. Read the preview first.
+**Storage & cleanup…** previews and permanently deletes old workbook backups, logs, history and results. Read the preview first. A folder that becomes empty by the deletion goes too, and **Empty run folders** finds the ones left from before.
 
 > **Warning:** Deleted files are gone for good; there is no recycle bin.
 

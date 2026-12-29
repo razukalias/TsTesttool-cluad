@@ -4,7 +4,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 
 ROOT = Path(__file__).resolve().parents[1]
-INSTANCE = ROOT / "Instances" / "HttpOnly_4x100Sample"
+INSTANCE = ROOT / "Suites" / "HttpOnly_4x100Sample"
 TEMPLATES = INSTANCE / "Templates"
 INSTANCE.mkdir(parents=True, exist_ok=True)
 TEMPLATES.mkdir(parents=True, exist_ok=True)

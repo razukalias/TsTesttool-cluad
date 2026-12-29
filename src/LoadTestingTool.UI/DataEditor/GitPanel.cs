@@ -25,13 +25,13 @@ public sealed class GitPanel : UserControl
         var stack = new StackPanel { Spacing = 6, Width = 380, Margin = new Thickness(0, 8, 0, 0) };
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         head.Children.Add(new TextBlock { Text = instance is null ? "GIT" : $"GIT · {instance}", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Palette.Brush("#8EA4BC"), VerticalAlignment = VerticalAlignment.Center });
-        var help = LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => TargetPage, "Open the manual: connecting an instance to Azure DevOps or GitHub, and the ignore patterns");
+        var help = LoadTestingTool.UI.Manual.ManualHelp.IconButton(() => TopLevel.GetTopLevel(this) as Window, () => TargetPage, "Open the manual: connecting a suite to Azure DevOps or GitHub, and the ignore patterns");
         Grid.SetColumn(help, 1); head.Children.Add(help);
         stack.Children.Add(head);
         var folder = instance is null ? null : vm.Settings.InstanceFolder(instance);
         if (instance is null || folder is null)
         {
-            stack.Children.Add(new TextBlock { Text = "Git is set up for one instance at a time. Open the settings of an instance (✎ next to its name).", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") });
+            stack.Children.Add(new TextBlock { Text = "Git is set up for one suite at a time. Open the settings of a suite (✎ next to its name).", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Palette.Brush("#8EA4BC") });
             Content = stack; return;
         }
 
@@ -40,7 +40,7 @@ public sealed class GitPanel : UserControl
         var message = new TextBlock { Tag = "git-message", TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Palette.Brush("#8EA4BC") };
         var url = new TextBox { Tag = "git-url", Watermark = "https://dev.azure.com/org/project/_git/repo  or  https://github.com/you/repo.git", MinHeight = 28, FontSize = 12 };
         var branch = new TextBox { Tag = "git-branch", Text = "main", MinHeight = 28, FontSize = 12, Width = 110 };
-        var connect = Button("git-connect", "Connect", "Connects this instance folder to the repository (git init when it is none) and takes the server's history without touching your files.");
+        var connect = Button("git-connect", "Connect", "Connects this suite folder to the repository (git init when it is none) and takes the server's history without touching your files.");
         var refresh = Button("git-refresh", "Refresh", "Reads the state again and fetches what is new on the server.");
         var pull = Button("git-pull", "Pull", "Takes what others pushed (only when it can be added to your history without a merge).");
         var push = Button("git-push", "Push", "Sends your commits to the server.");
@@ -50,8 +50,8 @@ public sealed class GitPanel : UserControl
         var history = Button("git-history", "History", "Shows the last commits.");
         var output = new TextBox { Tag = "git-output", IsReadOnly = true, AcceptsReturn = true, MinHeight = 90, MaxHeight = 150, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 11, TextWrapping = TextWrapping.NoWrap };
         var patterns = new TextBox { Tag = "git-patterns", AcceptsReturn = true, MinHeight = 120, MaxHeight = 200, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 12, TextWrapping = TextWrapping.NoWrap };
-        var save = Button("git-patterns-save", "Save patterns", "Writes the patterns into the .gitignore of the instance (your own lines in it stay). The next commit and the next copy to the agents use them.");
-        var preview = Button("git-patterns-preview", "Preview", "Lists which files of the instance these patterns ignore and which they keep.");
+        var save = Button("git-patterns-save", "Save patterns", "Writes the patterns into the .gitignore of the suite (your own lines in it stay). The next commit and the next copy to the agents use them.");
+        var preview = Button("git-patterns-preview", "Preview", "Lists which files of the suite these patterns ignore and which they keep.");
         var defaults = Button("git-patterns-defaults", "Defaults", "Puts the standard patterns back (results, logs, history, traces, pictures, backups, temporary files).");
         var previewBox = new TextBox { Tag = "git-preview", IsReadOnly = true, AcceptsReturn = true, MinHeight = 90, MaxHeight = 180, FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 11, TextWrapping = TextWrapping.NoWrap, IsVisible = false };
         var untrack = Button("git-untrack", "Stop tracking", "A pattern does not remove a file that git already tracks. This removes them from git (the files stay on the disk); the next commit records it.");
@@ -106,7 +106,7 @@ public sealed class GitPanel : UserControl
         });
         history.Click += async (_, _) => await Busy(async () => { var log = await repo.LogAsync(); output.Text = log.Count == 0 ? "No commits yet." : string.Join('\n', log); });
         void SavePatterns() { if (GitIgnoreFile.ReadPatterns(folder) is not { } saved || !saved.SequenceEqual(Patterns())) GitIgnoreFile.WritePatterns(folder, Patterns()); }
-        save.Click += async (_, _) => await Busy(async () => { GitIgnoreFile.WritePatterns(folder, Patterns()); message.Text = "Saved in the .gitignore of the instance."; await Reload(); });
+        save.Click += async (_, _) => await Busy(async () => { GitIgnoreFile.WritePatterns(folder, Patterns()); message.Text = "Saved in the .gitignore of the suite."; await Reload(); });
         preview.Click += (_, _) =>
         {
             var (ignored, kept) = GitIgnoreFile.Preview(folder, Patterns());

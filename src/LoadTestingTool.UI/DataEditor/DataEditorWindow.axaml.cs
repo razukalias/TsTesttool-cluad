@@ -177,7 +177,7 @@ public partial class DataEditorWindow : Window
     public EditorShellViewModel Shell => _shell;
 
     /// <summary>The editor of the instance currently shown.</summary>
-    public DataEditorViewModel ViewModel => _shell.Current ?? throw new InvalidOperationException("No instance is open.");
+    public DataEditorViewModel ViewModel => _shell.Current ?? throw new InvalidOperationException("No suite is open.");
 
     /// <summary>Opens a single workbook.</summary>
     public static DataEditorWindow Open(string workbookPath, string? instanceName = null)

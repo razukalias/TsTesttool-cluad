@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds ComplexResponses.xlsx. Uses the server of ControlFlowScenarios (python3 ../ControlFlowScenarios/server.py)."""
+"""Builds Workbook.xlsx. Uses the server of ControlFlowScenarios (python3 ../ControlFlowScenarios/server.py)."""
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
@@ -28,5 +28,5 @@ for i, (st, n) in enumerate([("CREATED", 3), ("PAID", 1), ("CREATED", 5)], 1):
 for sheet in wb.worksheets:
     sheet.freeze_panes = "A2"
     for cell in sheet[1]: cell.font = Font(bold=True); cell.fill = PatternFill("solid", fgColor="D9EAF7")
-wb.save("ComplexResponses.xlsx")
-print("ComplexResponses.xlsx:", len(rows), "steps")
+wb.save("Workbook.xlsx")
+print("Workbook.xlsx:", len(rows), "steps")

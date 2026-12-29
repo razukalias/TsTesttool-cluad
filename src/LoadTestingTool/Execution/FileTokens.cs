@@ -42,7 +42,7 @@ public static class FileTokens
         return new BinaryFileReference { Path = file, SizeBytes = info.Length, Sha256 = Convert.ToHexString(hash).ToLowerInvariant(), ContentType = type };
     }
 
-    private static string NotFound(string path) => $"The file '{path}' was not found (looked in the instance's {FilesFolder} folder{(Path.IsPathRooted(path) ? " and at that path" : " and the instance folder")}).";
+    private static string NotFound(string path) => $"The file '{path}' was not found (looked in the suite's {FilesFolder} folder{(Path.IsPathRooted(path) ? " and at that path" : " and the suite folder")}).";
 
     /// <summary>The existing file the path points at, or null. Names are matched without regard to letter case.</summary>
     public static string? Find(string instanceFolder, string path)

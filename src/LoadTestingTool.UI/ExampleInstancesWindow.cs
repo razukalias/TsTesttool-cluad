@@ -31,11 +31,11 @@ public sealed class ExampleInstancesWindow : Window
     public bool StartServer { get; private set; }
 
     /// <param name="type">A step type to tick when the window opens.</param>
-    public ExampleInstancesWindow(string instancesRoot, string workbookName = "DataEngine.xlsx", string? type = null)
+    public ExampleInstancesWindow(string instancesRoot, string workbookName = LoadTestingTool.Editing.SuiteNames.Workbook, string? type = null)
     {
         _root = Path.GetFullPath(instancesRoot);
-        _workbookName = Path.GetFileName(string.IsNullOrWhiteSpace(workbookName) ? "DataEngine.xlsx" : workbookName);
-        Title = "Example instances"; Width = 900; Height = 680; MinWidth = 720; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        _workbookName = Path.GetFileName(string.IsNullOrWhiteSpace(workbookName) ? LoadTestingTool.Editing.SuiteNames.Workbook : workbookName);
+        Title = "Example suites"; Width = 900; Height = 680; MinWidth = 720; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         _tabs.Items.Add(new TabItem { Header = "By step type", Content = new ScrollViewer { Content = TypeList() } });
         _tabs.Items.Add(new TabItem { Header = "Complete examples", Content = new ScrollViewer { Content = CompleteList() } });
@@ -44,9 +44,9 @@ public sealed class ExampleInstancesWindow : Window
         _add = DashboardStyle.Action("Add example", async () => await AddAsync(), "primary");
         _add.Tag = "example-add";
         _name.TextChanged += (_, _) => ShowName();
-        var side = new StackPanel { Spacing = 10, Children = { _details, new StackPanel { Spacing = 4, Children = { DashboardStyle.Text("Instance name", 12, false, DashboardStyle.Muted), _name, _creates } }, _start, _message } };
+        var side = new StackPanel { Spacing = 10, Children = { _details, new StackPanel { Spacing = 4, Children = { DashboardStyle.Text("Suite name", 12, false, DashboardStyle.Muted), _name, _creates } }, _start, _message } };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,320"), RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(20) };
-        var title = DashboardStyle.Text("Example instances", 20, true); title.Margin = new Thickness(0, 0, 0, 8);
+        var title = DashboardStyle.Text("Example suites", 20, true); title.Margin = new Thickness(0, 0, 0, 8);
         Grid.SetColumnSpan(title, 2); grid.Children.Add(title);
         Grid.SetRow(_tabs, 1); grid.Children.Add(_tabs);
         var card = DashboardStyle.Card(new ScrollViewer { Content = side }); card.VerticalAlignment = VerticalAlignment.Top;
@@ -66,7 +66,7 @@ public sealed class ExampleInstancesWindow : Window
         var none = new Button { Content = "Untick all", Tag = "example-none", FontSize = 12 };
         all.Click += (_, _) => { foreach (var (box, _) in _types) box.IsChecked = true; };
         none.Click += (_, _) => { foreach (var (box, _) in _types) box.IsChecked = false; };
-        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { DashboardStyle.Text("Tick one or more: they come together in one instance.", 12.5, false, DashboardStyle.Muted), all, none } });
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { DashboardStyle.Text("Tick one or more: they come together in one suite.", 12.5, false, DashboardStyle.Muted), all, none } });
         foreach (var (group, types) in StepPlanEditor.Catalog)
         {
             panel.Children.Add(new TextBlock { Text = group, FontSize = 11.5, Opacity = .6, Margin = new Thickness(0, 6, 0, 0) });
@@ -151,20 +151,17 @@ public sealed class ExampleInstancesWindow : Window
     private string Free(string suffix)
     {
         var name = suffix;
-        for (var n = 2; Directory.Exists(Path.Combine(_root, InstanceBuilderWindow.Prefix + name)); n++) name = $"{suffix}-{n}";
+        for (var n = 2; Directory.Exists(Path.Combine(_root, name)); n++) name = $"{suffix}-{n}";
         return name;
     }
 
-    private string InstanceName
-    {
-        get { var typed = (_name.Text ?? string.Empty).Trim(); return typed.StartsWith(InstanceBuilderWindow.Prefix, StringComparison.OrdinalIgnoreCase) ? typed : InstanceBuilderWindow.Prefix + typed; }
-    }
+    private string InstanceName => (_name.Text ?? string.Empty).Trim();
 
-    private void ShowName() { _creates.Text = $"Creates Instances\\{InstanceName}"; _message.Text = string.Empty; }
+    private void ShowName() { _creates.Text = $"Creates {Path.GetFileName(_root.TrimEnd(Path.DirectorySeparatorChar))}\\{InstanceName}"; _message.Text = string.Empty; }
 
     private async Task AddAsync()
     {
-        var problem = string.IsNullOrWhiteSpace(_name.Text) ? "Enter a name for the instance." : InstanceOperations.CheckName(_root, InstanceName);
+        var problem = string.IsNullOrWhiteSpace(_name.Text) ? "Enter a name for the suite." : InstanceOperations.CheckName(_root, InstanceName);
         if (problem is not null) { _message.Text = problem; return; }
         var folder = Path.Combine(_root, InstanceName);
         var types = Ticked.Select(t => t.Type).ToList();

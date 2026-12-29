@@ -119,7 +119,7 @@ public sealed partial class EditorShellViewModel
         var problem = _environmentSettings.SaveSelections(Instances.ToDictionary(i => i.Name, i => (IReadOnlyList<string>)i.ChosenEnvironments.ToList()));
         OnPropertyChanged(nameof(GlobalEnvironmentsText));
         if (problem is not null) ReportEnvironmentProblem(problem);
-        else (Current ?? Instances.FirstOrDefault(i => i.Editor is not null)?.Editor)?.Report($"All instances now run in: {string.Join(", ", chosen)}.", isError: false);
+        else (Current ?? Instances.FirstOrDefault(i => i.Editor is not null)?.Editor)?.Report($"All suites now run in: {string.Join(", ", chosen)}.", isError: false);
     }
 
     private void OnEnvironmentProblem(object? sender, string message) => ReportEnvironmentProblem(message);
@@ -159,7 +159,7 @@ public sealed partial class EditorShellViewModel
         var list = settings.Environments.ToList();
         if (list.Contains(name, StringComparer.OrdinalIgnoreCase)) return EnvironmentEditMessage = $"{name} already exists.";
         list.Add(name);
-        return ApplyEnvironmentList(list, $"Added {name}. Tick it under Env (here or per instance) to run in it.");
+        return ApplyEnvironmentList(list, $"Added {name}. Tick it under Env (here or per suite) to run in it.");
     }
 
     /// <summary>Removes an environment from the central list and from every instance's selection. Returns why not, or null.</summary>

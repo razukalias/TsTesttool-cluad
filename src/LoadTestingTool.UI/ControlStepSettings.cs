@@ -54,7 +54,7 @@ internal static class ControlStepSettings
         [
             new("items", "Items", "<From_response_List.ids_r>", "A JSON array, a reference to a response list, or a comma list."),
             new("separator", "Separator", ",", "Splits a plain list."),
-            new("file", "Data file", "users.csv", "Instead of Items: read the rows of a CSV, Excel (.xlsx) or JSON file. A bare name is looked up in the instance's Files folder; a full path works too (read only). Each round gets _item.<column>_ for every column."),
+            new("file", "Data file", "users.csv", "Instead of Items: read the rows of a CSV, Excel (.xlsx) or JSON file. A bare name is looked up in the suite's Files folder; a full path works too (read only). Each round gets _item.<column>_ for every column."),
             new("sheet", "Sheet (Excel)", "People", "Excel only: the sheet name or its number. Empty = the first sheet."),
             new("column", "Only this column", "email", "Loop over one column: _item_ is then its plain value. Empty = all columns as _item.<column>_."),
             new("path", "Array path (JSON)", "$.data.users", "JSON only: where the list is in the file, for example $.users or $.data.items. Empty = the whole file is the list."),

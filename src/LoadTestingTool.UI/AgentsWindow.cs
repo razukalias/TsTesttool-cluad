@@ -36,7 +36,7 @@ public sealed class AgentsWindow : Window
             Children =
             {
                 new TextBlock { Text = "Agents", FontSize = 20, FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = "An agent is this program on another computer (a VM or test PC) started with --agent. The app and the agents meet in a shared folder: the app puts the parts of a run there, the agents take them and write their events and results back. Choose per instance where its rows run: ✎ next to the instance → Agents.", TextWrapping = TextWrapping.Wrap, Opacity = .75 },
+                new TextBlock { Text = "An agent is this program on another computer (a VM or test PC) started with --agent. The app and the agents meet in a shared folder: the app puts the parts of a run there, the agents take them and write their events and results back. Choose per suite where its rows run: ✎ next to the suite → Agents.", TextWrapping = TextWrapping.Wrap, Opacity = .75 },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Shared folder", VerticalAlignment = VerticalAlignment.Center }, _share, save, copy, install } },
                 new TextBlock { Text = "Name · status · version · running now", Opacity = .6, FontSize = 12 },
             },

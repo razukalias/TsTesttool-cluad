@@ -46,7 +46,7 @@ internal sealed class TemplateEditorWindow : Window
         Directory.CreateDirectory(_templatesFolder);
         _saved = saved;
         _instanceName = Display(instanceName); _testcaseName = Display(testcaseName); _stepName = Display(stepName);
-        Title = $"Template editor — Instance: {_instanceName} · Testcase: {_testcaseName} · Test step: {_stepName}"; Width = 900; Height = 700; MinWidth = 640; MinHeight = 480;
+        Title = $"Template editor — Suite: {_instanceName} · Testcase: {_testcaseName} · Test step: {_stepName}"; Width = 900; Height = 700; MinWidth = 640; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         _path = new TextBox { Text = sourcePath, Watermark = "relative path inside Templates", MinWidth = 320 };
         _format = new ComboBox { ItemsSource = new[] { "JSON", "XML", "SQL", "GraphQL", "C# script", "Plain text" }, SelectedIndex = FormatIndex(sourcePath, stepType), Width = 150 };
@@ -81,7 +81,7 @@ internal sealed class TemplateEditorWindow : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { validate, save, close } };
         var textTools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _search, DashboardStyle.Action("−", () => ChangeFontSize(-1)), DashboardStyle.Action("+", () => ChangeFontSize(1)), DashboardStyle.Text("Text size", 11, false, DashboardStyle.Muted), _matchCount } };
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto") };
-        body.Children.Add(DashboardStyle.Text($"Edit {stepType} template — Instance: {_instanceName} · Testcase: {_testcaseName} · Test step: {_stepName}", 19, true));
+        body.Children.Add(DashboardStyle.Text($"Edit {stepType} template — Suite: {_instanceName} · Testcase: {_testcaseName} · Test step: {_stepName}", 19, true));
         Grid.SetRow(textTools, 1); body.Children.Add(textTools);
         Grid.SetRow(meta, 2); body.Children.Add(meta);
         Grid.SetRow(_content, 3); body.Children.Add(_content);

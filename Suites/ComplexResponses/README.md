@@ -1,6 +1,6 @@
 # ComplexResponses
 
-An instance with large nested responses, for trying "Open template and response body" (step tree right-click → the Response tab).
+A suite with large nested responses, for trying "Open template and response body" (step tree right-click → the Response tab).
 
 Uses the server of ControlFlowScenarios (new endpoints `/orders/<id>` and `/customers/<id>`):
 
@@ -15,6 +15,6 @@ python3 ../ControlFlowScenarios/server.py        # http://127.0.0.1:8099
 | 1 | OrderBlank | B1..B3 (O1, O2, O3) | `GetOrder` + `GetCustomer`, nothing asserted. Run once, then open the step's tree menu → "Open template and response body" and build headers from the tree (leaf, object root, array root, flatten, `#count`). |
 | 2 | OrderAsserted | A1..A3 | `GetOrder` with a few headers already set: `statusCode`, `status`, `customer.address.city`, `lines.#count` (`gte`), `lines[0].price.currency`. It FAILS on purpose with "Unexpected response path" for every field not declared yet; add the rest from the window until it passes. |
 
-Run: `dotnet bin/Debug/net10.0/LoadTestingTool.dll --excel Instances/ComplexResponses/ComplexResponses.xlsx --templates Instances/ComplexResponses/Templates --history Instances/ComplexResponses/History --logs Instances/ComplexResponses/Logs --results Instances/ComplexResponses/Results --testcases 1,2 --environments local`
+Run: `dotnet bin/Debug/net10.0/LoadTestingTool.dll --excel Suites/ComplexResponses/Workbook.xlsx --templates Suites/ComplexResponses/Templates --history Suites/ComplexResponses/History --logs Suites/ComplexResponses/Logs --results Suites/ComplexResponses/Results --testcases 1,2 --environments local`
 
 `python3 build_instance.py` rebuilds the workbook.

@@ -39,19 +39,19 @@ public static class CentralRerunReport
           .Append(Tile("Selected", rows.Count)).Append(Tile("Now passed", Count(rows, BatchRow.NowPassed), "ok")).Append(Tile("Still failed", Count(rows, BatchRow.StillFailed), "bad")).Append(Tile("Not run", Count(rows, BatchRow.NotRun))).Append("</div>");
         foreach (var (instance, problem) in batch.Problems) sb.Append("<p class=\"bad\">").Append(E(instance)).Append(": ").Append(E(problem)).Append("</p>");
 
-        sb.Append("<h2>Per instance</h2><table><tr><th>Instance</th><th>Selected</th><th>Now passed</th><th>Still failed</th><th>Not run</th></tr>");
+        sb.Append("<h2>Per suite</h2><table><tr><th>Suite</th><th>Selected</th><th>Now passed</th><th>Still failed</th><th>Not run</th></tr>");
         foreach (var group in rows.GroupBy(r => r.Before.Instance, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             sb.Append("<tr><td>").Append(E(group.Key)).Append("</td><td>").Append(group.Count()).Append("</td><td>").Append(Count(group, BatchRow.NowPassed)).Append("</td><td>").Append(Count(group, BatchRow.StillFailed)).Append("</td><td>").Append(Count(group, BatchRow.NotRun)).Append("</td></tr>");
         sb.Append("</table>");
 
         if (batch.StepsByTestcase.Count > 0)
         {
-            sb.Append("<h2>Steps that were run</h2><table><tr><th>Instance › testcase</th><th>Steps</th></tr>");
+            sb.Append("<h2>Steps that were run</h2><table><tr><th>Suite › testcase</th><th>Steps</th></tr>");
             foreach (var (name, steps) in batch.StepsByTestcase.OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase)) sb.Append("<tr><td>").Append(E(name)).Append("</td><td>").Append(E(string.Join(", ", steps))).Append("</td></tr>");
             sb.Append("</table>");
         }
 
-        sb.Append("<h2>Before and after</h2><table><tr><th>Instance</th><th>Testcase</th><th>Row</th><th>Environment</th><th>Before</th><th>After</th><th>Steps run</th><th>Slowest step</th></tr>");
+        sb.Append("<h2>Before and after</h2><table><tr><th>Suite</th><th>Testcase</th><th>Row</th><th>Environment</th><th>Before</th><th>After</th><th>Steps run</th><th>Slowest step</th></tr>");
         foreach (var r in rows.OrderBy(r => r.Before.Instance, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Before.TestcaseIndex).ThenBy(r => r.Before.DataId, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Before.Environment, StringComparer.OrdinalIgnoreCase))
             sb.Append("<tr><td>").Append(E(r.Before.Instance)).Append("</td><td>").Append(E(r.Before.Testcase)).Append("</td><td>").Append(E(r.Before.DataId)).Append("</td><td>").Append(E(r.Before.EnvironmentText)).Append("</td><td>").Append(E(r.Before.Kind)).Append("</td><td class=\"")
               .Append(r.After == BatchRow.NowPassed ? "ok" : r.After == BatchRow.StillFailed ? "bad" : "mute").Append("\">").Append(E(r.After)).Append("</td><td>").Append(E(r.StepsText)).Append("</td><td>").Append(r.DurationMs > 0 ? r.DurationMs + " ms" : "").Append("</td></tr>");
@@ -62,7 +62,7 @@ public static class CentralRerunReport
         if (still.Count == 0) sb.Append("<p class=\"ok\">Nothing is failing any more.</p>");
         else
         {
-            sb.Append("<table><tr><th>Instance</th><th>Testcase</th><th>Row</th><th>Environment</th><th>Step</th><th>Cell</th><th>Verb</th><th>Expected</th><th>Actual</th><th>Message</th></tr>");
+            sb.Append("<table><tr><th>Suite</th><th>Testcase</th><th>Row</th><th>Environment</th><th>Step</th><th>Cell</th><th>Verb</th><th>Expected</th><th>Actual</th><th>Message</th></tr>");
             foreach (var r in still)
                 foreach (var f in r.AfterFailures.DefaultIfEmpty())
                     sb.Append("<tr><td>").Append(E(r.Before.Instance)).Append("</td><td>").Append(E(r.Before.Testcase)).Append("</td><td>").Append(E(r.Before.DataId)).Append("</td><td>").Append(E(r.Before.EnvironmentText)).Append("</td><td>").Append(E(f?.StepName)).Append("</td><td><code>").Append(E(f?.ResponsePath)).Append("</code></td><td>").Append(E(f?.Verb)).Append("</td><td>").Append(E(f?.Expected)).Append("</td><td>").Append(E(f?.Actual)).Append("</td><td>").Append(E(f is null ? "failed" : f.Message.Length > 0 ? f.Message : f.Category)).Append("</td></tr>");
@@ -86,7 +86,7 @@ public static class CentralRerunReport
         var line = 1;
         foreach (var pair in top) { summary.Cell(line, 1).Value = pair[0]; summary.Cell(line, 2).Value = pair[1]; summary.Cell(line, 1).Style.Font.Bold = true; line++; }
         line++;
-        foreach (var header in new[] { "Instance", "Selected", "Now passed", "Still failed", "Not run" }.Select((h, i) => (h, i))) { summary.Cell(line, header.i + 1).Value = header.h; summary.Cell(line, header.i + 1).Style.Font.Bold = true; }
+        foreach (var header in new[] { "Suite", "Selected", "Now passed", "Still failed", "Not run" }.Select((h, i) => (h, i))) { summary.Cell(line, header.i + 1).Value = header.h; summary.Cell(line, header.i + 1).Style.Font.Bold = true; }
         foreach (var group in batch.Rows.GroupBy(r => r.Before.Instance, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
             line++;
@@ -98,7 +98,7 @@ public static class CentralRerunReport
         summary.Columns().AdjustToContents();
 
         var rows = book.AddWorksheet("Rows");
-        string[] rowHeaders = ["Instance", "Testcase", "Row", "Environment", "Before", "Reason before", "After", "Steps run", "Slowest step (ms)"];
+        string[] rowHeaders = ["Suite", "Testcase", "Row", "Environment", "Before", "Reason before", "After", "Steps run", "Slowest step (ms)"];
         for (var i = 0; i < rowHeaders.Length; i++) { rows.Cell(1, i + 1).Value = rowHeaders[i]; rows.Cell(1, i + 1).Style.Font.Bold = true; }
         var r1 = 2;
         foreach (var r in batch.Rows.OrderBy(r => r.Before.Instance, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Before.TestcaseIndex).ThenBy(r => r.Before.DataId, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Before.Environment, StringComparer.OrdinalIgnoreCase))
@@ -111,7 +111,7 @@ public static class CentralRerunReport
         rows.Columns().AdjustToContents(); rows.SheetView.FreezeRows(1);
 
         var cells = book.AddWorksheet("StillFailing");
-        string[] cellHeaders = ["Instance", "Testcase", "Row", "Environment", "Step", "Cell", "Verb", "Expected", "Actual", "Message"];
+        string[] cellHeaders = ["Suite", "Testcase", "Row", "Environment", "Step", "Cell", "Verb", "Expected", "Actual", "Message"];
         for (var i = 0; i < cellHeaders.Length; i++) { cells.Cell(1, i + 1).Value = cellHeaders[i]; cells.Cell(1, i + 1).Style.Font.Bold = true; }
         var c1 = 2;
         foreach (var r in batch.Rows.Where(r => r.IsStillFailed))

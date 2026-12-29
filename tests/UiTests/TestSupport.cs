@@ -50,12 +50,12 @@ internal sealed class TempDir : IDisposable
 
 internal static class Samples
 {
-    public const string IntegrationScenarios = "Instances/DataEngine_IntegrationScenarios/DataEngine_IntegrationScenarios.xlsx";
-    public const string FileHttpScenarios = "Instances/FileHttpScenarios/FileHttpScenarios.xlsx";
+    public const string IntegrationScenarios = "Suites/IntegrationScenarios/Workbook.xlsx";
+    public const string FileHttpScenarios = "Suites/FileHttpScenarios/Workbook.xlsx";
 
     public static string Copy(TempDir dir, string relativePath)
     {
-        var target = dir.Combine(System.IO.Path.GetFileName(relativePath));
+        var target = dir.Combine(System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(relativePath)) + ".xlsx");
         File.Copy(System.IO.Path.Combine(FindRoot(), relativePath), target);
         return target;
     }

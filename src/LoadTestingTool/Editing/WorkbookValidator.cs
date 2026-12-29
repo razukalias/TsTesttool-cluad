@@ -321,7 +321,7 @@ public static class WorkbookValidator
             {
                 var text = row.GetAt(column);
                 if (text.Length > 32767)
-                    Add(problems, ProblemSeverity.Error, table, row, $"{table.Headers[column]}: the value is {text.Length:N0} characters; a cell holds at most 32,767. Save it as a text file in the instance's {LoadTestingTool.Execution.FileTokens.FilesFolder} folder and put <from_filepath>file name in the cell instead.");
+                    Add(problems, ProblemSeverity.Error, table, row, $"{table.Headers[column]}: the value is {text.Length:N0} characters; a cell holds at most 32,767. Save it as a text file in the suite's {LoadTestingTool.Execution.FileTokens.FilesFolder} folder and put <from_filepath>file name in the cell instead.");
             }
         }
     }
@@ -339,7 +339,7 @@ public static class WorkbookValidator
                 if (!LoadTestingTool.Execution.FileTokens.TryParse(row.GetAt(column), out _, out var path, out _)) continue;
                 if (LoadTestingTool.Execution.GeneratedTokens.HasMarkers(path) || path.Contains('<') || path.Contains('{')) continue;   // a path built at run time cannot be checked now
                 if (LoadTestingTool.Execution.FileTokens.Find(instanceFolder, path) is null)
-                    Add(problems, ProblemSeverity.Error, table, row, $"{table.Headers[column]}: the file '{path}' was not found. Put it in the instance's {LoadTestingTool.Execution.FileTokens.FilesFolder} folder or give its full path.");
+                    Add(problems, ProblemSeverity.Error, table, row, $"{table.Headers[column]}: the file '{path}' was not found. Put it in the suite's {LoadTestingTool.Execution.FileTokens.FilesFolder} folder or give its full path.");
             }
         }
     }

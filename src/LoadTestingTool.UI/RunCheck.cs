@@ -123,7 +123,7 @@ public sealed class RunCheckWindow : Window
         }
         if (advice.QueuedSteps.Count > 0)
             panel.Children.Add(Text($"{string.Join(", ", advice.QueuedSteps)} (Desktop or Step through) run one row at a time on their own; the other steps of the rows still run in parallel.", 12, opacity: 0.75));
-        panel.Children.Add(Text("To change the rows for good: MaxParallelRows, Row execution mode and Testcase order in the instance's execution settings.", 11, opacity: 0.6));
+        panel.Children.Add(Text("To change the rows for good: MaxParallelRows, Row execution mode and Testcase order in the suite's execution settings.", 11, opacity: 0.6));
 
         var remember = new CheckBox { IsChecked = true, Tag = "run-check-auto", Content = "From now on pick the recommended choice without asking (Run safety: Automatic)" };
         panel.Children.Add(remember);

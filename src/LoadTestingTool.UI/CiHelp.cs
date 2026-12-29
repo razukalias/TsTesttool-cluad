@@ -7,7 +7,7 @@ internal static class CiHelp
     public static string Text(string instance) => $@"RUNNING IN A PIPELINE (Azure DevOps, Windows agent)
 The runner can run without the editor, for example every morning in a pipeline. A ready pipeline is in ci/azure-pipelines.yml and the full description in docs/CI_CD.md.
 
-EXAMPLE FOR THIS INSTANCE
+EXAMPLE FOR THIS SUITE
   LoadTestingTool --instance {instance} --environments qa --fail-on any --timeout-minutes 30 --results out/Results --junit out/junit.xml --summary out/summary.json --set API_TOKEN=$TOKEN --set BASE_URL=https://qa.example.com
 
 EXIT CODES
@@ -39,5 +39,5 @@ CHECK THE WORKBOOK WITHOUT RUNNING IT
   Prints every problem (the same checks as the editor) and exits 1 when there are errors.
 
 PATHS
-  Folders in appsettings.json that are not relative to an instance are relative to the settings file, so the runner can be started from any folder. Folders given on the command line (--results, --history, --logs) are relative to the current folder.";
+  Folders in appsettings.json that are not relative to a suite are relative to the settings file, so the runner can be started from any folder. Folders given on the command line (--results, --history, --logs) are relative to the current folder.";
 }

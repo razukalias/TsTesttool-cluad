@@ -93,7 +93,7 @@ public sealed class StepTypeSection : UserControl
         "graphql" or "caseql" => "The query comes from the Template, a query file, or the inline text below. Variables are a JSON object and may use _*column*_ to read a request column.",
         "sql" => "The command comes from the Template. The connection is the Connection string of this step, with the saved password put in at {password}.",
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
-        "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the instance settings.",
+        "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the suite settings.",
         "desktop" => "Drives a Windows program (WPF, WinForms, Win32, UWP, Electron…) through Windows UI Automation with a C# script (the Template): Launch, Window, Click, Fill, Type, ExpectText… Runs on Windows only.",
         "webflow" or "browser" => "A web page or flow: a real browser with a Playwright C# script, or the requests it sends without a browser (for load). How it runs picks which; Record… writes the script or the requests for you.",
         "wcf" => "A SOAP call to a WCF (or any SOAP) service over HTTP. The Template is the request body (one element such as <GetOrder xmlns=\"…\">…</GetOrder>) or a whole <Envelope>; it is put in an envelope for you. Faults fail the step.",
@@ -290,7 +290,7 @@ public sealed class StepTypeSection : UserControl
         return new StackPanel { Spacing = 4, Children =
         {
             new TextBlock { Text = "Authentication", FontSize = 12, Foreground = Muted }, combo,
-            new TextBlock { Text = names.Count == 0 ? "default = the instance's default profile (none defined yet: right-click the instance > Authentication…). none = send no credentials." : "default = the instance's default profile, none = send no credentials, or one of the profiles (right-click the instance > Authentication… to change them).", FontSize = 11, Foreground = Muted, TextWrapping = TextWrapping.Wrap },
+            new TextBlock { Text = names.Count == 0 ? "default = the suite's default profile (none defined yet: right-click the suite > Authentication…). none = send no credentials." : "default = the suite's default profile, none = send no credentials, or one of the profiles (right-click the suite > Authentication… to change them).", FontSize = 11, Foreground = Muted, TextWrapping = TextWrapping.Wrap },
         } };
     }
 
@@ -652,7 +652,7 @@ public sealed class StepTypeSection : UserControl
                 ToolTip.SetTip(use, $"Adds {n.Path} to Leave out these requests.");
                 use.Click += (_, _) => LeaveOut([n.Path]);
                 var keepIt = new Button { Content = "Keep", Tag = "hybrid-noise-keep-" + n.Path, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
-                ToolTip.SetTip(keepIt, "Not noise: the load users keep sending it. The tool remembers this for the instance and stops suggesting it.");
+                ToolTip.SetTip(keepIt, "Not noise: the load users keep sending it. The tool remembers this for the suite and stops suggesting it.");
                 keepIt.Click += (_, _) => { LoadTestingTool.Execution.LocalAi.NoiseLearning.Remember(root, [n], used: false); Dispatcher.UIThread.Post(Rebuild); };
                 var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { use, keepIt } };
                 var text = new StackPanel { Spacing = 1, Children =
@@ -999,7 +999,7 @@ public sealed class StepTypeSection : UserControl
             Save();
             Rebuild();
         };
-        var note = Note("Fixed path: one file for every row. The data row: each row of the request sheet names its own file in the column " + _step.CurrentName + ".file (a bare name is read from the instance's Files folder).");
+        var note = Note("Fixed path: one file for every row. The data row: each row of the request sheet names its own file in the column " + _step.CurrentName + ".file (a bare name is read from the suite's Files folder).");
         return new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "File comes from", FontSize = 12, Foreground = Muted }, combo, note } };
     }
 
@@ -1409,7 +1409,7 @@ public sealed class StepTypeSection : UserControl
         {
             // The File step reads from anywhere: a file outside the instance keeps its full path (writing still stays inside the workspace).
             var inside = System.IO.Path.GetFullPath(path).StartsWith(System.IO.Path.GetFullPath(instance).TrimEnd(System.IO.Path.DirectorySeparatorChar) + System.IO.Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-            if (openPath && !inside) { _step.Editor?.Notify("The file is outside this instance, so the step keeps its full path. Reading works from anywhere; writing is limited to the workspace.", false); return System.IO.Path.GetFullPath(path).Replace('\\', '/'); }
+            if (openPath && !inside) { _step.Editor?.Notify("The file is outside this suite, so the step keeps its full path. Reading works from anywhere; writing is limited to the workspace.", false); return System.IO.Path.GetFullPath(path).Replace('\\', '/'); }
             var (relative, note) = PickedFile.PrepareForStep(instance, path, folderName);
             if (note is not null) _step.Editor?.Notify(note, false);
             return relative;

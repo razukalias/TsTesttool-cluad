@@ -8,12 +8,12 @@
 | `src/LoadTestingTool.UI/LoadTestingTool.UI.csproj` | Avalonia desktop dashboard for multiple instances |
 | `tests/SelectionRegression/SelectionRegression.csproj` | Repeatable selection/default-opening regression checks |
 
-The Windows x64 self-contained package has `UI/`, `Runner/`, and `Instances/` directories. Extract the entire package and launch `UI/LoadTestingTool.UI.exe`. A separate .NET installation is not required.
+The Windows x64 self-contained package has `UI/`, `Runner/`, and `Suites/` directories. Extract the entire package and launch `UI/LoadTestingTool.UI.exe`. A separate .NET installation is not required.
 
 The UI discovers direct child directories whose names start with `DataEngine_` and contain an `.xlsx` workbook. Excel temporary lock files beginning with `~$` are ignored.
 
 ```text
-Instances/
+Suites/
 ├── DataEngine_CustomerRegression/
 │   ├── customer-tests.xlsx
 │   ├── Templates/
@@ -69,7 +69,7 @@ If no application is associated with a file type, configure a default app in the
 
 ```json
 {
-  "InstancesRoot": "../Instances",
+  "InstancesRoot": "../Suites",
   "RunnerDll": "../Runner/LoadTestingTool.exe",
   "InstancePrefix": "DataEngine_",
   "DocumentationFile": "../APPLICATION_GUIDE.pdf",
@@ -129,7 +129,7 @@ Example in a POSIX shell:
 
 ```bash
 dotnet LoadTestingTool.dll \
-  --excel "Instances/DataEngine_IntegrationScenarios/DataEngine_IntegrationScenarios.xlsx" \
+  --excel "Suites/IntegrationScenarios/Workbook.xlsx" \
   --testcases "3" \
   --steps '{"3":["WriteConfig"]}' \
   --environments "local"

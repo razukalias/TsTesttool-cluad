@@ -2,8 +2,8 @@ namespace LoadTestingTool.Domain;
 
 public sealed class AppConfig
 {
-    public string InstancesRoot { get; set; } = "Instances";
-    public string WorkbookName { get; set; } = "DataEngine.xlsx";
+    public string InstancesRoot { get; set; } = LoadTestingTool.Editing.SuiteNames.Root;
+    public string WorkbookName { get; set; } = LoadTestingTool.Editing.SuiteNames.Workbook;
     public string DataEngineBackupFolder { get; set; } = "backup";
     public string ExcelFilePath { get; set; } = "DataEngine.xlsx";
     public string TemplatesFolder { get; set; } = "Templates";

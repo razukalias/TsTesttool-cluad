@@ -629,7 +629,7 @@ public sealed class SqliteHistoryTests : IDisposable
         var readState = watch.Elapsed;
 
         _output.WriteLine($"{rows} rows x 5 steps, with re-run memory: database {oneDatabase.TotalMilliseconds:0} ms, RunState workbook sheet {oneWorkbook.TotalMilliseconds:0} ms");
-        _output.WriteLine($"6 instances saving at once, 6 files: {sixDatabases.TotalMilliseconds:0} ms; 6 runs into ONE file at once: {sixIntoOne.TotalMilliseconds:0} ms");
+        _output.WriteLine($"6 suites saving at once, 6 files: {sixDatabases.TotalMilliseconds:0} ms; 6 runs into ONE file at once: {sixIntoOne.TotalMilliseconds:0} ms");
         _output.WriteLine($"read run list ({rowsRead} rows): {read.TotalMilliseconds:0} ms; read the old data of {rows} rows: {readState.TotalMilliseconds:0} ms");
         Assert.Equal(rows, oldData.Rows.Count);
         Assert.True(sixIntoOne < TimeSpan.FromSeconds(60), $"six runs into one file took {sixIntoOne}");

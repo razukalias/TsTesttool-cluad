@@ -16,9 +16,9 @@ public class RunnerErrorTests
         var dashboard = new LoadTestingTool.UI.MainWindow();
         var item = Activator.CreateInstance(typeof(LoadTestingTool.UI.MainWindow).Assembly.GetType("LoadTestingTool.UI.InstanceInfo")!, nonPublic: true)!;
         var add = typeof(LoadTestingTool.UI.MainWindow).GetMethod("AddRunnerIssue", Flags)!;
-        add.Invoke(dashboard, [item, "Error", "Runner", "Instance 'x' was not found.", "", "", false]);
-        add.Invoke(dashboard, [item, "Error", "Runner", "Instance 'x' was not found.", "", "", false]);              // the same text twice
-        add.Invoke(dashboard, [item, "Error", "Validation", "Instance 'x' was not found.", "", "", false]);          // the same text from another source
+        add.Invoke(dashboard, [item, "Error", "Runner", "Suite 'x' was not found.", "", "", false]);
+        add.Invoke(dashboard, [item, "Error", "Runner", "Suite 'x' was not found.", "", "", false]);              // the same text twice
+        add.Invoke(dashboard, [item, "Error", "Validation", "Suite 'x' was not found.", "", "", false]);          // the same text from another source
         add.Invoke(dashboard, [item, "Warning", "Runner", "History generation failed.", "", "", false]);
         var issues = ((System.Collections.IEnumerable)item.GetType().GetProperty("Issues")!.GetValue(item)!).Cast<object>().ToList();
         Assert.Equal(2, issues.Count);

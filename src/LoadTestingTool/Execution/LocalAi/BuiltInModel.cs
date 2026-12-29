@@ -64,7 +64,7 @@ public static class BuiltInModel
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (var i = 0; i < 4 && dir is not null; i++, dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "appsettings.json")) && Directory.Exists(Path.Combine(dir.FullName, "Instances"))) return dir.FullName;
+            if (File.Exists(Path.Combine(dir.FullName, "appsettings.json")) && (Directory.Exists(Path.Combine(dir.FullName, LoadTestingTool.Editing.SuiteNames.Root)) || Directory.Exists(Path.Combine(dir.FullName, LoadTestingTool.Editing.SuiteNames.OldRoot)))) return dir.FullName;
         return null;
     }
 
