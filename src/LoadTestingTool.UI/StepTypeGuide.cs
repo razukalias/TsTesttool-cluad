@@ -173,6 +173,15 @@ public static class StepTypeGuide
             "Output: <From_response_Mail.code_r>, <From_response_Mail.link_r>, <From_response_Mail.subject_r>, <From_response_Mail.text_r>. Use the link in a following HTTP or Web step. Wait for the mail (s) defaults to 60; the step fails when no mail comes.",
         ], "server=http://mail.test:8025;to=_email_;subject=Welcome"),
 
+        ["fileserver"] = new("SFTP / FTP / shared folder step",
+        [
+            "Kind: SFTP (files over SSH, the usual one), FTP, FTPS or Folder (a shared Windows folder such as \\\\server\\share\\drop). Server, User and Set password… say where and who; SFTP can use a private key file instead.",
+            "upload puts a file there: Local file, or no local file and the content is the Template with the _column_ values filled in.",
+            "wait stops until the file is there and no longer grows; read does the same and gives its text; download puts it in the suite's Files folder.",
+            "Path: the name may have * and ?, for example out/order_*.xml: the newest that fits is taken. delete and list work on all that fit; delete is fine with none.",
+            "Output: <From_response_Get.name_r>, .path, .size, .modified; read: .text, and .json… when it is JSON; download: .local, for a following File step. list: .count and .files[0].name.",
+        ], "{\n  \"Kind\": \"SFTP\",\n  \"Server\": \"sftp.example.com\",\n  \"User\": \"test\",\n  \"Action\": \"read\",\n  \"Path\": \"out/order_*.json\",\n  \"WaitSeconds\": 60,\n  \"DeleteAfter\": \"yes\"\n}", "Waits up to a minute for the order's file, reads it and removes it from the server."),
+
         ["program"] = new("Program / PowerShell step",
         [
             "Runs something on the computer of the runner, without a window and with your rights, and waits until it is ready. Kind = Program (one program with arguments), PowerShell (the Template is a .ps1 script) or Command (the Template is what you would type in a command window).",

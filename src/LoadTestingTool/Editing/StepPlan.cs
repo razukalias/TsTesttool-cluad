@@ -20,6 +20,7 @@ public static class StepPlan
         "web" or "browser" => "Start address",
         "sql" => "Connection string",
         "program" => "Program to run",
+        "fileserver" => "Server name",
         "desktop" => "Program to start",
         _ => null,
     };
@@ -50,6 +51,7 @@ public static class StepPlan
         "caseql" => "CaseQL",
         "wcf" => "Soap",
         "websocket" => "Live",
+        "fileserver" => "Files",
         var other => char.ToUpperInvariant(other[0]) + other[1..],
     };
 
@@ -105,6 +107,9 @@ public static class StepPlan
             case "websocket":
                 if (quick.Length > 0) row.Set("targetUrl", quick);
                 else row.Set("stepconfig", "{\"Action\":\"wait\"}");   // no address: it uses the connection of an earlier step
+                break;
+            case "fileserver":
+                row.Set("stepconfig", System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["Kind"] = quick.StartsWith(@"\\") ? "Folder" : "SFTP", ["Action"] = "wait", ["Server"] = quick }));
                 break;
             case "program":
                 if (quick.Length > 0) row.Set("stepconfig", System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["Kind"] = "Program", ["File"] = quick }));

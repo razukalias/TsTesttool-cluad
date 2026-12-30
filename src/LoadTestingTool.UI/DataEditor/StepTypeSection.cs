@@ -86,12 +86,13 @@ public sealed class StepTypeSection : UserControl
         DetachedFromVisualTree += (_, _) => _step.Cells.CollectionChanged -= follow;
     }
 
-    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail" or "websocket" or "program";
+    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail" or "websocket" or "program" or "fileserver";
 
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
         "graphql" or "caseql" => "The query comes from the Template, a query file, or the inline text below. Variables are a JSON object and may use _*column*_ to read a request column.",
         "sql" => "The command comes from the Template. The connection is the Connection string of this step, with the saved password put in at {password}.",
+        "fileserver" => "Files on an SFTP or FTP server, or in a shared Windows folder: put one there, wait until one comes, fetch or read it, list, move and delete. When the name has a *, the newest file that fits is taken.",
         "websocket" => "A live connection: a WebSocket, or a SignalR hub (ASP.NET Core). It stays open until the data row ends, so one step can open it, an ordinary step can do something, and a later step can wait for the message the server pushes. The Template is the message to send (SignalR: the arguments of the hub method as a JSON list).",
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
         "script" => "Runs a C# script on this computer, with your rights.",
@@ -112,14 +113,18 @@ public sealed class StepTypeSection : UserControl
         "wcf" => "wcf-soap",
         "websocket" => "websocket-and-signalr",
         "program" => "program-and-powershell",
+        "fileserver" => "sftp-ftp-and-shared-folder",
         var other => other,
     }, "`" + key + "`");
 
     public static string ManualTarget(string type) => "step-types#" + type switch
     {
-        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", "websocket" => "websocket-and-signalr", "program" => "program-and-powershell", _ => "http",
+        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", "websocket" => "websocket-and-signalr", "program" => "program-and-powershell", "fileserver" => "sftp-ftp-and-shared-folder", _ => "http",
     };
 
+    private static string? FileServerKind(System.Text.Json.Nodes.JsonObject c) => LoadTestingTool.Execution.FileServerStepExecutor.KindOf(c["Kind"]?.ToString() ?? string.Empty);
+    private static bool FileServerIsRemote(System.Text.Json.Nodes.JsonObject c) => FileServerKind(c) != "Folder";
+    private static bool FileServerAction(System.Text.Json.Nodes.JsonObject c, params string[] actions) => actions.Contains(LoadTestingTool.Execution.FileServerStepExecutor.ActionOf(c["Action"]?.ToString() ?? string.Empty));
     private static bool ProgramIs(System.Text.Json.Nodes.JsonObject c, string kind) => LoadTestingTool.Execution.ProgramStepExecutor.KindOf(c["Kind"]?.ToString() ?? string.Empty) == kind;
     private static bool LiveSignalR(System.Text.Json.Nodes.JsonObject c) => LoadTestingTool.Execution.WebSocketStepExecutor.IsSignalR(c["Kind"]?.ToString() ?? string.Empty);
     private static bool LiveIs(System.Text.Json.Nodes.JsonObject c, params string[] actions) => actions.Contains(LoadTestingTool.Execution.WebSocketStepExecutor.ActionOf(c["Action"]?.ToString() ?? string.Empty));
@@ -180,6 +185,25 @@ public sealed class StepTypeSection : UserControl
                     new Spec("User", "IMAP user", Kind.Text, Visible: IsImap),
                     new Spec("Port", "IMAP port", Kind.Text, Hint: "Default 993.", Visible: IsImap));
                 _body.Children.Add(PasswordField("Mailbox password / client secret", "IMAP: the password of the user. Graph: the client secret of the app registration. Not needed for the other kinds."));
+                break;
+            case "fileserver":
+                AddAll(new Spec("Kind", "Kind", Kind.Combo, LoadTestingTool.Execution.FileServerStepExecutor.Kinds, Hint: "SFTP: files over SSH (port 22), the usual one. FTP: without encryption. FTPS: FTP with TLS (port 21), FTPS implicit: the older way (port 990). Folder: a shared Windows folder."),
+                    new Spec("Action", "Action", Kind.Combo, ["wait", .. LoadTestingTool.Execution.FileServerStepExecutor.Actions.Where(a => a != "wait")], Hint: "wait: until the file is there and no longer grows. download: to the suite folder. read: its text is the answer. upload: a local file, or the Template as the content. list, move, delete."),
+                    new Spec("Server", "Server", Kind.Text, Hint: "SFTP and FTP: the name, for example sftp.example.com. Folder: the folder, for example \\\\server\\share\\drop; it is opened with your own Windows rights."),
+                    new Spec("Port", "Port", Kind.Number, Hint: "Empty = the usual one: SFTP 22, FTP and FTPS 21, FTPS implicit 990.", Visible: FileServerIsRemote),
+                    new Spec("User", "User", Kind.Text, Visible: FileServerIsRemote),
+                    new Spec("PrivateKey", "Private key file", Kind.Text, Hint: "SFTP, instead of a password: the key file (a full path is best, so it is not in the suite folder). The password below is then the passphrase of the key.", Visible: c => FileServerKind(c) == "SFTP"),
+                    new Spec("HostKey", "Host key", Kind.Text, Hint: "Optional: the fingerprint the server must have, SHA256:…. Empty = every server is accepted. The step's log shows the fingerprint (host key), so you can copy it from there.", Visible: c => FileServerKind(c) == "SFTP"),
+                    new Spec("Certificate", "Certificate", Kind.Combo, ["trusted", "any"], Hint: "any: also accept a certificate this computer does not trust. Only for a test server.", Visible: c => FileServerKind(c)?.StartsWith("FTPS") == true));
+                if (FileServerIsRemote(_config)) _body.Children.Add(PasswordField("Password", "The password of the user (or the passphrase of the private key)."));
+                AddAll(new Spec("Path", "Path on the server", Kind.Text, Hint: "For example out/order_*_id_*.xml. The name may have * and ?; the newest file that fits is taken (list and delete: all of them)."),
+                    new Spec("Local", "Local file", Kind.Text, Hint: "upload: a file of the suite's Files folder or a full path; empty = the Template is the content. download: where it goes in the suite folder; empty = Files/ with the same name.", Visible: c => FileServerAction(c, "upload", "download")),
+                    new Spec("MoveTo", "Move to", Kind.Text, Hint: "A folder with / at the end (done/) or a new path.", Visible: c => FileServerAction(c, "move")),
+                    new Spec("WaitSeconds", "Wait for the file (s)", Kind.Number, Hint: "Default 30. 0 = it must be there now. Keep it below the step's Timeout.", Visible: c => !FileServerAction(c, "upload", "list", "delete")),
+                    new Spec("DeleteAfter", "Delete it on the server afterwards", Kind.Combo, ["no", "yes"], Visible: c => FileServerAction(c, "download", "read")),
+                    new Spec("MakeFolder", "Make the folder when it is not there", Kind.Combo, ["no", "yes"], Visible: c => FileServerAction(c, "upload")),
+                    new Spec("SafeName", "Send under a temporary name first", Kind.Combo, ["no", "yes"], Hint: "yes: it is sent as name.part and gets its name when it is whole, so a program that watches the folder never takes half a file.", Visible: c => FileServerAction(c, "upload")),
+                    new Spec("TextEncoding", "Text encoding", Kind.Combo, LoadTestingTool.Execution.FileEncodings.Choices.ToArray(), Hint: "Empty = UTF-8.", Visible: c => FileServerAction(c, "read", "upload")));
                 break;
             case "program":
                 AddAll(new Spec("Kind", "Kind", Kind.Combo, LoadTestingTool.Execution.ProgramStepExecutor.Kinds, Hint: "Program: one program with arguments. PowerShell: the Template is a .ps1 script. Command: the Template is what you would type in a command window (cmd)."),

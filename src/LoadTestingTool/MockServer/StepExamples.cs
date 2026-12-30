@@ -41,6 +41,7 @@ public static class StepExamples
         new("Mail", "Mail", "mail", "Wait for a mail with a sign-in code and use the code in the next step. The example sends the mail to itself."),
         new("WebSocket", "WebSocket / SignalR", "live", "Keep a live connection open, do something with an ordinary call, and check the message the server pushes. Once as a WebSocket, once as a SignalR hub."),
         new("Program", "Program / PowerShell", "program", "Run a script with values of the data row, and check its exit code and the JSON it writes.", OperatingSystem.IsWindows() ? "" : "PowerShell 7"),
+        new("FileServer", "SFTP / FTP / shared folder", "files", "Put an order file in a folder, wait for it, read it, and clean up. The example uses a folder; for a real server only Kind and Server change."),
         new("If", "If", "if", "Row 1 takes the then branch (gold customer), row 2 the else branch."),
         new("While", "While", "while", "Take items from a queue as long as there are any left."),
         new("For", "For", "for", "Do the same call three times with a counter, and stop early on a condition."),
@@ -409,6 +410,21 @@ public static class StepExamples
                 [
                     new("M1", [("email", "anna@example.test"), ("signincode", "481516")], [("{eq}WaitForCode.code", "481516"), ("{eq}SignIn.code", "481516")]),
                     new("M2", [("email", "bertil@example.test"), ("signincode", "234200")], [("{eq}WaitForCode.code", "234200"), ("{eq}SignIn.code", "234200")]),
+                ]));
+                break;
+
+            case "FileServer":
+                p.Files["Templates/order-file.json"] = "{ \"order\": \"_order_\", \"qty\": _qty_ }\n";
+                p.Files["Files/drop/readme.txt"] = "This folder plays the file server.\n";
+                p.Cases.Add(new("FileServer",
+                [
+                    new Step(0, "", "PutOrder", "FileServer", "order-file.json", Config: "{\"Kind\":\"Folder\",\"Server\":\"Files/drop\",\"Action\":\"upload\",\"Path\":\"in/order-_order_.json\",\"MakeFolder\":\"yes\"}", Note: "Puts a file there; its content is the template. For a real server set Kind to SFTP or FTP, Server to its name, and add User and password."),
+                    new Step(0, "", "ReadOrder", "FileServer", Config: "{\"Kind\":\"Folder\",\"Server\":\"Files/drop\",\"Action\":\"read\",\"Path\":\"in/*_order_.json\",\"WaitSeconds\":10}", Note: "Waits until a file with this order's number is there, and reads it. It is JSON, so its values are checked by name."),
+                    new Step(0, "", "CleanUp", "FileServer", Config: "{\"Kind\":\"Folder\",\"Server\":\"Files/drop\",\"Action\":\"delete\",\"Path\":\"in/order-_order_.json\"}", Note: "Takes the file away again."),
+                ],
+                [
+                    new("F1", [("order", "5001"), ("qty", 2)], [("{eq}ReadOrder.json.order", "5001"), ("{eq}ReadOrder.json.qty", 2), ("{eq}CleanUp.deleted", 1)]),
+                    new("F2", [("order", "5002"), ("qty", 7)], [("{eq}ReadOrder.json.order", "5002"), ("{eq}ReadOrder.json.qty", 7), ("{eq}CleanUp.deleted", 1)]),
                 ]));
                 break;
 

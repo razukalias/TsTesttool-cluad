@@ -459,6 +459,41 @@ Later steps read it as `<From_response_Mail.code_r>`, `<From_response_Mail.link_
 * `pattern` is a regular expression for the code (default six digits, `\b\d{6}\b`; when it has a group, the group is taken: `code is (\w+)`). `linkPattern` takes the first link that matches (`verify|confirm`); empty = the first link.
 * `waitSeconds` (default 60): the step fails when no mail comes in time. `requireCode=true` fails the step when the mail has no code.
 
+## SFTP, FTP and shared folder
+
+Works with files on a **file server**: put one there, wait until your system has made one, read or fetch it, and clean up. The step type is `FileServer`; its **Kind** says what the server is:
+
+| Kind | What it is |
+|---|---|
+| `SFTP` | Files over SSH (port 22). A user with a password, or a private key file |
+| `FTP` | The old FTP, without encryption (port 21). No user = anonymous |
+| `FTPS` / `FTPS implicit` | FTP with TLS (port 21), and the older way (port 990) |
+| `Folder` | A shared Windows folder (`\\\\server\\share\\drop`), opened with your own Windows rights |
+
+| Action | What it does |
+|---|---|
+| `upload` | Sends the **Local file**; with no local file, the **Template** is the content (with the `_column_` values filled in) |
+| `wait` | Waits until the file is there and no longer grows |
+| `read` | Waits, and gives its text: `{contains}Get.text`; when it is JSON also its values: `{eq}Get.json.status` |
+| `download` | Waits, and puts it in the suite's `Files` folder (or where **Local file** says). `<From_response_Get.local_r>` is its place, for a following [File step](file-step.md) that reads Excel, PDF and so on |
+| `list` | All that fit: `{eq}Get.count`, `Get.files[0].name` |
+| `move` | To another folder (`done/`) or name |
+| `delete` | All that fit; none is fine, so it can be the first step of a test |
+
+**The path** is on the server: `out/order.xml`. The name (not the folder) may have `*` and `?`: `out/order_*.xml`. When more than one fits, the **newest** is taken, so put something of the row in it, such as the order number: `out/*_order_*.xml`.
+
+Every answer about one file has `name`, `path`, `size` and `modified`.
+
+```
+1  Clean     FileServer   delete   out/*_order_*.json
+2  Order     HTTP         POST …/orders
+3  Exported  FileServer   read     out/*_order_*.json   wait 60 s        {eq}Exported.json.status = NEW
+```
+
+**Is it the right server?** The step's log shows the server's **host key** (`SHA256:…`). Copy it to **Host key** and the step refuses any other server. FTPS checks the server's certificate; set **Certificate** to `any` only for a test server with a certificate of its own.
+
+**Send under a temporary name first** sends the file as `name.part` and renames it when it is whole, so a program that watches the folder never takes half a file.
+
 ## Program and PowerShell
 
 Runs something on the computer of the runner, waits until it is ready and checks its **exit code** and what it wrote. Use it to start a batch job, call an existing tool, prepare or clean test data, or check a service. The step type is `Program`; its **Kind** says what is run:

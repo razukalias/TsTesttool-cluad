@@ -85,6 +85,28 @@ Every setting a step type has in the step form, with the name it has in the **St
 | IMAP port | `Port` | `993` | IMAP only (SSL). |
 | – | `ToleranceSeconds` | `30` | A mail that came this many seconds before the step started still counts (clocks differ). |
 
+## SFTP, FTP and shared folder
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Kind | `Kind` | `SFTP` | `SFTP` · `FTP` · `FTPS` · `FTPS implicit` · `Folder`. |
+| Action | `Action` | `wait` | `wait` · `upload` · `download` · `read` · `list` · `move` · `delete`. |
+| Server | `Server` | – | The name of the server; for `Folder` the folder. |
+| Port | `Port` | empty | Empty = SFTP 22, FTP and FTPS 21, FTPS implicit 990. |
+| User | `User` | – | Not needed for `Folder`; empty with FTP = anonymous. |
+| Password | `Password` | – | Saved encrypted with Set password…; with a private key it is the passphrase of the key. |
+| Private key file | `PrivateKey` | empty | SFTP: a full path, or a path in the suite folder. |
+| Host key | `HostKey` | empty | SFTP: the fingerprint the server must have (`SHA256:…`); empty = not checked. |
+| Certificate | `Certificate` | `trusted` | FTPS: `trusted` · `any`. |
+| Path on the server | `Path` | – | The name may have `*` and `?`. |
+| Local file | `Local` | empty | upload: the file to send (empty = the Template). download: where it goes (empty = `Files/`). |
+| Move to | `MoveTo` | empty | move: a folder with `/` at the end, or a new path. |
+| Wait for the file (s) | `WaitSeconds` | `30` | wait, read, download and move; `0` = it must be there now. |
+| Delete it on the server afterwards | `DeleteAfter` | `no` | download and read: `no` · `yes`. |
+| Make the folder when it is not there | `MakeFolder` | `no` | upload: `no` · `yes`. |
+| Send under a temporary name first | `SafeName` | `no` | upload: `no` · `yes`. |
+| Text encoding | `TextEncoding` | empty | read, and upload of the Template; empty = UTF-8. |
+
 ## Program and PowerShell
 
 | In the form | StepConfig key | Default | Choices / meaning |

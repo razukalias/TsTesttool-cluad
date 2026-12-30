@@ -20,7 +20,7 @@ Before a run starts, the **run check** looks at what the run will start and at t
 | Browser with **Step through** (yes, asserts only) | you, pressing Next | **one row at a time**, the same way |
 | Browser, Window = visible | a window each | **4 windows at a time** (`BrowserWindowLimit`); the next row's window opens when one finishes |
 | Browser headless (lite browser) | about 250 (80) MB and half a core a row | as many rows as the PC can take |
-| HTTP, SQL, File, Call, Poll, Mail, WebSocket, manual | very little | never held back |
+| HTTP, SQL, File, Call, Poll, Mail, WebSocket, FileServer, manual | very little | never held back |
 
 A waiting step's time is not part of its result time or its time limit.
 

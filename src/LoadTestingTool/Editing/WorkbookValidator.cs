@@ -74,6 +74,14 @@ public static class WorkbookValidator
                 else if (!mailServer.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) && LoadTestingTool.Execution.SmtpSink.Parse(mailServer) is null && !mailConfig.ContainsKey("user") && !mailServer.Contains('_') && !mailServer.Contains('<'))
                     Add(problems, ProblemSeverity.Warning, table, row, "A Mail step with an IMAP host needs a 'user' (and a password) in its Step config.");
             }
+            if (type == StepType.FileServer)
+            {
+                var files = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));
+                var kind = files.GetValueOrDefault("kind", string.Empty); var action = files.GetValueOrDefault("action", string.Empty);
+                if (LoadTestingTool.Execution.FileServerStepExecutor.KindOf(kind) is null && !kind.Contains('_')) Add(problems, ProblemSeverity.Error, table, row, $"A FileServer step has the unknown kind '{kind}'. Use {string.Join(", ", LoadTestingTool.Execution.FileServerStepExecutor.Kinds)}.");
+                if (LoadTestingTool.Execution.FileServerStepExecutor.ActionOf(action) is null && !action.Contains('_')) Add(problems, ProblemSeverity.Error, table, row, $"A FileServer step has the unknown action '{action}'. Use {string.Join(", ", LoadTestingTool.Execution.FileServerStepExecutor.Actions)}.");
+                if (files.GetValueOrDefault("server", string.Empty).Trim().Length == 0) Add(problems, ProblemSeverity.Error, table, row, "A FileServer step needs 'Server' in its Step config: the name of the server, or the folder for kind Folder.");
+            }
             if (type == StepType.Program)
             {
                 var program = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));

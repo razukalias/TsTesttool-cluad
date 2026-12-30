@@ -1827,7 +1827,8 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 ## New step types (asked 2026-12-30, one at a time)
 - [x] **WebSocket / SignalR** (2026-12-30): one step type `WebSocket` with Kind; the connection stays open for the row (`LiveConnections`), waits by event, path and value, or text; "no message"; sign-in profiles, headers, cookies and certificates through the run's HTTP client. SignalR JSON protocol is spoken directly (`LiveConnection`), tested against a real ASP.NET Core hub. Mock server: WS and SIGNALR routes and `Push` (in the route file, no field in the window yet). Not done: MessagePack-only hubs, streaming hub methods, long polling, the older ASP.NET SignalR.
 - [x] Fixed on the way, for every step type: `<From_…>` in the address, headers and settings of non-HTTP steps; values with underscores (tokens) were read as column names; numbers and true/false written as text in the short form of the settings.
-- [ ] **Run a program / PowerShell** (follows the trusted-scripts setting).
-- [ ] **More databases** in the SQL step: PostgreSQL, Oracle, MySQL/MariaDB.
-- [ ] **SFTP, FTP/FTPS** (a shared Windows folder: check what the File step cannot do yet).
+- [x] **Program / PowerShell** (2026-12-30): step type `Program`; tested with sh and PowerShell 7 on Linux. The trusted-scripts setting the manual named does not exist; the texts are corrected.
+- [x] **More databases** in the SQL step (2026-12-30): PostgreSQL 16 and a MySQL-compatible server (Dolt) tested for real; Oracle only without a server.
+- [x] **SFTP, FTP, FTPS, shared folder** (2026-12-30): step type `FileServer`; tested against real servers (`tests/fileservers.py`), FTPS implicit not.
+- [ ] On Windows: Windows PowerShell 5.1, cmd, å ä ö in the output of a console program, a real \\\\server\\share, Oracle.
 - [ ] **Message queues**: RabbitMQ, Azure Service Bus, Kafka, IBM MQ, MSMQ.

@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail, WebSocket, Program }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail, WebSocket, Program, FileServer }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -499,6 +499,44 @@ public sealed class ProgramStepOptions
     public string? Password { get; set; }
 }
 
+/// <summary>The FileServer step: files on an SFTP or FTP server or in a shared folder.</summary>
+public sealed class FileServerStepOptions
+{
+    /// <summary>SFTP (the default), FTP, FTPS (TLS), FTPS implicit or Folder (a shared Windows folder).</summary>
+    public string Kind { get; set; } = "SFTP";
+    /// <summary>wait (the default), upload, download, read, list, move or delete.</summary>
+    public string Action { get; set; } = "wait";
+    /// <summary>The name of the server; for Folder the folder itself (\\server\share\drop).</summary>
+    public string Server { get; set; } = string.Empty;
+    /// <summary>0 = the usual one (SFTP 22, FTP 21, FTPS implicit 990).</summary>
+    public int Port { get; set; }
+    public string User { get; set; } = string.Empty;
+    /// <summary>Saved encrypted; with a private key it is the passphrase of the key.</summary>
+    public string? Password { get; set; }
+    /// <summary>SFTP: a private key file (a full path, or a path in the suite folder).</summary>
+    public string PrivateKey { get; set; } = string.Empty;
+    /// <summary>SFTP: the fingerprint the server must have (SHA256:…); empty = not checked, the log shows it.</summary>
+    public string HostKey { get; set; } = string.Empty;
+    /// <summary>FTPS: trusted (the default) or any (a test server with a certificate of its own).</summary>
+    public string Certificate { get; set; } = "trusted";
+    /// <summary>The path on the server; the name may have * and ?: the newest file that fits is taken.</summary>
+    public string Path { get; set; } = string.Empty;
+    /// <summary>upload: the file to send (empty = the Template is the content). download: where it goes in the suite folder (empty = Files/).</summary>
+    public string Local { get; set; } = string.Empty;
+    /// <summary>move: a folder (done/) or a new path.</summary>
+    public string MoveTo { get; set; } = string.Empty;
+    /// <summary>wait, download, read and move: how long to wait for the file.</summary>
+    public int WaitSeconds { get; set; } = 30;
+    /// <summary>download and read: yes deletes the file on the server afterwards.</summary>
+    public string DeleteAfter { get; set; } = "no";
+    /// <summary>upload: yes makes the folder when it is not there.</summary>
+    public string MakeFolder { get; set; } = "no";
+    /// <summary>upload: yes sends it as name.part and gives it its name when it is whole.</summary>
+    public string SafeName { get; set; } = "no";
+    /// <summary>read, and upload of the Template: the text encoding; empty = UTF-8.</summary>
+    public string TextEncoding { get; set; } = string.Empty;
+}
+
 /// <summary>The Call step: runs the steps of another testcase here, in this row's own session (its cookies, values and browser), so a login is written once.</summary>
 public sealed class CallStepOptions
 {
@@ -541,6 +579,7 @@ public static class StepTypeParser
         "mail" or "email" or "inbox" => StepType.Mail,
         "websocket" or "web-socket" or "web socket" or "signalr" or "ws" => StepType.WebSocket,
         "program" or "powershell" or "command" or "exe" or "cmd" => StepType.Program,
+        "fileserver" or "file-server" or "sftp" or "ftp" or "ftps" => StepType.FileServer,
         "poll" or "waituntil" or "wait until" or "wait-until" or "until" => StepType.Poll,
         "for" or "vfor" => StepType.For,
         "foreach" or "for-each" => StepType.ForEach,
@@ -799,6 +838,7 @@ public static class StepTypeExtensions
         StepType.Mail => "Mail",
         StepType.WebSocket => "WebSocket",
         StepType.Program => "Program",
+        StepType.FileServer => "FileServer",
         StepType.Poll => "Poll",
         StepType.For => "For",
         StepType.ForEach => "ForEach",
