@@ -97,7 +97,7 @@ public sealed partial class DataEditorViewModel
     [ObservableProperty] private string _rowResultColor = "#8EA4BC";
 
     public bool HasRowResult => RowResultHeadline.Length > 0;
-    public bool HasResults => _results is not null;
+    public bool HasResults => _results is { IsEmptyStart: false };
 
     /// <summary>Asks the view to scroll a grid column into view (cell index as in <see cref="DataRowViewModel.Cells"/>).</summary>
     public event EventHandler<int>? RevealColumnRequested;
@@ -111,7 +111,24 @@ public sealed partial class DataEditorViewModel
 
     [ObservableProperty] private string? _runChoice;
 
-    public bool HasRunOptions => RunOptions.Count > 1;
+    public bool HasRunOptions => RunOptions.Count > 0;
+
+    /// <summary>The line of the Run drop-down while the suite was started empty and has not run since.</summary>
+    public const string EmptyRunLabel = "New run (empty)";
+
+    /// <summary>New run was pressed and nothing ran since.</summary>
+    public bool IsEmptyStart => _results is { IsEmptyStart: true };
+
+    public bool CanStartEmpty => HasResults && !IsRunning;
+
+    /// <summary>"＋ New run": hides the results of this suite until its next run. Nothing is deleted.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void StartEmpty()
+    {
+        if (!CanStartEmpty) return;
+        ShownRunChoice.StartEmpty(ResultsFolder);
+        ShowStatus("The earlier results are hidden, not deleted. Run to start fresh, or choose an earlier run in the Run list.", isError: false);
+    }
 
     /// <summary>The table shows an earlier run, not the newest one.</summary>
     public bool ShowingEarlierRun => _results?.IsEarlierRun == true;
@@ -123,7 +140,7 @@ public sealed partial class DataEditorViewModel
         if (_refreshingRunOptions || value is null) return;
         var run = _runChoices.FirstOrDefault(c => c.Label == value);
         if (run is null) return;
-        ShownRunChoice.Set(ResultsFolder, _runChoices.Count > 0 && _runChoices[0].RunId == run.RunId ? null : run.RunId);
+        ShownRunChoice.Choose(ResultsFolder, _runChoices.Count > 0 && _runChoices[0].RunId == run.RunId ? null : run.RunId);
     }
 
     /// <summary>Back to the newest run, in the table and the dashboard.</summary>
@@ -136,12 +153,15 @@ public sealed partial class DataEditorViewModel
         try
         {
             var runs = _results?.Runs ?? [];
-            if (!runs.Select(r => r.Label).SequenceEqual(RunOptions)) { RunOptions.Clear(); foreach (var run in runs) RunOptions.Add(run.Label); }
+            var labels = runs.Select(r => r.Label).ToList();
+            if (IsEmptyStart) labels.Insert(0, EmptyRunLabel);
+            if (!labels.SequenceEqual(RunOptions)) { RunOptions.Clear(); foreach (var label in labels) RunOptions.Add(label); }
             _runChoices = runs;
-            RunChoice = runs.FirstOrDefault(r => r.RunId.Equals(_results?.RunId, StringComparison.OrdinalIgnoreCase))?.Label;
+            RunChoice = IsEmptyStart ? EmptyRunLabel : runs.FirstOrDefault(r => r.RunId.Equals(_results?.RunId, StringComparison.OrdinalIgnoreCase))?.Label;
         }
         finally { _refreshingRunOptions = false; }
         OnPropertyChanged(nameof(HasRunOptions));
+        OnPropertyChanged(nameof(CanStartEmpty));
         OnPropertyChanged(nameof(ShowingEarlierRun));
         OnPropertyChanged(nameof(EarlierRunText));
     }
@@ -150,6 +170,10 @@ public sealed partial class DataEditorViewModel
     public void ApplyResults(RunResults? results)
     {
         _results = results;
+        if (IsEmptyStart)   // these filters look at results: with none they would hide every row, and their boxes are off
+        {
+            ShowFailedOnly = false; ShowPassedOnly = false; ShowFailedColumns = false; ShowBugColumns = false; ShowPassedColumns = false; ShowMissingColumns = false; ShowFailedCells = false; ShowDifferingOnly = false;
+        }
         RefreshRunOptions();
         OnPropertyChanged(nameof(HasResults));
         OnPropertyChanged(nameof(HasEnvColumn));
@@ -182,6 +206,7 @@ public sealed partial class DataEditorViewModel
     private void UpdateRunSummary()
     {
         if (_results is null) { RunSummaryText = "No results yet"; return; }
+        if (IsEmptyStart) { RunSummaryText = "New run: no results yet"; return; }
         var passed = 0; var failed = 0; var bugs = 0; var errors = 0; var failedCells = 0; var bugCells = 0;
         var rows = new Dictionary<(int, string), DataRowViewModel>();
         foreach (var r in _allRows) rows[(r.TestcaseIndex, r.CurrentDataId.Trim().ToUpperInvariant())] = r;

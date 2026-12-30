@@ -124,7 +124,7 @@ internal static class ArtifactCatalog
     internal static string LatestRunId(InstanceInfo item)
     {
         if (!string.IsNullOrWhiteSpace(item.CurrentRunId)) return item.CurrentRunId;
-        if (!Directory.Exists(item.HistoryFolder)) return "";
+        if (!Directory.Exists(item.HistoryFolder) || DataEditor.NewRunStart.IsEmpty(item.ResultsFolder)) return "";
         var aggregate = Directory.GetFiles(item.HistoryFolder, "Execution_History_*.xlsx", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
         var name = aggregate is null ? "" : Path.GetFileNameWithoutExtension(aggregate);
         return name.StartsWith("Execution_History_", StringComparison.OrdinalIgnoreCase) ? name["Execution_History_".Length..] : "";
@@ -1060,6 +1060,7 @@ public sealed partial class MainWindow
         var labels = runs.Select(r => r.Label).ToList();
         if (_overviewRun.ItemsSource is not List<string> shown || !shown.SequenceEqual(labels)) _overviewRun.ItemsSource = labels;   // a refresh must not close an open list
         _overviewRun.SelectedIndex = runs.ToList().FindIndex(r => r.RunId.Equals(item.CurrentRunId, StringComparison.OrdinalIgnoreCase));
+        _overviewRun.PlaceholderText = runs.Count > 0 && string.IsNullOrWhiteSpace(item.CurrentRunId) ? DataEditor.DataEditorViewModel.EmptyRunLabel : null;
         _overviewRun.IsEnabled = runs.Count > 0 && item.Process is not { HasExited: false };
         _overviewRunRefreshing = false;
         _overviewRun.SelectionChanged -= OnOverviewRunChosen;

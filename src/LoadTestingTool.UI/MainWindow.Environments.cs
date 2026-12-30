@@ -119,7 +119,10 @@ public sealed partial class MainWindow
         if (at >= 0)
         {
             var covered = shown.Select(RowKey).ToHashSet();
-            foreach (var run in cache.Runs.Skip(at + 1).Take(MaxEarlierRunsForStatus))
+            // runs hidden by New run do not fill up the ones after it
+            var hidden = DataEditor.NewRunStart.HiddenRuns(item.ResultsFolder);
+            if (hidden.Contains(item.CurrentRunId)) hidden = new HashSet<string>();
+            foreach (var run in cache.Runs.Skip(at + 1).Where(r => !hidden.Contains(r.RunId)).Take(MaxEarlierRunsForStatus))
             {
                 if (LoadOtherRun(item, run) is not { } other) continue;
                 var before = OutcomesOf(other.Requests);
@@ -139,13 +142,15 @@ public sealed partial class MainWindow
         if (item.Process is { HasExited: false } || !string.IsNullOrWhiteSpace(item.CurrentRunFolder) || item.Requests.Count > 0 || item.EventLinePositions.Count > 0) return;
         try
         {
+            var hidden = DataEditor.NewRunStart.HiddenRuns(item.ResultsFolder);
             var newest = new[] { item.ResultsFolder, item.LogsFolder }
                 .Where(Directory.Exists)
                 .SelectMany(folder => Directory.GetFiles(folder, "events_*.ndjson", SearchOption.AllDirectories))
                 .Select(file => new FileInfo(file))
+                .Where(file => !hidden.Contains(DataEditor.RunResultsReader.RunIdOf(file.Name)))
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .FirstOrDefault();
-            if (newest is null) return;
+            if (newest is null) { if (hidden.Count > 0) item.CurrentRunId = string.Empty; return; }   // started empty: the settings still name the last run
             var name = Path.GetFileNameWithoutExtension(newest.Name)["events_".Length..];
             item.CurrentRunId = name.Length >= 25 ? name[..25] : name;
             item.CurrentRunFolder = newest.DirectoryName ?? string.Empty;

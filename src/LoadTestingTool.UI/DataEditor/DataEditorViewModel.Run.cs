@@ -37,7 +37,7 @@ public sealed partial class DataEditorViewModel
     public RunRequest? ActiveRun { get; private set; }
     public string ActiveRunLabel { get; private set; } = string.Empty;
 
-    partial void OnIsRunningChanged(bool value) { if (!value) { ActiveRun = null; ActiveRunLabel = string.Empty; } }
+    partial void OnIsRunningChanged(bool value) { OnPropertyChanged(nameof(CanStartEmpty)); if (!value) { ActiveRun = null; ActiveRunLabel = string.Empty; } }
 
     /// <summary>True when only some testcases or steps run, so the tree marks just those as busy.</summary>
     public bool ActiveRunIsPartial => ActiveRun is { } run && (run.Testcases.Count > 0 || run.Steps is not null);

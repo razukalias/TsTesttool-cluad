@@ -42,14 +42,31 @@ public static class ShownRunChoice
     }
 
     /// <summary>Choose a run (null: the newest). Listeners hear about it only when the choice really changed.</summary>
-    public static void Set(string resultsFolder, string? runId)
+    public static void Set(string resultsFolder, string? runId) => Set(resultsFolder, runId, tellAlways: false);
+
+    /// <summary>The user chooses a run from a list. When the suite was started empty and has not run since, this ends that: everything is as it was.</summary>
+    public static void Choose(string resultsFolder, string? runId)
+    {
+        var empty = NewRunStart.IsEmpty(resultsFolder);
+        if (empty) NewRunStart.Clear(resultsFolder);
+        Set(resultsFolder, runId, tellAlways: empty);
+    }
+
+    /// <summary>"New run": hides the results there are, until the next run or until a run is chosen.</summary>
+    public static void StartEmpty(string resultsFolder)
+    {
+        NewRunStart.Hide(resultsFolder);
+        Set(resultsFolder, null, tellAlways: true);
+    }
+
+    private static void Set(string resultsFolder, string? runId, bool tellAlways)
     {
         var key = Key(resultsFolder);
         List<(WeakReference Owner, Action<object, string, string?> Handler)> toTell;
         lock (Gate)
         {
             var before = Choices.TryGetValue(key, out var old) ? old : null;
-            if (string.Equals(before, runId, StringComparison.OrdinalIgnoreCase)) return;
+            if (!tellAlways && string.Equals(before, runId, StringComparison.OrdinalIgnoreCase)) return;
             if (string.IsNullOrWhiteSpace(runId)) Choices.Remove(key); else Choices[key] = runId;
             Listeners.RemoveAll(l => !l.Owner.IsAlive);
             toTell = [.. Listeners];

@@ -1819,3 +1819,7 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [x] Icon (six dots around a run) on both programs and every window, icon and name at the top left of the editor; drawn by `scripts/make-icon.py`.
 - [ ] The GitHub repository name (its owner changes it in GitHub).
 - [ ] On Windows: publish.ps1, Start.cmd, a run, a Desktop step on the hidden desktop, an agent installed again.
+
+## New run: start a suite empty (asked and done 2026-12-30)
+- [x] **＋ New run** beside the Run list hides the results of one suite until its next run; the hidden runs are remembered in `Results/new-run.json`. Later runs add up, never with the hidden ones.
+- [x] Fixed on the way: with an earlier run on the screen, Run gave the new run the id (and date) of the latest saved run.

@@ -60,6 +60,7 @@ right:
 * The **Result** column, the cell colours and the status icons next to steps in the tree follow the run while it goes on. Loop steps show **(n)**, the round; If steps show **T** or **F**.
 * **Tools ▾ › Refresh results** (in the editor's left panel) re-reads the latest run of every suite (the editor does this by itself every few seconds while a run writes, except for very large runs).
 * The **Run** drop-down above the grid shows an earlier run instead of the latest. The dashboard follows the same choice.
+* **＋ New run** (beside the Run drop-down) hides the results of this suite, as if it never ran: the Result column shows `—`, and the marks in the tree and the Overview are empty. Nothing is deleted. The drop-down says **New run (empty)** until you run; that run gets the date and time of now. Rows you do not run stay `—`, and later runs of other rows add to it, but never results from before **＋ New run**. It stays empty when you close and open the tool. Example: 50 rows have old results; press **＋ New run** and run 3 rows: 3 results, 47 times `—`. To go back before you run, choose an earlier run in the drop-down. After you ran, choosing an earlier run only shows it.
 * The **dashboard** shows overview, per-request details, assertions and environments.
 
 ## Stop on failure

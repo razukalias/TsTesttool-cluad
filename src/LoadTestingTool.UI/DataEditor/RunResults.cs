@@ -128,6 +128,9 @@ public sealed class RunResults
     /// <summary>True when the shown run is not the newest one (the shared run choice points at an earlier run).</summary>
     public bool IsEarlierRun => LatestRunId.Length > 0 && !string.Equals(RunId, LatestRunId, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>New run was pressed and nothing ran since: there are runs, but none is shown.</summary>
+    public bool IsEmptyStart { get; init; }
+
     /// <summary>Every run found in the Results folder, newest first.</summary>
     public IReadOnlyList<RunChoice> Runs { get; init; } = [];
     public IReadOnlyDictionary<(int Testcase, string DataId), RowOutcome> Rows { get; init; } = new Dictionary<(int, string), RowOutcome>();
@@ -173,6 +176,14 @@ public static class RunResultsReader
         {
             var at = runs.FindIndex(r => r.RunId.Equals(asOfRunId, StringComparison.OrdinalIgnoreCase));
             if (at > 0) runs = runs.Skip(at).ToList();
+        }
+        // New run was pressed: the runs from before it are not shown and do not fill up the ones after it, unless one of them is chosen in the list.
+        var hidden = NewRunStart.HiddenRuns(resultsFolder);
+        if (hidden.Count > 0 && (string.IsNullOrWhiteSpace(asOfRunId) || !hidden.Contains(runs[0].RunId)))
+        {
+            runs = runs.Where(r => !hidden.Contains(r.RunId)).ToList();
+            if (runs.Count == 0) return new RunResults { IsEmptyStart = true, Runs = choices };
+            if (string.IsNullOrWhiteSpace(asOfRunId)) newestRunId = runs[0].RunId;
         }
         var latest = runs[0];
         var runId = latest.RunId;
@@ -256,7 +267,7 @@ public static class RunResultsReader
         return ($"{files.Count}|{files.Max(f => f.LastWriteTimeUtc.Ticks)}|{bytes}", bytes);
     }
 
-    private static string RunIdOf(string fileName)
+    internal static string RunIdOf(string fileName)
     {
         var name = Path.GetFileNameWithoutExtension(fileName)["events_".Length..];
         // Per-environment files append "_<environment>" to the run ID, which is "yyyyMMdd_HHmmss_xxxxxxxxxx" (25 characters).

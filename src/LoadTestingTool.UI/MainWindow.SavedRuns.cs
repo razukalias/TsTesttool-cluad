@@ -41,12 +41,23 @@ public partial class MainWindow
         if (item.Process is { HasExited: false }) { UiLog($"Saved run not loaded. suite={item.Name}; runId={run.RunId}; reason=instance-is-running"); return false; }
         ReplayRun(item, run);
         // The table follows: it shows this run too (no choice = the newest run)
-        DataEditor.ShownRunChoice.Set(item.ResultsFolder, SavedRuns(item).FirstOrDefault()?.RunId.Equals(run.RunId, StringComparison.OrdinalIgnoreCase) == true ? null : run.RunId);
+        DataEditor.ShownRunChoice.Choose(item.ResultsFolder, SavedRuns(item).FirstOrDefault()?.RunId.Equals(run.RunId, StringComparison.OrdinalIgnoreCase) == true ? null : run.RunId);
         return true;
     }
 
     /// <summary>Fills the item (its requests, issues, times) from the run's event file. Used to show a run and to build reports.</summary>
     internal void ReplayRun(InstanceInfo item, SavedRun run)
+    {
+        ForgetShownRun(item);
+        item.LastEvent = $"Showing the run from {run.When:yyyy-MM-dd HH:mm:ss}";
+        item.CurrentRunId = run.RunId;
+        item.CurrentRunFolder = run.Folder;
+        UiLog($"Loading a saved run. suite={item.Name}; runId={run.RunId}; folder={run.Folder}");
+        ReadEvents(item);   // replays the event file now, so the panel is complete when it redraws
+    }
+
+    /// <summary>The item as if it never ran.</summary>
+    private static void ForgetShownRun(InstanceInfo item)
     {
         item.Requests.Clear();
         item.Assertions.Clear();
@@ -58,11 +69,9 @@ public partial class MainWindow
         item.EventLineIndex = 0;
         item.StartedAt = null; item.CompletedAt = null; item.CompletedRequests = null; item.AverageMs = null; item.P95Ms = null; item.RequestsPerSecond = null;
         item.Status = "Ready";
-        item.LastEvent = $"Showing the run from {run.When:yyyy-MM-dd HH:mm:ss}";
-        item.CurrentRunId = run.RunId;
-        item.CurrentRunFolder = run.Folder;
-        UiLog($"Loading a saved run. suite={item.Name}; runId={run.RunId}; folder={run.Folder}");
-        ReadEvents(item);   // replays the event file now, so the panel is complete when it redraws
+        item.LastEvent = string.Empty;
+        item.CurrentRunId = string.Empty;
+        item.CurrentRunFolder = string.Empty;
     }
 
     /// <summary>The table's Run drop-down (or "Show the latest run") changed the shared choice: show that run in the dashboard too.</summary>
@@ -71,8 +80,15 @@ public partial class MainWindow
         if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) { Avalonia.Threading.Dispatcher.UIThread.Post(() => OnShownRunChosen(resultsFolderKey, runId)); return; }
         var item = _instances.FirstOrDefault(i => DataEditor.ShownRunChoice.Same(i.ResultsFolder, resultsFolderKey));
         if (item is null || item.Process is { HasExited: false }) return;
+        if (runId is null && DataEditor.NewRunStart.IsEmpty(item.ResultsFolder))
+        {
+            ForgetShownRun(item);
+            if (ReferenceEquals(item, _selectedInstance)) RefreshDashboardDetails(true);
+            return;
+        }
         var runs = SavedRuns(item);
-        var run = runId is null ? runs.FirstOrDefault() : runs.FirstOrDefault(r => r.RunId.Equals(runId, StringComparison.OrdinalIgnoreCase));
+        var hidden = DataEditor.NewRunStart.HiddenRuns(item.ResultsFolder);
+        var run = runId is null ? runs.FirstOrDefault(r => !hidden.Contains(r.RunId)) : runs.FirstOrDefault(r => r.RunId.Equals(runId, StringComparison.OrdinalIgnoreCase));
         if (run is null || run.RunId.Equals(item.CurrentRunId, StringComparison.OrdinalIgnoreCase)) return;
         if (LoadSavedRun(item, run) && ReferenceEquals(item, _selectedInstance)) RefreshDashboardDetails(true);
     }

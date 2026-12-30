@@ -575,6 +575,8 @@
               <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,14,8" VerticalAlignment="Center" IsVisible="{Binding HasRunOptions}">
                 <TextBlock Text="Run" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" />
                 <ComboBox Tag="table-run" ItemsSource="{Binding RunOptions}" SelectedItem="{Binding RunChoice, Mode=TwoWay}" MinWidth="230" MinHeight="36" ToolTip.Tip="Which run the table shows. The same choice as the dashboard's Run drop-down: pick an earlier run and both show it" />
+                <Button Tag="table-run-new" Content="＋ New run" Command="{Binding StartEmptyCommand}" IsEnabled="{Binding CanStartEmpty}" MinHeight="36" ToolTip.ShowOnDisabled="True"
+                        ToolTip.Tip="Hide the results of this suite and start empty: no marks in the table, the tree and the Overview. Nothing is deleted. The next run gets today's date and time; choose an earlier run in the list to see it again" />
                 <Button Tag="table-run-latest" Content="Show the latest run" Command="{Binding ShowLatestRunCommand}" IsVisible="{Binding ShowingEarlierRun}" MinHeight="36" />
                 <TextBlock Text="{Binding EarlierRunText}" IsVisible="{Binding ShowingEarlierRun}" Foreground="{local:Pal #F6A623}" VerticalAlignment="Center" />
               </StackPanel>
