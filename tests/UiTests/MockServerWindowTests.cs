@@ -11,7 +11,7 @@ namespace UiTests;
 
 public class MockServerWindowTests
 {
-    private static string Runner => Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll");
+    private static string Runner => Path.Combine(AppContext.BaseDirectory, "OmniTestEngine.Runner.dll");
 
     private static MockServerWindow Open(TempDir dir)
     {
@@ -346,7 +346,7 @@ public class MockServerUseInInstanceTests
     public void UseInInstanceButtonGivesTheServerAddressToTheEditor()
     {
         using var dir = new TempDir();
-        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll"), dir.Combine("MockServers"));
+        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "OmniTestEngine.Runner.dll"), dir.Combine("MockServers"));
         window.Show();
         window.Config.Port = 9123;
         (string Origin, bool All)? seen = null;
@@ -370,7 +370,7 @@ public class MockServerSampleDatabaseTests
         using var dir = new TempDir();
         var settings = dir.Combine("appsettings.json");
         File.WriteAllText(settings, "{ \"Connections\": { \"MainDatabase\": { \"ConnectionString\": \"Server=x\" } } }");
-        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll"), dir.Combine("MockServers")) { SettingsFile = settings };
+        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "OmniTestEngine.Runner.dll"), dir.Combine("MockServers")) { SettingsFile = settings };
         window.Show();
         var first = window.CreateSampleDatabase();
         Assert.Contains("Sample database created", first);

@@ -87,10 +87,10 @@ public static class HiddenDesktop
         var exe = Environment.ProcessPath ?? "dotnet";
         if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            var dll = Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll");
+            var dll = Path.Combine(AppContext.BaseDirectory, ProductNames.Runner + ".dll");
             return (exe, $"\"{dll}\" ");
         }
-        var own = Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.exe");
+        var own = Path.Combine(AppContext.BaseDirectory, ProductNames.Runner + ".exe");
         return (File.Exists(own) ? own : exe, string.Empty);
     }
 

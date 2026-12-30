@@ -55,10 +55,38 @@ public class GitIgnoreRulesTests
     }
 }
 
+public class ProductNamesTests
+{
+    [Theory]
+    [InlineData("../Runner/LoadTestingTool.exe", "../Runner/OmniTestEngine.Runner.exe")]
+    [InlineData(@"C:\Tool\UI\LoadTestingTool.UI.exe", @"C:\Tool\UI\OmniTestEngine.exe")]
+    [InlineData("LoadTestingTool.dll", "OmniTestEngine.Runner.dll")]
+    [InlineData(@"C:\LoadTestingTool\calc.exe", @"C:\LoadTestingTool\calc.exe")]
+    [InlineData("notepad", "notepad")]
+    public void A_program_under_its_earlier_name_is_found_under_the_new_one(string saved, string expected) => Assert.Equal(expected, LoadTestingTool.ProductNames.Current(saved));
+
+    [Fact]
+    public void An_old_file_that_is_still_there_is_used()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        try { var old = Path.Combine(folder, "LoadTestingTool.exe"); File.WriteAllText(old, ""); Assert.Equal(old, LoadTestingTool.ProductNames.Current(old)); }
+        finally { Directory.Delete(folder, true); }
+    }
+}
+
 public class GitIgnoreFileTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "gitignore-" + Guid.NewGuid().ToString("N"));
     public GitIgnoreFileTests() => Directory.CreateDirectory(_folder);
+
+    [Fact]
+    public void The_block_of_an_earlier_version_is_read_and_replaced_not_doubled()
+    {
+        File.WriteAllText(GitIgnoreFile.PathIn(_folder), "mine.txt\n# >>> TsTestTool ignore patterns (edit them in the Git tab) >>>\nLogs/\n# <<< TsTestTool ignore patterns <<<\nafter.txt\n");
+        Assert.Equal(["Logs/"], GitIgnoreFile.ReadPatterns(_folder));
+        GitIgnoreFile.WritePatterns(_folder, ["Results/"]);
+        Assert.Equal($"mine.txt\n{GitIgnoreFile.Begin}\nResults/\n{GitIgnoreFile.End}\nafter.txt\n", File.ReadAllText(GitIgnoreFile.PathIn(_folder)));
+    }
     public void Dispose() { try { Directory.Delete(_folder, true); } catch (IOException) { } }
 
     [Fact]

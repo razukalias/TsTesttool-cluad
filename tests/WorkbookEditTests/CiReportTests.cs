@@ -166,7 +166,7 @@ public class CiPathTests
         File.WriteAllText(Path.Combine(dir, "Suites", "Broken", "Workbook.xlsx"), "not a workbook");
         File.WriteAllText(Path.Combine(dir, "appsettings.json"), "{\"InstancesRoot\":\"Suites\",\"WorkbookName\":\"Workbook.xlsx\",\"Instances\":{\"Broken\":{}}}");
         var start = new System.Diagnostics.ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = dir };
-        foreach (var argument in new[] { Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll"), "--settings", Path.Combine(dir, "appsettings.json"), option, "Broken" }) start.ArgumentList.Add(argument);
+        foreach (var argument in new[] { Path.Combine(AppContext.BaseDirectory, "OmniTestEngine.Runner.dll"), "--settings", Path.Combine(dir, "appsettings.json"), option, "Broken" }) start.ArgumentList.Add(argument);
         using var process = System.Diagnostics.Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync(new CancellationTokenSource(60_000).Token);

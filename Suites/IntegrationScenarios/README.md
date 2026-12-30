@@ -15,7 +15,7 @@ The workbook includes a `README` sheet with the same coverage summary.
 
 ```bash
 cd Suites/IntegrationScenarios
-dotnet ../../bin/Debug/net10.0/LoadTestingTool.dll --testcases 0
+dotnet ../../bin/Debug/net10.0/OmniTestEngine.Runner.dll --testcases 0
 ```
 
 When launched from the desktop UI, this suite's `appsettings.json` enables trusted scripts and the UI supplies the per-suite paths.

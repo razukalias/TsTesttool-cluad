@@ -40,7 +40,7 @@ public sealed partial class DesktopGlobals(IDesktopDriver driver, ScriptRuntime 
     /// <summary>Starts a program. It is closed when the step ends, unless <paramref name="keepOpen"/>.</summary>
     public DesktopProcess Launch(string path, string arguments = "", string workingDirectory = "", bool keepOpen = false)
     {
-        var process = driver.Launch(path, arguments, workingDirectory);
+        var process = driver.Launch(ProductNames.Current(path), arguments, workingDirectory);
         if (!keepOpen) _started.Add(process);
         return process;
     }

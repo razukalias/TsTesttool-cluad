@@ -12,7 +12,7 @@ public class MockServerDatabaseUiTests
 {
     private static MockServerWindow Open(TempDir dir, string? settings = null)
     {
-        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll"), dir.Combine("MockServers")) { SettingsFile = settings };
+        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "OmniTestEngine.Runner.dll"), dir.Combine("MockServers")) { SettingsFile = settings };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         return window;

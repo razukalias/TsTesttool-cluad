@@ -243,7 +243,7 @@ public sealed partial class MainWindow
         Background = DashboardStyle.Brush("#0A1421");
         Foreground = DashboardStyle.Brush("#E3EDF9");
         Width = 1440; Height = 900; MinWidth = 1280; MinHeight = 700;
-        Title = $"Load Testing Tool • {DashboardStyle.Build}";
+        Title = $"{ProductNames.Name} • {DashboardStyle.Build}";
         _failedOnly.IsCheckedChanged += (_, _) => RefreshAssertionList();
         foreach (var filter in new[] { _environmentFilter, _assertionTestcaseFilter, _assertionStepFilter, _assertionResultFilter, _assertionVerbFilter })
             filter.Changed += (_, _) => RefreshAssertionList();

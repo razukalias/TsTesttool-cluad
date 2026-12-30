@@ -34,7 +34,7 @@ The box **Ignore patterns** holds one pattern per line, with the same syntax as 
 Upper and lower case do not matter. **Defaults** puts back the standard list: `Results/`, `Logs/`, `History/`, `backup/`, `.backup/`, `ActionPictures/`, `.runtime/`, `Traces/`, `Files/.used/`, `~$*`, `*.tmp`.
 
 - **Preview** lists which files of the suite the patterns **ignore** and which they **keep**.
-- **Save patterns** writes them into a block of the suite's `.gitignore` marked `TsTestTool ignore patterns`. Lines you add to that file by hand outside the block stay and count too. Commit also saves them first.
+- **Save patterns** writes them into a block of the suite's `.gitignore` marked `OmniTestEngine ignore patterns`. Lines you add to that file by hand outside the block stay and count too. Commit also saves them first.
 - A pattern does not remove a file git **already tracks**. When some are, the button **Stop tracking N ignored file(s)** appears: it removes them from git (the files stay on the disk); commit afterwards to record it.
 
 **The same list decides what is not copied to the agents.** When a run goes to other computers (see *Agents*), the suite folder is copied to the shared folder; files that match the patterns are left out, and the run log says how many (`Not sent to the agents (N file(s))`). The workbook of the run is always sent. A suite without the Git tab's block sends everything, as before.

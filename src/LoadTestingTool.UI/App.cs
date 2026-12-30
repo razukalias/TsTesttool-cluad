@@ -9,7 +9,7 @@ public sealed class UiConfig
     public string InstancesRoot { get; set; } = "../" + LoadTestingTool.Editing.SuiteNames.Root;
     public string WorkbookName { get; set; } = LoadTestingTool.Editing.SuiteNames.Workbook;
     public string DataEngineBackupFolder { get; set; } = "backup";
-    public string RunnerDll { get; set; } = "../Runner/LoadTestingTool.exe";
+    public string RunnerDll { get; set; } = "../Runner/" + ProductNames.Runner + ".exe";
     public string SettingsFile { get; set; } = "../appsettings.json";
     public string DocumentationFile { get; set; } = "../APPLICATION_GUIDE.pdf";
     public string UiLogFile { get; set; } = "Logs/ui-internal.log";

@@ -53,7 +53,7 @@ public sealed class HistoryWorkspaceWindow : Window
         _comparisonSettings = HistoryComparisonSettings.Load(_settingsPath);
         _pagerBar = new PagerBar(_pager);
         _pager.Changed += Render;
-        Title = "LoadTestingTool • History Explorer";
+        Title = "OmniTestEngine • History Explorer";
         Width = 1450; Height = 900; MinWidth = 1050; MinHeight = 650;
         WindowState = WindowState.Maximized;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -289,7 +289,7 @@ public sealed class HistoryWorkspaceWindow : Window
             Directory.CreateDirectory(folder);
             var outputPath = options.OpenInExcel
                 ? Path.Combine(folder, $"HistoryComparison_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx")
-                : Path.Combine(Path.GetTempPath(), $"TSLoadTestingTool_HistoryComparison_{Guid.NewGuid():N}.xlsx");
+                : Path.Combine(Path.GetTempPath(), $"OmniTestEngine_HistoryComparison_{Guid.NewGuid():N}.xlsx");
             await Task.Run(() => HistoryComparisonWorkbook.Create(files, options.Sheets, outputPath));
             if (options.OpenInExcel) Process.Start(new ProcessStartInfo { FileName = outputPath, UseShellExecute = true });
             else OpenComparisonInEditor(outputPath);

@@ -6,7 +6,7 @@ An **agent** is this program on another computer (a VM, a test PC) that takes pa
 
 1. Make a shared folder that this PC and every VM can read and write.
 2. **Tools → Agents…**: enter the shared folder and press **Save**. *Copy start command* gives the line to run on a VM.
-3. On each VM, in a folder with the **same version** of this program, start: `LoadTestingTool.exe --agent --share "\\server\tst-share" --name VM1 --max-jobs 1`. It says every few seconds that it is alive; the Agents window lists it (online, busy, offline, version, what it runs now). An agent of another version takes no part.
+3. On each VM, in a folder with the **same version** of this program, start: `OmniTestEngine.Runner.exe --agent --share "\\server\tst-share" --name VM1 --max-jobs 1`. It says every few seconds that it is alive; the Agents window lists it (online, busy, offline, version, what it runs now). An agent of another version takes no part.
 4. In the Data editor, **✎** next to a suite (or the global ✎ for all) → **Agents** tab:
    - **Run on**: *this pc* (default), *all agents* (every agent that is online), *chosen agents* (tick them).
    - **Split**: *shared queue* — the run is cut into **Parts** (empty: twice the number of agents) and a free agent takes the next one; *by rows* — each agent its own rows with all their iterations; *by iterations* — each agent its own iterations of every row. In **sequential** mode the iterations of one row always stay together (with their wait).

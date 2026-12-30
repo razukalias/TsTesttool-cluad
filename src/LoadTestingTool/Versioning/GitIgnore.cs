@@ -92,8 +92,13 @@ public sealed class GitIgnoreRules
 /// <summary>The part of an instance's .gitignore that this program writes (between two marker lines); anything the person wrote outside the markers is left as it is.</summary>
 public static class GitIgnoreFile
 {
-    public const string Begin = "# >>> TsTestTool ignore patterns (edit them in the Git tab) >>>";
-    public const string End = "# <<< TsTestTool ignore patterns <<<";
+    public const string Begin = "# >>> OmniTestEngine ignore patterns (edit them in the Git tab) >>>";
+    public const string End = "# <<< OmniTestEngine ignore patterns <<<";
+    // the markers of earlier versions: read as well, and replaced by the ones above at the next save
+    private const string OldBegin = "# >>> TsTestTool ignore patterns (edit them in the Git tab) >>>";
+    private const string OldEnd = "# <<< TsTestTool ignore patterns <<<";
+    private static bool IsBegin(string line) => line.Trim() is Begin or OldBegin;
+    private static bool IsEnd(string line) => line.Trim() is End or OldEnd;
 
     /// <summary>What a new instance leaves out: results, logs, history, traces, pictures, backups, runtime and lock files.</summary>
     public static readonly IReadOnlyList<string> Defaults =
@@ -109,9 +114,9 @@ public static class GitIgnoreFile
         var path = PathIn(folder);
         if (!File.Exists(path)) return null;
         var lines = File.ReadAllLines(path);
-        var from = Array.FindIndex(lines, l => l.Trim() == Begin);
+        var from = Array.FindIndex(lines, IsBegin);
         if (from < 0) return null;
-        var to = Array.FindIndex(lines, from + 1, l => l.Trim() == End);
+        var to = Array.FindIndex(lines, from + 1, IsEnd);
         return lines.Skip(from + 1).Take((to < 0 ? lines.Length : to) - from - 1).Where(l => l.Trim().Length > 0).ToList();
     }
 
@@ -131,10 +136,10 @@ public static class GitIgnoreFile
         var block = new List<string> { Begin };
         block.AddRange(patterns.Select(p => p.Trim()).Where(p => p.Length > 0));
         block.Add(End);
-        var from = lines.FindIndex(l => l.Trim() == Begin);
+        var from = lines.FindIndex(IsBegin);
         if (from >= 0)
         {
-            var to = lines.FindIndex(from + 1, l => l.Trim() == End);
+            var to = lines.FindIndex(from + 1, IsEnd);
             lines.RemoveRange(from, (to < 0 ? lines.Count : to + 1) - from);
             lines.InsertRange(from, block);
         }

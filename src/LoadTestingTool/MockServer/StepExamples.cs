@@ -373,7 +373,7 @@ public static class StepExamples
                 break;
 
             case "Desktop":
-                var program = p.Practice ?? new PracticeProgram("LoadTestingTool.UI.exe", "--practice-window");
+                var program = p.Practice ?? new PracticeProgram(ProductNames.Editor + ".exe", "--practice-window");
                 p.Files["Templates/practice.csx"] =
                     "// Starts the practice window of this program, fills it in from the data row, saves and keeps the text it shows.\n" +
                     "// If the program was moved, change the path here.\n" +

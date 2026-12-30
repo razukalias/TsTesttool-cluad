@@ -14,21 +14,21 @@ This sample exercises the application against the public [JSONPlaceholder REST A
 From this directory, pass the workbook path explicitly:
 
 ```bash
-dotnet app/LoadTestingTool.dll --excel DataEngine.xlsx
+dotnet app/OmniTestEngine.Runner.dll --excel DataEngine.xlsx
 ```
 
 Or select testcases from the command line:
 
 ```bash
-dotnet app/LoadTestingTool.dll --excel DataEngine.xlsx --testcases 1
-dotnet app/LoadTestingTool.dll --excel DataEngine.xlsx --testcases 2
-dotnet app/LoadTestingTool.dll --excel DataEngine.xlsx --testcases 1,2
-dotnet app/LoadTestingTool.dll --excel DataEngine.xlsx --testcases 1-2
+dotnet app/OmniTestEngine.Runner.dll --excel DataEngine.xlsx --testcases 1
+dotnet app/OmniTestEngine.Runner.dll --excel DataEngine.xlsx --testcases 2
+dotnet app/OmniTestEngine.Runner.dll --excel DataEngine.xlsx --testcases 1,2
+dotnet app/OmniTestEngine.Runner.dll --excel DataEngine.xlsx --testcases 1-2
 
 You can use any filename or path:
 
 ```bash
-dotnet app/LoadTestingTool.dll --excel ./my-tests.xlsx --testcases 0
+dotnet app/OmniTestEngine.Runner.dll --excel ./my-tests.xlsx --testcases 0
 ```
 
 `--workbook` is also accepted as an alias for `--excel`.

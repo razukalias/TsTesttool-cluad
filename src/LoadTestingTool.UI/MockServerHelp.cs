@@ -7,7 +7,7 @@ internal static class MockServerHelp
     public const string Text =
 @"MOCK SERVER
 A small web server on this computer that answers the way you set it up, so you can test the runner without the real service. It runs as its own program (the runner with --serve), so it keeps working while you edit, and you can also start it from a command line:
-    LoadTestingTool --serve ""MockServers/My server.json"" [--port 8123]
+    OmniTestEngine.Runner --serve ""MockServers/My server.json"" [--port 8123]
 
 THE SERVER (top bar)
 Name – shown in the monitor and in the status line.

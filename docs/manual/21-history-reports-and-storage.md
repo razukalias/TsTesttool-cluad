@@ -68,7 +68,7 @@ The explorer lists the runs of all suites. Filters: **Search…** (suite, testca
 * **Compare selected** compares two or more runs; **Compare runs…** in the editor does the same for the selected testcase. The comparison window lets you choose the sheets (**Reset to recommended sheets**) and open the result in **Excel** or in the **spreadsheet editor**.
 
 ```mock
-title: LoadTestingTool • History Explorer
+title: OmniTestEngine • History Explorer
 (Search: suite, testcase, environment, run ID…) (Status: Failed) [Clear filters] [Grouped runs] [Individual files]
 | Run | Suite | Testcase | Env | Result |
 | 20261129_1102 | Shop | Orders | qa | ✗ failed |

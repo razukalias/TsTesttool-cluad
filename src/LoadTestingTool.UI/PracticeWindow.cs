@@ -14,8 +14,8 @@ public sealed class PracticeWindow : Window
     {
         get
         {
-            var path = Environment.ProcessPath ?? "LoadTestingTool.UI.exe";
-            var own = Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.UI.dll");
+            var path = Environment.ProcessPath ?? ProductNames.Editor + ".exe";
+            var own = Path.Combine(AppContext.BaseDirectory, ProductNames.Editor + ".dll");
             return Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? new(path, $"\"{own}\" {Argument}") : new(path, Argument);
         }
     }

@@ -310,7 +310,7 @@ answer first; untick that to add them at the end. Everything stays editable on t
 The quickest way to use it: **Tools ▾ › Example suites… › Complete examples › Practice website for recording** ([Suites](instances.md#the-practice-website)).
 
 The same site is also a ready server file: `samples/mock-servers/Browser test site/` (settings and a routes folder, port 8120). Copy that folder into the `MockServers` folder to see it in the
-Mock server window, or run it straight away with `LoadTestingTool --serve "samples/mock-servers/Browser test site/mockserver.json"` and open
+Mock server window, or run it straight away with `OmniTestEngine.Runner --serve "samples/mock-servers/Browser test site/mockserver.json"` and open
 `http://localhost:8120/testsite`. Every page is an ordinary route with an HTML body, so you can change a page, add a case you are missing, or delete what you don't need.
 
 ---
@@ -414,7 +414,7 @@ everything else → 201.
 ### Command line
 
 ```
-LoadTestingTool --serve "MockServers/Shop.json" [--port 8123]
+OmniTestEngine.Runner --serve "MockServers/Shop.json" [--port 8123]
 ```
 
 ---

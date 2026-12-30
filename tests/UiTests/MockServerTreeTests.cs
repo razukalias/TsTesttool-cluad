@@ -12,7 +12,7 @@ public class MockServerTreeTests
 {
     private static MockServerWindow Open(TempDir dir)
     {
-        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll"), dir.Combine("MockServers"));
+        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "OmniTestEngine.Runner.dll"), dir.Combine("MockServers"));
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return window;

@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   publish\
-    UI\               the editor (LoadTestingTool.UI.exe)
-    Runner\           the test runner (LoadTestingTool.exe)
+    UI\               the editor (OmniTestEngine.exe)
+    Runner\           the test runner (OmniTestEngine.Runner.exe)
     Suites\           your suites, one folder each (created if missing; an older Instances\ keeps its name)
     Models\           the built-in language model, when installed in Tools > Local AI (kept)
     appsettings.json  the central settings shared by UI and runner (kept if it already exists)
@@ -16,7 +16,7 @@
 
 .EXAMPLE
   .\publish.ps1
-  .\publish.ps1 -Output D:\TestTool
+  .\publish.ps1 -Output D:\OmniTestEngine
   .\publish.ps1 -WithSampleSuites         # also copy the sample suites that are in the repo (only the ones not there yet)
   .\publish.ps1 -SelfContained            # bundle the .NET runtime (bigger, runs without .NET installed)
   .\publish.ps1 -ResetSettings            # overwrite appsettings.json with the repo's version
@@ -84,13 +84,13 @@ if ($WithSampleSuites) {
 Set-Content -Path (Join-Path $Output 'Start.cmd') -Encoding ASCII -Value @(
     '@echo off',
     'cd /d "%~dp0"',
-    'start "" "UI\LoadTestingTool.UI.exe"'
+    'start "" "UI\OmniTestEngine.exe"'
 )
 
 Write-Host ''
 Write-Host 'Done.' -ForegroundColor Green
-Write-Host "  UI        $Output\UI\LoadTestingTool.UI.exe"
-Write-Host "  Runner    $Output\Runner\LoadTestingTool.exe"
+Write-Host "  UI        $Output\UI\OmniTestEngine.exe"
+Write-Host "  Runner    $Output\Runner\OmniTestEngine.Runner.exe"
 Write-Host "  Suites    $suites   <- put your suites here"
 Write-Host "  Settings  $settings"
 Write-Host "Start it with $Output\Start.cmd"

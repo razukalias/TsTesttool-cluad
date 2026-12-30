@@ -77,7 +77,7 @@ foreach (var extension in new[] { ".xlsx", ".pdf", ".log", ".json", ".txt" })
 }
 
 var repo = Path.GetFullPath(args.FirstOrDefault() ?? Directory.GetCurrentDirectory());
-var runner = Path.Combine(repo, "bin", "Debug", "net10.0", "LoadTestingTool.dll");
+var runner = Path.Combine(repo, "bin", "Debug", "net10.0", "OmniTestEngine.Runner.dll");
 if (!File.Exists(runner)) throw new FileNotFoundException("Build the solution first to run integration checks.", runner);
 var temporary = Path.Combine(Path.GetTempPath(), "selection regression " + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temporary);

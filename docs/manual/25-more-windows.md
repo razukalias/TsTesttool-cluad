@@ -7,7 +7,7 @@ Smaller windows, each with a drawn mock-up, what it is for and an example. Every
 Opens from **Compare runs…** or the dashboard. Lists the history files of finished runs so you can open or compare them.
 
 ```mock
-title: LoadTestingTool • History Explorer
+title: OmniTestEngine • History Explorer
 (Search suite, testcase, environment, filename, run ID…)
 (Suite) (Testcase) (Environment) (Run ID) (Status) (From date) (To date)
 tabs: *Results

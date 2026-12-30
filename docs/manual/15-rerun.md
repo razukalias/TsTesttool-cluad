@@ -104,6 +104,6 @@ The command line is not affected: `--rerun-steps` still means exactly what you l
 * `--rerun-of <runId>` uses the data of that run instead of the newest one, and the history records the link.
 * `--rows-by-environment '{"qa":["D7"],"":["D9"]}'` limits the data rows per environment (`""` is the default environment).
 
-> **Example:** `dotnet LoadTestingTool.dll --suite Shop --testcases 1 --rerun-steps '{"1":["Verify"]}' --rows-by-environment '{"qa":["D7"]}'`
+> **Example:** `dotnet OmniTestEngine.Runner.dll --suite Shop --testcases 1 --rerun-steps '{"1":["Verify"]}' --rows-by-environment '{"qa":["D7"]}'`
 
 Cells you edited since the run still get new values; only unchanged generated cells are put back.

@@ -52,7 +52,7 @@ public sealed class AgentsWindow : Window
         Closed += (_, _) => _timer.Stop();
     }
 
-    internal static string StartCommand(string share) => $"LoadTestingTool.exe --agent --share \"{(share.Length == 0 ? @"\\server\tst-share" : share)}\" --name %COMPUTERNAME% --max-jobs 1";
+    internal static string StartCommand(string share) => $"{ProductNames.Runner}.exe --agent --share \"{(share.Length == 0 ? @"\\server\tst-share" : share)}\" --name %COMPUTERNAME% --max-jobs 1";
 
     internal void Refresh()
     {

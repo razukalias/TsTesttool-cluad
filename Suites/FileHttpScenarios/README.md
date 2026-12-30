@@ -9,7 +9,7 @@ From this directory:
 ```bash
 rm -rf Artifacts History Logs Results
 mkdir -p Artifacts History Logs Results
-dotnet ../../bin/Debug/net10.0/LoadTestingTool.dll --testcases 1,2,3
+dotnet ../../bin/Debug/net10.0/OmniTestEngine.Runner.dll --testcases 1,2,3
 ```
 
 Expected: the run passes; `Artifacts/text-output.txt` contains two lines and `Artifacts/upload-copy.bin` matches `Files/upload.bin`.
@@ -27,7 +27,7 @@ Terminal 2:
 ```bash
 rm -rf Artifacts History Logs Results
 mkdir -p Artifacts History Logs Results
-dotnet ../../bin/Debug/net10.0/LoadTestingTool.dll --testcases 4,5
+dotnet ../../bin/Debug/net10.0/OmniTestEngine.Runner.dll --testcases 4,5
 ```
 
 `StreamedBase64HttpFlow` verifies `ReadBinary` with `OutputMode: Reference`. The preferred template marker is the ordinary `_fileData_` form; the runner detects the binary reference and streams Base64 automatically. The legacy `_*fileData*_` form remains supported. A binary runtime reference can also be written as `<From_response_ReadFile.fileData_r>`; the runner converts it internally to the streaming path. The API receives Base64 inside nested JSON, while history/logs receive only a binary summary.

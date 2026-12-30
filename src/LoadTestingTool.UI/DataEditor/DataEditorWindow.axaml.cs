@@ -219,7 +219,7 @@ public partial class DataEditorWindow : Window
         }
         _subscribed = _shell.Current;
         if (_subscribed is null) return;
-        Title = $"Data editor — {_subscribed.InstanceName}";
+        Title = $"Data editor — {_subscribed.InstanceName} • {ProductNames.Name}";
         UpdateEditOnlyTitle();
         _subscribed.ColumnsChanged += OnColumnsChanged;
         _subscribed.FailedColumnsChanged += OnFailedColumnsChanged;

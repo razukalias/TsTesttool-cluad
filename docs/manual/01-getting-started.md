@@ -1,6 +1,6 @@
 # Getting started
 
-This tool runs tests that you describe in an Excel workbook. Each row of the workbook is a step (a web call, a database query, a file action, a loop …) with its data and the values you expect back. The **editor** is where you build and change that workbook without opening Excel; the **dashboard** shows what a run did.
+**OmniTestEngine** runs tests that you describe in an Excel workbook. Each row of the workbook is a step (a web call, a database query, a file action, a loop …) with its data and the values you expect back. The **editor** is where you build and change that workbook without opening Excel; the **dashboard** shows what a run did.
 
 ## What is where
 

@@ -13,7 +13,7 @@ Or by hand: `python3 server.py` in one terminal, then from the repository root
 
 ```bash
 D=Suites/ControlFlowScenarios
-dotnet bin/Debug/net10.0/LoadTestingTool.dll --excel $D/Workbook.xlsx --templates $D/Templates \
+dotnet bin/Debug/net10.0/OmniTestEngine.Runner.dll --excel $D/Workbook.xlsx --templates $D/Templates \
   --history $D/History --logs $D/Logs --results $D/Results --testcases 1,2,3,4,5,6,7,8,9,10 --environments local
 ```
 

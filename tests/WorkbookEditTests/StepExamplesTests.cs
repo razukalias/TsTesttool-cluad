@@ -96,7 +96,7 @@ public class StepExamplesTests : IDisposable
     public void All_the_examples_fit_in_one_instance()
     {
         var all = StepExamples.All.Select(e => e.Type).ToList();   // that the list has every step type is checked in the app's tests
-        var workbook = StepExamples.Build(Path.Combine(_root, "All"), all, practice: new(@"C:\Tools\LoadTestingTool.UI.exe", "--practice-window"));
+        var workbook = StepExamples.Build(Path.Combine(_root, "All"), all, practice: new(@"C:\Tools\OmniTestEngine.exe", "--practice-window"));
         var folder = Path.GetDirectoryName(workbook)!;
         var model = new WorkbookReader().Read(workbook);
         Assert.Equal("Manual", model.Testcases[^1].Testcase);   // waits for a person, so it comes last
@@ -107,7 +107,7 @@ public class StepExamplesTests : IDisposable
         Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());   // an EXPECTED column belongs to one step
         Assert.Empty(MockServerConfig.Load(Path.Combine(folder, SampleInstance.MockConfigFile)).Validate());
         Assert.Empty(WorkbookValidator.Validate(WorkbookDocument.Load(workbook)).Select(p => p.Message));   // a new user sees "No problems"
-        Assert.Contains(@"Launch(@""C:\Tools\LoadTestingTool.UI.exe"", @""--practice-window"")", File.ReadAllText(Path.Combine(folder, "Templates", "practice.csx")));
+        Assert.Contains(@"Launch(@""C:\Tools\OmniTestEngine.exe"", @""--practice-window"")", File.ReadAllText(Path.Combine(folder, "Templates", "practice.csx")));
     }
 
     [Fact]

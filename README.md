@@ -1,8 +1,10 @@
-# TsTesttool-cluad
+# OmniTestEngine
 
 An Excel-driven API test and load tool. A workbook describes the steps (`config`), the input data (`request`) and the
 expected results (`response`); the runner executes it and writes results; an Avalonia desktop app manages suites,
 runs them and — new in this copy — **edits the workbook directly in a data editor**.
+
+The code keeps its earlier names (`LoadTestingTool.sln`, namespaces, project folders); the programs are `OmniTestEngine` (editor) and `OmniTestEngine.Runner`.
 
 Derived from [TSLoadTestingTool](https://github.com/razukalias/TSLoadTestingTool), which is kept unchanged.
 
@@ -50,7 +52,7 @@ The app starts in this editor (the old dashboard window is gone from the UI; it 
 ```powershell
 .\publish.ps1                       # -> publish\UI, publish\Runner, publish\Suites, publish\appsettings.json
 .\publish.ps1 -WithSampleSuites     # also copy the repo's sample suites (never over existing ones)
-.\publish.ps1 -Output D:\TestTool   # another folder
+.\publish.ps1 -Output D:\OmniTestEngine   # another folder
 .\publish.ps1 -SelfContained        # bundle the .NET runtime
 ```
 
@@ -59,7 +61,7 @@ Run it again after changes: `UI` and `Runner` are replaced, `Suites` and `appset
 The dashboard starts the runner for you. Directly:
 
 ```
-dotnet bin/Debug/net10.0/LoadTestingTool.dll --config <settings.json> --suite <name> --testcases 1,2 --rows-execution-mode sequential
+dotnet bin/Debug/net10.0/OmniTestEngine.Runner.dll --config <settings.json> --suite <name> --testcases 1,2 --rows-execution-mode sequential
 ```
 
 Other flags: `--steps`, `--environments`, `--dataids testcase:id1,id2`, `--scenarios-parallel true|false`.

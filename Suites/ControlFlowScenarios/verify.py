@@ -12,7 +12,7 @@ import server
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-DLL = ROOT / "bin" / "Debug" / "net10.0" / "LoadTestingTool.dll"
+DLL = ROOT / "bin" / "Debug" / "net10.0" / "OmniTestEngine.Runner.dll"
 
 EXPECTED = {
     1: ("IfElse", ["/items", "/echo/then", "/echo/else-ok"]),

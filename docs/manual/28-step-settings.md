@@ -102,7 +102,7 @@ Every setting a step type has in the step form, with the name it has in the **St
 
 | Tab | In the form | StepConfig key | Default | Choices / meaning |
 |---|---|---|---|---|
-| Program | Run on | `RunOn` | `this pc` | this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  LoadTestingTool --desktop-agent --port 7710 --key SECRET |
+| Program | Run on | `RunOn` | `this pc` | this pc: the program runs on the computer of the runner, sharing its mouse, keyboard and screen. An agent name (from agents.json next to the workbook): the script runs on that VM or test PC, which keeps its own mouse, keyboard and screen; start it there with  OmniTestEngine.Runner --desktop-agent --port 7710 --key SECRET |
 | Program | Window | `Window` | `normal` | `normal` · `hidden desktop`. normal: the program opens on your screen and the step uses your mouse and keyboard. hidden desktop: the program opens on a second, invisible Windows desktop, so you can keep working (Windows only). Click, Fill, Select, Tick, reading text and checks work there; MouseClick, DoubleClick, RightClick, Type and the picture or text search on the screen cannot, and the step says so before it starts. Pictures are taken of the window itself. |
 | Program | Wait for a window or control (s) | `WaitSeconds` | `15` | Default 15. Nothing sleeps a fixed time: every wait looks again every 100 ms and fails with what it waited for. |
 | Program | Whole script within (s) | `TimeoutSeconds` | `120` | Default 120. |

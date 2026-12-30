@@ -88,7 +88,7 @@ public class ManualTests
     public void A_window_with_a_manual_page_gets_the_book_icon_on_top_and_it_follows_the_tab()
     {
         var dir = Path.Combine(Path.GetTempPath(), "ms-" + Guid.NewGuid().ToString("N"));
-        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll"), dir);
+        var window = new MockServerWindow(Path.Combine(AppContext.BaseDirectory, "OmniTestEngine.Runner.dll"), dir);
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var button = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => Equals(b.Tag, "manual-help"));

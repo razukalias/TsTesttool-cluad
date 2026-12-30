@@ -77,7 +77,7 @@ public static class DesktopAgentClient
             if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"Agent '{agent.Name}' answered {(int)response.StatusCode}: {text}");
             return JsonSerializer.Deserialize<AgentRunResponse>(text, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? throw new InvalidOperationException($"Agent '{agent.Name}' sent an empty answer.");
         }
-        catch (HttpRequestException ex) { throw new InvalidOperationException($"Agent '{agent.Name}' at {agent.Url} cannot be reached: {ex.Message}. Is the agent running (LoadTestingTool --desktop-agent) and the port open?"); }
+        catch (HttpRequestException ex) { throw new InvalidOperationException($"Agent '{agent.Name}' at {agent.Url} cannot be reached: {ex.Message}. Is the agent running (OmniTestEngine.Runner --desktop-agent) and the port open?"); }
         catch (TaskCanceledException) when (!cancel.IsCancellationRequested) { throw new TimeoutException($"Agent '{agent.Name}' did not answer in time."); }
     }
 
@@ -96,7 +96,7 @@ public static class DesktopAgentClient
 
 /// <summary>
 /// The agent: runs on the VM or test PC, listens on a port and runs the Desktop scripts it is sent on its own desktop. One script at a time (there is one mouse, keyboard and screen).
-/// Started with <c>LoadTestingTool --desktop-agent --port 7710 --key SECRET</c>.
+/// Started with <c>OmniTestEngine.Runner --desktop-agent --port 7710 --key SECRET</c>.
 /// </summary>
 public sealed class DesktopAgentServer : IDisposable
 {

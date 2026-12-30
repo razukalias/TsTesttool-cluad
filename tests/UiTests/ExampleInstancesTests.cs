@@ -14,7 +14,7 @@ namespace UiTests;
 /// <summary>Tools › Example instances, the practice window of the Desktop example, and starting an instance's own mock server.</summary>
 public class ExampleInstancesTests
 {
-    private static readonly string Runner = Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll");
+    private static readonly string Runner = Path.Combine(AppContext.BaseDirectory, "OmniTestEngine.Runner.dll");
     private static T Find<T>(Control root, string tag) where T : Control => root.GetLogicalDescendants().OfType<T>().First(c => Equals(c.Tag, tag));
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static async Task WaitAsync(Func<bool> done)

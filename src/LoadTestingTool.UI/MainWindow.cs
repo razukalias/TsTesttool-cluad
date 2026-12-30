@@ -203,7 +203,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "LoadTestingTool Suite Manager";
+        Title = ProductNames.Name;
         Width = 1250;
         Height = 700;
         _config = LoadConfig();
@@ -1365,7 +1365,9 @@ public sealed partial class MainWindow : Window
         var root = new ConfigurationBuilder().SetBasePath(basePath).AddJsonFile("appsettings.json", optional: true).Build();
         var config = new UiConfig(); root.Bind(config);
         config.InstancesRoot = ResolveConfiguredPath(config.InstancesRoot, basePath);
+        // settings kept from before the program got its name still say LoadTestingTool.exe
         config.RunnerDll = ResolveConfiguredPath(config.RunnerDll, basePath);
+        if (!File.Exists(config.RunnerDll)) config.RunnerDll = ResolveConfiguredPath(ProductNames.Current(config.RunnerDll), basePath);
         config.SettingsFile = settingsFile ?? ResolveConfiguredPath(config.SettingsFile, basePath);
         config.DocumentationFile = ResolveConfiguredPath(config.DocumentationFile, basePath);
         config.UiLogFile = ResolveConfiguredPath(config.UiLogFile, basePath);
@@ -1457,9 +1459,9 @@ public sealed partial class MainWindow : Window
             foreach (var directory in ancestors)
                 if (Directory.Exists(Path.Combine(directory.FullName, leaf))) return Path.Combine(directory.FullName, leaf);
 
-        if (fileName.Equals("LoadTestingTool.exe", StringComparison.OrdinalIgnoreCase))
+        if (fileName.Equals(ProductNames.Runner + ".exe", StringComparison.OrdinalIgnoreCase))
             foreach (var directory in ancestors)
-                foreach (var relative in new[] { "bin/Debug/net10.0/LoadTestingTool.dll", "bin/Release/net10.0/LoadTestingTool.dll", "bin/Debug/net10.0/LoadTestingTool.exe", "bin/Release/net10.0/LoadTestingTool.exe" })
+                foreach (var relative in new[] { $"bin/Debug/net10.0/{ProductNames.Runner}.dll", $"bin/Release/net10.0/{ProductNames.Runner}.dll", $"bin/Debug/net10.0/{ProductNames.Runner}.exe", $"bin/Release/net10.0/{ProductNames.Runner}.exe" })
                 {
                     var candidate = Path.Combine(directory.FullName, relative);
                     if (File.Exists(candidate)) return candidate;

@@ -1,11 +1,13 @@
 # How the runner works (and running without the UI)
 
-The **runner** is the program `LoadTestingTool` (`dotnet LoadTestingTool.dll`). The editor and dashboard only start it with the right arguments and show what it writes. Everything the UI can run, you can run from a command line or a pipeline with no window at all.
+The **runner** is the program `OmniTestEngine.Runner` (`dotnet OmniTestEngine.Runner.dll`). The editor and dashboard only start it with the right arguments and show what it writes. Everything the UI can run, you can run from a command line or a pipeline with no window at all.
+
+> **New name:** the tool is called **OmniTestEngine**. The runner was `LoadTestingTool.exe` and is now `OmniTestEngine.Runner.exe`; the editor was `LoadTestingTool.UI.exe` and is now `OmniTestEngine.exe`. Change your own shortcuts, pipelines and scripts that start them. Suites, settings, saved passwords and history stay as they are. An agent that starts at sign-in: run `--install-agent` once more; the old task is removed.
 
 ## The whole flow
 
 ```flow
-#Start | dotnet LoadTestingTool.dll --config appsettings.json --suite Shop --testcases 1,2
+#Start | dotnet OmniTestEngine.Runner.dll --config appsettings.json --suite Shop --testcases 1,2
 Read appsettings.json | ${NAME} filled from --set or environment variables; path = --config, else ./appsettings.json, else next to the program
 Find the suite | InstancesRoot / <suite> gives the folder, workbook, Templates, Logs, History, Results (command-line options win)
 Read the workbook | sheets config, request, response; <From_..>, <guid>, <randomnumber>, dates are prepared; errors stop the run with exit code 1
@@ -42,7 +44,7 @@ Without `--suite` the folders of the settings file itself are used and `--excel`
 
 > **Example:** Run testcases 1 and 3 of the suite `Shop`, only environment `qa`, rows one after the other, and write the reports into `out/`:
 >
-> `dotnet LoadTestingTool.dll --config appsettings.json --suite Shop --testcases 1,3 --environments qa --rows-execution-mode sequential --results out/Results --junit out/junit.xml`
+> `dotnet OmniTestEngine.Runner.dll --config appsettings.json --suite Shop --testcases 1,3 --environments qa --rows-execution-mode sequential --results out/Results --junit out/junit.xml`
 
 > **Example:** Run only two data rows of testcase 2: `--dataids "2:D1,D7"`. Several testcases: `--dataids "1:A1;2:D1,D7"`.
 

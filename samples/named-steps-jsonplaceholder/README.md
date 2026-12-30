@@ -23,7 +23,7 @@ The workbook contains `Online001` and `Online002` rows in both `request` and `re
 From this directory, after building the console runner:
 
 ```bash
-dotnet path/to/LoadTestingTool.dll --excel DataEngine.xlsx --templates Templates --history History --logs Logs --results Results --testcases 0
+dotnet path/to/OmniTestEngine.Runner.dll --excel DataEngine.xlsx --templates Templates --history History --logs Logs --results Results --testcases 0
 ```
 
 The POST endpoint is a public demonstration endpoint. It normally returns HTTP 201 and a synthetic ID; it does not persist data permanently.

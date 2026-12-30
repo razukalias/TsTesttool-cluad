@@ -121,10 +121,10 @@ public static class AgentRunnerProcess
         var results = Folder(share, job, agent);
         var exe = Environment.ProcessPath ?? "dotnet";
         var start = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = run };
-        var own = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "LoadTestingTool.exe" : "LoadTestingTool");
-        if (Path.GetFileNameWithoutExtension(exe).Equals("LoadTestingTool", StringComparison.OrdinalIgnoreCase)) start.FileName = exe;
-        else if (File.Exists(own) && !Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase) && Path.GetFileNameWithoutExtension(exe).StartsWith("LoadTestingTool", StringComparison.OrdinalIgnoreCase)) start.FileName = own;
-        else { start.FileName = Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? exe : "dotnet"; start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.dll")); }
+        var own = Path.Combine(AppContext.BaseDirectory, ProductNames.Runner + (OperatingSystem.IsWindows() ? ".exe" : ""));
+        if (Path.GetFileNameWithoutExtension(exe).Equals(ProductNames.Runner, StringComparison.OrdinalIgnoreCase)) start.FileName = exe;
+        else if (File.Exists(own) && !Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase) && Path.GetFileNameWithoutExtension(exe).StartsWith(ProductNames.Name, StringComparison.OrdinalIgnoreCase)) start.FileName = own;
+        else { start.FileName = Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? exe : "dotnet"; start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, ProductNames.Runner + ".dll")); }
         void Arg(string name, string value) { start.ArgumentList.Add(name); start.ArgumentList.Add(value); }
         Arg("--config", Path.Combine(run, "appsettings.json")); Arg("--instance", job.Instance);
         Arg("--workbook", Path.Combine(run, job.Workbook));
@@ -148,7 +148,7 @@ public static class AgentRunnerProcess
 }
 
 /// <summary>
-/// An agent: <c>LoadTestingTool --agent --share \\server\tst-share [--name VM1] [--max-jobs 1]</c>. It says it is alive, takes jobs, runs each with a runner of its own
+/// An agent: <c>OmniTestEngine.Runner --agent --share \\server\tst-share [--name VM1] [--max-jobs 1]</c>. It says it is alive, takes jobs, runs each with a runner of its own
 /// (results into the share) and marks them done. A job of another version is left for another agent.
 /// </summary>
 public sealed class AgentWorker(AgentShare share, string name, int maxJobs, TextWriter log)
@@ -313,7 +313,7 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
         var workers = alive.Where(Usable).Select(a => a.Name).ToList();
         if (chosen) foreach (var missing in settings.Names.Where(n => !workers.Contains(n, StringComparer.OrdinalIgnoreCase))) events.WriteIssue("Warning", "Agents", $"Agent {missing} is not online (or has another version): it takes no part.");
         if (settings.AlsoThisPc) workers.Add(local);
-        if (workers.Count == 0) throw new InvalidOperationException($"No agent is online in {share.Root}{(chosen ? $" (chosen: {string.Join(", ", settings.Names)})" : string.Empty)}. Start one with: LoadTestingTool --agent --share \"{share.Root}\" --name VM1");
+        if (workers.Count == 0) throw new InvalidOperationException($"No agent is online in {share.Root}{(chosen ? $" (chosen: {string.Join(", ", settings.Names)})" : string.Empty)}. Start one with: OmniTestEngine.Runner --agent --share \"{share.Root}\" --name VM1");
 
         var run = share.Run(runId);
         log.WriteLine($"Run {runId}: copying the workbook folder to {run} …");
@@ -647,29 +647,44 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
 }
 
 /// <summary>
-/// Starts the agent by itself when the user signs in to Windows (a scheduled task "TsTestTool Agent"). Not a Windows service: a service runs without a desktop,
+/// Starts the agent by itself when the user signs in to Windows (a scheduled task "OmniTestEngine Agent"). Not a Windows service: a service runs without a desktop,
 /// so visible browsers and Desktop steps could not run in it.
 /// </summary>
 public static class AgentInstaller
 {
-    public const string TaskName = "TsTestTool Agent";
+    public const string TaskName = "OmniTestEngine Agent";
+    /// <summary>The task of an earlier version: it starts a program that has another name now, so it goes when this one is made or removed.</summary>
+    public const string OldTaskName = "TsTestTool Agent";
 
     public static int Run(bool uninstall, string? share, string? name, string? maxJobs, TextWriter log)
     {
-        if (!OperatingSystem.IsWindows()) { log.WriteLine("Installing the agent is for Windows. On other systems start it from your own start-up script: LoadTestingTool --agent --share <folder>."); return 1; }
+        if (!OperatingSystem.IsWindows()) { log.WriteLine("Installing the agent is for Windows. On other systems start it from your own start-up script: OmniTestEngine.Runner --agent --share <folder>."); return 1; }
         var start = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         if (uninstall) { foreach (var a in new[] { "/Delete", "/TN", TaskName, "/F" }) start.ArgumentList.Add(a); }
         else
         {
             if (string.IsNullOrWhiteSpace(share)) { log.WriteLine("--install-agent needs --share <shared folder>."); return 1; }
-            var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "LoadTestingTool.exe");
+            var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, ProductNames.Runner + ".exe");
             var command = $"\"{exe}\" --agent --share \"{share}\" --name \"{name ?? Environment.MachineName}\" --max-jobs {(int.TryParse(maxJobs, out var m) ? m : 1)}";
             foreach (var a in new[] { "/Create", "/TN", TaskName, "/TR", command, "/SC", "ONLOGON", "/RL", "LIMITED", "/F" }) start.ArgumentList.Add(a);
         }
+        var oldRemoved = RemoveOldTask();
         using var process = Process.Start(start)!;
-        log.WriteLine(process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd());
+        var said = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
         process.WaitForExit();
+        if (uninstall && oldRemoved && process.ExitCode != 0) { log.WriteLine($"The task \"{OldTaskName}\" is removed."); return 0; }
+        log.WriteLine(said);
         if (process.ExitCode == 0) log.WriteLine(uninstall ? $"The task \"{TaskName}\" is removed." : $"The agent starts by itself when you sign in to Windows (task \"{TaskName}\"). Start it now with the same command, or sign out and in.");
         return process.ExitCode;
+    }
+
+    private static bool RemoveOldTask()
+    {
+        var start = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var a in new[] { "/Delete", "/TN", OldTaskName, "/F" }) start.ArgumentList.Add(a);
+        using var process = Process.Start(start)!;
+        process.StandardOutput.ReadToEnd(); process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return process.ExitCode == 0;
     }
 }
