@@ -36,7 +36,7 @@ public sealed class MockLogEntry
 /// The mock server itself. It answers every request by the routes of its config and keeps a log. Requests to /__mock/ from this computer
 /// control it: status, requests?after=N, clear, reload (POST a config) and stop.
 /// </summary>
-public sealed class MockServerHost : IDisposable
+public sealed partial class MockServerHost : IDisposable
 {
     public const string ControlPrefix = "/__mock/";
     private const int BodyLimit = 10 * 1024 * 1024;
@@ -168,6 +168,7 @@ public sealed class MockServerHost : IDisposable
             await Control(context, path[ControlPrefix.Length..]);
             return;
         }
+        if (await HandleLiveAsync(context, path, token)) return;
         var body = await ReadBody(http);
         var query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var key in http.QueryString.AllKeys)
@@ -296,6 +297,7 @@ public sealed class MockServerHost : IDisposable
         Record(entry);
         if (!noBody && payload.Length > 0) await output.OutputStream.WriteAsync(payload, token);
         output.Close();
+        if (match?.Route.Push is { } push && !failure && !dataFailed) _ = PushAsync(push, request, pathParams, token);
     }
 
     /// <summary>The answer for the route's <paramref name="count"/>th request: from its sequence while there is one, else its normal response.</summary>

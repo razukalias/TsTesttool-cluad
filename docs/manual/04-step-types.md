@@ -22,7 +22,7 @@ A normal web call.
 
 > **Example:** URL `http://127.0.0.1:8099/orders/<From_request_orderid_r>`, verb GET, expected status 200. The column `orderid` in the request sheet holds `O1` in row H1 and `O2` in row H2, so the step calls two different URLs.
 
-Extra headers go in the Step config: `{"Headers": {"Authorization": "Bearer _token_"}}`.
+Extra headers go under **Headers** in the step form, which are the `header_…` columns of the config sheet: `header_Authorization` = `Bearer _token_`.
 
 ### Use cases
 
@@ -442,6 +442,54 @@ Later steps read it as `<From_response_Mail.code_r>`, `<From_response_Mail.link_
 * `to`, `from` and `subject` narrow the mail down (the mail's address or subject contains the text). `to` is usually the data row's address: `to=_email_`.
 * `pattern` is a regular expression for the code (default six digits, `\b\d{6}\b`; when it has a group, the group is taken: `code is (\w+)`). `linkPattern` takes the first link that matches (`verify|confirm`); empty = the first link.
 * `waitSeconds` (default 60): the step fails when no mail comes in time. `requireCode=true` fails the step when the mail has no code.
+
+## WebSocket and SignalR
+
+A **live connection**: the server can send messages by itself, without being asked. Use this step to test chat, notifications, live prices or a page that changes when somebody else does something. The step type is `WebSocket`; its **Kind** says whether the server is a plain **WebSocket** or a **SignalR** hub (ASP.NET Core).
+
+**The connection stays open until the data row ends.** One step opens it, ordinary steps do something, and a later step waits for the message. Everything that comes in between is kept, so a fast message is not missed. Every data row has its own connections.
+
+| Action | What it does |
+|---|---|
+| `send and wait` | The default. Sends the Template (when there is one) and waits for a message that came **after** it |
+| `open` | Only connects |
+| `send` | Sends the Template, waits for nothing |
+| `wait` | Waits for a message the server sends by itself; also one that came earlier in this row and that no step has taken |
+| `close` | Closes the connection now (otherwise the end of the row does) |
+
+Every action except `close` connects first when the connection is not open and the step has a **Target URL** (`ws://…`, `wss://…`; `http(s)://…` works too). A later step leaves the Target URL empty and uses the open one.
+
+### Ask and answer
+
+```
+Ping   WebSocket   wss://shop.test/live   Template ping.json: { "type": "ping", "text": "_word_" }
+```
+
+The answer is checked like any JSON answer: `{eq}Ping.text`, `<From_response_Ping.text_r>`. An answer that is not JSON is `{eq}Ping.text`; binary data is given as Base64 text.
+
+### Wait for a message the server pushes
+
+```
+1  JoinShop      WebSocket   https://shop.test/hubs/orders   Kind SignalR, Hub method JoinShop, Template [ "_shop_" ]
+2  CreateOrder   HTTP        POST https://shop.test/orders
+3  OrderCreated  WebSocket   (no Target URL)                 Kind SignalR, Action wait, Event OrderCreated, Message must have orderId = _order_
+```
+
+**Message must have** says which message it is: a path and its value. Other messages are left for later steps. When nothing fits within **Wait at most (s)** the step fails and shows what came instead. **Expect** = `no message` turns it around: the step passes when nothing that fits comes, for example to check that another customer is **not** told.
+
+### SignalR
+
+* **Hub method to call** with the arguments as a JSON list in the Template: `[ "north", 5 ]`. One plain value is one argument; empty is none. What the method returns is `<Step>.result`; an error in the hub fails the step with its text.
+* **Wait for event**: the name the hub sends. The answer has `event` and `arguments`: `{eq}OrderCreated.arguments[0].status`. In **Message must have** a path is looked for in the first argument, so `status` is enough.
+* It needs a hub that offers WebSockets (the default). A hub behind Azure SignalR Service works too. The older ASP.NET SignalR (not Core), MessagePack-only hubs and streaming methods are not supported.
+
+### Two users at once
+
+Give the connections names with **Connection name**: `anna` and `bertil`. A step with the name `bertil` uses that connection. Without a name it is `main`.
+
+**Signing in:** the step uses the suite's [Authentication](authentication.md) like an HTTP step does, and extra headers (`Authorization`, `Origin`, `Cookie`) go under Headers.
+
+**Try it:** Tools ▾ › Example suites has a finished example, which runs on the [Mock server](mock-server.md).
 
 ## ActionManual
 

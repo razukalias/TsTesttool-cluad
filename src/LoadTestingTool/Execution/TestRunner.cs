@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -53,7 +54,7 @@ public sealed class TestRunner
     public TestRunner(HttpClient client, AssertionEngine assertions, string templatesFolder, int timeoutSeconds, Action<RequestResult>? requestCompleted = null, InternalLogger? logger = null, FeatureConfig? features = null, Action<RequestResult, string, int>? manualPending = null, string? manualControlFolder = null, bool allowConsoleManual = false)
     {
         _client = client; _assertions = assertions; _templatesFolder = templatesFolder; _timeoutSeconds = Math.Max(1, timeoutSeconds); _requestCompleted = requestCompleted; _manualPending = manualPending; _manualControlFolder = manualControlFolder ?? string.Empty; _allowConsoleManual = allowConsoleManual; _logger = logger ?? new InternalLogger(string.Empty, "disabled", "disabled", false); _features = features ?? new FeatureConfig { WorkspaceRoot = Directory.GetCurrentDirectory() };
-        _pipeline = new ExecutionPipeline(new StepExecutorRegistry([new GraphQlStepExecutor(_client), new GraphQlStepExecutor(_client, flattenCaseQl: true), new BrowserStepExecutor(), new LoadTestingTool.Execution.Desktop.DesktopStepExecutor(), new LoadTestingTool.Execution.WebFlow.WebFlowStepExecutor(), new FileStepExecutor(), new SqlStepExecutor(_features), new MailStepExecutor(), new CSharpScriptStepExecutor()]));
+        _pipeline = new ExecutionPipeline(new StepExecutorRegistry([new GraphQlStepExecutor(_client), new GraphQlStepExecutor(_client, flattenCaseQl: true), new BrowserStepExecutor(), new LoadTestingTool.Execution.Desktop.DesktopStepExecutor(), new LoadTestingTool.Execution.WebFlow.WebFlowStepExecutor(), new FileStepExecutor(), new SqlStepExecutor(_features), new MailStepExecutor(), new WebSocketStepExecutor(_client), new CSharpScriptStepExecutor()]));
     }
 
     /// <summary>What the steps of one data row share: the extracted values, where they came from, the request cells and the loop variables. An asynchronous step works on its own copy.</summary>
@@ -122,6 +123,7 @@ public sealed class TestRunner
                 var asyncStop = 0;
                 var executionContext = new LoadTestingTool.Domain.ExecutionContext();
                 var rowKey = RunValueMemory.RowKey(testcase.TestcaseIndex, data.DataId, iteration, environment);
+                InsertedValues.Begin();
                 GeneratedTokens.Scope.Value = new GeneratedTokens.RowScope(rowKey);   // random numbers, GUIDs and dates are made when a step needs them, fresh for every row and iteration
                 if (RunValueMemory.Active is { Reuse: true } rowMemory)
                     foreach (var saved in rowMemory.PreviousRow(rowKey)) S().Correlation[saved.Key] = saved.Value;   // what earlier steps extracted in the last run
@@ -590,7 +592,7 @@ public sealed class TestRunner
                     catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or System.FormatException or OverflowException) { return FailControl($"{control.StepType.WireName()} '{control.StepName}': {ex.Message}"); }
                 }
                 try { await RunSequenceAsync(testcase.Steps.Where(step => step.Parent.Length == 0 || !testcase.Steps.Any(p => p.TestcaseIndex == step.TestcaseIndex && p.StepName.Equals(step.Parent, StringComparison.OrdinalIgnoreCase)))); }
-                finally { await JoinBackgroundAsync(); await BrowserSessions.CloseAsync(executionContext); }   // the row ends when its asynchronous steps have ended; the browsers its Browser steps shared are closed with it
+                finally { await JoinBackgroundAsync(); await BrowserSessions.CloseAsync(executionContext); await LiveConnections.CloseAsync(executionContext); }   // the row ends when its asynchronous steps have ended; the browsers its Browser steps shared are closed with it
                 RunValueMemory.Active?.SetRow(rowKey, rowState.Correlation);
                 testcaseResult.EndedAt = DateTimeOffset.Now;
                 lock (run.Testcases) run.Testcases.Add(testcaseResult);
@@ -755,7 +757,7 @@ public sealed class TestRunner
     {
         using var configVariables = StepConfig.UseVariables(variables);   // the step's settings may hold _column_ placeholders
         AuthScope? authScope = null;
-        if (_features.Auth is { } authManager && (step.StepType is StepType.Http or StepType.Wcf or StepType.GraphQL or StepType.CaseQL))
+        if (_features.Auth is { } authManager && (step.StepType is StepType.Http or StepType.Wcf or StepType.GraphQL or StepType.CaseQL or StepType.WebSocket))
         {
             try
             {
@@ -902,6 +904,7 @@ public sealed class TestRunner
             using var ownTurn = turn;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (!IsSteppedBrowserStep(step)) timeout.CancelAfter(StepTimeout(step));   // somebody who steps through takes the time he needs; the step's own limits apply to each action
+            step = await WithReferencesAsync(step, text => ResolveDynamicValueAsync(text, correlation, requestReferences, context, timeout.Token));
             var templateText = string.Empty;
             var originalTemplate = string.Empty;
             result.TargetUrl = context.ResolveUrl(step.TargetUrl);
@@ -991,6 +994,7 @@ public sealed class TestRunner
                 StepType.Script => FailureCategories.Script,
                 StepType.Browser => FailureCategories.Browser,
                 StepType.Desktop => FailureCategories.Desktop,
+                StepType.WebSocket => FailureCategories.Network,
                 _ => FailureCategories.Infrastructure
             }, cancellationToken);
             _logger.Error($"STEP FAILED [{requestId}] testcase={testcase.TestcaseIndex}; testcaseName={testcase.Testcase}; dataid={dataId}; stepName={step.StepName}; stepType={step.StepType.WireName()}; template={templatePath}; templateExists={(!string.IsNullOrWhiteSpace(templatePath) && File.Exists(templatePath))}; targetUrl={step.TargetUrl}; verb={step.Verb}; contentType={step.ContentType}; stepConfig={StepConfig.Mask(step.StepConfig)}; requestPayload={result.RequestBody}; responsePayload={result.ResponseBody}; status={result.HttpStatus}", ex);
@@ -1002,6 +1006,42 @@ public sealed class TestRunner
         }
         Publish(result); return result;
     }
+    /// <summary>
+    /// The step with the references to earlier answers and request cells (&lt;From_…&gt;) filled in where a person writes them: the address, the headers and the text values of the settings.
+    /// Code written in the settings (Inline) is left as it is.
+    /// </summary>
+    private static async Task<RequestStep> WithReferencesAsync(RequestStep step, Func<string, Task<string>> resolve)
+    {
+        static bool Has(string? text) => text?.Contains("<From_", StringComparison.OrdinalIgnoreCase) == true;
+        if (!Has(step.TargetUrl) && !step.Headers.Values.Any(Has) && !Has(step.StepConfig)) return step;
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in step.Headers) headers[name] = Has(value) ? await resolve(value) : value;
+        var config = step.StepConfig;
+        if (Has(config))
+        {
+            using var document = StepConfig.Parse(step);
+            var node = JsonNode.Parse(document.RootElement.GetRawText())!;
+            await FillAsync(node);
+            config = node.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        }
+        return step.With(Has(step.TargetUrl) ? await resolve(step.TargetUrl) : step.TargetUrl, headers, config);
+
+        async Task FillAsync(JsonNode? node)
+        {
+            if (node is JsonObject map)
+                foreach (var key in map.Select(p => p.Key).ToList())
+                {
+                    if (key.Equals("Inline", StringComparison.OrdinalIgnoreCase) && step.StepType is StepType.Script or StepType.Browser or StepType.Desktop or StepType.WebFlow) continue;
+                    if (map[key] is JsonValue text && text.TryGetValue<string>(out var value)) { if (Has(value)) map[key] = await resolve(value); }
+                    else await FillAsync(map[key]);
+                }
+            else if (node is JsonArray list)
+                for (var i = 0; i < list.Count; i++)
+                    if (list[i] is JsonValue text && text.TryGetValue<string>(out var value)) { if (Has(value)) list[i] = await resolve(value); }
+                    else await FillAsync(list[i]);
+        }
+    }
+
     /// <summary>A Browser step that is stepped through (or whose checks are): it waits for a person, so the step timeout does not run out while he reads the page.</summary>
     private static bool IsSteppedBrowserStep(RequestStep step)
     {
@@ -1080,7 +1120,7 @@ public sealed class TestRunner
                 if (over is not null) values = over;
             }
             return values is not null && values.TryGetValue(key, out var actual)
-                ? actual
+                ? InsertedValues.Add(actual)
                 : throw new RuntimeReferenceException(key, match.Value);
         }, RegexOptions.IgnoreCase);
     }
@@ -1167,7 +1207,8 @@ public sealed class TestRunner
         return mode.Trim().ToLowerInvariant() switch { "ignore" => false, "replace" => true, _ => step.StepType != StepType.WebFlow };
     }
 
-    private static string Substitute(string value, IReadOnlyDictionary<string, string> vars) => Regex.Replace(value ?? "", @"_([\p{L}\p{N}._-]+)_", m => vars.TryGetValue(m.Groups[1].Value, out var v) ? v : throw new InvalidDataException($"Missing request variable '{m.Groups[1].Value}'."));
+    private static readonly Regex UnderscoreName = new(@"_([\p{L}\p{N}._-]+)_", RegexOptions.Compiled);
+    private static string Substitute(string value, IReadOnlyDictionary<string, string> vars) => InsertedValues.Replace(UnderscoreName, value ?? "", m => vars.TryGetValue(m.Groups[1].Value, out var v) ? InsertedValues.Add(v) : throw new InvalidDataException($"Missing request variable '{m.Groups[1].Value}'."));
     internal static (string Prefix, string Suffix, BinaryFileReference File, string Summary)? PrepareStreamingBinaryTemplate(string template, string contentType, IReadOnlyDictionary<string, string> variables, LoadTestingTool.Domain.ExecutionContext context, string? workspaceRoot = null)
     {
         var source = template ?? string.Empty;

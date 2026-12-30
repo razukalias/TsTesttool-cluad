@@ -50,6 +50,7 @@ public static class MockRouteFolder
         public bool? SequenceLoop { get; set; }
         public List<MockStateChange>? SetState { get; set; }
         public MockDataAction? Data { get; set; }
+        public MockPush? Push { get; set; }
     }
 
     // ---------------------------------------------------------------- where the routes folder of a server file is
@@ -190,7 +191,7 @@ public static class MockRouteFolder
             {
                 route.Name = info.Name ?? ""; route.Enabled = info.Enabled ?? true; route.Conditions = info.Conditions ?? []; route.FailurePercent = info.FailurePercent ?? 0;
                 route.DropConnection = info.DropConnection ?? false; route.Sequence = info.Sequence ?? []; route.SequenceLoop = info.SequenceLoop ?? false;
-                route.SetState = info.SetState ?? []; route.Data = info.Data;
+                route.SetState = info.SetState ?? []; route.Data = info.Data; route.Push = info.Push;
                 if (info.Response is { } r)
                 {
                     route.Response.Status = r.Status ?? 200; route.Response.Headers = r.Headers ?? []; route.Response.DelayMs = r.DelayMs ?? 0; route.Response.DelayMaxMs = r.DelayMaxMs ?? 0;
@@ -277,10 +278,11 @@ public static class MockRouteFolder
                 SequenceLoop = route.SequenceLoop ? true : null,
                 SetState = route.SetState.Count > 0 ? route.SetState : null,
                 Data = route.Data,
+                Push = route.Push,
             };
             var metaFile = Path.Combine(directory, stem + ".route.json");
             if (info.Name is null && info.Method is null && info.Enabled is null && info.Conditions is null && info.FailurePercent is null && info.DropConnection is null
-                && info.Response is null && info.Sequence is null && info.SequenceLoop is null && info.SetState is null && info.Data is null)
+                && info.Response is null && info.Sequence is null && info.SequenceLoop is null && info.SetState is null && info.Data is null && info.Push is null)
             {
                 if (File.Exists(metaFile)) File.Delete(metaFile);
             }

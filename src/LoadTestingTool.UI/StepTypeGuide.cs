@@ -18,8 +18,8 @@ public static class StepTypeGuide
             "Template: the file in the Templates folder with the request body, e.g. create.json. Leave it empty for GET and DELETE. Its _name_ placeholders are filled from the data row.",
             "Body format (content type): application/json for JSON. Choose multipart/form-data to define form parts below.",
             "Expected status: the status the step must return, e.g. 201. Empty accepts any 2xx.",
-            "Step config is optional. Use it for extra request headers.",
-        ], "{\n  \"Headers\": {\n    \"Authorization\": \"Bearer _token_\"\n  }\n}", "Adds an Authorization header; _token_ is read from the data row."),
+            "Headers: extra request headers, a name and a value each, e.g. Authorization = Bearer _token_ (kept in the header_… columns of the config sheet).",
+        ], null),
 
         ["wcf"] = new("WCF step (SOAP)",
         [
@@ -172,6 +172,16 @@ public static class StepTypeGuide
             "Code pattern: a regular expression; the default takes six digits, and the first group is taken when the pattern has one (code is (\\w+)). Link pattern: empty = the first link, or the first one that matches (verify|confirm).",
             "Output: <From_response_Mail.code_r>, <From_response_Mail.link_r>, <From_response_Mail.subject_r>, <From_response_Mail.text_r>. Use the link in a following HTTP or Web step. Wait for the mail (s) defaults to 60; the step fails when no mail comes.",
         ], "server=http://mail.test:8025;to=_email_;subject=Welcome"),
+
+        ["websocket"] = new("WebSocket / SignalR step",
+        [
+            "A live connection that stays open for the later steps of the same data row and is closed when the row ends. Target URL: ws:// or wss:// for a WebSocket, http(s):// of the hub for SignalR (Kind = SignalR, ASP.NET Core).",
+            "Ask and answer: one step with the message as Template. It connects, sends and waits for the next message.",
+            "A push from the server: step 1 opens the connection (Action = open, or a hub method such as JoinGroup), step 2 does something with an HTTP or Web step, step 3 has Action = wait and no Target URL. What came in between is kept, so nothing is missed.",
+            "Message must have: which message to wait for, for example orderId = _order_. Other messages are left for later steps. Expect = no message checks that nothing comes.",
+            "SignalR: Hub method to call, with the arguments as a JSON list in the Template: [ \"_group_\" ]. Its answer is <Step>.result. Wait for event: the name the hub sends.",
+            "Output: a JSON message is the answer itself: <From_response_Ping.text_r>, {eq}Ping.text. A SignalR event is event and arguments: {eq}OrderCreated.arguments[0].status.",
+        ], "{\n  \"Kind\": \"SignalR\",\n  \"Action\": \"wait\",\n  \"Event\": \"OrderCreated\",\n  \"Match\": { \"orderId\": \"_order_\" },\n  \"WaitSeconds\": 20\n}", "Waits for the push of this row's order on the connection an earlier step opened."),
 
         ["actionmanual"] = new("Action manual step",
         [

@@ -16,6 +16,7 @@ public static class StepPlan
     public static string? QuickLabel(string type) => type.Trim().ToLowerInvariant() switch
     {
         "http" or "wcf" or "graphql" or "caseql" => "URL",
+        "websocket" => "Address (ws:// or https://)",
         "web" or "browser" => "Start address",
         "sql" => "Connection string",
         "desktop" => "Program to start",
@@ -47,6 +48,7 @@ public static class StepPlan
         "graphql" => "GraphQL",
         "caseql" => "CaseQL",
         "wcf" => "Soap",
+        "websocket" => "Live",
         var other => char.ToUpperInvariant(other[0]) + other[1..],
     };
 
@@ -98,6 +100,10 @@ public static class StepPlan
                     Template(row, templatesFolder, "empty.json", "{}\n");   // the body (empty to start with; a request step needs a template)
                 }
                 else if (step.Type.Equals("WCF", StringComparison.OrdinalIgnoreCase)) Template(row, templatesFolder, $"{name}.xml", string.Empty);   // the SOAP body, written in the step later
+                break;
+            case "websocket":
+                if (quick.Length > 0) row.Set("targetUrl", quick);
+                else row.Set("stepconfig", "{\"Action\":\"wait\"}");   // no address: it uses the connection of an earlier step
                 break;
             case "sql":
                 if (quick.Length > 0) row.Set("stepconfig", System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["ConnectionString"] = quick }));

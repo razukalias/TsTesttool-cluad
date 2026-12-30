@@ -1,0 +1,41 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using LoadTestingTool.MockServer;
+using LoadTestingTool.UI.DataEditor;
+using Xunit;
+
+namespace UiTests;
+
+public class WebSocketFormTests
+{
+    [AvaloniaFact]
+    public async Task The_form_shows_the_fields_of_the_kind_and_action()
+    {
+        using var dir = new TempDir();
+        var path = StepExamples.Build(Path.Combine(dir.Path, "Live"), ["WebSocket"]);
+        var window = DataEditorWindow.OpenEditOnly(path);
+        window.Width = 1500; window.Height = 1000; window.Show();
+        try
+        {
+            var shell = window.Shell;
+            await shell.LoadAsync(shell.Instances[0]);
+            shell.Instances[0].Editor!.ShowSteps = true;
+            Assert.True(shell.Instances[0].Editor!.Problems.All(p => !p.IsError), string.Join("; ", shell.Instances[0].Editor!.Problems.Select(p => p.Message)));
+            async Task<List<string>> Labels(int testcase, int step)
+            {
+                shell.SelectedNode = shell.Instances[0].Testcases[testcase].StepNodes[step];
+                for (var i = 0; i < 10; i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); await Task.Delay(20); }
+                return window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToList();
+            }
+            var plain = await Labels(0, 0);
+            Assert.Contains("Sub-protocol", plain); Assert.DoesNotContain("Hub method to call", plain);
+            var wait = await Labels(1, 2);
+            if (Environment.GetEnvironmentVariable("SHOT") is { } shot) window.CaptureRenderedFrame()!.Save(shot);
+            Assert.Contains("Wait for event", wait); Assert.Contains("Message must have", wait); Assert.DoesNotContain("Hub method to call", wait); Assert.DoesNotContain("Sub-protocol", wait);
+            Assert.Contains("Hub method to call", await Labels(1, 0));
+        }
+        finally { window.Close(); }
+    }
+}

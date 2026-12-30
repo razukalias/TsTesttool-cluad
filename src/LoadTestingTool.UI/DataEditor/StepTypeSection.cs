@@ -86,12 +86,13 @@ public sealed class StepTypeSection : UserControl
         DetachedFromVisualTree += (_, _) => _step.Cells.CollectionChanged -= follow;
     }
 
-    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail";
+    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail" or "websocket";
 
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
         "graphql" or "caseql" => "The query comes from the Template, a query file, or the inline text below. Variables are a JSON object and may use _*column*_ to read a request column.",
         "sql" => "The command comes from the Template. The connection is the Connection string of this step, with the saved password put in at {password}.",
+        "websocket" => "A live connection: a WebSocket, or a SignalR hub (ASP.NET Core). It stays open until the data row ends, so one step can open it, an ordinary step can do something, and a later step can wait for the message the server pushes. The Template is the message to send (SignalR: the arguments of the hub method as a JSON list).",
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
         "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the suite settings.",
         "desktop" => "Drives a Windows program (WPF, WinForms, Win32, UWP, Electron…) through Windows UI Automation with a C# script (the Template): Launch, Window, Click, Fill, Type, ExpectText… Runs on Windows only.",
@@ -108,14 +109,18 @@ public sealed class StepTypeSection : UserControl
     {
         "graphql" or "caseql" => "graphql-and-caseql",
         "wcf" => "wcf-soap",
+        "websocket" => "websocket-and-signalr",
         var other => other,
     }, "`" + key + "`");
 
     public static string ManualTarget(string type) => "step-types#" + type switch
     {
-        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", _ => "http",
+        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", "websocket" => "websocket-and-signalr", _ => "http",
     };
 
+    private static bool LiveSignalR(System.Text.Json.Nodes.JsonObject c) => LoadTestingTool.Execution.WebSocketStepExecutor.IsSignalR(c["Kind"]?.ToString() ?? string.Empty);
+    private static bool LiveIs(System.Text.Json.Nodes.JsonObject c, params string[] actions) => actions.Contains(LoadTestingTool.Execution.WebSocketStepExecutor.ActionOf(c["Action"]?.ToString() ?? string.Empty));
+    private static bool LiveWaits(System.Text.Json.Nodes.JsonObject c) => LiveIs(c, "wait", "send and wait");
     private static bool IsGraph(System.Text.Json.Nodes.JsonObject c) => string.Equals(c["Provider"]?.ToString(), "Graph", StringComparison.OrdinalIgnoreCase);
     private static bool IsImap(System.Text.Json.Nodes.JsonObject c)
     {
@@ -149,7 +154,7 @@ public sealed class StepTypeSection : UserControl
         if (!(_browserTabsOnly && type is "browser" or "webflow" or "desktop")) _body.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Children = { typeHelp, new TextBlock { Text = "About this step type", FontSize = 11, Foreground = Muted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } });
         if (description.Length > 0 && !(_browserTabsOnly && type is "browser" or "webflow" or "desktop")) _body.Children.Add(Note(description));
         if (type == "http") _body.Children.Add(ContentTypeField());
-        if (type is "http" or "wcf" or "graphql" or "caseql") _body.Children.Add(AuthField());
+        if (type is "http" or "wcf" or "graphql" or "caseql" or "websocket") _body.Children.Add(AuthField());
         switch (type)
         {
             case "call":
@@ -172,6 +177,20 @@ public sealed class StepTypeSection : UserControl
                     new Spec("User", "IMAP user", Kind.Text, Visible: IsImap),
                     new Spec("Port", "IMAP port", Kind.Text, Hint: "Default 993.", Visible: IsImap));
                 _body.Children.Add(PasswordField("Mailbox password / client secret", "IMAP: the password of the user. Graph: the client secret of the app registration. Not needed for the other kinds."));
+                break;
+            case "websocket":
+                AddAll(new Spec("Kind", "Kind", Kind.Combo, ["WebSocket", "SignalR"], Hint: "SignalR: an ASP.NET Core hub; the Target URL is the address of the hub, e.g. https://shop.test/hubs/orders."),
+                    new Spec("Action", "Action", Kind.Combo, LoadTestingTool.Execution.WebSocketStepExecutor.Actions, Hint: "send and wait (default): sends the Template, when there is one, and waits for a message. open: only connects. wait: waits for a message the server sends by itself. Every action except close opens the connection first when it is not open and the step has a Target URL."),
+                    new Spec("Connection", "Connection name", Kind.Text, Hint: "Empty = main. Steps of the same data row with the same name use the same connection; a later step needs no Target URL. Give two names to be two users at once.", Visible: _ => true),
+                    new Spec("Method", "Hub method to call", Kind.Text, Hint: "For example JoinGroup. The Template holds its arguments as a JSON list: [ \"_group_\", 5 ]", Visible: c => LiveSignalR(c) && !LiveIs(c, "wait", "close")),
+                    new Spec("Event", "Wait for event", Kind.Text, Hint: "The name of the event the hub sends, for example OrderCreated. Empty = any.", Visible: c => LiveSignalR(c) && LiveWaits(c)),
+                    new Spec("Match", "Message must have", Kind.Pairs, Hint: "A path in the message and the value it must have, for example orderId = _order_. Other messages are left for later steps. SignalR: the path is looked for in the first argument.", Visible: LiveWaits),
+                    new Spec("Contains", "Message contains", Kind.Text, Hint: "A text anywhere in the message.", Visible: LiveWaits),
+                    new Spec("Messages", "Number of messages", Kind.Number, Hint: "Default 1. With 2 or more the answer is {\"count\":2,\"messages\":[…]}.", Visible: LiveWaits),
+                    new Spec("Expect", "Expect", Kind.Combo, ["message", "no message"], Hint: "no message: the step passes when nothing that fits comes within the wait, for example when another user must not be told.", Visible: LiveWaits),
+                    new Spec("WaitSeconds", "Wait at most (s)", Kind.Number, Hint: "Default 30. Also how long a hub method may take to answer. Keep it below the step's Timeout.", Visible: c => !LiveIs(c, "close", "open") || LiveSignalR(c)),
+                    new Spec("SubProtocol", "Sub-protocol", Kind.Text, Hint: "Only when the server asks for one, for example graphql-transport-ws.", Visible: c => !LiveSignalR(c) && !LiveIs(c, "close")),
+                    new Spec("Message", "Message (when there is no Template)", Kind.Multi, Visible: c => c.ContainsKey("Message")));
                 break;
             case "actionmanual":
                 AddAll(new Spec("Message", "Message", Kind.Multi, Hint: "What the person sees when the run stops here. May use _column_ values and <From_response_Step.path_r>. Example: Approve order _orderId_ for <From_response_Create.customer.name_r> in the test system, then press Pass. Empty = the ManualInfo column of the data sheet."));

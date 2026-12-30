@@ -54,6 +54,16 @@ public sealed class MockDataAction
     public string NotFoundBody { get; set; } = "";
 }
 
+/// <summary>A message the server sends by itself to every client connected to Path (a WS or SIGNALR route). Path, Event and Body may use {{templates}} of the request that caused it.</summary>
+public sealed class MockPush
+{
+    public string Path { get; set; } = "";
+    /// <summary>SignalR: the name of the event; Body is its argument, or a JSON list of them.</summary>
+    public string Event { get; set; } = "";
+    public string Body { get; set; } = "";
+    public int DelayMs { get; set; }
+}
+
 /// <summary>What the server sends back. Body and header values may use {{templates}}; BodyFile (inside the config folder) replaces Body.</summary>
 public sealed class MockResponse
 {
@@ -90,6 +100,8 @@ public sealed class MockRoute
     public List<MockStateChange> SetState { get; set; } = [];
     /// <summary>Optional SQL against a mock database, run before the answer is made.</summary>
     public MockDataAction? Data { get; set; }
+    /// <summary>Optional message to everybody connected to a WS or SIGNALR route, sent after this route has answered.</summary>
+    public MockPush? Push { get; set; }
 
     public string Title => string.IsNullOrWhiteSpace(Name) ? $"{Method} {Path}" : Name;
 }
@@ -202,15 +214,18 @@ public sealed class MockServerConfig
 /// <summary>Points the URLs of an instance at a mock server.</summary>
 public static class MockUrls
 {
-    private static readonly Regex Absolute = new(@"^(?<scheme>https?://)(?<host>[^/?#<>\s]+)(?<rest>.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex Absolute = new(@"^(?<scheme>(?:http|ws)s?://)(?<host>[^/?#<>\s]+)(?<rest>.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
     private static readonly string[] Local = ["127.0.0.1", "localhost", "[::1]", "0.0.0.0"];
 
-    /// <summary>The origin (scheme://host:port) of an absolute http(s) URL, or null (placeholders such as &lt;From_…&gt; in the host part give null).</summary>
+    /// <summary>The origin (scheme://host:port) of an absolute http(s) or ws(s) URL (a live address gives its web origin), or null (placeholders such as &lt;From_…&gt; in the host part give null).</summary>
     public static string? OriginOf(string url)
     {
         var m = Absolute.Match(url.Trim());
-        return m.Success ? (m.Groups["scheme"].Value + m.Groups["host"].Value).ToLowerInvariant() : null;
+        return m.Success ? (Http(m.Groups["scheme"].Value) + m.Groups["host"].Value).ToLowerInvariant() : null;
     }
+
+    /// <summary>The web address behind a live one: ws:// is http://, wss:// is https://.</summary>
+    private static string Http(string scheme) => scheme.ToLowerInvariant() switch { "ws://" => "http://", "wss://" => "https://", _ => scheme };
 
     public static bool IsLocal(string origin)
     {
@@ -227,7 +242,8 @@ public static class MockUrls
         if (!m.Success) return null;
         var current = (m.Groups["scheme"].Value + m.Groups["host"].Value);
         if (!includeRemote && !IsLocal(current)) return null;
-        var fresh = origin.TrimEnd('/') + m.Groups["rest"].Value;
+        var live = m.Groups["scheme"].Value.StartsWith("ws", StringComparison.OrdinalIgnoreCase);
+        var fresh = (live && origin.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "ws" + origin[4..] : origin).TrimEnd('/') + m.Groups["rest"].Value;
         return fresh == url.Trim() ? null : fresh;
     }
 }

@@ -33,7 +33,7 @@ public class ExampleInstancesTests
         using var dir = new TempDir(); Directory.CreateDirectory(Path.Combine(dir.Path, "examples"));
         var window = new ExampleInstancesWindow(dir.Path);
         window.Show(); Dispatcher.UIThread.RunJobs();
-        Assert.Equal(18, window.GetLogicalDescendants().OfType<CheckBox>().Distinct().Count(c => (c.Tag as string)?.StartsWith("example-type-") == true));
+        Assert.Equal(StepExamples.All.Count, window.GetLogicalDescendants().OfType<CheckBox>().Distinct().Count(c => (c.Tag as string)?.StartsWith("example-type-") == true));
         Assert.False(Find<Button>(window, "example-add").IsEnabled);
         Find<CheckBox>(window, "example-type-SQL").IsChecked = true; Dispatcher.UIThread.RunJobs();
         Assert.Equal("example-sql", Find<TextBox>(window, "example-name").Text);

@@ -20,6 +20,7 @@ public sealed class StepPlanEditor : UserControl
             new("HTTP", "HTTP / REST", "Send a request to a REST or other HTTP API and check the answer."),
             new("GraphQL", "GraphQL", "Send a GraphQL query or mutation."),
             new("WCF", "SOAP (WCF)", "Call a SOAP or WCF service."),
+            new("WebSocket", "WebSocket / SignalR", "Keep a live connection open, send to it and wait for the messages the server pushes."),
             new("Web", "Browser", "Drive a web page in a real browser; record it by clicking through it."),
         ]),
         ("Data and apps", [

@@ -14,7 +14,7 @@ namespace LoadTestingTool.UI;
 /// <summary>Configure a mock web server (routes, requests, responses), run it as its own process, and watch its traffic.</summary>
 public sealed partial class MockServerWindow : Window
 {
-    private static readonly string[] Verbs = ["ANY", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+    private static readonly string[] Verbs = ["ANY", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "WS", "SIGNALR"];
     private static readonly string[] Sources = MockServerConfig.Sources;
     private static readonly string[] Ops = MockServerConfig.Ops;
 

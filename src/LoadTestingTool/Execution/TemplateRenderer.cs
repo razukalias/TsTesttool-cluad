@@ -11,6 +11,7 @@ public static class TemplateRenderer
 
     /// <summary>The placeholder the renderer replaces: _name_ or _*name*_, where the name may contain an index such as counterpart[0]. Static checks use the same pattern so they never disagree with a run.</summary>
     public static string PlaceholderPattern => $@"_(?:\*{Name}\*|{Name})_";
+    private static readonly Regex Placeholder = new($@"_(?:\*({Name})\*|({Name}))_", RegexOptions.Compiled);
     private static readonly JsonSerializerOptions ReadableJsonOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -30,9 +31,9 @@ public static class TemplateRenderer
                 value = Regex.Replace(value, $@"\s*<(?<tag>[\w:.-]+)>\s*_{escaped}_\s*</\k<tag>>", string.Empty, RegexOptions.IgnoreCase);
         }
 
-        var rendered = Regex.Replace(value, $@"_(?:\*({Name})\*|({Name}))_", match =>
+        var rendered = InsertedValues.Replace(Placeholder, value, match =>
             variables.TryGetValue(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value, out var replacement)
-                ? replacement
+                ? InsertedValues.Add(replacement)
                 : ignoreUnknown ? match.Value : throw new InvalidDataException($"Missing request variable '{(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value)}'."));
         return IsJsonContentType(contentType)
             ? RemoveEmptyJsonObjects(rendered)

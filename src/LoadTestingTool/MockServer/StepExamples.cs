@@ -39,6 +39,7 @@ public static class StepExamples
         new("File", "File", "file", "Write an Excel file per data row and read it back, read a CSV as rows and take one value out of a JSON file."),
         new("Desktop", "Desktop app", "desktop", "Fill in a small practice window of this program, press Save and check the text it shows.", "Windows"),
         new("Mail", "Mail", "mail", "Wait for a mail with a sign-in code and use the code in the next step. The example sends the mail to itself."),
+        new("WebSocket", "WebSocket / SignalR", "live", "Keep a live connection open, do something with an ordinary call, and check the message the server pushes. Once as a WebSocket, once as a SignalR hub."),
         new("If", "If", "if", "Row 1 takes the then branch (gold customer), row 2 the else branch."),
         new("While", "While", "while", "Take items from a queue as long as there are any left."),
         new("For", "For", "for", "Do the same call three times with a counter, and stop early on a condition."),
@@ -409,6 +410,38 @@ public static class StepExamples
                     new("M2", [("email", "bertil@example.test"), ("signincode", "234200")], [("{eq}WaitForCode.code", "234200"), ("{eq}SignIn.code", "234200")]),
                 ]));
                 break;
+
+            case "WebSocket":
+            {
+                var live = o.Replace("http://", "ws://");
+                p.Files["Templates/ping.json"] = "{ \"type\": \"ping\", \"text\": \"_word_\" }\n";
+                p.Files["Templates/join-arguments.json"] = "[ \"_shop_\" ]\n";
+                p.Files["Templates/new-order.json"] = "{ \"orderId\": \"_order_\", \"shop\": \"_shop_\" }\n";
+                p.Routes.Add(new() { Name = "Live ping", Method = "WS", Path = "/live", Response = new MockResponse { Body = "{\"type\":\"pong\",\"text\":\"{{json.text}}\"}" } });
+                p.Routes.Add(new() { Name = "Order hub: join", Method = "SIGNALR", Path = "/hubs/orders", Conditions = [new() { Source = "json", Name = "method", Value = "JoinShop" }], Response = new MockResponse { Body = "{\"joined\":\"{{json.arguments[0]}}\"}" } });
+                p.Routes.Add(new() { Name = "New order (tells the hub)", Method = "POST", Path = "/orders-live", Response = new MockResponse { Status = 201, Body = "{\"created\":\"{{json.orderId}}\"}" },
+                    Push = new MockPush { Path = "/hubs/orders", Event = "OrderCreated", Body = "{\"orderId\":\"{{json.orderId}}\",\"shop\":\"{{json.shop}}\",\"status\":\"NEW\"}", DelayMs = 200 } });
+                p.Cases.Add(new("WebSocket",
+                [
+                    new Step(0, "", "Ping", "WebSocket", "ping.json", live + "/live", Note: "Opens the connection, sends the template and waits for the answer. The answer is checked like any JSON answer."),
+                    new Step(0, "", "PingAgain", "WebSocket", "ping.json", Config: "{\"Match\":{\"type\":\"pong\"}}", Note: "No address: it uses the connection that is still open in this row. Match says which message it waits for."),
+                ],
+                [
+                    new("L1", [("word", "hello")], [("{eq}Ping.text", "hello"), ("{eq}PingAgain.type", "pong")]),
+                    new("L2", [("word", "hej")], [("{eq}Ping.text", "hej"), ("{eq}PingAgain.type", "pong")]),
+                ]));
+                p.Cases.Add(new("SignalR",
+                [
+                    new Step(0, "", "JoinShop", "WebSocket", "join-arguments.json", o + "/hubs/orders", Config: "{\"Kind\":\"SignalR\",\"Method\":\"JoinShop\"}", Note: "Connects to the hub and calls its method JoinShop; the template is the list of arguments. The connection stays open, so nothing that comes after this is missed."),
+                    Http("NewOrder", "/orders-live", "POST", "new-order.json", "201", note: "An ordinary call. It makes the server push OrderCreated to everybody on the hub."),
+                    new Step(0, "", "OrderCreated", "WebSocket", Config: "{\"Kind\":\"SignalR\",\"Action\":\"wait\",\"Event\":\"OrderCreated\",\"Match\":{\"orderId\":\"_order_\",\"shop\":\"<From_response_JoinShop.result.joined_r>\"},\"WaitSeconds\":10}", Note: "Waits for the push of this row's own order (the other row's order comes too and is left alone)."),
+                ],
+                [
+                    new("S1", [("shop", "Stockholm"), ("order", "A-1")], [("{eq}JoinShop.result.joined", "Stockholm"), ("{eq}OrderCreated.arguments[0].status", "NEW"), ("{eq}OrderCreated.arguments[0].orderId", "A-1")]),
+                    new("S2", [("shop", "Malmö"), ("order", "A-2")], [("{eq}JoinShop.result.joined", "Malmö"), ("{eq}OrderCreated.arguments[0].status", "NEW"), ("{eq}OrderCreated.arguments[0].orderId", "A-2")]),
+                ]));
+                break;
+            }
 
             case "If":
                 Echo();

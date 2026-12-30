@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail, WebSocket }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -33,13 +33,15 @@ public sealed class ExecutionContext
         return false;
     }
 
+    private static readonly Regex UnderscoreName = new(@"_([\p{L}\p{N}._-]+)_", RegexOptions.Compiled);
+
     public string Resolve(string value)
     {
-        return Regex.Replace(value ?? string.Empty, @"_([\p{L}\p{N}._-]+)_", match =>
+        return LoadTestingTool.Execution.InsertedValues.Replace(UnderscoreName, value ?? string.Empty, match =>
         {
             if (!TryGet(match.Groups[1].Value, out var resolved))
                 throw new InvalidDataException($"Missing execution variable '{match.Groups[1].Value}'.");
-            return Convert.ToString(resolved, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+            return LoadTestingTool.Execution.InsertedValues.Add(Convert.ToString(resolved, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
         });
     }
 
@@ -441,6 +443,35 @@ public sealed class MailStepOptions
     public bool RequireCode { get; set; }
 }
 
+/// <summary>The WebSocket step: a WebSocket or SignalR connection that stays open for the later steps of the data row. The address is the step's Target URL, the message its Template.</summary>
+public sealed class WebSocketStepOptions
+{
+    /// <summary>WebSocket (the default) or SignalR (ASP.NET Core).</summary>
+    public string Kind { get; set; } = "WebSocket";
+    /// <summary>send and wait (the default), open, send, wait or close. Every action except close opens the connection first when it is not open and the step has an address.</summary>
+    public string Action { get; set; } = "send and wait";
+    /// <summary>The name of the connection within the data row; steps with the same name use the same one. Empty = main.</summary>
+    public string Connection { get; set; } = string.Empty;
+    /// <summary>What to send when the step has no Template.</summary>
+    public string? Message { get; set; }
+    /// <summary>SignalR: the hub method to call; the message holds its arguments as a JSON list.</summary>
+    public string Method { get; set; } = string.Empty;
+    /// <summary>WebSocket: the sub-protocol the server wants (several with a comma).</summary>
+    public string SubProtocol { get; set; } = string.Empty;
+    /// <summary>SignalR: wait for a message of this event.</summary>
+    public string Event { get; set; } = string.Empty;
+    /// <summary>Wait for a message that has this text.</summary>
+    public string Contains { get; set; } = string.Empty;
+    /// <summary>Wait for a message in which each of these paths has this value (orderId → 17).</summary>
+    public Dictionary<string, object?> Match { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>How many messages that fit to wait for.</summary>
+    public int Messages { get; set; } = 1;
+    /// <summary>How long to wait.</summary>
+    public int WaitSeconds { get; set; } = 30;
+    /// <summary>message (the default) or no message: the step passes when none that fits comes within the wait.</summary>
+    public string Expect { get; set; } = "message";
+}
+
 /// <summary>The Call step: runs the steps of another testcase here, in this row's own session (its cookies, values and browser), so a login is written once.</summary>
 public sealed class CallStepOptions
 {
@@ -481,6 +512,7 @@ public static class StepTypeParser
         "if" => StepType.If,
         "while" => StepType.While,
         "mail" or "email" or "inbox" => StepType.Mail,
+        "websocket" or "web-socket" or "web socket" or "signalr" or "ws" => StepType.WebSocket,
         "poll" or "waituntil" or "wait until" or "wait-until" or "until" => StepType.Poll,
         "for" or "vfor" => StepType.For,
         "foreach" or "for-each" => StepType.ForEach,
@@ -520,14 +552,17 @@ public static class StepConfig
     private sealed class Scope(Action restore) : IDisposable { public void Dispose() => restore(); }
 
     /// <summary>Replaces <c>_name_</c> by the variable's value (escaped for JSON when the settings are JSON); unknown names stay as they are.</summary>
+    private static readonly System.Text.RegularExpressions.Regex Placeholder = new(LoadTestingTool.Execution.TemplateRenderer.PlaceholderPattern, System.Text.RegularExpressions.RegexOptions.Compiled);
+
     public static string Fill(string config, IReadOnlyDictionary<string, string>? variables)
     {
         if (variables is null || variables.Count == 0 || config.IndexOf('_') < 0) return config;
         var json = config.TrimStart().StartsWith('{');
-        return System.Text.RegularExpressions.Regex.Replace(config, LoadTestingTool.Execution.TemplateRenderer.PlaceholderPattern, match =>
+        return LoadTestingTool.Execution.InsertedValues.Replace(Placeholder, config, match =>
         {
             var name = match.Value.Trim('_', '*');
             if (!variables.TryGetValue(name, out var value)) return match.Value;
+            LoadTestingTool.Execution.InsertedValues.Add(value);
             if (!json) return value;
             // A placeholder between quotes inside a script ("_x_" written as \"_x_\" in the JSON) sits in a C# string: escape the value for C# first.
             var before = config.AsSpan(0, match.Index); var after = config.AsSpan(match.Index + match.Length);
@@ -583,6 +618,21 @@ public static class StepConfig
         catch (JsonException ex) { throw new InvalidDataException($"Invalid StepConfig for '{step.StepName}': {ex.Message}", ex); }
     }
 
+    /// <summary>Numbers and true/false may be written as text: the short form (waitSeconds=20;requireCode=true) and a filled-in _column_ always are.</summary>
+    private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString, Converters = { new TextBoolean() } };
+
+    private sealed class TextBoolean : System.Text.Json.Serialization.JsonConverter<bool>
+    {
+        public override bool Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.TokenType switch
+        {
+            JsonTokenType.True => true, JsonTokenType.False => false,
+            JsonTokenType.String when reader.GetString()!.Trim().ToLowerInvariant() is var text && text is "true" or "yes" or "1" => true,
+            JsonTokenType.String when reader.GetString()!.Trim().ToLowerInvariant() is "false" or "no" or "0" or "" => false,
+            _ => throw new JsonException("Expected true or false."),
+        };
+        public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) => writer.WriteBooleanValue(value);
+    }
+
     public static T Read<T>(RequestStep step)
     {
         return Read<T>(step, null);
@@ -598,7 +648,7 @@ public static class StepConfig
             foreach (var property in config) template[property.Key] = property.Value?.DeepClone();
             config = template;
         }
-        return JsonSerializer.Deserialize<T>(config.ToJsonString(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+        return JsonSerializer.Deserialize<T>(config.ToJsonString(), ReadOptions)
             ?? throw new InvalidDataException($"StepConfig for '{step.StepName}' is empty.");
     }
 }
@@ -719,6 +769,7 @@ public static class StepTypeExtensions
         StepType.If => "If",
         StepType.While => "While",
         StepType.Mail => "Mail",
+        StepType.WebSocket => "WebSocket",
         StepType.Poll => "Poll",
         StepType.For => "For",
         StepType.ForEach => "ForEach",

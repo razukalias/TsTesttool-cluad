@@ -183,6 +183,21 @@ The route wizard's **login flow** makes these routes for you.
 
 ---
 
+## Live connections: WebSocket and SignalR
+
+A route with the method **WS** answers a WebSocket: every message a client sends to its path is the request **body**, and the route's body is sent back (empty: no answer). A route with the method **SIGNALR** answers a SignalR hub call: the body is `{"method":"JoinShop","arguments":["north"]}`, so a condition *json* `method` *equals* `JoinShop` picks the method, and the route's body is the result.
+
+A route can also **push**: after it has answered, a message goes to everybody who is connected to a path. This is written in the route's own file in the [routes folder](#the-routes-folder-every-route-is-a-file) (there is no field for it in the window):
+
+```json
+{
+  "Name": "New order (tells the hub)",
+  "Push": { "Path": "/hubs/orders", "Event": "OrderCreated", "Body": "{\"orderId\":\"{{json.orderId}}\"}", "DelayMs": 200 }
+}
+```
+
+`Event` is the SignalR event name (not used for a plain WebSocket). The Monitor shows who connected, every message and every push. Sequences, scenario states and database actions are for ordinary requests only.
+
 ## 7. Data that really changes: database actions
 
 With a database action a route runs SQL on a mock SQLite database **before** it answers, and the result goes into the body. So a

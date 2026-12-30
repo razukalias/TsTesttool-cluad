@@ -185,6 +185,16 @@ public sealed class TestcaseDefinition
 
 public sealed class RequestStep
 {
+    /// <summary>A copy with another address, other headers and other settings.</summary>
+    public RequestStep With(string targetUrl, Dictionary<string, string> headers, string stepConfig)
+    {
+        var copy = (RequestStep)MemberwiseClone();
+        copy._targetUrl = targetUrl; copy._headers = headers; copy._stepConfig = stepConfig;
+        return copy;
+    }
+    private string _targetUrl = string.Empty;
+    private IReadOnlyDictionary<string, string> _headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    private string _stepConfig = "{}";
     public int TestcaseIndex { get; init; }
     public string Testcase { get; init; } = string.Empty;
     public string StepName { get; init; } = string.Empty;
@@ -201,10 +211,10 @@ public sealed class RequestStep
     /// <summary>The wait limit in milliseconds (config column <c>responsetimeout</c>); when set it wins over <see cref="TimeoutSeconds"/>.</summary>
     public int ResponseTimeoutMs { get; init; }
     public int ManualTimeoutMinutes { get; init; }
-    public string StepConfig { get; init; } = "{}";
+    public string StepConfig { get => _stepConfig; init => _stepConfig = value; }
     public int Sequence { get; init; }
     public string TemplateSource { get; init; } = string.Empty;
-    public string TargetUrl { get; init; } = string.Empty;
+    public string TargetUrl { get => _targetUrl; init => _targetUrl = value; }
     public string Verb { get; init; } = "POST";
     public string ContentType { get; init; } = string.Empty;
     public int WaitMs { get; init; }
@@ -217,7 +227,7 @@ public sealed class RequestStep
     public bool AssertEnabled { get; init; } = true;
     public bool AssertOnlyResponse { get; init; }
     public IReadOnlyList<string> Environments { get; init; } = [];
-    public IReadOnlyDictionary<string, string> Headers { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyDictionary<string, string> Headers { get => _headers; init => _headers = value; }
 }
 
 public sealed class RequestDataRow

@@ -7,7 +7,7 @@ namespace LoadTestingTool.Execution;
 /// <summary>What a step asks of the PC while one row runs it, from its type and settings.</summary>
 public enum StepLoad
 {
-    /// <summary>HTTP, GraphQL, SQL, File, Call, Poll, Mail, manual and control steps: little memory, the network decides the speed.</summary>
+    /// <summary>HTTP, GraphQL, SQL, File, Call, Poll, Mail, WebSocket, manual and control steps: little memory, the network decides the speed.</summary>
     Light,
     /// <summary>Script and WebFlow steps, a desktop step on a hidden desktop or on an agent.</summary>
     Medium,

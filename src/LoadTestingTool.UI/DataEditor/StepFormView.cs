@@ -57,6 +57,7 @@ public sealed class StepFormView : UserControl
         "graphql" or "caseql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "targeturl", "templetsource", "expectedstatus", "timeout", "responsetimeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "call" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure"],
         "mail" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
+        "websocket" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "targeturl", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "sql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "file" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "script" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait"],

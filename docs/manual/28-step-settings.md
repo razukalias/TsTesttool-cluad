@@ -85,6 +85,23 @@ Every setting a step type has in the step form, with the name it has in the **St
 | IMAP port | `Port` | `993` | IMAP only (SSL). |
 | – | `ToleranceSeconds` | `30` | A mail that came this many seconds before the step started still counts (clocks differ). |
 
+## WebSocket and SignalR
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Kind | `Kind` | `WebSocket` | `WebSocket` · `SignalR` (an ASP.NET Core hub). A step that uses an open connection need not say it again. |
+| Action | `Action` | `send and wait` | `send and wait` · `open` · `send` · `wait` · `close`. |
+| Connection name | `Connection` | empty (= main) | Steps of one data row with the same name use the same connection. |
+| Hub method to call | `Method` | empty | SignalR: the method; the Template holds its arguments as a JSON list. |
+| Wait for event | `Event` | empty | SignalR: only a message of this event fits. |
+| Message must have | `Match` | empty | Path and value rows, `{ "orderId": "_order_" }`: only a message with all of them fits. Lists: `lines[0].sku`. |
+| Message contains | `Contains` | empty | Only a message with this text anywhere fits (upper and lower case are the same). |
+| Number of messages | `Messages` | `1` | With 2 or more the answer is `{"count":2,"messages":[…]}`. |
+| Expect | `Expect` | `message` | `message` · `no message` (passes when nothing that fits comes within the wait). |
+| Wait at most (s) | `WaitSeconds` | `30` | For the message, and for the answer of a hub method. Keep it below the step's Timeout. |
+| Sub-protocol | `SubProtocol` | empty | WebSocket: only when the server asks for one; several with a comma. |
+| Message | `Message` | empty | What to send when the step has no Template. |
+
 ## Call
 
 | In the form | StepConfig key | Default | Choices / meaning |

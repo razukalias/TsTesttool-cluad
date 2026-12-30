@@ -57,6 +57,7 @@ public static class WorkbookValidator
             if (type is StepType.Browser or StepType.Desktop or StepType.WebFlow && Text(row, "templetsource").Length == 0 && Text(row, "stepconfig").Length == 0)
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a script: write it as the template (or Inline in the step settings)." + (type == StepType.Browser ? " Record… in the step settings records one." : string.Empty));
             else if (!type.IsHttpLike() && type is not StepType.ActionManual and not StepType.Browser and not StepType.Desktop && !type.IsControl() && Text(row, "stepconfig").Length == 0
+                && !(type == StepType.WebSocket && Text(row, "targeturl").Length > 0)   // an address alone is enough: open it and wait
                 && !(type is StepType.Script or StepType.WebFlow && Text(row, "templetsource").Length > 0))   // the code of a script is its template
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a StepConfig.");
             if (type == StepType.Mail)
@@ -71,6 +72,15 @@ public static class WorkbookValidator
                     Add(problems, ProblemSeverity.Error, table, row, "A Mail step needs 'server' in its Step config: the web address of Mailpit or MailHog (http://mail.test:8025) or an IMAP host.");
                 else if (!mailServer.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) && LoadTestingTool.Execution.SmtpSink.Parse(mailServer) is null && !mailConfig.ContainsKey("user") && !mailServer.Contains('_') && !mailServer.Contains('<'))
                     Add(problems, ProblemSeverity.Warning, table, row, "A Mail step with an IMAP host needs a 'user' (and a password) in its Step config.");
+            }
+            if (type == StepType.WebSocket)
+            {
+                var live = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));
+                var action = LoadTestingTool.Execution.WebSocketStepExecutor.ActionOf(live.GetValueOrDefault("action", string.Empty));
+                if (action is null) Add(problems, ProblemSeverity.Error, table, row, $"A WebSocket step has the unknown action '{live["action"]}'. Use {string.Join(", ", LoadTestingTool.Execution.WebSocketStepExecutor.Actions)}.");
+                else if (action == "open" && Text(row, "targeturl").Length == 0) Add(problems, ProblemSeverity.Error, table, row, "A WebSocket step that opens a connection needs a targetUrl (wss://… or https://…).");
+                if (action == "send" && LoadTestingTool.Execution.WebSocketStepExecutor.IsSignalR(live.GetValueOrDefault("kind", string.Empty)) && live.GetValueOrDefault("method", string.Empty).Trim().Length == 0)
+                    Add(problems, ProblemSeverity.Error, table, row, "A SignalR step that sends needs 'method' in its Step config: the hub method to call.");
             }
             if (type == StepType.Call)
             {

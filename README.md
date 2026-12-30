@@ -18,6 +18,7 @@ Derived from [TSLoadTestingTool](https://github.com/razukalias/TSLoadTestingTool
 | `samples/` | More small sample setups |
 | `tests/UiTests` | Headless Avalonia and view-model tests for the data editor |
 | `tests/WorkbookEditTests` | Tests for the workbook edit layer (`Editing/`) |
+| `tests/LiveConnectionTests` | The WebSocket step against a real ASP.NET Core SignalR hub |
 | `docs/` | Reports and background notes carried over from the original |
 
 ## Build and test
