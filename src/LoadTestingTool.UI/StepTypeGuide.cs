@@ -182,6 +182,15 @@ public static class StepTypeGuide
             "Output: <From_response_Get.name_r>, .path, .size, .modified; read: .text, and .json… when it is JSON; download: .local, for a following File step. list: .count and .files[0].name.",
         ], "{\n  \"Kind\": \"SFTP\",\n  \"Server\": \"sftp.example.com\",\n  \"User\": \"test\",\n  \"Action\": \"read\",\n  \"Path\": \"out/order_*.json\",\n  \"WaitSeconds\": 60,\n  \"DeleteAfter\": \"yes\"\n}", "Waits up to a minute for the order's file, reads it and removes it from the server."),
 
+        ["queue"] = new("Message queue step",
+        [
+            "Kind: RabbitMQ, Service Bus (Azure), Kafka or MSMQ. Server, User and Set password… say where and who; Queue is the queue or topic.",
+            "send: the Template is the message, with the _column_ values filled in. Headers, key and correlation id are optional.",
+            "wait: say what the message must have (order.id = _order_) and it waits for that one. The messages of others stay in the queue. Take it off the queue = no only looks.",
+            "An exchange of RabbitMQ keeps nothing: put a step with the action listen before the step that causes the message. Kafka: the messages since the data row started are read, so listen is not needed.",
+            "Output: <From_response_Got.body.order.id_r>, .text, .headers.tenant, .key, .correlationId; count: .count; send: .id (Kafka: .partition and .offset).",
+        ], "{\n  \"Kind\": \"RabbitMQ\",\n  \"Server\": \"mq.example.com:5672\",\n  \"User\": \"test\",\n  \"Action\": \"wait\",\n  \"Queue\": \"orders.created\",\n  \"Match\": { \"order.id\": \"_order_\" },\n  \"WaitSeconds\": 30\n}", "Waits up to half a minute for the message of this row's order."),
+
         ["program"] = new("Program / PowerShell step",
         [
             "Runs something on the computer of the runner, without a window and with your rights, and waits until it is ready. Kind = Program (one program with arguments), PowerShell (the Template is a .ps1 script) or Command (the Template is what you would type in a command window).",

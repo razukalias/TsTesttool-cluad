@@ -1831,4 +1831,5 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [x] **More databases** in the SQL step (2026-12-30): PostgreSQL 16 and a MySQL-compatible server (Dolt) tested for real; Oracle only without a server.
 - [x] **SFTP, FTP, FTPS, shared folder** (2026-12-30): step type `FileServer`; tested against real servers (`tests/fileservers.py`), FTPS implicit not.
 - [ ] On Windows: Windows PowerShell 5.1, cmd, å ä ö in the output of a console program, a real \\\\server\\share, Oracle.
-- [ ] **Message queues**: RabbitMQ, Azure Service Bus, Kafka, IBM MQ, MSMQ.
+- [x] **Message queues** (2026-12-30): step type `Queue`; RabbitMQ 3.12 and Kafka 4.4 tested for real (also TLS, PLAIN and SCRAM; `OTE_TEST_RABBIT`, `OTE_TEST_KAFKA`, `OTE_TEST_QUEUE_TLS`). Azure Service Bus only against `FakeServiceBus` in the tests: rights, sessions, topics and the Azure sign-in were not tried. MSMQ was never run (Windows only).
+- [ ] **IBM MQ**: the client library of IBM (`IBMMQDotnetClient`) may only be used after its license is accepted; that is for the owner to decide.

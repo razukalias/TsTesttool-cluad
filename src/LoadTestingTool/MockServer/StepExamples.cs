@@ -42,6 +42,7 @@ public static class StepExamples
         new("WebSocket", "WebSocket / SignalR", "live", "Keep a live connection open, do something with an ordinary call, and check the message the server pushes. Once as a WebSocket, once as a SignalR hub."),
         new("Program", "Program / PowerShell", "program", "Run a script with values of the data row, and check its exit code and the JSON it writes.", OperatingSystem.IsWindows() ? "" : "PowerShell 7"),
         new("FileServer", "SFTP / FTP / shared folder", "files", "Put an order file in a folder, wait for it, read it, and clean up. The example uses a folder; for a real server only Kind and Server change."),
+        new("Queue", "Message queue", "queue", "Send an order as a message, and wait for the message of this order while others are in the queue too. The example uses a queue in memory; for a real server only Kind and Server change."),
         new("If", "If", "if", "Row 1 takes the then branch (gold customer), row 2 the else branch."),
         new("While", "While", "while", "Take items from a queue as long as there are any left."),
         new("For", "For", "for", "Do the same call three times with a counter, and stop early on a condition."),
@@ -425,6 +426,20 @@ public static class StepExamples
                 [
                     new("F1", [("order", "5001"), ("qty", 2)], [("{eq}ReadOrder.json.order", "5001"), ("{eq}ReadOrder.json.qty", 2), ("{eq}CleanUp.deleted", 1)]),
                     new("F2", [("order", "5002"), ("qty", 7)], [("{eq}ReadOrder.json.order", "5002"), ("{eq}ReadOrder.json.qty", 7), ("{eq}CleanUp.deleted", 1)]),
+                ]));
+                break;
+
+            case "Queue":
+                p.Files["Templates/order-message.json"] = "{ \"order\": { \"id\": \"_order_\", \"qty\": _qty_ } }\n";
+                p.Cases.Add(new("Queue",
+                [
+                    new Step(0, "", "SendOrder", "Queue", "order-message.json", Config: "{\"Kind\":\"Example\",\"Action\":\"send\",\"Queue\":\"orders\",\"Properties\":{\"tenant\":\"_tenant_\"}}", Note: "The template is the message. For a real server set Kind to RabbitMQ, Service Bus, Kafka or MSMQ, and give Server, User and password."),
+                    new Step(0, "", "GotOrder", "Queue", Config: "{\"Kind\":\"Example\",\"Action\":\"wait\",\"Queue\":\"orders\",\"Match\":{\"order.id\":\"_order_\"},\"WaitSeconds\":10}", Note: "Waits for the message of this order. The messages of the other rows are in the same queue and stay there for them."),
+                    new Step(0, "", "NoMore", "Queue", Config: "{\"Kind\":\"Example\",\"Action\":\"wait\",\"Queue\":\"orders\",\"Match\":{\"order.id\":\"_order_\"},\"Expect\":\"no message\",\"WaitSeconds\":1}", Note: "No second message for this order may come."),
+                ],
+                [
+                    new("M1", [("order", "7001"), ("qty", 2), ("tenant", "north")], [("{eq}GotOrder.body.order.id", "7001"), ("{eq}GotOrder.body.order.qty", 2), ("{eq}GotOrder.headers.tenant", "north")]),
+                    new("M2", [("order", "7002"), ("qty", 5), ("tenant", "south")], [("{eq}GotOrder.body.order.id", "7002"), ("{eq}GotOrder.body.order.qty", 5), ("{eq}GotOrder.headers.tenant", "south")]),
                 ]));
                 break;
 

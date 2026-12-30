@@ -107,6 +107,38 @@ Every setting a step type has in the step form, with the name it has in the **St
 | Send under a temporary name first | `SafeName` | `no` | upload: `no` · `yes`. |
 | Text encoding | `TextEncoding` | empty | read, and upload of the Template; empty = UTF-8. |
 
+## Message queues
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Kind | `Kind` | `RabbitMQ` | `RabbitMQ` · `Service Bus` · `Kafka` · `MSMQ` · `Example`. |
+| Action | `Action` | `wait` | `wait` · `send` · `listen` · `count` · `clear`. |
+| Server | `Server` | – | RabbitMQ and Kafka `name:port`; Service Bus a connection string or the namespace; MSMQ the computer (empty = this one). |
+| Virtual host | `VirtualHost` | `/` | RabbitMQ. |
+| User | `User` | – | RabbitMQ: empty = `guest`. |
+| Sign-in | `SignIn` | `PLAIN` | Kafka with a user: `PLAIN` · `SCRAM-SHA-256` · `SCRAM-SHA-512`. |
+| TLS | `Tls` | `no` | RabbitMQ and Kafka: `no` · `yes` · `any certificate`. Service Bus is always encrypted. |
+| Password | `Password` | – | Saved encrypted with Set password…; `{password}` in a Service Bus connection string. |
+| Queue / Topic | `Queue` | – | Service Bus dead letters: `orders/$deadletterqueue`. MSMQ: `orders` = `private$\orders`. |
+| Subscription | `Subscription` | empty | Service Bus topic: where to read. |
+| Session | `Session` | empty | Service Bus with sessions. |
+| Exchange | `Exchange` | empty | RabbitMQ, in place of a queue. |
+| Routing key / Key | `Key` | empty | RabbitMQ with an exchange (listen: `*` and `#` on a topic exchange); Kafka: the key of the message sent. |
+| Message must have | `Match` | – | wait: path = value; every one must fit. |
+| Message contains | `Contains` | empty | wait: a text in the message; capitals do not matter. |
+| Number of messages | `Messages` | `1` | wait: with 2 or more the answer has `count` and `messages`. |
+| Expect | `Expect` | `message` | `message` · `no message`. |
+| Wait at most (s) | `WaitSeconds` | `30` | wait. |
+| Take it off the queue | `Remove` | `yes` | wait: `yes` · `no`. |
+| Read from | `From` | `row` | Kafka: `row` (since the data row started) · `start`. |
+| Headers | `Properties` | – | send; not MSMQ. |
+| Content type | `ContentType` | empty | send: empty = seen from the message. |
+| Correlation id | `CorrelationId` | empty | send; Kafka: the header `correlation-id`. |
+| Reply to | `ReplyTo` | empty | send: RabbitMQ and Service Bus. |
+| Subject | `Subject` | empty | send: Service Bus subject, MSMQ label, RabbitMQ type. |
+| Transactional queue | `Transactional` | `auto` | MSMQ, send: `auto` · `yes` · `no`; for a queue on another computer say which. |
+| Message (when there is no Template) | `Message` | – | send. |
+
 ## Program and PowerShell
 
 | In the form | StepConfig key | Default | Choices / meaning |

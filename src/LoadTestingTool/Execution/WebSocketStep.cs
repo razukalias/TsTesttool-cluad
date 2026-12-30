@@ -162,7 +162,7 @@ public sealed class WebSocketStepExecutor(HttpClient client) : IStepExecutor
         return Select(message.Json, path);
     }
 
-    private static string? Select(JsonNode? node, string path)
+    internal static string? Select(JsonNode? node, string path)
     {
         foreach (Match part in Regex.Matches(path.TrimStart('$', '.'), @"\[(\d+)\]|[^.\[\]]+"))
         {

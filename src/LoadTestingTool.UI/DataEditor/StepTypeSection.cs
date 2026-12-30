@@ -86,12 +86,13 @@ public sealed class StepTypeSection : UserControl
         DetachedFromVisualTree += (_, _) => _step.Cells.CollectionChanged -= follow;
     }
 
-    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail" or "websocket" or "program" or "fileserver";
+    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail" or "websocket" or "program" or "fileserver" or "queue";
 
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
         "graphql" or "caseql" => "The query comes from the Template, a query file, or the inline text below. Variables are a JSON object and may use _*column*_ to read a request column.",
         "sql" => "The command comes from the Template. The connection is the Connection string of this step, with the saved password put in at {password}.",
+        "queue" => "Messages of RabbitMQ, Azure Service Bus, Kafka and MSMQ. To send, the Template is the message. To wait, say what the message must have: every other message stays in the queue for whoever it is for.",
         "fileserver" => "Files on an SFTP or FTP server, or in a shared Windows folder: put one there, wait until one comes, fetch or read it, list, move and delete. When the name has a *, the newest file that fits is taken.",
         "websocket" => "A live connection: a WebSocket, or a SignalR hub (ASP.NET Core). It stays open until the data row ends, so one step can open it, an ordinary step can do something, and a later step can wait for the message the server pushes. The Template is the message to send (SignalR: the arguments of the hub method as a JSON list).",
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
@@ -114,17 +115,21 @@ public sealed class StepTypeSection : UserControl
         "websocket" => "websocket-and-signalr",
         "program" => "program-and-powershell",
         "fileserver" => "sftp-ftp-and-shared-folder",
+        "queue" => "message-queues",
         var other => other,
     }, "`" + key + "`");
 
     public static string ManualTarget(string type) => "step-types#" + type switch
     {
-        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", "websocket" => "websocket-and-signalr", "program" => "program-and-powershell", "fileserver" => "sftp-ftp-and-shared-folder", _ => "http",
+        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", "websocket" => "websocket-and-signalr", "program" => "program-and-powershell", "fileserver" => "sftp-ftp-and-shared-folder", "queue" => "message-queues", _ => "http",
     };
 
     private static string? FileServerKind(System.Text.Json.Nodes.JsonObject c) => LoadTestingTool.Execution.FileServerStepExecutor.KindOf(c["Kind"]?.ToString() ?? string.Empty);
     private static bool FileServerIsRemote(System.Text.Json.Nodes.JsonObject c) => FileServerKind(c) != "Folder";
     private static bool FileServerAction(System.Text.Json.Nodes.JsonObject c, params string[] actions) => actions.Contains(LoadTestingTool.Execution.FileServerStepExecutor.ActionOf(c["Action"]?.ToString() ?? string.Empty));
+    private static string? QueueKind(System.Text.Json.Nodes.JsonObject c) => LoadTestingTool.Execution.QueueStepExecutor.KindOf(c["Kind"]?.ToString() ?? string.Empty);
+    private static bool QueueIs(System.Text.Json.Nodes.JsonObject c, params string[] kinds) => kinds.Contains(QueueKind(c));
+    private static bool QueueDoes(System.Text.Json.Nodes.JsonObject c, params string[] actions) => actions.Contains(LoadTestingTool.Execution.QueueStepExecutor.ActionOf(c["Action"]?.ToString() ?? string.Empty));
     private static bool ProgramIs(System.Text.Json.Nodes.JsonObject c, string kind) => LoadTestingTool.Execution.ProgramStepExecutor.KindOf(c["Kind"]?.ToString() ?? string.Empty) == kind;
     private static bool LiveSignalR(System.Text.Json.Nodes.JsonObject c) => LoadTestingTool.Execution.WebSocketStepExecutor.IsSignalR(c["Kind"]?.ToString() ?? string.Empty);
     private static bool LiveIs(System.Text.Json.Nodes.JsonObject c, params string[] actions) => actions.Contains(LoadTestingTool.Execution.WebSocketStepExecutor.ActionOf(c["Action"]?.ToString() ?? string.Empty));
@@ -204,6 +209,35 @@ public sealed class StepTypeSection : UserControl
                     new Spec("MakeFolder", "Make the folder when it is not there", Kind.Combo, ["no", "yes"], Visible: c => FileServerAction(c, "upload")),
                     new Spec("SafeName", "Send under a temporary name first", Kind.Combo, ["no", "yes"], Hint: "yes: it is sent as name.part and gets its name when it is whole, so a program that watches the folder never takes half a file.", Visible: c => FileServerAction(c, "upload")),
                     new Spec("TextEncoding", "Text encoding", Kind.Combo, LoadTestingTool.Execution.FileEncodings.Choices.ToArray(), Hint: "Empty = UTF-8.", Visible: c => FileServerAction(c, "read", "upload")));
+                break;
+            case "queue":
+                AddAll(new Spec("Kind", "Kind", Kind.Combo, LoadTestingTool.Execution.QueueStepExecutor.Kinds, Hint: "The kind of server. Example is a queue in the memory of the runner, to try the step without a server."),
+                    new Spec("Action", "Action", Kind.Combo, LoadTestingTool.Execution.QueueStepExecutor.Actions, Hint: "wait: for the message that fits. send: the Template is the message. listen (RabbitMQ exchange, Kafka): keeps the messages from now on; put it before the step that causes the message. count: how many there are. clear: throws all away; not for a queue others use."),
+                    new Spec("Server", "Server", Kind.Text, Hint: "RabbitMQ: mq.example.com:5672. Kafka: kafka1.example.com:9092 (several with a comma). Service Bus: the connection string with {password} in place of the key (Endpoint=sb://shop.servicebus.windows.net/;SharedAccessKeyName=test;SharedAccessKey={password}), or only shop.servicebus.windows.net. MSMQ: the computer; empty = this one.", Visible: c => !QueueIs(c, "Example")),
+                    new Spec("VirtualHost", "Virtual host", Kind.Text, Hint: "Empty = /", Visible: c => QueueIs(c, "RabbitMQ")),
+                    new Spec("User", "User", Kind.Text, Hint: "RabbitMQ: empty = guest. Kafka: empty = no sign-in. Service Bus without a connection string: the name of the key; empty = the Azure sign-in of this computer.", Visible: c => !QueueIs(c, "MSMQ", "Example")),
+                    new Spec("SignIn", "Sign-in", Kind.Combo, LoadTestingTool.Execution.QueueStepExecutor.SignIns, Hint: "What the Kafka server wants (SASL). Only with a User.", Visible: c => QueueIs(c, "Kafka")),
+                    new Spec("Tls", "TLS", Kind.Combo, LoadTestingTool.Execution.QueueStepExecutor.TlsChoices, Hint: "yes: an encrypted connection (RabbitMQ port 5671, Kafka often 9093). any certificate: also one this computer does not trust; only for a test server.", Visible: c => QueueIs(c, "RabbitMQ", "Kafka")));
+                if (!QueueIs(_config, "MSMQ", "Example")) _body.Children.Add(PasswordField("Password", "The password of the user, or the key of Service Bus: it is put in at {password} of the connection string."));
+                AddAll(new Spec("Queue", QueueIs(_config, "Kafka") ? "Topic" : QueueIs(_config, "Service Bus") ? "Queue or topic" : "Queue", Kind.Text, Hint: "Service Bus: the dead letters are orders/$deadletterqueue. MSMQ: orders is the private queue private$\\orders."),
+                    new Spec("Subscription", "Subscription", Kind.Text, Hint: "Only for a topic: the subscription to read from.", Visible: c => QueueIs(c, "Service Bus") && !QueueDoes(c, "send")),
+                    new Spec("Session", "Session", Kind.Text, Hint: "Only for a queue or subscription with sessions.", Visible: c => QueueIs(c, "Service Bus")),
+                    new Spec("Exchange", "Exchange", Kind.Text, Hint: "In place of a queue. An exchange keeps nothing: to wait, put a step with the action listen, and the same exchange and routing key, before the step that causes the message.", Visible: c => QueueIs(c, "RabbitMQ") && !QueueDoes(c, "count", "clear")),
+                    new Spec("Key", QueueIs(_config, "Kafka") ? "Key" : "Routing key", Kind.Text, Hint: "RabbitMQ: only with an exchange; to listen on a topic exchange it may have * and #. Kafka: the key of the message, usually the id of the order.", Visible: c => QueueIs(c, "RabbitMQ") && !QueueDoes(c, "count", "clear") || QueueIs(c, "Kafka") && QueueDoes(c, "send")),
+                    new Spec("Match", "Message must have", Kind.Pairs, Hint: "A path in the message (JSON or XML) and the value it must have, for example order.id = _order_. Also headers.NAME, key, correlationId and subject.", Visible: c => QueueDoes(c, "wait")),
+                    new Spec("Contains", "Message contains", Kind.Text, Hint: "A text anywhere in the message.", Visible: c => QueueDoes(c, "wait")),
+                    new Spec("Messages", "Number of messages", Kind.Number, Hint: "Default 1. With 2 or more the answer is {\"count\":2,\"messages\":[…]}.", Visible: c => QueueDoes(c, "wait")),
+                    new Spec("Expect", "Expect", Kind.Combo, ["message", "no message"], Hint: "no message: the step passes when nothing that fits comes within the wait.", Visible: c => QueueDoes(c, "wait")),
+                    new Spec("WaitSeconds", "Wait at most (s)", Kind.Number, Hint: "Default 30. 0 = it must be there now. Keep it below the step's Timeout.", Visible: c => QueueDoes(c, "wait")),
+                    new Spec("Remove", "Take it off the queue", Kind.Combo, ["yes", "no"], Hint: "no: only look; it stays for the program it is for.", Visible: c => QueueDoes(c, "wait") && !QueueIs(c, "Kafka")),
+                    new Spec("From", "Read from", Kind.Combo, ["row", "start"], Hint: "row: the messages since the data row started. start: everything the topic still has.", Visible: c => QueueIs(c, "Kafka") && QueueDoes(c, "wait")),
+                    new Spec("Properties", "Headers", Kind.Pairs, Hint: "Name and value (Service Bus: application properties).", Visible: c => QueueDoes(c, "send") && !QueueIs(c, "MSMQ")),
+                    new Spec("ContentType", "Content type", Kind.Text, Hint: "Empty = seen from the message: application/json, application/xml or text/plain.", Visible: c => QueueDoes(c, "send") && !QueueIs(c, "MSMQ")),
+                    new Spec("CorrelationId", "Correlation id", Kind.Text, Visible: c => QueueDoes(c, "send") && !QueueIs(c, "MSMQ")),
+                    new Spec("ReplyTo", "Reply to", Kind.Text, Hint: "The queue the answer must go to.", Visible: c => QueueDoes(c, "send") && QueueIs(c, "RabbitMQ", "Service Bus", "Example")),
+                    new Spec("Subject", "Subject", Kind.Text, Hint: "Service Bus: the subject (label). MSMQ: the label. RabbitMQ: the type.", Visible: c => QueueDoes(c, "send") && !QueueIs(c, "Kafka")),
+                    new Spec("Transactional", "Transactional queue", Kind.Combo, ["auto", "yes", "no"], Hint: "auto asks a queue of this computer. For a queue on another computer say yes or no: with the wrong one MSMQ throws the message away without a word.", Visible: c => QueueIs(c, "MSMQ") && QueueDoes(c, "send")),
+                    new Spec("Message", "Message (when there is no Template)", Kind.Multi, Visible: c => c.ContainsKey("Message") && QueueDoes(c, "send")));
                 break;
             case "program":
                 AddAll(new Spec("Kind", "Kind", Kind.Combo, LoadTestingTool.Execution.ProgramStepExecutor.Kinds, Hint: "Program: one program with arguments. PowerShell: the Template is a .ps1 script. Command: the Template is what you would type in a command window (cmd)."),

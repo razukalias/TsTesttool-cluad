@@ -54,7 +54,7 @@ public sealed class TestRunner
     public TestRunner(HttpClient client, AssertionEngine assertions, string templatesFolder, int timeoutSeconds, Action<RequestResult>? requestCompleted = null, InternalLogger? logger = null, FeatureConfig? features = null, Action<RequestResult, string, int>? manualPending = null, string? manualControlFolder = null, bool allowConsoleManual = false)
     {
         _client = client; _assertions = assertions; _templatesFolder = templatesFolder; _timeoutSeconds = Math.Max(1, timeoutSeconds); _requestCompleted = requestCompleted; _manualPending = manualPending; _manualControlFolder = manualControlFolder ?? string.Empty; _allowConsoleManual = allowConsoleManual; _logger = logger ?? new InternalLogger(string.Empty, "disabled", "disabled", false); _features = features ?? new FeatureConfig { WorkspaceRoot = Directory.GetCurrentDirectory() };
-        _pipeline = new ExecutionPipeline(new StepExecutorRegistry([new GraphQlStepExecutor(_client), new GraphQlStepExecutor(_client, flattenCaseQl: true), new BrowserStepExecutor(), new LoadTestingTool.Execution.Desktop.DesktopStepExecutor(), new LoadTestingTool.Execution.WebFlow.WebFlowStepExecutor(), new FileStepExecutor(), new SqlStepExecutor(_features), new MailStepExecutor(), new WebSocketStepExecutor(_client), new ProgramStepExecutor(), new FileServerStepExecutor(), new CSharpScriptStepExecutor()]));
+        _pipeline = new ExecutionPipeline(new StepExecutorRegistry([new GraphQlStepExecutor(_client), new GraphQlStepExecutor(_client, flattenCaseQl: true), new BrowserStepExecutor(), new LoadTestingTool.Execution.Desktop.DesktopStepExecutor(), new LoadTestingTool.Execution.WebFlow.WebFlowStepExecutor(), new FileStepExecutor(), new SqlStepExecutor(_features), new MailStepExecutor(), new WebSocketStepExecutor(_client), new ProgramStepExecutor(), new FileServerStepExecutor(), new QueueStepExecutor(), new CSharpScriptStepExecutor()]));
     }
 
     /// <summary>What the steps of one data row share: the extracted values, where they came from, the request cells and the loop variables. An asynchronous step works on its own copy.</summary>
@@ -592,7 +592,7 @@ public sealed class TestRunner
                     catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or System.FormatException or OverflowException) { return FailControl($"{control.StepType.WireName()} '{control.StepName}': {ex.Message}"); }
                 }
                 try { await RunSequenceAsync(testcase.Steps.Where(step => step.Parent.Length == 0 || !testcase.Steps.Any(p => p.TestcaseIndex == step.TestcaseIndex && p.StepName.Equals(step.Parent, StringComparison.OrdinalIgnoreCase)))); }
-                finally { await JoinBackgroundAsync(); await BrowserSessions.CloseAsync(executionContext); await LiveConnections.CloseAsync(executionContext); }   // the row ends when its asynchronous steps have ended; the browsers its Browser steps shared are closed with it
+                finally { await JoinBackgroundAsync(); await BrowserSessions.CloseAsync(executionContext); await LiveConnections.CloseAsync(executionContext); await QueueRows.CloseAsync(executionContext); }   // the row ends when its asynchronous steps have ended; the browsers its Browser steps shared are closed with it
                 RunValueMemory.Active?.SetRow(rowKey, rowState.Correlation);
                 testcaseResult.EndedAt = DateTimeOffset.Now;
                 lock (run.Testcases) run.Testcases.Add(testcaseResult);
@@ -997,6 +997,7 @@ public sealed class TestRunner
                 StepType.WebSocket => FailureCategories.Network,
                 StepType.Program => FailureCategories.Script,
                 StepType.FileServer => FailureCategories.FileSystem,
+                StepType.Queue => FailureCategories.Network,
                 _ => FailureCategories.Infrastructure
             }, cancellationToken);
             _logger.Error($"STEP FAILED [{requestId}] testcase={testcase.TestcaseIndex}; testcaseName={testcase.Testcase}; dataid={dataId}; stepName={step.StepName}; stepType={step.StepType.WireName()}; template={templatePath}; templateExists={(!string.IsNullOrWhiteSpace(templatePath) && File.Exists(templatePath))}; targetUrl={step.TargetUrl}; verb={step.Verb}; contentType={step.ContentType}; stepConfig={StepConfig.Mask(step.StepConfig)}; requestPayload={result.RequestBody}; responsePayload={result.ResponseBody}; status={result.HttpStatus}", ex);

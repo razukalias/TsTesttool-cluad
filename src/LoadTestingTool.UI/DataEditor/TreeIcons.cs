@@ -28,6 +28,7 @@ public static class TreeIcons
     private const string Branch = "M7 4v10 M7 17m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M17 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M17 9.5a6 6 0 0 1-6 6H9.5";
     private const string Envelope = "M3 6h18v12H3z M3 6l9 7 9-7";
     private const string Transfer = "M4 6h6l2 2h8v11H4z M9 15l3-3 3 3 M12 12v5";
+    private const string Messages = "M3 5h13v9H9l-4 3v-3H3z M19 9h2v8h-2v3l-4-3h-4";
     private const string Terminal = "M3 5h18v14H3z M7 9l3 3-3 3 M12 15h5";
     private const string Bolt = "M13 3L5 14h6l-1 7 8-11h-6z";
     private const string Link = "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
@@ -56,6 +57,7 @@ public static class TreeIcons
         "WebSocket" => Bolt,
         "Program" => Terminal,
         "FileServer" => Transfer,
+        "Queue" => Messages,
         _ => Http,
     };
 }

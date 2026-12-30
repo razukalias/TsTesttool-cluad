@@ -28,6 +28,7 @@ public sealed class StepPlanEditor : UserControl
             new("File", "File", "Read or write a file in the suite folder."),
             new("Desktop", "Desktop app", "Drive a Windows program; record it by clicking through it."),
             new("FileServer", "SFTP / FTP / shared folder", "Put a file on a server or in a shared folder, wait for one, and read or fetch it."),
+            new("Queue", "Message queue", "Send a message, or wait for the one your system sends: RabbitMQ, Azure Service Bus, Kafka, MSMQ."),
             new("Program", "Program / PowerShell", "Run a program, a PowerShell script or a command and check its exit code and output."),
             new("Mail", "Mail", "Wait for, read or send an e-mail."),
         ]),

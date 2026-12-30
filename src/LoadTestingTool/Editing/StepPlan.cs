@@ -21,6 +21,7 @@ public static class StepPlan
         "sql" => "Connection string",
         "program" => "Program to run",
         "fileserver" => "Server name",
+        "queue" => "RabbitMQ server (name:port)",
         "desktop" => "Program to start",
         _ => null,
     };
@@ -110,6 +111,9 @@ public static class StepPlan
                 break;
             case "fileserver":
                 row.Set("stepconfig", System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["Kind"] = quick.StartsWith(@"\\") ? "Folder" : "SFTP", ["Action"] = "wait", ["Server"] = quick }));
+                break;
+            case "queue":
+                row.Set("stepconfig", System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["Kind"] = "RabbitMQ", ["Action"] = "wait", ["Server"] = quick }));
                 break;
             case "program":
                 if (quick.Length > 0) row.Set("stepconfig", System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["Kind"] = "Program", ["File"] = quick }));

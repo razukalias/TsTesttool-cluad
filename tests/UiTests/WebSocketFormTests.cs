@@ -43,6 +43,8 @@ public class WebSocketFormTests
     [InlineData("Program", 0, "PowerShell version", "Good exit codes", "Script (when there is no Template)")]
     [InlineData("FileServer", 0, "Make the folder when it is not there", "Local file", "Private key file")]
     [InlineData("FileServer", 1, "Delete it on the server afterwards", "Wait for the file (s)", "User")]
+    [InlineData("Queue", 0, "Correlation id", "Headers", "Server")]
+    [InlineData("Queue", 1, "Message must have", "Take it off the queue", "Read from")]
     public async Task The_new_step_types_show_the_fields_they_use(string type, int step, string first, string second, string hidden)
     {
         using var dir = new TempDir();

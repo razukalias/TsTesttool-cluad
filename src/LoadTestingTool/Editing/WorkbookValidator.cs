@@ -74,6 +74,16 @@ public static class WorkbookValidator
                 else if (!mailServer.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) && LoadTestingTool.Execution.SmtpSink.Parse(mailServer) is null && !mailConfig.ContainsKey("user") && !mailServer.Contains('_') && !mailServer.Contains('<'))
                     Add(problems, ProblemSeverity.Warning, table, row, "A Mail step with an IMAP host needs a 'user' (and a password) in its Step config.");
             }
+            if (type == StepType.Queue)
+            {
+                var o = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));
+                string Of(string key) => o.GetValueOrDefault(key, string.Empty).Trim();
+                var kind = LoadTestingTool.Execution.QueueStepExecutor.KindOf(Of("kind")); var action = LoadTestingTool.Execution.QueueStepExecutor.ActionOf(Of("action"));
+                if (kind is null && !Of("kind").Contains('_')) Add(problems, ProblemSeverity.Error, table, row, $"A Queue step has the unknown kind '{Of("kind")}'. Use {string.Join(", ", LoadTestingTool.Execution.QueueStepExecutor.Kinds)}.");
+                if (action is null && !Of("action").Contains('_')) Add(problems, ProblemSeverity.Error, table, row, $"A Queue step has the unknown action '{Of("action")}'. Use {string.Join(", ", LoadTestingTool.Execution.QueueStepExecutor.Actions)}.");
+                if (kind is not null && kind is not ("MSMQ" or "Example") && Of("server").Length == 0) Add(problems, ProblemSeverity.Error, table, row, "A Queue step needs 'Server' in its Step config: the address of the message server.");
+                if (kind is not null && action is not null && LoadTestingTool.Execution.QueueStepExecutor.Problem(kind, action, Of("queue"), Of("exchange")) is { } wrong) Add(problems, ProblemSeverity.Error, table, row, $"Queue step: {wrong}");
+            }
             if (type == StepType.FileServer)
             {
                 var files = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));

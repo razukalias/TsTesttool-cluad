@@ -5,12 +5,14 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail, WebSocket, Program, FileServer }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail, WebSocket, Program, FileServer, Queue }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
 public sealed class ExecutionContext
 {
+    /// <summary>When the data row started; a Kafka queue step reads from here.</summary>
+    public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
     private readonly ConcurrentDictionary<VariableScope, ConcurrentDictionary<string, object?>> _values = new();
 
     public ExecutionContext()
@@ -499,6 +501,62 @@ public sealed class ProgramStepOptions
     public string? Password { get; set; }
 }
 
+/// <summary>The Queue step: messages of RabbitMQ, Azure Service Bus, Kafka and MSMQ.</summary>
+public sealed class QueueStepOptions
+{
+    /// <summary>RabbitMQ (the default), Service Bus, Kafka, MSMQ, or Example (a queue in the memory of the runner, to try things without a server).</summary>
+    public string Kind { get; set; } = "RabbitMQ";
+    /// <summary>wait (the default), send, listen, count or clear.</summary>
+    public string Action { get; set; } = "wait";
+    /// <summary>RabbitMQ and Kafka: name:port; Service Bus: a connection string or the name of the namespace; MSMQ: the computer, empty = this one.</summary>
+    public string Server { get; set; } = string.Empty;
+    /// <summary>RabbitMQ: the virtual host; empty = /.</summary>
+    public string VirtualHost { get; set; } = string.Empty;
+    public string User { get; set; } = string.Empty;
+    /// <summary>Saved encrypted; in a Service Bus connection string {password} marks where it goes.</summary>
+    public string? Password { get; set; }
+    /// <summary>RabbitMQ and Kafka: no (the default), yes, or any certificate.</summary>
+    public string Tls { get; set; } = "no";
+    /// <summary>Kafka with a user: PLAIN (the default), SCRAM-SHA-256 or SCRAM-SHA-512.</summary>
+    public string SignIn { get; set; } = "PLAIN";
+    /// <summary>The queue, or the topic (Kafka, Service Bus).</summary>
+    public string Queue { get; set; } = string.Empty;
+    /// <summary>Service Bus: the subscription of the topic to read from.</summary>
+    public string Subscription { get; set; } = string.Empty;
+    /// <summary>RabbitMQ: send to, or listen to, an exchange in place of a queue.</summary>
+    public string Exchange { get; set; } = string.Empty;
+    /// <summary>RabbitMQ: the routing key of the exchange; Kafka: the key of the message.</summary>
+    public string Key { get; set; } = string.Empty;
+    /// <summary>Service Bus: the session, for a queue or subscription that has sessions.</summary>
+    public string Session { get; set; } = string.Empty;
+    /// <summary>What to send when the step has no Template.</summary>
+    public string? Message { get; set; }
+    /// <summary>send: the headers (application properties) of the message.</summary>
+    public Dictionary<string, object?> Properties { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public string ContentType { get; set; } = string.Empty;
+    /// <summary>send: the correlation id; not for Kafka and MSMQ.</summary>
+    public string CorrelationId { get; set; } = string.Empty;
+    /// <summary>send: the queue the answer must go to; RabbitMQ and Service Bus.</summary>
+    public string ReplyTo { get; set; } = string.Empty;
+    /// <summary>send: Service Bus the subject, MSMQ the label, RabbitMQ the type.</summary>
+    public string Subject { get; set; } = string.Empty;
+    /// <summary>Wait for a message in which each of these paths has this value (orderId → 17, headers.tenant → A).</summary>
+    public Dictionary<string, object?> Match { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Wait for a message that has this text.</summary>
+    public string Contains { get; set; } = string.Empty;
+    /// <summary>How many messages that fit to wait for.</summary>
+    public int Messages { get; set; } = 1;
+    /// <summary>message (the default) or no message.</summary>
+    public string Expect { get; set; } = "message";
+    public int WaitSeconds { get; set; } = 30;
+    /// <summary>wait: yes (the default) takes the message off the queue, no leaves it there. Kafka never removes one.</summary>
+    public string Remove { get; set; } = "yes";
+    /// <summary>Kafka: row (the default: messages since the data row started) or start (all the topic still has).</summary>
+    public string From { get; set; } = "row";
+    /// <summary>MSMQ, send: is the queue transactional? auto (the default) asks a queue of this computer; for another computer say yes or no.</summary>
+    public string Transactional { get; set; } = "auto";
+}
+
 /// <summary>The FileServer step: files on an SFTP or FTP server or in a shared folder.</summary>
 public sealed class FileServerStepOptions
 {
@@ -579,6 +637,7 @@ public static class StepTypeParser
         "mail" or "email" or "inbox" => StepType.Mail,
         "websocket" or "web-socket" or "web socket" or "signalr" or "ws" => StepType.WebSocket,
         "program" or "powershell" or "command" or "exe" or "cmd" => StepType.Program,
+        "queue" or "messagequeue" or "message-queue" or "rabbitmq" or "kafka" or "servicebus" or "msmq" => StepType.Queue,
         "fileserver" or "file-server" or "sftp" or "ftp" or "ftps" => StepType.FileServer,
         "poll" or "waituntil" or "wait until" or "wait-until" or "until" => StepType.Poll,
         "for" or "vfor" => StepType.For,
@@ -839,6 +898,7 @@ public static class StepTypeExtensions
         StepType.WebSocket => "WebSocket",
         StepType.Program => "Program",
         StepType.FileServer => "FileServer",
+        StepType.Queue => "Queue",
         StepType.Poll => "Poll",
         StepType.For => "For",
         StepType.ForEach => "ForEach",

@@ -494,6 +494,51 @@ Every answer about one file has `name`, `path`, `size` and `modified`.
 
 **Send under a temporary name first** sends the file as `name.part` and renames it when it is whole, so a program that watches the folder never takes half a file.
 
+## Message queues
+
+Sends a message to a queue, or waits for the message your system sends. The step type is `Queue`; its **Kind** says which server it is:
+
+| Kind | Server | Sign-in |
+|---|---|---|
+| `RabbitMQ` | `mq.example.com:5672` | User and password. No user = `guest`, which only works on the server itself |
+| `Service Bus` | The connection string with `{password}` in place of the key: `Endpoint=sb://shop.servicebus.windows.net/;SharedAccessKeyName=test;SharedAccessKey={password}` | The key goes in **Set password…**. Or give only `shop.servicebus.windows.net`: with a User (the name of the key) and the key as password, or with no user and the Azure sign-in of this computer |
+| `Kafka` | `kafka1:9092,kafka2:9092` | None, or User and password with the **Sign-in** the server wants |
+| `MSMQ` | Empty = this computer, or the name of another | Your own Windows rights. Only when the runner is on Windows |
+| `Example` | – | A queue in the memory of the runner, to try the step |
+
+| Action | What it does |
+|---|---|
+| `send` | Sends the **Template**, with the `_column_` values filled in |
+| `wait` | Waits for a message that fits, and gives it. **Expect** = `no message` turns it round |
+| `listen` | Keeps the messages from now on, for a later `wait` step of the row: for a RabbitMQ exchange, and Kafka |
+| `count` | How many messages there are: `{eq}Left.count` |
+| `clear` | Throws all messages away. Never on a queue that others use |
+
+**Say which message.** Rows run at the same time and others use the queue too, so tell what your message has: **Message must have** `order.id` = `_order_`. The path is looked for in the message (JSON or XML), then in the message's own data: `headers.tenant`, `key`, `correlationId`, `subject`.
+
+**The answer** has the message as `body` and what came with it:
+
+```
+{eq}Got.body.order.status = NEW        {eq}Got.headers.tenant = north        {contains}Got.text = 7001
+```
+
+XML is read by its names too: `<Order><Id>5</Id></Order>` is `{eq}Got.body.Order.Id`.
+
+**What happens to the other messages?** They stay for whoever they are for:
+
+* MSMQ is only looked through; nothing but your message is touched.
+* RabbitMQ and Service Bus lend their messages to the step while it waits, and get them back when it stops. Until then your own programs do not see them, and it counts as one delivery. A server that moves a message to the dead letters after some deliveries counts these too. So the best test has a queue (or subscription) of its own.
+* **Take it off the queue** = `no` leaves your message there as well. With Service Bus that only looks, and lends nothing.
+* Kafka keeps every message, whatever is read. The step reads without a consumer group, so your own programs notice nothing.
+
+**When is the message lost?** A queue keeps it, so the `wait` step can come after the step that causes it. Kafka keeps it too: the step reads what came since the data row started (**Read from** = `start` reads everything). An **exchange** of RabbitMQ keeps nothing, so listen first:
+
+```
+1  Listen   Queue   listen   exchange shop.events   routing key order.*
+2  Order    HTTP    POST …/orders
+3  Event    Queue   wait     exchange shop.events   routing key order.*   order.id = _order_
+```
+
 ## Program and PowerShell
 
 Runs something on the computer of the runner, waits until it is ready and checks its **exit code** and what it wrote. Use it to start a batch job, call an existing tool, prepare or clean test data, or check a service. The step type is `Program`; its **Kind** says what is run:
