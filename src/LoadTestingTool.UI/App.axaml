@@ -8,6 +8,7 @@
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
     <Style Selector="Window">
+      <Setter Property="Icon" Value="avares://OmniTestEngine/Assets/OmniTestEngine.ico" />
       <Setter Property="FontFamily" Value="Inter, Segoe UI, sans-serif" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="Background" Value="{local:Pal #0A1421}" />

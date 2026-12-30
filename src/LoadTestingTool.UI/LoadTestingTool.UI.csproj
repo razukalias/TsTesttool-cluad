@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>OmniTestEngine</AssemblyName>
     <RootNamespace>LoadTestingTool.UI</RootNamespace>
+    <ApplicationIcon>Assets/OmniTestEngine.ico</ApplicationIcon>
     <Product>OmniTestEngine</Product>
     <AssemblyTitle>OmniTestEngine</AssemblyTitle>
     <TargetFramework>net10.0</TargetFramework>
@@ -28,6 +29,9 @@
   <ItemGroup>
     <!-- The user manual: one Markdown file per window, shown by the Help window. Edit the file, rebuild, done. -->
     <EmbeddedResource Include="../../docs/manual/*.md" LogicalName="Manual/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/OmniTestEngine.ico" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="UiTests" />

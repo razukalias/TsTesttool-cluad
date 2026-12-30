@@ -109,10 +109,13 @@ public static class ManualHelp
         if (!Windows.ContainsKey(window.GetType().Name) || window.Content is not Control content) return;
         if (content is DockPanel { Tag: "manual-bar-host" }) return;
         var button = IconButton(() => window, () => TargetFor(window));
-        var bar = new Border { Height = 28, Padding = new Thickness(0, 0, 8, 0), Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4, Children =
+        var help = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4, Children =
         {
             new TextBlock { Text = "User manual", FontSize = 11, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center }, button,
-        } } };
+        } };
+        var line = new Panel { Children = { help } };
+        if (window is DataEditor.DataEditorWindow) line.Children.Add(AppBrand.Label());   // the main window shows whose it is; the others only have the icon in their title bar
+        var bar = new Border { Height = 28, Padding = new Thickness(10, 0, 8, 0), Child = line };
         window.Content = null;
         var host = new DockPanel { Tag = "manual-bar-host", LastChildFill = true };
         DockPanel.SetDock(bar, Dock.Top);

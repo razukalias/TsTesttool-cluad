@@ -1816,5 +1816,6 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 ## The tool is called OmniTestEngine (asked and done 2026-12-30)
 - [x] Window titles, manual, README and programs: `OmniTestEngine.exe` (editor), `OmniTestEngine.Runner.exe` (runner). `ProductNames` holds the names and finds a program saved under its earlier one.
 - [x] Kept on purpose: namespaces, project and solution names, settings keys, the settings folders in AppData (`DataEngine`, `TSLoadTestingTool`).
+- [x] Icon (six dots around a run) on both programs and every window, icon and name at the top left of the editor; drawn by `scripts/make-icon.py`.
 - [ ] The GitHub repository name (its owner changes it in GitHub).
 - [ ] On Windows: publish.ps1, Start.cmd, a run, a Desktop step on the hidden desktop, an agent installed again.
