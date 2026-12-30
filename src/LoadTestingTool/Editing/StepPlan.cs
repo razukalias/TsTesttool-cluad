@@ -19,6 +19,7 @@ public static class StepPlan
         "websocket" => "Address (ws:// or https://)",
         "web" or "browser" => "Start address",
         "sql" => "Connection string",
+        "program" => "Program to run",
         "desktop" => "Program to start",
         _ => null,
     };
@@ -104,6 +105,10 @@ public static class StepPlan
             case "websocket":
                 if (quick.Length > 0) row.Set("targetUrl", quick);
                 else row.Set("stepconfig", "{\"Action\":\"wait\"}");   // no address: it uses the connection of an earlier step
+                break;
+            case "program":
+                if (quick.Length > 0) row.Set("stepconfig", System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["Kind"] = "Program", ["File"] = quick }));
+                else { row.Set("stepconfig", "{\"Kind\":\"PowerShell\"}"); Template(row, templatesFolder, $"{name}.ps1", "# PowerShell. _column_ takes a value of the data row.\nWrite-Output 'Hello'\n"); }   // no program: a script to write
                 break;
             case "sql":
                 if (quick.Length > 0) row.Set("stepconfig", System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["ConnectionString"] = quick }));

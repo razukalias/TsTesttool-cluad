@@ -43,7 +43,7 @@ The name other cells use: `Login.token`, `<From_response_Login.token_r>`, reques
 
 ## steptype
 
-`HTTP` (also `REST`), `WCF` (`SOAP`), `GraphQL`, `CaseQL`, `SQL`, `File`, `Script`, `Web` (`Browser`, `WebFlow`), `Desktop`, `Mail`, `WebSocket` (`SignalR`), `ActionManual`, `If`, `While`, `For`, `ForEach`, `Transaction`, `Call`, `Poll`. See [Step types](step-types.md).
+`HTTP` (also `REST`), `WCF` (`SOAP`), `GraphQL`, `CaseQL`, `SQL`, `File`, `Script`, `Web` (`Browser`, `WebFlow`), `Desktop`, `Mail`, `WebSocket` (`SignalR`), `Program` (`PowerShell`), `ActionManual`, `If`, `While`, `For`, `ForEach`, `Transaction`, `Call`, `Poll`. See [Step types](step-types.md).
 
 ## stage
 

@@ -87,7 +87,7 @@ public static class RunSafety
                     var hidden = o.Window.Trim().Equals("hidden desktop", StringComparison.OrdinalIgnoreCase);
                     return thisPc && !hidden ? StepLoad.Desktop : StepLoad.Medium;
                 }
-                case StepType.Script: case StepType.WebFlow: return StepLoad.Medium;
+                case StepType.Script: case StepType.Program: case StepType.WebFlow: return StepLoad.Medium;
                 default: return StepLoad.Light;
             }
         }

@@ -95,7 +95,7 @@ public class SqliteSqlStepTests : IDisposable
         Database();
         var proc = await Run("{\"ConnectionProfile\":\"Db\",\"CommandType\":\"StoredProcedure\",\"Procedure\":\"x\"}", "Data Source=Files/sample.db");
         Assert.Contains("no stored procedures", proc.ErrorMessage);
-        var provider = await Run("{\"ConnectionProfile\":\"Db\",\"CommandText\":\"select 1\"}", "Data Source=Files/sample.db", provider: "oracle");
+        var provider = await Run("{\"ConnectionProfile\":\"Db\",\"CommandText\":\"select 1\"}", "Data Source=Files/sample.db", provider: "db2");
         Assert.Contains("not supported", provider.ErrorMessage);
         var bad = await Run("{\"ConnectionProfile\":\"Db\",\"CommandText\":\"select * from missing_table\"}", "Data Source=Files/sample.db");
         Assert.Contains("no such table", bad.ErrorMessage);

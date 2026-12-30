@@ -57,6 +57,7 @@ public sealed class StepFormView : UserControl
         "graphql" or "caseql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "targeturl", "templetsource", "expectedstatus", "timeout", "responsetimeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "call" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure"],
         "mail" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
+        "program" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "websocket" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "targeturl", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "sql" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
         "file" => ["steptype", "parent", "stage", "enabled", "async", "stoponfailure", "templetsource", "timeout", "wait", "assert", "ignoreempty", "assertonlyresponse"],
@@ -72,7 +73,7 @@ public sealed class StepFormView : UserControl
     private static bool IsControl(string type) => type.Trim().ToLowerInvariant() is "if" or "while" or "for" or "foreach" or "transaction" or "poll";
 
     private static bool UsesTemplate(string type) => !type.Trim().Equals("ActionManual", StringComparison.OrdinalIgnoreCase) && !IsControl(type);
-    private static bool UsesHeaders(string type) => type.Trim().ToLowerInvariant() is not ("sql" or "mail" or "call" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "if" or "while" or "for" or "foreach");
+    private static bool UsesHeaders(string type) => type.Trim().ToLowerInvariant() is not ("sql" or "program" or "mail" or "call" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "if" or "while" or "for" or "foreach");
 
     private readonly StepRowViewModel _step;
     private readonly List<Action> _cleanup = [];

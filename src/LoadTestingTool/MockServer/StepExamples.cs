@@ -40,6 +40,7 @@ public static class StepExamples
         new("Desktop", "Desktop app", "desktop", "Fill in a small practice window of this program, press Save and check the text it shows.", "Windows"),
         new("Mail", "Mail", "mail", "Wait for a mail with a sign-in code and use the code in the next step. The example sends the mail to itself."),
         new("WebSocket", "WebSocket / SignalR", "live", "Keep a live connection open, do something with an ordinary call, and check the message the server pushes. Once as a WebSocket, once as a SignalR hub."),
+        new("Program", "Program / PowerShell", "program", "Run a script with values of the data row, and check its exit code and the JSON it writes.", OperatingSystem.IsWindows() ? "" : "PowerShell 7"),
         new("If", "If", "if", "Row 1 takes the then branch (gold customer), row 2 the else branch."),
         new("While", "While", "while", "Take items from a queue as long as there are any left."),
         new("For", "For", "for", "Do the same call three times with a counter, and stop early on a condition."),
@@ -408,6 +409,27 @@ public static class StepExamples
                 [
                     new("M1", [("email", "anna@example.test"), ("signincode", "481516")], [("{eq}WaitForCode.code", "481516"), ("{eq}SignIn.code", "481516")]),
                     new("M2", [("email", "bertil@example.test"), ("signincode", "234200")], [("{eq}WaitForCode.code", "234200"), ("{eq}SignIn.code", "234200")]),
+                ]));
+                break;
+
+            case "Program":
+                p.Files["Templates/count-files.ps1"] =
+                    "# _pattern_ comes from the data row. The script runs in the suite folder; the JSON it writes is read by name.\n" +
+                    "$files = @(Get-ChildItem -Path 'Files' -Filter '_pattern_')\n" +
+                    "@{ count = $files.Count; first = ($files | Sort-Object Name | Select-Object -First 1).Name } | ConvertTo-Json\n";
+                p.Files["Templates/check-stock.ps1"] =
+                    "param([int] $Stock)\n" +
+                    "if ($Stock -lt 5) { Write-Output 'Order more'; exit 2 }\n" +
+                    "Write-Output 'Enough'\n";
+                p.Files["Files/north.report.txt"] = "North\n"; p.Files["Files/south.report.txt"] = "South\n";
+                p.Cases.Add(new("Program",
+                [
+                    new Step(0, "", "CountReports", "Program", "count-files.ps1", Config: "{\"Kind\":\"PowerShell\"}", Note: "A PowerShell script (the template). What it writes is JSON, so count and first are checked by name."),
+                    new Step(0, "", "CheckStock", "Program", "check-stock.ps1", Config: "{\"Kind\":\"PowerShell\",\"Arguments\":\"-Stock _stock_\",\"ExitCodes\":\"0,2\"}", Note: "A script with a parameter. It ends with exit code 2 when the stock is low; 0 and 2 are both good here, and the EXPECTED column says which one this row wants."),
+                ],
+                [
+                    new("P1", [("pattern", "*.report.txt"), ("stock", 12)], [("{eq}CountReports.json.count", 2), ("{eq}CountReports.json.first", "north.report.txt"), ("{eq}CheckStock.exitCode", 0), ("{eq}CheckStock.output", "Enough")]),
+                    new("P2", [("pattern", "south.*"), ("stock", 3)], [("{eq}CountReports.json.count", 1), ("{eq}CountReports.json.first", "south.report.txt"), ("{eq}CheckStock.exitCode", 2), ("{eq}CheckStock.output", "Order more")]),
                 ]));
                 break;
 

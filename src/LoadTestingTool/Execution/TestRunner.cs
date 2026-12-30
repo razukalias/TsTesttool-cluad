@@ -54,7 +54,7 @@ public sealed class TestRunner
     public TestRunner(HttpClient client, AssertionEngine assertions, string templatesFolder, int timeoutSeconds, Action<RequestResult>? requestCompleted = null, InternalLogger? logger = null, FeatureConfig? features = null, Action<RequestResult, string, int>? manualPending = null, string? manualControlFolder = null, bool allowConsoleManual = false)
     {
         _client = client; _assertions = assertions; _templatesFolder = templatesFolder; _timeoutSeconds = Math.Max(1, timeoutSeconds); _requestCompleted = requestCompleted; _manualPending = manualPending; _manualControlFolder = manualControlFolder ?? string.Empty; _allowConsoleManual = allowConsoleManual; _logger = logger ?? new InternalLogger(string.Empty, "disabled", "disabled", false); _features = features ?? new FeatureConfig { WorkspaceRoot = Directory.GetCurrentDirectory() };
-        _pipeline = new ExecutionPipeline(new StepExecutorRegistry([new GraphQlStepExecutor(_client), new GraphQlStepExecutor(_client, flattenCaseQl: true), new BrowserStepExecutor(), new LoadTestingTool.Execution.Desktop.DesktopStepExecutor(), new LoadTestingTool.Execution.WebFlow.WebFlowStepExecutor(), new FileStepExecutor(), new SqlStepExecutor(_features), new MailStepExecutor(), new WebSocketStepExecutor(_client), new CSharpScriptStepExecutor()]));
+        _pipeline = new ExecutionPipeline(new StepExecutorRegistry([new GraphQlStepExecutor(_client), new GraphQlStepExecutor(_client, flattenCaseQl: true), new BrowserStepExecutor(), new LoadTestingTool.Execution.Desktop.DesktopStepExecutor(), new LoadTestingTool.Execution.WebFlow.WebFlowStepExecutor(), new FileStepExecutor(), new SqlStepExecutor(_features), new MailStepExecutor(), new WebSocketStepExecutor(_client), new ProgramStepExecutor(), new CSharpScriptStepExecutor()]));
     }
 
     /// <summary>What the steps of one data row share: the extracted values, where they came from, the request cells and the loop variables. An asynchronous step works on its own copy.</summary>
@@ -924,7 +924,7 @@ public sealed class TestRunner
                 else
                 {
                     templateText = await ResolveDynamicValueAsync(originalTemplate, correlation, requestReferences, context, timeout.Token);
-                    if (replaceNames) templateText = TemplateRenderer.Render(templateText, result.ContentType, variables, ignoreUnknown: step.StepType is StepType.Browser or StepType.Script or StepType.Desktop);
+                    if (replaceNames) templateText = TemplateRenderer.Render(templateText, result.ContentType, variables, ignoreUnknown: step.StepType is StepType.Browser or StepType.Script or StepType.Desktop or StepType.Program);
                 }
             }
             _logger.Info($"STEP RESOLUTION [{requestId}]\nSTEP TYPE: {step.StepType.WireName()}\nORIGINAL TARGET: {step.TargetUrl}\nRESOLVED TARGET: {result.TargetUrl}\nORIGINAL TEMPLATE:\n{originalTemplate}\nRESOLVED TEMPLATE:\n{InternalLogger.RedactVariableValues(templateText, redactedVariables, variables)}\nVARIABLES:\n{FormatVariables(variables, redactedVariables)}");
@@ -995,6 +995,7 @@ public sealed class TestRunner
                 StepType.Browser => FailureCategories.Browser,
                 StepType.Desktop => FailureCategories.Desktop,
                 StepType.WebSocket => FailureCategories.Network,
+                StepType.Program => FailureCategories.Script,
                 _ => FailureCategories.Infrastructure
             }, cancellationToken);
             _logger.Error($"STEP FAILED [{requestId}] testcase={testcase.TestcaseIndex}; testcaseName={testcase.Testcase}; dataid={dataId}; stepName={step.StepName}; stepType={step.StepType.WireName()}; template={templatePath}; templateExists={(!string.IsNullOrWhiteSpace(templatePath) && File.Exists(templatePath))}; targetUrl={step.TargetUrl}; verb={step.Verb}; contentType={step.ContentType}; stepConfig={StepConfig.Mask(step.StepConfig)}; requestPayload={result.RequestBody}; responsePayload={result.ResponseBody}; status={result.HttpStatus}", ex);
@@ -1201,7 +1202,7 @@ public sealed class TestRunner
     /// <summary>Whether <c>_name_</c> in the step's template is replaced by a variable: the step setting UnderscoreVariables (auto, replace, ignore) for WebFlow, Browser, Desktop and Script steps; every other step type always replaces.</summary>
     internal static bool ReplacesUnderscoreNames(RequestStep step)
     {
-        if (step.StepType is not (StepType.WebFlow or StepType.Browser or StepType.Desktop or StepType.Script)) return true;
+        if (step.StepType is not (StepType.WebFlow or StepType.Browser or StepType.Desktop or StepType.Script or StepType.Program)) return true;
         string mode;
         try { mode = StepConfig.Read<UnderscoreOption>(step).UnderscoreVariables; } catch (Exception) { mode = "auto"; }
         return mode.Trim().ToLowerInvariant() switch { "ignore" => false, "replace" => true, _ => step.StepType != StepType.WebFlow };

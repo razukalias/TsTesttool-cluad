@@ -10,7 +10,7 @@ title: New suite
 ~ Creates Suites\Shop
 (First testcase: Login)
 ~ Steps: 1 Browser1 · Start address https://site/case · [x] record after   2 Request1 · GET · URL https://api/cases
-~ Step types: HTTP / REST, GraphQL, SOAP (WCF), WebSocket / SignalR, Browser · SQL, File, Desktop app, Mail · If, While, For, For each, Poll, Call testcase, Transaction · Script, Manual check
+~ Step types: HTTP / REST, GraphQL, SOAP (WCF), WebSocket / SignalR, Browser · SQL, File, Desktop app, Program / PowerShell, Mail · If, While, For, For each, Poll, Call testcase, Transaction · Script, Manual check
 [Cancel] [Create]
 ```
 

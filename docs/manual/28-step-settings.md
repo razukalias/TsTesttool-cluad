@@ -32,7 +32,7 @@ Every setting a step type has in the step form, with the name it has in the **St
 
 | In the form | StepConfig key | Default | Choices / meaning |
 |---|---|---|---|
-| Database | `Provider` | `SqlServer` | `SqlServer` · `Sqlite`.  |
+| Database | `Provider` | `SqlServer` | `SqlServer` · `PostgreSQL` · `Oracle` · `MySQL` (MariaDB too) · `Sqlite`. |
 | Connection string | `ConnectionString` | – | e.g. Server=db1;Database=Shop;User Id=app;Password={password};TrustServerCertificate=true   or   Data Source=Files/sample.db. {password} marks where the saved password goes. |
 | Connection profile (older workbooks) | `ConnectionProfile` | – | Only shown when an older workbook has it (new steps keep this in the Template or the connection string). A profile name from appsettings.json; used when there is no connection string. |
 | Command type | `CommandType` | `Text` | `Text` · `StoredProcedure`.  |
@@ -84,6 +84,22 @@ Every setting a step type has in the step form, with the name it has in the **St
 | Password / client secret | `Password` | – | IMAP password or Graph client secret; saved encrypted with Set password…. |
 | IMAP port | `Port` | `993` | IMAP only (SSL). |
 | – | `ToleranceSeconds` | `30` | A mail that came this many seconds before the step started still counts (clocks differ). |
+
+## Program and PowerShell
+
+| In the form | StepConfig key | Default | Choices / meaning |
+|---|---|---|---|
+| Kind | `Kind` | `Program` | `Program` · `PowerShell` · `Command`. |
+| Program | `File` | – | Kind Program: a full path, a path in the suite folder, or a name in the PATH. |
+| Arguments | `Arguments` | empty | One line: as in a command window. Several lines: each line is one argument (Program only). |
+| Script | `Script` | empty | PowerShell and Command: the script when the step has no Template. |
+| Working folder | `WorkingFolder` | empty | Empty = the suite folder. |
+| Good exit codes | `ExitCodes` | `0` | A list (`0,1`) or `any`. |
+| Stop it after (s) | `TimeoutSeconds` | `120` | The program and what it started is stopped then. Keep it below the step's Timeout. |
+| Typed input | `Input` | empty | Text for a program that asks for something. |
+| Environment variables | `Environment` | empty | Name and value rows, for the program only. |
+| PowerShell version | `PowerShell` | `windows` | `windows` (5.1) · `7` (must be installed). |
+| Password | `Password` | – | Put in at `{password}`; saved encrypted with Set password…. |
 
 ## WebSocket and SignalR
 

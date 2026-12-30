@@ -27,6 +27,7 @@ public sealed class StepPlanEditor : UserControl
             new("SQL", "SQL", "Run a query or command against a database and check the rows."),
             new("File", "File", "Read or write a file in the suite folder."),
             new("Desktop", "Desktop app", "Drive a Windows program; record it by clicking through it."),
+            new("Program", "Program / PowerShell", "Run a program, a PowerShell script or a command and check its exit code and output."),
             new("Mail", "Mail", "Wait for, read or send an e-mail."),
         ]),
         ("Flow", [

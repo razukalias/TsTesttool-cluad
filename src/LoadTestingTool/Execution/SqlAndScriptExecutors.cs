@@ -51,11 +51,9 @@ public sealed class SqlStepExecutor : IStepExecutor
             {
                 var value = Resolve(parameter.Value, request.Context);
                 loggedParameters[parameter.Key] = value;
-                var sqlParameter = command.CreateParameter();
-                sqlParameter.ParameterName = parameter.Key.StartsWith("@", StringComparison.Ordinal) ? parameter.Key : "@" + parameter.Key;
-                sqlParameter.Value = value ?? DBNull.Value;
-                command.Parameters.Add(sqlParameter);
+                SqlProviders.AddParameter(command, profile.Provider, parameter.Key, value);
             }
+            SqlProviders.Prepare(command);
             result.LogMethod = options.CommandType;
             result.LogBody = commandText;
             result.LogDetails["connection"] = options.ConnectionString.Length > 0 ? SqlConnectionStrings.Mask(options.ConnectionString) : options.ConnectionProfile;
@@ -72,7 +70,7 @@ public sealed class SqlStepExecutor : IStepExecutor
                     while (await reader.ReadAsync(request.CancellationToken))
                     {
                         var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-                        for (var i = 0; i < reader.FieldCount; i++) row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                        for (var i = 0; i < reader.FieldCount; i++) row[reader.GetName(i)] = reader.IsDBNull(i) ? null : SqlProviders.Plain(reader.GetValue(i));
                         set.Add(row);
                     }
                     sets.Add(set);
@@ -112,7 +110,7 @@ public sealed class SqlStepExecutor : IStepExecutor
         JsonElement element => element.ValueKind switch
         {
             JsonValueKind.String => context.Resolve(element.GetString() ?? string.Empty),
-            JsonValueKind.Number => element.TryGetInt64(out var whole) ? whole : element.GetDouble(),
+            JsonValueKind.Number => element.TryGetInt64(out var whole) ? (object)whole : element.TryGetDecimal(out var exact) ? exact : element.GetDouble(),
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             JsonValueKind.Null or JsonValueKind.Undefined => null,

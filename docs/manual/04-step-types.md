@@ -79,11 +79,11 @@ Use it exactly like GraphQL when the service calls its endpoint CaseQL.
 
 | Setting | Meaning |
 |---|---|
-| Database | `SqlServer` or `Sqlite` |
+| Database | `SqlServer`, `PostgreSQL`, `Oracle`, `MySQL` (MariaDB too) or `Sqlite` |
 | Connection string | The whole connection string, with `{password}` where the password goes |
 | Password | **Set password…** saves it encrypted; see below |
 | (older workbooks) Connection profile | A name under `Connections` in `appsettings.json`. Still works; the form shows it only while a step has it |
-| Command | The Template (the SQL text, with parameters as `@name`), or for a stored procedure its name in **Procedure** |
+| Command | The Template (the SQL text, with parameters as `@name`; Oracle: `:name`), or for a stored procedure its name in **Procedure** |
 | Parameters | Rows of a name and a value (`id` = `_userId_`); the value may be a number, text, `_column_` or a `<From_response…>` reference |
 | Outputs | Copy values of the result into variables for later steps |
 
@@ -100,7 +100,7 @@ title: SQL settings · OrderRow
 | Parameters | id | <From_response_Create.id_r> |
 ```
 
-1. Pick the database: `SqlServer` or `Sqlite`.
+1. Pick the database. Nothing has to be installed on this computer for any of them.
 2. Write the connection string and put `{password}` where the password belongs (`Password={password}`). Leave the marker out when there is no password; a SQLite file needs none: `Data Source=Files/sample.db`.
 3. Press **Set password…**, type it once. It is encrypted (AES-256) before it is written, and the workbook cell holds only `enc:v1:…`. The runner decrypts it in memory when the step runs; the logs show the connection string with the password hidden.
 
@@ -109,6 +109,22 @@ title: SQL settings · OrderRow
 > **Warning:** The key that decrypts the password is a file that stays on **this computer, for this user** (`secret.key` in your application-data folder `DataEngine`). A workbook that is copied to another computer or opened by another user cannot read the password: the step fails with "set the password again with Set password…". On a CI machine open the suite once under the CI account and press **Set password…**, or keep using a profile in `appsettings.json` with `${DB_PASSWORD}` (see [Runner and CLI](runner-and-cli.md)).
 
 > **Tip:** Never type the password into the connection string itself: it would be saved in clear text in the workbook. The logs hide any `Password=` or `Pwd=` value of the connection string, but the workbook cell would still show it.
+
+**A connection string for each database:**
+
+| Database | Connection string |
+|---|---|
+| `SqlServer` | `Server=db1;Database=Shop;User Id=app;Password={password};TrustServerCertificate=true` |
+| `PostgreSQL` | `Host=db1;Port=5432;Database=shop;Username=app;Password={password}` |
+| `Oracle` | `Data Source=db1:1521/SHOPSERVICE;User Id=app;Password={password}` |
+| `MySQL` | `Server=db1;Port=3306;Database=shop;User ID=app;Password={password}` |
+| `Sqlite` | `Data Source=Files/sample.db` |
+
+**What is different per database:**
+
+* **Oracle:** parameters are written `:id` in the SQL (the name under Parameters is `id`), one statement per step (a block `begin … end;` is one), and column names come back in capitals: `{eq}OrderRow.STATUS`. Upper and lower case do not matter when a later step reads them.
+* **PostgreSQL:** a parameter from the data is text; the database turns it into a number or a date where the column needs one. Where it cannot know, write the type: `@day::date`. A function is called with `select * from my_function(@id)`; Command type `StoredProcedure` is for a real procedure (`CALL`).
+* An array column is a list in the answer; the databases' own types (an interval, an IP address) are text.
 
 A select answers with its rows as a JSON array, so `OrdersOfCustomer.#count` counts them; an insert, update or delete answers `{"rowsAffected": n}`.
 
@@ -130,7 +146,7 @@ Reads, writes and inspects files. See [File step](file-step.md) for every action
 
 ## Script
 
-Runs a C# script (trusted scripts must be enabled in the suite settings). The code is the **Template** of the step (a `.csx` file in Templates); **Edit script…** opens it with C# suggestions, Validate and Add variable. The returned value is the step's answer: `var qty = "_qty_"; return int.Parse(qty) * 2;` with `qty` = 21 gives `42`. A returned object can be read by path (`Calc.total`).
+Runs a C# script on the computer of the runner, with your rights (only use suites from people you trust). The code is the **Template** of the step (a `.csx` file in Templates); **Edit script…** opens it with C# suggestions, Validate and Add variable. The returned value is the step's answer: `var qty = "_qty_"; return int.Parse(qty) * 2;` with `qty` = 21 gives `42`. A returned object can be read by path (`Calc.total`).
 
 ### Use cases
 
@@ -442,6 +458,37 @@ Later steps read it as `<From_response_Mail.code_r>`, `<From_response_Mail.link_
 * `to`, `from` and `subject` narrow the mail down (the mail's address or subject contains the text). `to` is usually the data row's address: `to=_email_`.
 * `pattern` is a regular expression for the code (default six digits, `\b\d{6}\b`; when it has a group, the group is taken: `code is (\w+)`). `linkPattern` takes the first link that matches (`verify|confirm`); empty = the first link.
 * `waitSeconds` (default 60): the step fails when no mail comes in time. `requireCode=true` fails the step when the mail has no code.
+
+## Program and PowerShell
+
+Runs something on the computer of the runner, waits until it is ready and checks its **exit code** and what it wrote. Use it to start a batch job, call an existing tool, prepare or clean test data, or check a service. The step type is `Program`; its **Kind** says what is run:
+
+| Kind | What it runs |
+|---|---|
+| `Program` | One program with arguments: a full path, a path in the suite folder (`Tools/import.exe`) or a name in the PATH (`git`) |
+| `PowerShell` | The **Template** is a `.ps1` script. Windows PowerShell 5.1, or PowerShell 7 when you choose it |
+| `Command` | The **Template** is what you would type in a command window (`cmd`); on Linux a shell script |
+
+It runs **without a window** and **with your rights**, so only use suites from people you trust. A program with windows of its own is tested with a [Desktop step](#desktop).
+
+```
+Import   Program   File Tools/import.exe   Arguments (one per line): --file, Inputs/_file_   Good exit codes 0,1
+```
+
+**Good or not:** the step passes when the exit code is `0`, or one of **Good exit codes** (`0,1`, or `any`). In PowerShell a command that fails ends the script and fails the step; `exit 3` ends it with code 3. After **Stop it after (s)** the program and everything it started is stopped and the step fails.
+
+**What later steps and checks can use:**
+
+| Name | Gives |
+|---|---|
+| `Import.exitCode` | The exit code: `{eq}Import.exitCode` = `0` |
+| `Import.output` | What it wrote: `{contains}Import.output` = `12 rows` |
+| `Import.error` | What it wrote as an error |
+| `Import.json…` | When the output is JSON, its values: `{eq}Import.json.count`. In PowerShell: `… | ConvertTo-Json` |
+
+**Values from the data:** `_column_` in the arguments and in the script. On **one line** the arguments are written as in a command window, with quotes around a value with spaces. On **several lines** every line is one argument exactly as it is, which is the safe way when a value can have spaces or quotes. In a script, a value becomes part of the script text: put it in single quotes (`'_name_'`), or give it as an environment variable and read `$env:NAME`, which is safe for any value.
+
+**A password:** press **Set password…** and write `{password}` in the arguments, the script, the input or an environment variable. It is saved encrypted and shown as `***` in the log.
 
 ## WebSocket and SignalR
 

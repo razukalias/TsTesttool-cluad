@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LoadTestingTool.Domain;
 
-public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail, WebSocket }
+public enum StepType { Http, GraphQL, CaseQL, Sql, File, Script, ActionManual, If, While, For, ForEach, Wcf, Browser, Desktop, WebFlow, Transaction, Call, Poll, Mail, WebSocket, Program }
 public enum ExecutionStage { Setup, Test, Teardown }
 public enum VariableScope { Step, Iteration, VirtualUser, Testcase, Run }
 
@@ -192,7 +192,7 @@ public sealed class SqlStepOptions
 {
     /// <summary>Older workbooks name a profile of appsettings.json; new steps carry their own ConnectionString.</summary>
     public string ConnectionProfile { get; set; } = string.Empty;
-    /// <summary>SqlServer (default) or Sqlite.</summary>
+    /// <summary>SqlServer (default), PostgreSQL, Oracle, MySQL or Sqlite.</summary>
     public string Provider { get; set; } = "SqlServer";
     /// <summary>The connection string; <c>{password}</c> marks where the Password goes.</summary>
     public string ConnectionString { get; set; } = string.Empty;
@@ -472,6 +472,33 @@ public sealed class WebSocketStepOptions
     public string Expect { get; set; } = "message";
 }
 
+/// <summary>The Program step: runs a program, a PowerShell script or a command line (the Template) and gives its exit code and output.</summary>
+public sealed class ProgramStepOptions
+{
+    /// <summary>Program (the default), PowerShell or Command.</summary>
+    public string Kind { get; set; } = "Program";
+    /// <summary>Program: the file to run; a path in the suite folder, a full path, or a name that is in the PATH.</summary>
+    public string File { get; set; } = string.Empty;
+    /// <summary>One line: as on a command line. Several lines: every line is one argument.</summary>
+    public string Arguments { get; set; } = string.Empty;
+    /// <summary>PowerShell and Command: the script when the step has no Template.</summary>
+    public string? Script { get; set; }
+    /// <summary>Where it runs; empty = the suite folder.</summary>
+    public string WorkingFolder { get; set; } = string.Empty;
+    /// <summary>The exit codes that are good: 0 (the default), a list (0,1) or any.</summary>
+    public string ExitCodes { get; set; } = "0";
+    /// <summary>The program is stopped after this time.</summary>
+    public int TimeoutSeconds { get; set; } = 120;
+    /// <summary>Text typed into the program (its standard input).</summary>
+    public string Input { get; set; } = string.Empty;
+    /// <summary>Environment variables for the program.</summary>
+    public Dictionary<string, object?> Environment { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>PowerShell: windows (5.1, the default on Windows) or 7.</summary>
+    public string PowerShell { get; set; } = string.Empty;
+    /// <summary>Put in at {password} in the arguments, the script, the input and the environment variables; saved encrypted.</summary>
+    public string? Password { get; set; }
+}
+
 /// <summary>The Call step: runs the steps of another testcase here, in this row's own session (its cookies, values and browser), so a login is written once.</summary>
 public sealed class CallStepOptions
 {
@@ -513,6 +540,7 @@ public static class StepTypeParser
         "while" => StepType.While,
         "mail" or "email" or "inbox" => StepType.Mail,
         "websocket" or "web-socket" or "web socket" or "signalr" or "ws" => StepType.WebSocket,
+        "program" or "powershell" or "command" or "exe" or "cmd" => StepType.Program,
         "poll" or "waituntil" or "wait until" or "wait-until" or "until" => StepType.Poll,
         "for" or "vfor" => StepType.For,
         "foreach" or "for-each" => StepType.ForEach,
@@ -770,6 +798,7 @@ public static class StepTypeExtensions
         StepType.While => "While",
         StepType.Mail => "Mail",
         StepType.WebSocket => "WebSocket",
+        StepType.Program => "Program",
         StepType.Poll => "Poll",
         StepType.For => "For",
         StepType.ForEach => "ForEach",

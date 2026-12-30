@@ -58,6 +58,7 @@ public static class WorkbookValidator
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a script: write it as the template (or Inline in the step settings)." + (type == StepType.Browser ? " Record… in the step settings records one." : string.Empty));
             else if (!type.IsHttpLike() && type is not StepType.ActionManual and not StepType.Browser and not StepType.Desktop && !type.IsControl() && Text(row, "stepconfig").Length == 0
                 && !(type == StepType.WebSocket && Text(row, "targeturl").Length > 0)   // an address alone is enough: open it and wait
+                && !(type == StepType.Program && Text(row, "templetsource").Length > 0)
                 && !(type is StepType.Script or StepType.WebFlow && Text(row, "templetsource").Length > 0))   // the code of a script is its template
                 Add(problems, ProblemSeverity.Error, table, row, $"{type.WireName()} steps need a StepConfig.");
             if (type == StepType.Mail)
@@ -72,6 +73,16 @@ public static class WorkbookValidator
                     Add(problems, ProblemSeverity.Error, table, row, "A Mail step needs 'server' in its Step config: the web address of Mailpit or MailHog (http://mail.test:8025) or an IMAP host.");
                 else if (!mailServer.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase) && LoadTestingTool.Execution.SmtpSink.Parse(mailServer) is null && !mailConfig.ContainsKey("user") && !mailServer.Contains('_') && !mailServer.Contains('<'))
                     Add(problems, ProblemSeverity.Warning, table, row, "A Mail step with an IMAP host needs a 'user' (and a password) in its Step config.");
+            }
+            if (type == StepType.Program)
+            {
+                var program = LoadTestingTool.Execution.ControlConfig.Parse(Text(row, "stepconfig"));
+                var written = program.GetValueOrDefault("kind", string.Empty);
+                var kind = LoadTestingTool.Execution.ProgramStepExecutor.KindOf(written);
+                if (kind is null && !written.Contains('_')) Add(problems, ProblemSeverity.Error, table, row, $"A Program step has the unknown kind '{written}'. Use {string.Join(", ", LoadTestingTool.Execution.ProgramStepExecutor.Kinds)}.");
+                else if (kind == "Program" && program.GetValueOrDefault("file", string.Empty).Trim().Length == 0) Add(problems, ProblemSeverity.Error, table, row, "A Program step needs 'File' in its Step config: the program to run. For a script (the Template) set Kind to PowerShell or Command.");
+                else if (kind is "PowerShell" or "Command" && Text(row, "templetsource").Length == 0 && program.GetValueOrDefault("script", string.Empty).Trim().Length == 0)
+                    Add(problems, ProblemSeverity.Error, table, row, $"A Program step of kind {kind} needs a script: write it as the template.");
             }
             if (type == StepType.WebSocket)
             {

@@ -17,7 +17,7 @@ Per testcase and environment | rows run in parallel or in sequence (--rows-execu
 Per data row | steps in config order; a step names a parent when it sits inside If / For / ForEach / While
 ~ for every step:
 Prepare | wait, fill _variables_ and <From_response_..> references, render the template, apply authentication
-Execute | HTTP, WCF, GraphQL, SQL, File, Mail, WebSocket, Script, ActionManual, or a control step
+Execute | HTTP, WCF, GraphQL, SQL, File, Mail, WebSocket, Program, Script, ActionManual, or a control step
 Keep values | outputs and response values for later steps; response headers; extractvariable
 Check | expected status, then every expected column of the response sheet
 ? Failed and Stop on failure ticked? | yes: the row stops, no: the next step runs

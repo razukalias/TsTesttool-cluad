@@ -86,7 +86,7 @@ public sealed class StepTypeSection : UserControl
         DetachedFromVisualTree += (_, _) => _step.Cells.CollectionChanged -= follow;
     }
 
-    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail" or "websocket";
+    public static bool HasSettings(string type) => type.Trim().ToLowerInvariant() is "http" or "wcf" or "graphql" or "caseql" or "sql" or "file" or "script" or "browser" or "desktop" or "webflow" or "actionmanual" or "call" or "mail" or "websocket" or "program";
 
     public static string Describe(string type) => type.Trim().ToLowerInvariant() switch
     {
@@ -94,7 +94,8 @@ public sealed class StepTypeSection : UserControl
         "sql" => "The command comes from the Template. The connection is the Connection string of this step, with the saved password put in at {password}.",
         "websocket" => "A live connection: a WebSocket, or a SignalR hub (ASP.NET Core). It stays open until the data row ends, so one step can open it, an ordinary step can do something, and a later step can wait for the message the server pushes. The Template is the message to send (SignalR: the arguments of the hub method as a JSON list).",
         "file" => "Reads or writes a file inside the workspace and stores the result in an output variable for later steps.",
-        "script" => "Runs a trusted C# script. Trusted scripts must be enabled in the suite settings.",
+        "script" => "Runs a C# script on this computer, with your rights.",
+        "program" => "Runs a program, a PowerShell script or a command line on the computer of the runner, with your rights and without a window, waits until it is ready and gives its exit code and what it wrote.",
         "desktop" => "Drives a Windows program (WPF, WinForms, Win32, UWP, Electron…) through Windows UI Automation with a C# script (the Template): Launch, Window, Click, Fill, Type, ExpectText… Runs on Windows only.",
         "webflow" or "browser" => "A web page or flow: a real browser with a Playwright C# script, or the requests it sends without a browser (for load). How it runs picks which; Record… writes the script or the requests for you.",
         "wcf" => "A SOAP call to a WCF (or any SOAP) service over HTTP. The Template is the request body (one element such as <GetOrder xmlns=\"…\">…</GetOrder>) or a whole <Envelope>; it is put in an envelope for you. Faults fail the step.",
@@ -110,14 +111,16 @@ public sealed class StepTypeSection : UserControl
         "graphql" or "caseql" => "graphql-and-caseql",
         "wcf" => "wcf-soap",
         "websocket" => "websocket-and-signalr",
+        "program" => "program-and-powershell",
         var other => other,
     }, "`" + key + "`");
 
     public static string ManualTarget(string type) => "step-types#" + type switch
     {
-        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", "websocket" => "websocket-and-signalr", _ => "http",
+        "wcf" => "wcf-soap", "graphql" => "graphql", "caseql" => "caseql", "sql" => "sql", "file" => "file", "script" => "script", "browser" => "browser", "desktop" => "desktop", "webflow" => "webflow", "actionmanual" => "actionmanual", "websocket" => "websocket-and-signalr", "program" => "program-and-powershell", _ => "http",
     };
 
+    private static bool ProgramIs(System.Text.Json.Nodes.JsonObject c, string kind) => LoadTestingTool.Execution.ProgramStepExecutor.KindOf(c["Kind"]?.ToString() ?? string.Empty) == kind;
     private static bool LiveSignalR(System.Text.Json.Nodes.JsonObject c) => LoadTestingTool.Execution.WebSocketStepExecutor.IsSignalR(c["Kind"]?.ToString() ?? string.Empty);
     private static bool LiveIs(System.Text.Json.Nodes.JsonObject c, params string[] actions) => actions.Contains(LoadTestingTool.Execution.WebSocketStepExecutor.ActionOf(c["Action"]?.ToString() ?? string.Empty));
     private static bool LiveWaits(System.Text.Json.Nodes.JsonObject c) => LiveIs(c, "wait", "send and wait");
@@ -178,6 +181,19 @@ public sealed class StepTypeSection : UserControl
                     new Spec("Port", "IMAP port", Kind.Text, Hint: "Default 993.", Visible: IsImap));
                 _body.Children.Add(PasswordField("Mailbox password / client secret", "IMAP: the password of the user. Graph: the client secret of the app registration. Not needed for the other kinds."));
                 break;
+            case "program":
+                AddAll(new Spec("Kind", "Kind", Kind.Combo, LoadTestingTool.Execution.ProgramStepExecutor.Kinds, Hint: "Program: one program with arguments. PowerShell: the Template is a .ps1 script. Command: the Template is what you would type in a command window (cmd)."),
+                    new Spec("File", "Program", Kind.Text, Hint: "A full path (C:\\Tools\\import.exe), a path in the suite folder (Tools/import.exe) or a name that is in the PATH (git).", Visible: c => ProgramIs(c, "Program")),
+                    new Spec("Script", "Script (when there is no Template)", Kind.Multi, Visible: c => c.ContainsKey("Script") && !ProgramIs(c, "Program")),
+                    new Spec("Arguments", "Arguments", Kind.Multi, Hint: "One line: as in a command window, with quotes around a value with spaces: --file \"_name_\". Several lines (Program only): every line is one argument exactly as it is, without quotes; the safe way for values from the data."),
+                    new Spec("WorkingFolder", "Working folder", Kind.Text, Hint: "Empty = the suite folder."),
+                    new Spec("ExitCodes", "Good exit codes", Kind.Text, Hint: "Default 0. A list such as 0,1 or any."),
+                    new Spec("TimeoutSeconds", "Stop it after (s)", Kind.Number, Hint: "Default 120. The program and everything it started is stopped then, and the step fails. Keep it below the step's Timeout."),
+                    new Spec("Input", "Typed input", Kind.Multi, Hint: "Text for a program that asks for something. Most programs do not need it."),
+                    new Spec("Environment", "Environment variables", Kind.Pairs, Hint: "Name and value, for the program only. In PowerShell: $env:NAME"),
+                    new Spec("PowerShell", "PowerShell version", Kind.Combo, ["windows", "7"], Hint: "windows (default): Windows PowerShell 5.1, which every Windows has. 7: PowerShell 7 (pwsh), when it is installed.", Visible: c => ProgramIs(c, "PowerShell")));
+                _body.Children.Add(PasswordField("Password", "Optional. Written as {password} in the arguments, the script, the input or an environment variable."));
+                break;
             case "websocket":
                 AddAll(new Spec("Kind", "Kind", Kind.Combo, ["WebSocket", "SignalR"], Hint: "SignalR: an ASP.NET Core hub; the Target URL is the address of the hub, e.g. https://shop.test/hubs/orders."),
                     new Spec("Action", "Action", Kind.Combo, LoadTestingTool.Execution.WebSocketStepExecutor.Actions, Hint: "send and wait (default): sends the Template, when there is one, and waits for a message. open: only connects. wait: waits for a message the server sends by itself. Every action except close opens the connection first when it is not open and the step has a Target URL."),
@@ -209,9 +225,9 @@ public sealed class StepTypeSection : UserControl
                 _body.Children.Add(PasswordField("WS-Security password", "The password of the user name above (WS-Security UsernameToken)."));
                 break;
             case "sql":
-                _body.Children.Add(Note("The SQL is the Template (Template tab); use @name for the parameters below. A stored procedure only needs its name."));
-                AddAll(new Spec("Provider", "Database", Kind.Combo, ["SqlServer", "Sqlite"]),
-                    new Spec("ConnectionString", "Connection string", Kind.Multi, Hint: "e.g. Server=db1;Database=Shop;User Id=app;Password={password};TrustServerCertificate=true   or   Data Source=Files/sample.db. {password} marks where the saved password goes."));
+                _body.Children.Add(Note("The SQL is the Template (Template tab); use @name for the parameters below (Oracle: :name). A stored procedure only needs its name."));
+                AddAll(new Spec("Provider", "Database", Kind.Combo, LoadTestingTool.Execution.SqlProviders.All, Hint: "PostgreSQL, Oracle and MySQL (MariaDB too) need nothing installed on this computer."),
+                    new Spec("ConnectionString", "Connection string", Kind.Multi, Hint: "SqlServer: Server=db1;Database=Shop;User Id=app;Password={password};TrustServerCertificate=true. PostgreSQL: Host=db1;Database=shop;Username=app;Password={password}. Oracle: Data Source=db1:1521/SERVICE;User Id=app;Password={password}. MySQL: Server=db1;Database=shop;User ID=app;Password={password}. Sqlite: Data Source=Files/sample.db. {password} marks where the saved password goes."));
                 _body.Children.Add(PasswordField());
                 AddAll(new Spec("ConnectionProfile", "Connection profile (older workbooks)", Kind.Text, Hint: "A profile name from appsettings.json; used when there is no connection string.", Visible: c => c.ContainsKey("ConnectionProfile")),
                     new Spec("CommandType", "Command type", Kind.Combo, ["Text", "StoredProcedure"]),

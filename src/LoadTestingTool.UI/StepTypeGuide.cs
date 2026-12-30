@@ -48,9 +48,9 @@ public static class StepTypeGuide
 
         ["sql"] = new("SQL step",
         [
-            "Database and Connection string: SqlServer or Sqlite, and the connection string with {password} where the password goes. Press Set password… once: the password is encrypted for this computer and user and decrypted in memory only when the step runs.",
+            "Database and Connection string: SqlServer, PostgreSQL, Oracle, MySQL (MariaDB) or Sqlite, and the connection string with {password} where the password goes. Press Set password… once: the password is encrypted for this computer and user and decrypted in memory only when the step runs.",
             "Command type: Text for a normal statement, StoredProcedure to call a procedure.",
-            "Command: the SQL text is the Template (Template tab). Write parameters as @name.",
+            "Command: the SQL text is the Template (Template tab). Write parameters as @name (Oracle: :name).",
             "Parameters: rows of a name and a value per @name; values may use _column_ placeholders.",
             "Outputs: copies result values into variables for later steps, as output name → variable name (a value of the first row, or rowsAffected for the number of changed rows).",
             "Result: a select gives its rows as a JSON array; an insert/update/delete gives {\"rowsAffected\": n}; several result sets give {\"resultSets\": [[…],[…]], \"rowsAffected\": n}.",
@@ -100,7 +100,7 @@ public static class StepTypeGuide
 
         ["script"] = new("Script step",
         [
-            "Runs a C# script. Trusted scripts must be enabled in the suite settings, otherwise the step fails.",
+            "Runs a C# script on this computer, with your rights. Only use suites from people you trust.",
             "Script: use the Template, a Script file in the workspace, or type the code in the Inline box. The file wins over the template, which wins over the inline code.",
             "Add variable…: adds a line such as  var orderId = \"_orderId_\";  at the top of the script. Pick a request column or a value of an earlier step and choose the C# name; the value always arrives as a string (quotes and line breaks are escaped for you). Use int.Parse(orderId) when you need a number.",
             "Output: the returned value is <Step>.output for later steps (<From_response_Calc.output_r>) and can be checked with the response column {eq}Calc.output. A returned object or list can be read by path, e.g. Calc.total.",
@@ -172,6 +172,15 @@ public static class StepTypeGuide
             "Code pattern: a regular expression; the default takes six digits, and the first group is taken when the pattern has one (code is (\\w+)). Link pattern: empty = the first link, or the first one that matches (verify|confirm).",
             "Output: <From_response_Mail.code_r>, <From_response_Mail.link_r>, <From_response_Mail.subject_r>, <From_response_Mail.text_r>. Use the link in a following HTTP or Web step. Wait for the mail (s) defaults to 60; the step fails when no mail comes.",
         ], "server=http://mail.test:8025;to=_email_;subject=Welcome"),
+
+        ["program"] = new("Program / PowerShell step",
+        [
+            "Runs something on the computer of the runner, without a window and with your rights, and waits until it is ready. Kind = Program (one program with arguments), PowerShell (the Template is a .ps1 script) or Command (the Template is what you would type in a command window).",
+            "It passes when the exit code is good: 0, unless Good exit codes says something else. In PowerShell a command that fails ends the script and fails the step; exit 3 ends it with code 3.",
+            "Values of the data row are _column_ in the arguments and in the script. For a value with spaces or quotes, write each argument on a line of its own.",
+            "Output: <From_response_Job.output_r> is what it wrote, Job.error its error text and Job.exitCode the code. When it writes JSON, a value is read by name: {eq}Job.json.count (PowerShell: ConvertTo-Json).",
+            "A password: press Set password… and write {password} where it goes. It is saved encrypted and never shown in the log.",
+        ], "{\n  \"Kind\": \"Program\",\n  \"File\": \"Tools/import.exe\",\n  \"Arguments\": \"--file\\nInputs/_file_\\n--mode\\nfull\",\n  \"ExitCodes\": \"0,1\"\n}", "Four arguments, one per line. Exit code 1 (nothing to do) is good too."),
 
         ["websocket"] = new("WebSocket / SignalR step",
         [
