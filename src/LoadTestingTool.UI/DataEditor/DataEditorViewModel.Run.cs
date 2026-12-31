@@ -326,6 +326,7 @@ public sealed partial class DataEditorViewModel
 
     private async Task StartRunAsync(RunRequest request, string label, bool applyReuseChoices = true)
     {
+        if (IsOldVersion) { Refuse("This is the workbook as it was in an earlier run. Press Back to today's workbook to run."); return; }
         if (RunHandler is not { } handler) { Refuse("Running is only available when the editor is opened from the dashboard."); return; }
         CommitPendingEdits?.Invoke();
         if (IsRunning) { Refuse(ActiveRunLabel.Length > 0 ? $"{char.ToUpperInvariant(ActiveRunLabel[0])}{ActiveRunLabel[1..]} is running. Wait for it to finish or stop it first, then run this." : "This suite is already running. Wait for it to finish or stop it first."); return; }

@@ -138,8 +138,9 @@ public sealed partial class DataEditorViewModel
     partial void OnRunChoiceChanged(string? value)
     {
         if (_refreshingRunOptions || value is null) return;
-        var run = _runChoices.FirstOrDefault(c => c.Label == value);
+        var run = _runChoices.FirstOrDefault(c => ListLabel(c) == value);
         if (run is null) return;
+        if (!IsEmptyStart && run.RunId.Equals(_results?.RunId, StringComparison.OrdinalIgnoreCase)) return;   // the box is filled again (another editor in the window): nobody chose this
         ShownRunChoice.Choose(ResultsFolder, _runChoices.Count > 0 && _runChoices[0].RunId == run.RunId ? null : run.RunId);
     }
 
@@ -147,17 +148,20 @@ public sealed partial class DataEditorViewModel
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void ShowLatestRun() => ShownRunChoice.Set(ResultsFolder, null);
 
+    /// <summary>A ⚠ behind a run whose workbook was another version than the one of today.</summary>
+    private string ListLabel(RunChoice run) => _otherVersionRuns.Contains(run.RunId) ? run.Label + "  ⚠" : run.Label;
+
     private void RefreshRunOptions()
     {
         _refreshingRunOptions = true;
         try
         {
             var runs = _results?.Runs ?? [];
-            var labels = runs.Select(r => r.Label).ToList();
+            var labels = runs.Select(ListLabel).ToList();
             if (IsEmptyStart) labels.Insert(0, EmptyRunLabel);
             if (!labels.SequenceEqual(RunOptions)) { RunOptions.Clear(); foreach (var label in labels) RunOptions.Add(label); }
             _runChoices = runs;
-            RunChoice = IsEmptyStart ? EmptyRunLabel : runs.FirstOrDefault(r => r.RunId.Equals(_results?.RunId, StringComparison.OrdinalIgnoreCase))?.Label;
+            RunChoice = IsEmptyStart ? EmptyRunLabel : runs.FirstOrDefault(r => r.RunId.Equals(_results?.RunId, StringComparison.OrdinalIgnoreCase)) is { } shown ? ListLabel(shown) : null;
         }
         finally { _refreshingRunOptions = false; }
         OnPropertyChanged(nameof(HasRunOptions));
@@ -186,6 +190,7 @@ public sealed partial class DataEditorViewModel
         if (ShowFailedCells) RefreshFailedCells();
         if (ColumnFilterOn) RefreshFailedColumns();
         RefreshExtraColumns();
+        RefreshWorkbookChanges();
     }
 
     private void AssignOutcomes()
@@ -199,6 +204,7 @@ public sealed partial class DataEditorViewModel
             row.AllOutcome = whole;
             row.Outcome = Scoped(whole);
         }
+        if (_oldDocuments.Count > 0) CompareWorkbooks();   // the rows and columns are other ones now
         UpdateRunSummary();   // also after Undo / Redo, which rebuild the rows
     }
 

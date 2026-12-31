@@ -334,7 +334,10 @@ public sealed partial class DataRowViewModel : ObservableObject, IFormattedRow, 
     internal Func<FailureDetail, string>? PathText { get; set; }
 
     /// <summary>PASS, FAIL, ERROR (a step broke: timeout, connection, script …), or BUG when everything that failed is a known bug (so the row is not a failure).</summary>
-    public string ResultText => Outcome is null ? "—" : Standing;
+    public string ResultText => Outcome is null ? NotInRun ? "— not in this run" : "—" : Standing;
+
+    /// <summary>The row was added after the earlier run that is shown.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ResultText))] private bool _notInRun;
     public string ResultColor => Outcome is null ? "#5E7590" : ColorOf(Standing);
 
     internal static string ColorOf(string status) => status switch { "PASS" => "#39D39B", "BUG" => "#F6A623", "ERROR" => "#C792EA", "FAIL" => "#FF7588", _ => "#5E7590" };

@@ -552,6 +552,8 @@ public sealed partial class DataEditorViewModel : ObservableObject
 
     private void MarkChanged()
     {
+        if (IsOldVersion) { TakeBackEditOfOldVersion(); return; }
+        CompareWorkbooksSoon();
         IsDirty = _document.IsDirty;
         Revalidate();
         RefreshPreview();
@@ -610,6 +612,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
 
     private bool SaveCore(WorkbookSaveOptions options, bool allowInvalidTemplates = false)
     {
+        if (IsOldVersion) { ShowStatus("This is the workbook as it was in an earlier run; it is not saved.", isError: true); return false; }
         try
         {
             if (AskAboutRenamedReferences()) return false;
@@ -636,7 +639,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
             IsDirty = _document.IsDirty;
             if (result.BackupPath is not null) LastBackupPath = result.BackupPath;
             Revalidate();
-            if (result.Saved) WorkbookSaved?.Invoke(WorkbookPath);
+            if (result.Saved) { WorkbookSaved?.Invoke(WorkbookPath); RefreshWorkbookChanges(); }
             var parts = new List<string>();
             if (result.RowsInserted > 0) parts.Add($"Inserted {result.RowsInserted / 2} {(result.RowsInserted / 2 == 1 ? "row" : "rows")} in the request and response sheets");
             if (result.RowsReordered > 0) parts.Add($"Put the rows of each testcase together in testcase order ({result.RowsReordered} {(result.RowsReordered == 1 ? "row" : "rows")} moved)");
@@ -681,6 +684,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
     /// <summary>Puts a backup in place of this workbook (the current one is backed up first) and reloads it. Returns the safety copy's path.</summary>
     public string? RestoreFrom(string backupPath)
     {
+        if (IsOldVersion) throw new InvalidOperationException("an old version of the workbook is shown");
         if (IsRunning) throw new InvalidOperationException("the suite is running");
         if (IsDirty) throw new InvalidOperationException("the workbook has unsaved edits");
         var safety = WorkbookBackups.Restore(backupPath, WorkbookPath);
@@ -692,6 +696,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
     [RelayCommand]
     private void Reload()
     {
+        if (IsOldVersion) return;
         ClearReuseChoices();
         var keep = SelectedTestcase?.Index;
         _document = WorkbookDocument.Load(WorkbookPath);
@@ -705,6 +710,7 @@ public sealed partial class DataEditorViewModel : ObservableObject
         ClearRowFilters();
         LoadTestcases(keep);
         InitSheets();
+        RefreshWorkbookChanges();
         ShowStatus($"Reloaded {FileName} from disk.", isError: false);
     }
 

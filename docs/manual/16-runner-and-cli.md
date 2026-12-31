@@ -120,7 +120,7 @@ More about reports, retries, exit codes and secrets: [Running in a pipeline](ci-
 | `GenerateRowHistory`, `GenerateAggregateHistory` | true, false | History workbook per row / one for the whole run |
 | `InternalLoggingEnabled`, `InternalLogErrorsOnly` | –, false | Write the internal log; only warnings and errors in it |
 | `HistoryDetail`, `HistorySampleEvery`, `HistorySheets` | `All`, 100, all sheets | How much detail and which sheets history keeps, see [History & logs](history-reports-and-storage.md#choosing-what-is-kept-history-logs) |
-| `HistoryLogsInDatabase`, `HistoryDeleteLogFiles`, `HistorySnapshotWorkbook` | true, false, true | Database history: copy logs in, delete the log files, keep a copy of the workbook |
+| `HistoryLogsInDatabase`, `HistoryDeleteLogFiles`, `HistorySnapshotWorkbook` | true, false, true | Database history: copy logs in, delete the log files. The last one, for every kind of history: keep a copy of the workbook with each run (in `History/_workbooks` when there is no database; the newest 100 versions) |
 | `DataEngineBackupFolder` | `backup` | Where a copy of a workbook goes before the Spreadsheet preview saves into it |
 | `WorkspaceRoot` | the suite folder | The folder relative paths of steps start from (Files, Baselines, Screens.json …) |
 | `InstanceId`, `RunId` | `default`, new | Names for this suite and run in the output (`--instance-id`, `--run-id`) |

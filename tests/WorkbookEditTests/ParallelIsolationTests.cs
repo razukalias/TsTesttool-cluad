@@ -273,6 +273,23 @@ public sealed class ParallelIsolationTests : IDisposable
     }
 
     [Fact]
+    public async Task With_history_workbooks_the_runner_keeps_the_workbook_it_read_too()
+    {
+        StartServer();
+        var truth = BuildInstance(8);
+        var run = await RunProcess(truth, 8, "Files", "--run-id", "20261231_100000_abcdef1234");
+        Assert.True(run.ExitCode == 0, run.Output);
+        Assert.Equal(File.ReadAllBytes(truth.Workbook), LoadTestingTool.Reporting.WorkbookVersions.ContentOf(run.History, "20261231_100000_abcdef1234"));
+        Assert.Equal(3, new LoadTestingTool.Reporting.FileHistoryStore(run.History).ScanPage(0, 10).Files);   // the copy is not taken for a history workbook
+        Assert.False(File.Exists(Path.Combine(run.History, LoadTestingTool.Reporting.SqliteHistoryStore.FileName)));
+
+        var without = BuildInstance(9);
+        var off = await RunProcess(without, 9, "Files", new Dictionary<string, object> { ["HistorySnapshotWorkbook"] = false });
+        Assert.True(off.ExitCode == 0, off.Output);
+        Assert.False(Directory.Exists(Path.Combine(off.History, LoadTestingTool.Reporting.WorkbookVersions.FolderName)));
+    }
+
+    [Fact]
     public async Task The_runner_stores_each_testcase_log_in_the_database_and_deletes_the_files_only_when_asked()
     {
         StartServer();

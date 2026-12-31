@@ -154,10 +154,11 @@ internal static class Program
                 RunValueMemory.Active = new RunValueMemory(HistoryStores.Reader(config.HistoryFolder, config.HistoryStorage).OpenRunState(rerunOf));
                 RunValueMemory.Active.BeginRead(reuse: false);
                 workbook = new WorkbookReader().Read(workbookPath);
-                if (config.HistoryStorage != HistoryStorage.Files && config.HistorySnapshotWorkbook)
+                if (config.HistorySnapshotWorkbook)
                 {
-                    try { using var stream = new FileStream(workbookPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var copy = new MemoryStream(); stream.CopyTo(copy); workbookContent = copy.ToArray(); }
-                    catch (IOException ex) { Console.Error.WriteLine($"[Warning] The workbook could not be copied into the history database: {ex.Message}"); }
+                    try { using var stream = new FileStream(workbookPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var copy = new MemoryStream(); stream.CopyTo(copy); workbookContent = copy.ToArray();
+                          if (config.HistoryStorage == HistoryStorage.Files) WorkbookVersions.Save(config.HistoryFolder, runId, workbookContent); }   // the database gets its copy with the run
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"[Warning] The workbook could not be copied into the history: {ex.Message}"); }
                 }
             }
             catch (Exception ex)

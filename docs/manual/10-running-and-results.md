@@ -63,6 +63,25 @@ right:
 * **＋ New run** (beside the Run drop-down) hides the results of this suite, as if it never ran: the Result column shows `—`, and the marks in the tree and the Overview are empty. Nothing is deleted. The drop-down says **New run (empty)** until you run; that run gets the date and time of now. Rows you do not run stay `—`, and later runs of other rows add to it, but never results from before **＋ New run**. It stays empty when you close and open the tool. Example: 50 rows have old results; press **＋ New run** and run 3 rows: 3 results, 47 times `—`. To go back before you run, choose an earlier run in the drop-down. After you ran, choosing an earlier run only shows it.
 * The **dashboard** shows overview, per-request details, assertions and environments.
 
+## The workbook has changed since a run
+
+You run a test, change the workbook, and look at the old run again. The results are the old ones, but the data beside them is the data of today: a step can show ✗ although its value is right now. The tool says so:
+
+```
+⚠ The workbook has changed since this run (30 Dec 14:02): 2 cells · 1 new or changed column · 1 new row
+   [What changed?]  [Show as it was]  [▴]
+```
+
+* **What changed?** lists every change: `D2 · {eq}total: 350 → 300`, new and removed rows and columns, and steps that were added, removed or set up in another way. Values of columns with a password, secret or token in their name are hidden.
+* **✎** marks a cell that is not what it was in the run; point at it for both values. **＋** marks a value in a column that the run did not have. A row that was added later says **— not in this run**.
+* **Show as it was** shows the workbook of that run with its results, only to look at. **Back to today's workbook** ends it.
+* **▴** makes the line a small label beside the **Run** list (`⚠ 5 changes ▾`); click the label to open it again. It stays the way you left it.
+* A **⚠** behind a run in the **Run** list: that run used another version of the workbook.
+
+With the latest run there is no line, only the marks: they show what you changed since the result beside it. The old result itself never changes; only a new run gives a new one.
+
+Colours, column widths, the order of rows and a column without values do not count. A renamed column or Data ID is shown as one removed and one new. Changes in template files are not seen. For this every run keeps a copy of the workbook (the same workbook is stored once), so a run from before 31 December 2026 says that its workbook was not kept.
+
 ## Stop on failure
 
 Every step has **Stop on failure**, ticked by default. When a step fails:

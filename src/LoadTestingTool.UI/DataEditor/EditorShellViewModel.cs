@@ -261,6 +261,8 @@ public sealed partial class EditorShellViewModel : ObservableObject
     /// <summary>The editor for the instance currently shown; the main area binds to this.</summary>
     [ObservableProperty] private DataEditorViewModel? _current;
 
+    partial void OnCurrentChanged(DataEditorViewModel? value) { if (value is not null) value.IsShown = true; }
+
     /// <summary>Selected tree item: an <see cref="InstanceNode"/> or one of its <see cref="TestcaseItem"/>s.</summary>
     [ObservableProperty] private object? _selectedNode;
 
@@ -544,6 +546,8 @@ public sealed partial class EditorShellViewModel : ObservableObject
         node.Editor!.TickedChanged += (_, _) => { node.RefreshTickedRows(); OnPropertyChanged(nameof(TickedCount)); OnPropertyChanged(nameof(HasTicked)); OnPropertyChanged(nameof(TickedText)); OnPropertyChanged(nameof(TickedBadge)); OnPropertyChanged(nameof(CanRunTicked)); };
         node.Editor!.CreateTestcaseHandler = draft => CreateTestcaseHandler?.Invoke(node.Name, draft);
         node.Editor!.CloseRequested += (_, _) => OnEditorClosed();
+        node.Editor.ShowEditor = shown => Current = shown;
+        node.Editor.IsShown = ReferenceEquals(Current, node.Editor);
         node.Editor.HistoryHandler = testcase => HistoryHandler?.Invoke(node.Name, testcase);
         node.Editor.RerunContextProvider = () => RerunContextProvider?.Invoke(node.Name);
         node.Editor.AuthProfileNames = () => AuthProfileNamesOf(node.Name);
@@ -623,8 +627,13 @@ public sealed partial class EditorShellViewModel : ObservableObject
     private void OnShownRunChosen(string resultsFolderKey)
     {
         if (!Instances.Any(n => n.Editor is { } e && ShownRunChoice.Same(e.ResultsFolder, resultsFolderKey))) return;
-        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) _ = RefreshResultsAsync();
-        else Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = RefreshResultsAsync());
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Show();
+        else Avalonia.Threading.Dispatcher.UIThread.Post(Show);
+        void Show()
+        {
+            if (Current?.OldVersionOf is { } today) Current = today;   // another run: the old workbook that was shown belongs to the one before
+            _ = RefreshResultsAsync();
+        }
     }
 
     [ObservableProperty] private bool _isLoadingResults;

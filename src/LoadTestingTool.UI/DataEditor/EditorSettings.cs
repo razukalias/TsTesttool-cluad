@@ -33,6 +33,9 @@ public sealed class EditorSettings
     /// <summary>The text size of the run panels (Overview, Assertions, Bugs …): 1 = normal, set with A− / A+ or Ctrl + mouse wheel.</summary>
     public double DetailTextScale { get; set; } = 1.0;
 
+    /// <summary>The line "The workbook has changed since this run" is collapsed to a small label beside the Run list.</summary>
+    public bool WorkbookChangesCollapsed { get; set; }
+
     /// <summary>Rows per page of the history lists (50, 100 or 250).</summary>
     public int HistoryPageSize { get; set; } = 100;
 

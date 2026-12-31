@@ -512,9 +512,9 @@
             <Button Content="↶  Undo" Classes="tool" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{Binding UndoTip}" />
             <Button Content="↷  Redo" Classes="tool" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{Binding RedoTip}" />
             <Border Width="1" Background="{local:Pal #22364D}" Margin="4,4" />
-            <Button Content="Reload" Classes="tool" Command="{Binding ReloadCommand}" ToolTip.Tip="Read the workbook from disk again" />
-            <Button Content="Backups…" Classes="tool" Click="OnBackupsClick" ToolTip.Tip="Restore this workbook from an earlier backup (filter by date and time)" />
-            <Button Content="Save" Classes="primary" Click="OnSaveClick" MinHeight="32" MinWidth="84" ToolTip.Tip="Write the changes to the workbook (Ctrl+S)" />
+            <Button Content="Reload" Classes="tool" IsEnabled="{Binding !IsOldVersion}" Command="{Binding ReloadCommand}" ToolTip.Tip="Read the workbook from disk again" />
+            <Button Content="Backups…" Classes="tool" IsEnabled="{Binding !IsOldVersion}" Click="OnBackupsClick" ToolTip.Tip="Restore this workbook from an earlier backup (filter by date and time)" />
+            <Button Content="Save" Classes="primary" IsEnabled="{Binding !IsOldVersion}" Click="OnSaveClick" MinHeight="32" MinWidth="84" ToolTip.Tip="Write the changes to the workbook (Ctrl+S)" />
         </StackPanel>
         <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0">
           <!-- a fixed-height box, so the editor area below starts at the same place and has the same height in Table view, Config edit mode and Record view -->
@@ -574,11 +574,13 @@
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,14,8" VerticalAlignment="Center" IsVisible="{Binding HasRunOptions}">
                 <TextBlock Text="Run" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" />
-                <ComboBox Tag="table-run" ItemsSource="{Binding RunOptions}" SelectedItem="{Binding RunChoice, Mode=TwoWay}" MinWidth="230" MinHeight="36" ToolTip.Tip="Which run the table shows. The same choice as the dashboard's Run drop-down: pick an earlier run and both show it" />
+                <ComboBox Tag="table-run" ItemsSource="{Binding RunOptions}" SelectedItem="{Binding RunChoice, Mode=TwoWay}" MinWidth="230" MinHeight="36" ToolTip.Tip="Which run the table shows. The same choice as the dashboard's Run drop-down: pick an earlier run and both show it. ⚠ = that run used another version of the workbook" />
                 <Button Tag="table-run-new" Content="＋ New run" Command="{Binding StartEmptyCommand}" IsEnabled="{Binding CanStartEmpty}" MinHeight="36" ToolTip.ShowOnDisabled="True"
                         ToolTip.Tip="Hide the results of this suite and start empty: no marks in the table, the tree and the Overview. Nothing is deleted. The next run gets today's date and time; choose an earlier run in the list to see it again" />
                 <Button Tag="table-run-latest" Content="Show the latest run" Command="{Binding ShowLatestRunCommand}" IsVisible="{Binding ShowingEarlierRun}" MinHeight="36" />
                 <TextBlock Text="{Binding EarlierRunText}" IsVisible="{Binding ShowingEarlierRun}" Foreground="{local:Pal #F6A623}" VerticalAlignment="Center" />
+                <Button Tag="workbook-changes-chip" Content="{Binding WorkbookChangesChip}" Command="{Binding ExpandChangesCommand}" IsVisible="{Binding ChangesChipVisible}" Foreground="{local:Pal #F6C76B}" MinHeight="36" ToolTip.Tip="The workbook has changed since this run. Click to see it" />
+                <TextBlock Tag="workbook-not-kept" Text="Its workbook was not kept, so it cannot be compared." IsVisible="{Binding WorkbookNotKept}" Foreground="{local:Pal #8EA4BC}" VerticalAlignment="Center" />
               </StackPanel>
               <Button x:Name="OpenSeparateToolButton" Content="↗" FontSize="20" Padding="8,0,8,2" MinHeight="36" MinWidth="40" Margin="0,0,8,8" ToolTip.Tip="Open this table in a separate window: only the table area with its filters, for editing only (no running, no results). Save here first" />
             </WrapPanel>
@@ -590,6 +592,29 @@
 
     <!-- Banners: file changed on disk, and unsaved changes on close -->
     <StackPanel Grid.Row="1">
+      <Border IsVisible="{Binding IsOldVersion}" Background="{local:Pal #12315A}" BorderBrush="{local:Pal #2F6FD0}" BorderThickness="0,0,0,1" Padding="20,8" Tag="old-version">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding OldVersionText}" TextWrapping="Wrap" FontWeight="Bold" Foreground="{local:Pal #9CC4F5}" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="Back to today's workbook" Classes="primary" Command="{Binding BackToTodayCommand}" Tag="old-version-back" />
+        </Grid>
+      </Border>
+      <Border IsVisible="{Binding ChangesBarVisible}" Background="{local:Pal #3A2E14}" BorderBrush="{local:Pal #8A6A1F}" BorderThickness="0,0,0,1" Padding="20,8" Tag="workbook-changes">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock TextWrapping="Wrap" Foreground="{local:Pal #F3D9A4}" FontSize="12.5" VerticalAlignment="Center" Text="{Binding WorkbookChangesText, StringFormat='⚠ {0}'}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0">
+              <Button Content="{Binding ChangesListButton}" Command="{Binding ToggleChangesListCommand}" Tag="workbook-changes-list" />
+              <Button Content="Show as it was" Command="{Binding ShowAsItWasCommand}" Tag="workbook-as-it-was" ToolTip.Tip="Opens the workbook of this run beside its results, only to look at. Your workbook of today is not touched" />
+              <Button Content="▴" Command="{Binding CollapseChangesCommand}" Tag="workbook-changes-collapse" ToolTip.Tip="Make this line a small label beside the Run list. It stays that way until you click the label" />
+            </StackPanel>
+          </Grid>
+          <ScrollViewer IsVisible="{Binding ChangesListOpen}" MaxHeight="180">
+            <ItemsControl ItemsSource="{Binding WorkbookChangeLines}">
+              <ItemsControl.ItemTemplate><DataTemplate><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{local:Pal #F3D9A4}" FontSize="12.5" Margin="0,1" /></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
       <Border IsVisible="{Binding ExcelOpen}" Background="{local:Pal #3A2E14}" BorderBrush="{local:Pal #8A6A1F}" BorderThickness="0,0,0,1" Padding="20,8" Tag="excel-open">
         <TextBlock Text="The last save failed because this workbook is open in Excel (or locked by another program). Your edits are still here. Close it there and press Save again." TextWrapping="Wrap" Foreground="{local:Pal #F3D9A4}" FontSize="12.5" />
       </Border>
@@ -698,8 +723,8 @@
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
           <ComboBox x:Name="ViewModeBox" Tag="view-mode" ItemsSource="{Binding ViewModes}" SelectedIndex="{Binding ViewModeIndex, Mode=TwoWay}" MinWidth="210" MinHeight="36" ToolTip.Tip="View mode. Table view: the rows of the request and response sheets, one row per data row. Config edit mode: the steps of the testcase as forms. Record view: one data row as a list, each value built from parts." />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" Tag="table-actions" IsVisible="{Binding ShowDataGrid}">
-            <Button Content="+ Row" Tag="add-row" Command="{Binding AddOneRowCommand}" MinHeight="36" ToolTip.Tip="Add an empty data row at the end of this testcase (right-click the table for more: several rows, insert above or below, duplicate)" />
-            <Button Content="+ Column" Tag="add-column" Command="{Binding OpenAddColumnCommand}" MinHeight="36" ToolTip.Tip="Add a request (variable) or expected-value column for a step of this testcase, even a step that has no columns yet" />
+            <Button Content="+ Row" IsEnabled="{Binding !IsOldVersion}" Tag="add-row" Command="{Binding AddOneRowCommand}" MinHeight="36" ToolTip.Tip="Add an empty data row at the end of this testcase (right-click the table for more: several rows, insert above or below, duplicate)" />
+            <Button Content="+ Column" IsEnabled="{Binding !IsOldVersion}" Tag="add-column" Command="{Binding OpenAddColumnCommand}" MinHeight="36" ToolTip.Tip="Add a request (variable) or expected-value column for a step of this testcase, even a step that has no columns yet" />
             <ComboBox Tag="csv-action" ItemsSource="{Binding CsvActions}" SelectedIndex="{Binding CsvActionIndex, Mode=TwoWay}" MinWidth="130" MinHeight="36" ToolTip.Tip="Choose Import or Export, then press the button beside it" />
             <Button Tag="csv-run" Content="▶" Command="{Binding RunCsvActionCommand}" MinHeight="36" MinWidth="36" ToolTip.Tip="Run the selected import or export" />
             <Button Content="Find &amp; replace" Command="{Binding OpenFindCommand}" MinHeight="36" />

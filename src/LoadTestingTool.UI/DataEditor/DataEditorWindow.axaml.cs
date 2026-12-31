@@ -204,6 +204,7 @@ public partial class DataEditorWindow : Window
             _subscribed.ColumnsChanged -= OnColumnsChanged;
             _subscribed.FailedColumnsChanged -= OnFailedColumnsChanged;
             _subscribed.ExtraColumnsChanged -= OnExtraColumnsChanged;
+            _subscribed.WorkbookChangesChanged -= OnWorkbookChangesChanged;
             _subscribed.SheetColumnsChanged -= OnSheetColumnsChanged;
             _subscribed.StepColumnsChanged -= OnStepColumnsChanged;
             _subscribed.PropertyChanged -= OnEditorPropertyChanged;
@@ -229,6 +230,8 @@ public partial class DataEditorWindow : Window
             selectionGrid.SelectionChanged += (_, _) => _shell?.Current?.SetCompareRows(selectionGrid.SelectedItems.OfType<DataRowViewModel>().ToList());
         }
         _subscribed.ExtraColumnsChanged += OnExtraColumnsChanged;
+        _subscribed.WorkbookChangesChanged += OnWorkbookChangesChanged;
+        foreach (var name in new[] { "Grid", "StepsGrid", "SheetGrid" }) if (this.FindControl<DataGrid>(name) is { } table) table.IsReadOnly = _subscribed.IsOldVersion;
         _subscribed.SheetColumnsChanged += OnSheetColumnsChanged;
         _subscribed.StepColumnsChanged += OnStepColumnsChanged;
         _subscribed.PropertyChanged += OnEditorPropertyChanged;
@@ -646,6 +649,15 @@ public partial class DataEditorWindow : Window
         last.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
     }
 
+    private void OnWorkbookChangesChanged(object? sender, EventArgs e) => RefreshChangeMarks();
+
+    private void RefreshChangeMarks()
+    {
+        if (this.FindControl<DataGrid>("Grid") is not { } grid || _shell?.Current is not { } editor) return;
+        foreach (var column in grid.Columns.OfType<FormattedTextColumn>())
+            if (column.Tag is int cell && cell > 0 && cell <= editor.Columns.Count) column.RefreshChanges(editor.IsNewColumn(editor.Columns[cell - 1]));
+    }
+
     private void RebuildColumns()
     {
         var grid = this.FindControl<DataGrid>("Grid");
@@ -675,6 +687,7 @@ public partial class DataEditorWindow : Window
                 formatted.ExpectedColumn = column.Group == ColumnGroup.Response;
                 formatted.FailureAt = editor.FailureAt;
                 formatted.PassAt = editor.PassAt;
+                formatted.ChangeAt = editor.IsOldVersion ? null : editor.ChangeAt;
                 formatted.OpenFailure = ShowFailurePopup;
                 formatted.OpenBug = ShowBugPopup;
                 formatted.Selection = editor.CellSelection;
@@ -684,6 +697,7 @@ public partial class DataEditorWindow : Window
         }
         grid.ItemsSource = shownRows;
         editor.RefreshExtraColumns();
+        RefreshChangeMarks();
         SyncExtraColumns();
         ApplyColumnVisibility();
         AutofitColumns();

@@ -633,6 +633,7 @@ public sealed class AgentCoordinator(AppConfig config, string runId, string runt
                     foreach (var file in Directory.EnumerateFiles(history, "*", SearchOption.AllDirectories).Where(f => !Path.GetFileName(f).StartsWith(SqliteHistoryStore.FileName, StringComparison.OrdinalIgnoreCase)))
                     {
                         var to = Path.Combine(config.HistoryFolder, Path.GetRelativePath(history, file));
+                        if (File.Exists(to) && Path.GetRelativePath(history, file).StartsWith(WorkbookVersions.FolderName, StringComparison.OrdinalIgnoreCase)) continue;   // the same workbook copy
                         if (File.Exists(to)) to = Path.Combine(Path.GetDirectoryName(to)!, Path.GetFileNameWithoutExtension(to) + "_" + AgentShare.Safe(agent) + Path.GetExtension(to));
                         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                         File.Copy(file, to, true);

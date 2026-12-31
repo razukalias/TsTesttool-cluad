@@ -1833,3 +1833,9 @@ Prepare: Windows 11 PC with the runner; Calculator; one of your own WPF/WinForms
 - [ ] On Windows: Windows PowerShell 5.1, cmd, å ä ö in the output of a console program, a real \\\\server\\share, Oracle.
 - [x] **Message queues** (2026-12-30): step type `Queue`; RabbitMQ 3.12 and Kafka 4.4 tested for real (also TLS, PLAIN and SCRAM; `OTE_TEST_RABBIT`, `OTE_TEST_KAFKA`, `OTE_TEST_QUEUE_TLS`). Azure Service Bus only against `FakeServiceBus` in the tests: rights, sessions, topics and the Azure sign-in were not tried. MSMQ was never run (Windows only).
 - [ ] **IBM MQ**: the client library of IBM (`IBMMQDotnetClient`) may only be used after its license is accepted; that is for the owner to decide.
+
+## The workbook has changed since a run (asked and done 2026-12-31)
+- [x] Every run keeps the workbook it read, also with history workbooks (`WorkbookVersions`, `History/_workbooks`). An earlier run shows a line with what changed (`WorkbookComparison`), ✎ / ＋ marks on cells, "not in this run", **Show as it was** (read-only), a label when collapsed, and ⚠ in the Run list.
+- [ ] Template files are not compared (only the workbook is copied).
+- [ ] The ⚠ is not in the dashboard's own Run list; the History Explorer does not show it either.
+- [ ] IBM MQ queue step: left out for now (decided 2026-12-30).

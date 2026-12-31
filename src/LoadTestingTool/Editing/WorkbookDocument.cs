@@ -43,7 +43,17 @@ public sealed partial class WorkbookDocument
     {
         var full = Path.GetFullPath(path);
         if (!File.Exists(full)) throw new FileNotFoundException("Excel workbook was not found.", full);
-        var bytes = ReadShared(full);
+        return Read(full, ReadShared(full));
+    }
+
+    /// <summary>True for an old version that is only looked at: saving it would put it over the workbook of today, so it is refused.</summary>
+    public bool IsOldVersion { get; private init; }
+
+    /// <summary>An old version of the workbook at <paramref name="path"/>, from its content. It cannot be saved.</summary>
+    public static WorkbookDocument LoadOldVersion(string path, byte[] content) => Read(Path.GetFullPath(path), content, old: true);
+
+    private static WorkbookDocument Read(string full, byte[] bytes, bool old = false)
+    {
         using var stream = new MemoryStream(bytes, writable: false);
         using var workbook = new XLWorkbook(stream);
         var config = SheetTable.Load(RequireSheet(workbook, "config"));
@@ -51,7 +61,7 @@ public sealed partial class WorkbookDocument
         var response = SheetTable.Load(RequireSheet(workbook, "response"));
         var edited = new HashSet<string>([config.SheetName, request.SheetName, response.SheetName], StringComparer.OrdinalIgnoreCase);
         var others = workbook.Worksheets.Where(w => !edited.Contains(w.Name)).Select(SheetTable.LoadLoose).ToList();
-        return new WorkbookDocument(full, bytes, config, request, response, others);
+        return new WorkbookDocument(full, bytes, config, request, response, others) { IsOldVersion = old };
     }
 
     /// <summary>The testcases defined in the config sheet, ordered by index, with their step names in run order.</summary>
@@ -344,6 +354,7 @@ public sealed partial class WorkbookDocument
     public SaveResult Save(WorkbookSaveOptions? options = null)
     {
         options ??= new WorkbookSaveOptions();
+        if (IsOldVersion) throw new InvalidOperationException("this is an old version of the workbook, which can only be read");
         if (!IsDirty) return new SaveResult(false, null);
 
         var current = ReadShared(FilePath);

@@ -46,12 +46,55 @@ public sealed class FormattedTextColumn : DataGridTextColumn
         else header.Classes.Remove("colsel");
     }
 
+    /// <summary>What is different about a cell since the run shown; set by the window.</summary>
+    public Func<DataRowViewModel, int, ChangedCell?>? ChangeAt { get; set; }
+    private readonly List<WeakReference<TextBlock>> _changeMarks = [];
+
+    /// <summary>Draws the ✎ marks of this column again, and NEW in the header when the column was not in the run shown.</summary>
+    public void RefreshChanges(bool newColumn)
+    {
+        _changeMarks.RemoveAll(w => !w.TryGetTarget(out _));
+        foreach (var weak in _changeMarks) if (weak.TryGetTarget(out var mark)) RefreshChange(mark);
+        if (Header is not StackPanel header) return;
+        var badge = header.Children.OfType<TextBlock>().FirstOrDefault(t => t.Tag is "new-column");
+        if (badge is null && newColumn)
+        {
+            badge = new TextBlock { Text = "NEW", Tag = "new-column", FontSize = 9.5, FontWeight = Avalonia.Media.FontWeight.Bold, Foreground = Palette.Brush("#8CC1FF") };
+            ToolTip.SetTip(badge, "This column was not in the workbook of the run shown");
+            header.Children.Add(badge);
+        }
+        if (badge is not null) badge.IsVisible = newColumn;
+    }
+
+    private void RefreshChange(TextBlock mark)
+    {
+        var change = mark.DataContext is DataRowViewModel row ? ChangeAt?.Invoke(row, _cell) : null;
+        mark.IsVisible = change is not null;
+        if (change is null) return;
+        mark.Text = change.NewColumn ? "＋" : "✎";
+        mark.Foreground = Palette.Brush(change.NewColumn ? "#8CC1FF" : "#F6C76B");
+        ToolTip.SetTip(mark, change.Tip);
+    }
+
+    /// <summary>A ✎ behind a value that is not what it was in the run shown; its tooltip has both values.</summary>
+    private TextBlock ChangeMark(TextBlock text)
+    {
+        var mark = new TextBlock { FontSize = 12, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Avalonia.Thickness(0, 0, 6, 0), Padding = new Avalonia.Thickness(3, 0), Background = Avalonia.Media.Brushes.Transparent, IsVisible = false, Tag = "changed-mark" };
+        ToolTip.SetShowDelay(mark, 100);
+        _changeMarks.Add(new WeakReference<TextBlock>(mark));
+        mark.DataContextChanged += (_, _) => RefreshChange(mark);
+        // the text changes before the value is written to the sheet
+        text.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) Avalonia.Threading.Dispatcher.UIThread.Post(() => RefreshChange(mark)); };
+        return mark;
+    }
+
     /// <summary>A small ⚑ in front of a cell that holds a &lt;bug: …&gt; tag; its tooltip says what the tag does, or what is wrong with it.</summary>
     private Control BugMarked(TextBlock text, DataGridCell? cell = null)
     {
         var flag = new TextBlock { Text = "⚑", FontSize = 11, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Avalonia.Thickness(4, 0, 0, 0), IsVisible = false, Tag = "bug-mark", Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
         flag.PointerPressed += (_, e) => { if (cell is not null && OpenBug is not null) { e.Handled = true; OpenBug(cell, flag); } };   // click the flag: what the bug is
         var holder = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Children = { flag, text } };
+        if (ChangeAt is not null) holder.Children.Add(ChangeMark(text));
         void Refresh()
         {
             var value = text.Text ?? string.Empty;

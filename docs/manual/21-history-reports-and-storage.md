@@ -58,7 +58,7 @@ There are profiles for functional tests, debugging and load tests: a load test k
 
 With `HistoryStorage` = `Database` (or both), every run is also stored in a SQLite file per suite: requests, compressed bodies, assertions, logs and a copy of the workbook as the run read it. Retention can be set by age (`HistoryRetentionDays`), count (`HistoryRetentionRuns`) and size (`HistoryRetentionMaxMb`). A run can be **exported to Excel** to share it.
 
-Three more database settings: `HistoryLogsInDatabase` (on) copies each testcase's internal log into the database when the run ends, so View details can show it later; `HistoryDeleteLogFiles` (off) then deletes the log file; `HistorySnapshotWorkbook` (on) keeps a copy of the workbook as the run read it (a copy that did not change is stored once).
+Three more database settings: `HistoryLogsInDatabase` (on) copies each testcase's internal log into the database when the run ends, so View details can show it later; `HistoryDeleteLogFiles` (off) then deletes the log file; `HistorySnapshotWorkbook` (on) keeps a copy of the workbook as the run read it (a copy that did not change is stored once). With history workbooks the copy is kept too, in `History/_workbooks` (the newest 100 versions). The editor uses it to say [what changed in the workbook since a run](running-and-results.md#the-workbook-has-changed-since-a-run).
 
 ## History Explorer
 

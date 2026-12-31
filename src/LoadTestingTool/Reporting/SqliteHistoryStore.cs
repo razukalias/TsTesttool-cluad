@@ -598,6 +598,17 @@ public sealed class SqliteHistoryStore : IHistoryStore
         return reader.Read() ? (reader.GetString(0), reader.GetInt64(1)) : null;
     }
 
+    /// <summary>The workbook of a run, or null when the run has no snapshot.</summary>
+    public byte[]? SnapshotContent(string runId)
+    {
+        if (!Exists) return null;
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT s.content FROM run_snapshots r JOIN snapshots s ON s.hash = r.hash WHERE r.run_id=@r";
+        command.Parameters.AddWithValue("@r", runId);
+        return command.ExecuteScalar() as byte[];
+    }
+
     /// <summary>How many different workbook versions are kept and how many bytes they take.</summary>
     public (int Versions, long Bytes) SnapshotTotals()
     {

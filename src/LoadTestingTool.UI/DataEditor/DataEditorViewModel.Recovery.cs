@@ -12,6 +12,7 @@ public sealed partial class DataEditorViewModel
     /// <summary>Writes a recovery copy of the unsaved edits now, or removes it when everything is saved. True when a copy was written.</summary>
     public bool SaveRecoveryNow()
     {
+        if (IsOldVersion) return false;
         RecoveryStore.SaveTemplates(WorkbookPath, _templates?.Unsaved.Where(d => d.Text.Trim().Length > 0).ToDictionary(d => d.Relative, d => d.Text) ?? []);   // unsaved template texts too
         if (!IsDirty) { RecoveryStore.Delete(WorkbookPath); return HasUnsavedTemplates; }
         var clock = Stopwatch.StartNew();
@@ -25,6 +26,7 @@ public sealed partial class DataEditorViewModel
     /// <summary>Starts the half-minute recovery copy (the window does this; the interval is a parameter for tests).</summary>
     public void StartRecovery(TimeSpan? interval = null)
     {
+        if (IsOldVersion) return;
         _recoveryTimer?.Stop();
         _recoveryTimer = new DispatcherTimer { Interval = interval ?? TimeSpan.FromSeconds(30) };
         _recoveryTimer.Tick += (_, _) =>
@@ -38,6 +40,7 @@ public sealed partial class DataEditorViewModel
 
     public void StopRecovery(bool windowClosing)
     {
+        if (IsOldVersion) return;
         _recoveryTimer?.Stop();
         if (windowClosing && !IsDirty) RecoveryStore.Delete(WorkbookPath);
         if (windowClosing && !HasUnsavedTemplates) RecoveryStore.DeleteTemplates(WorkbookPath);
